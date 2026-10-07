@@ -129,7 +129,67 @@ UART then showed systemd-shutdown reopening the watchdog with timeout 16,
 followed by the normal restart. Do not suppress the diagnostic or interpret it
 alone as an expiry failure.
 
-Hardware expiry is demonstrated; a deliberately hard-locked kernel, early
-firmware/kernel hangs before watchdog arming, and combined watchdog/guard
-fallback have not been demonstrated. The guard does not arm the watchdog.
-PMIC power-off still requires a person able to power the board back on.
+## OTA promotion with runtime feeding enabled
+
+A guarded `--self-test` reboot of the known-good watchdog boot set promoted
+successfully at timestamp `38.296715`, while systemd had already armed the
+watchdog at `14.800199`. SSH verified boot ID
+`0bc71290-4f46-43fb-9889-c0b0ea576ba5`, exact candidate Image/DTB hashes,
+active watchdog with hardware timeout 16, clear guard, absent pending file,
+Wi-Fi association/default route, and zero failed services. UART autologin
+returned. This proves normal promotion can coexist with watchdog feeding;
+it is not a failed-trial watchdog/rollback test.
+
+Evidence: `artifacts/logs/a733-watchdog-ota-selftest-20261007.log` and
+`artifacts/logs/a733-watchdog-ota-selftest-runtime-20261007.log`.
+The self-test now retains the watchdog boot set in `/boot/a733-ota/rollback`;
+the previous readiness and older rollback artifacts remain in the coherent
+host backup `artifacts/backups/a733-before-watchdog-scoped-20261007/`.
+
+## Watchdog reset of an unpromoted OTA trial
+
+Temporary lab-only instrumentation in workspace `artifacts/tmp/` suppressed
+promotion with a trial-only unit condition. A separate trial-only oneshot
+verified the root UUID, `a733.ota_trial=1`, attempted raw marker `a7 33 02 5a`,
+nowayout=0, and both boot-set checksum files. It disabled manager feeding with
+an override in volatile `/run`, opened the watchdog, set 16 seconds, synced,
+and withheld heartbeats. It issued no reboot syscall or deliberate kernel
+lockup; its bounded failure path attempts disarm and restores manager feeding.
+
+UART evidence records:
+
+- Trial boot ID `d7057e32-b702-4d49-bcc9-f3669b322860`.
+- Expiry armed at `25.193627` (wall time `19:18:54.196Z`).
+- U-Boot selected rollback at `19:19:18.923Z` after the reset.
+- Rollback cleanup completed at `25.737178` in the fallback boot.
+- Fallback boot ID `2f03ebe7-43eb-43bc-90d6-a618e51c12f8` and explicit
+  `a733.ota_rollback=1` command-line flag.
+
+This uses the same proven watchdog Image in both trial and retained slots:
+it demonstrates reset/guard selection and cleanup, not a new cross-version
+module-ABI test. Normal persistent systemd feeding returned on rollback because
+the `/run` override disappeared. The first SSH cleanup attempt used a stale
+mDNS address; UART showed DHCP address `192.168.50.151`, used with the existing
+SSH configuration and a fresh root-UUID check.
+
+Instrumentation script SHA256:
+`37dd77c72fb580d73b6d9e744be9c9ff07410b44abaabb8d8a9ec82271caf0f9`.
+Unit SHA256:
+`7640ed4c824eaa30bbc87f9f0c162bc52a7fd2d117a2097ef7a4108f0b2bfa80`.
+Staging and recovery logs:
+`artifacts/logs/a733-watchdog-failed-trial-staging-20261007.log` and
+`artifacts/logs/a733-watchdog-failed-trial-recovery-20261007.log`.
+Recovery checks verified exact Image/DTB hashes, zero raw marker, absent
+pending file and volatile override, active 16-second watchdog, and restored
+15-second manager feeding. The temporary unit, enablement symlink, promotion
+condition drop-in, and board-side instrumentation copies were removed; the
+original promotion unit is effective again. The post-cleanup 40-second check
+retained the fallback boot ID, received 20/20 gateway replies with zero loss
+and 1.725 ms average RTT, and ended with association and zero failed services.
+
+Hardware expiry and watchdog-triggered guard fallback are demonstrated. A
+deliberately hard-locked kernel and firmware/kernel hangs before watchdog
+arming remain untested. The guard does not arm the watchdog. The running
+candidate has neither MAGIC_SYSRQ nor LKDTM enabled; no crash-injection module
+or unsafe CPU-lockup instrumentation was deployed. PMIC power-off still
+requires a person able to power the board back on.

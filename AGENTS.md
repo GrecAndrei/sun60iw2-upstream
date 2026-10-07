@@ -33,8 +33,10 @@ repository or describe them as integrated support.
 
 There is no active reproducible Linux patch series. The historical Linux v7.0
 artifacts are isolated under `patches/archive/linux-v7.0/`; `0001-*` has
-malformed hunk counts. Standalone drafts live under `patches/wip/` and are not
-evidence of a complete sequence. `scripts/apply-patches.sh` intentionally
+malformed hunk counts. Standalone drafts and the maintained candidate live
+under `patches/wip/`. The 16-patch `linux-v7.2.9/` export has exact-tree clean
+replay coverage, but is not an active/hardware-validated series. Use its export
+and check scripts; preserve the separate AIC8800 drafts. `scripts/apply-patches.sh` intentionally
 refuses the old implicit application behavior.
 
 The current migration/integration target is `../../kernels/a733-v7.2.9/` on
@@ -102,5 +104,13 @@ in active guidance.
 
 ## Git
 
-Work on a feature branch and do not push directly to `main`. Preserve existing
-worktree changes unless the user explicitly asks to replace them.
+Proactively make local Git commits at coherent, validated checkpoints without
+waiting for the owner to ask. Use focused subsystem-prefixed subjects; separate
+source/generated changes, patch exports, evidence docs, and temporary debugging.
+Stage only work you own, preserve unrelated changes, and never commit secrets or
+large local artifacts. Do not conceal failed validation; record genuine limits.
+Keep the maintained WIP `.patch` exports synchronized with integration changes,
+record their exact base/tip, and verify clean application before claiming they
+are reproducible. Do not label a series active without required hardware evidence.
+Commit from the relevant worktree, not the workspace root. Work on a feature
+branch; never push unless explicitly requested.

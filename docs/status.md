@@ -55,7 +55,7 @@ The active `.config` is local build state. Reproducible integration depends on t
 
 ## Integration build artifacts (`a733-v7.2.9`)
 
-- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: missing
+- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: 11,907,584 bytes; modified 2026-10-07T22:43+03:00
 - `kernels/a733-v7.2.9/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 20,012 bytes; modified 2026-10-07T22:34+03:00
 
 ## Debug build artifacts (experimental)

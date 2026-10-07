@@ -37,9 +37,12 @@ malformed hunk counts. Standalone drafts live under `patches/wip/` and are not
 evidence of a complete sequence. `scripts/apply-patches.sh` intentionally
 refuses the old implicit application behavior.
 
-The currently integrated reference is `../../kernels/a733-v7.1.3/` on
-`debug/a733-v7.1.3`, whose committed v7.1.3 baseline starts at `9568f851f`.
-Use it for comparison and integration builds. Create a future active series
+The current migration/integration target is `../../kernels/a733-v7.2.9/` on
+`debug/a733-v7.2.9`, based on the signed stable tag `v7.2.9`. The net port
+checkpoint is `a77404314`; host checks do not establish hardware success.
+Preserve `../../kernels/a733-v7.1.3/` and its hashed, hardware-proven boot bundles
+as fallback. The board remains on 7.1.3 until guarded 7.2.9 testing passes.
+Use the new tree for integration builds. Create a future active series
 only after regenerating the *entire* sequence from a clean target release and
 verifying apply, build, and hardware evidence. Keep that work separate from
 the AIC8800 skeleton.

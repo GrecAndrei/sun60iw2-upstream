@@ -20,8 +20,10 @@ binding/data/generator output together and run factory validation.
 
 The source repository is separate from local kernel trees:
 
-- `../../kernels/a733-v7.1.3/` is the primary integration build and flash
-  target for Orange Pi 4 Pro bring-up (Wi-Fi, thermals, systemd rootfs).
+- `../../kernels/a733-v7.2.9/` is the migration/integration target; hardware
+  validation is pending. Preserve `../../kernels/a733-v7.1.3/` and its proven
+  Wi-Fi/watchdog/OTA boot bundles as fallback; do not infer board safety from
+  host compilation.
 - `../../kernels/mainline-v7/` is the mainline v7.0 comparison / export tree.
   Its preserved changes are not a current patch baseline.
 - `../../kernels/a733-debug/` is a detached experimental worktree. Do not

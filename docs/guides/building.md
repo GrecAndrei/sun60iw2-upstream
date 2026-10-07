@@ -13,23 +13,24 @@ python3 scripts/validate-factory.py
 There is no active reproducible patch series. `scripts/apply-patches.sh`
 intentionally refuses the historical implicit series; use `--list` only to
 inspect the archived/WIP inventory. The current integration reference is the
-existing Linux v7.1.3 tree:
+Linux v7.2.9 migration tree. Its hardware validation is pending; retain the
+proven 7.1.3 tree and immutable Image/DTB/module bundles for guarded rollback:
 
 Install the repository-owned defconfigs before configuring the integration
 checkout; its copies may lag source changes:
 
 ```bash
 install -m 0644 configs/sun60iw2*_defconfig \
-  ../../kernels/a733-v7.1.3/arch/arm64/configs/
+  ../../kernels/a733-v7.2.9/arch/arm64/configs/
 # Record this value with the build; dirty revisions alone are not unique.
 trial_version=-a733-trial-$(date -u +%Y%m%dT%H%M%S)
-make -C ../../kernels/a733-v7.1.3 \
+make -C ../../kernels/a733-v7.2.9 \
   ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$trial_version" \
   sun60iw2_defconfig
-make -C ../../kernels/a733-v7.1.3 \
+make -C ../../kernels/a733-v7.2.9 \
   ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$trial_version" -j"$(nproc)" \
   Image dtbs modules
-python3 scripts/check-a733-build.py ../../kernels/a733-v7.1.3
+python3 scripts/check-a733-build.py ../../kernels/a733-v7.2.9
 ```
 
 Expected outputs are `arch/arm64/boot/Image` and

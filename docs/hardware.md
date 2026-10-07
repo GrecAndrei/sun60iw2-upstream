@@ -9,7 +9,8 @@ electrical presence, enumeration, or runtime success — pair it with
 - Base SoC DTSI: `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
 - CPU OPP tables: `arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi`
 - Board DTS: `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
-- Integration kernel: `../../kernels/a733-v7.1.3/`
+- Migration/integration kernel: `../../kernels/a733-v7.2.9/` (hardware pending)
+- Hardware-proven fallback: `../../kernels/a733-v7.1.3/` and captured boot bundles
 - Debug worktree (experimental only): `../../kernels/a733-debug/`
 
 The generated [`status.md`](status.md) compares key declarations between the
@@ -60,7 +61,8 @@ this text was written; declarations and Image/DTB build are in tree.
 | Tree | Role |
 |---|---|
 | `projects/sun60iw2-upstream/` | Reviewable source |
-| `kernels/a733-v7.1.3/` | Primary integration build / flash target |
+| `kernels/a733-v7.2.9/` | Migration/integration target; hardware pending |
+| `kernels/a733-v7.1.3/` | Preserved hardware-proven fallback |
 | `kernels/a733-debug/` | Experimental only; not authority for upstream choices |
 
 ## Hardware-validation rule

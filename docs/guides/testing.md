@@ -10,7 +10,7 @@ python3 scripts/validate-factory.py
 python3 scripts/refresh-documentation.py
 python3 scripts/refresh-documentation.py --check
 python3 scripts/test-a733-readiness.py
-python3 scripts/check-a733-build.py ../../kernels/a733-v7.1.3
+python3 scripts/check-a733-build.py ../../kernels/a733-v7.2.9
 ```
 
 For AIC8800, use the export and check scripts only with a Linux tree you allow

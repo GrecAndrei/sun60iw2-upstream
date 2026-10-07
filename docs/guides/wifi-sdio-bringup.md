@@ -1,7 +1,8 @@
 # A733 Wi-Fi SDIO bring-up
 
 Orange Pi 4 Pro soldered AIC8800 on SMHC1 (`mmc1`). Integration tree:
-`kernels/a733-v7.1.3`. Driver and board helpers are documented in
+`kernels/a733-v7.2.9` (hardware validation pending). The proven 7.1.3 boot
+set remains the fallback. Driver and board helpers are documented in
 [`../aic8800.md`](../aic8800.md).
 
 ## Established wiring and software state

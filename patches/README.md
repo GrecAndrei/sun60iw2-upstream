@@ -2,7 +2,9 @@
 
 There is currently **no reproducible active Linux patch series** in this
 repository. The authoritative integration reference is
-`../../../kernels/a733-v7.1.3/` on branch `debug/a733-v7.1.3`.
+`../../../kernels/a733-v7.2.9/` on branch `debug/a733-v7.2.9`, with hardware
+validation pending. The 7.1.3 tree and captured boot bundles remain the proven
+fallback. The migration checkpoint is not a submission-ready series.
 
 ## Layout
 

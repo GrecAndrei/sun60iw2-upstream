@@ -10,7 +10,7 @@ Refresh with `python3 scripts/refresh-documentation.py`; verify with `python3 sc
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-boot-recovery`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.1.3/` | primary integration build (`a733-v7.1.3`) | `debug/a733-v7.1.3` at `92c4720ef`; 0 working-tree change(s) |
+| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; hardware pending) | `debug/a733-v7.2.9` at `a77404314`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `detached` at `028ef9c96`; 18 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | `detached` at `ad299312e`; 20 working-tree change(s) |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |
@@ -32,10 +32,12 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 ## Source/integration synchronization
 
-- Exact file matches: 38
+- Exact file matches: 37
 - Integrated fragment checks: 2
-- Different files: 0
+- Different files: 1
 - Missing integration files: 2
+- Different source/integration files:
+  - `drivers/mmc/host/sunxi-mmc.c`
 - Missing or unapplied files/fragments:
   - `configs/a733-serial-getty-autologin.conf -> arch/arm64/configs/a733-serial-getty-autologin.conf`
   - `configs/a733-systemd-watchdog.conf -> arch/arm64/configs/a733-systemd-watchdog.conf`
@@ -51,10 +53,10 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 The active `.config` is local build state. Reproducible integration depends on the checked-in defconfig, which may lag it.
 
-## Integration build artifacts (`a733-v7.1.3`)
+## Integration build artifacts (`a733-v7.2.9`)
 
-- `kernels/a733-v7.1.3/arch/arm64/boot/Image`: 11,844,096 bytes; modified 2026-10-07T21:42+03:00
-- `kernels/a733-v7.1.3/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 20,012 bytes; modified 2026-10-07T19:56+03:00
+- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: missing
+- `kernels/a733-v7.2.9/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 20,012 bytes; modified 2026-10-07T22:34+03:00
 
 ## Debug build artifacts (experimental)
 
@@ -80,7 +82,7 @@ These rows describe DTS text only. They do not establish driver availability, el
 
 ## Uncommitted integration changes
 
-### Integration `a733-v7.1.3`
+### Integration `a733-v7.2.9`
 - No source or integration changes outside documentation/generated artifacts.
 
 ### Linux v7.0

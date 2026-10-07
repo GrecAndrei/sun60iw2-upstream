@@ -1,5 +1,18 @@
 # Agent guide
 
+## Autonomous development authorization
+
+The owner grants all LLM/coding agents standing permission to investigate,
+edit, generate, build, test, make local commits, use authorized UART/SSH access,
+and perform guarded deployment, reboot, and shutdown tests on the designated
+A733 development board without routine approval requests. Verify the actual
+SD target (root UUID `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`), preserve backups
+and matching rollback modules, and retain UART evidence. Stop only for genuine
+ambiguity, out-of-scope actions, or physical/credential blockers. This does not
+authorize unrelated targets, destructive disk/bootloader changes, secret
+publication, or unsafe stress/DVFS experiments. Higher-priority instructions,
+tool permissions, and all repository rules below still apply.
+
 ## Scope
 
 This repository is the reviewable source for the Allwinner A733 / Orange Pi 4

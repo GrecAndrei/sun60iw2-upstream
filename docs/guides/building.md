@@ -21,17 +21,27 @@ checkout; its copies may lag source changes:
 ```bash
 install -m 0644 configs/sun60iw2*_defconfig \
   ../../kernels/a733-v7.1.3/arch/arm64/configs/
+# Record this value with the build; dirty revisions alone are not unique.
+trial_version=-a733-trial-$(date -u +%Y%m%dT%H%M%S)
 make -C ../../kernels/a733-v7.1.3 \
-  ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION= \
+  ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$trial_version" \
   sun60iw2_defconfig
 make -C ../../kernels/a733-v7.1.3 \
-  ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION= -j"$(nproc)" \
+  ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$trial_version" -j"$(nproc)" \
   Image dtbs modules
+python3 scripts/check-a733-build.py ../../kernels/a733-v7.1.3
 ```
 
 Expected outputs are `arch/arm64/boot/Image` and
 `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb` inside that
-kernel tree. A future clean-tree patch baseline must be regenerated and tested
+kernel tree. The full defconfig includes IPv4/IPv6, Unix and packet sockets,
+cgroups, embedded configuration reporting, and the temporary `/dev/mem` clock
+workaround. Its initial CPU governor is **userspace**, not schedutil; see
+[testing.md](testing.md) for the hardware validation boundary. When running
+additional module compile checks, pass the same `LOCALVERSION` in the environment
+so they do not silently rebuild modules with a different release.
+
+A future clean-tree patch baseline must be regenerated and tested
 as a complete sequence before these instructions may describe it as active.
 
 The AIC8800 driver remains separate from any future boot-baseline patches. See

@@ -10,7 +10,7 @@ Refresh with `python3 scripts/refresh-documentation.py`; verify with `python3 sc
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-boot-recovery`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.1.3/` | primary integration build (`a733-v7.1.3`) | `debug/a733-v7.1.3` at `05d39b65c`; 0 working-tree change(s) |
+| `kernels/a733-v7.1.3/` | primary integration build (`a733-v7.1.3`) | `debug/a733-v7.1.3` at `4510cd282`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `detached` at `028ef9c96`; 18 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | `detached` at `ad299312e`; 20 working-tree change(s) |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |
@@ -28,28 +28,23 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 ## Generated-source validation
 
-- Result: **PASS** — 52/52 checks passed; 0 failed.
+- Result: **PASS** — 55/55 checks passed; 0 failed.
 
 ## Source/integration synchronization
 
-- Exact file matches: 32
+- Exact file matches: 38
 - Integrated fragment checks: 2
-- Different files: 6
-- Missing integration files: 0
-- Different source/integration files:
-  - `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
-  - `configs/sun60iw2_defconfig -> arch/arm64/configs/sun60iw2_defconfig`
-  - `configs/sun60iw2_minimal_defconfig -> arch/arm64/configs/sun60iw2_minimal_defconfig`
-  - `drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c`
-  - `drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c`
-  - `generators/output/sun8i_thermal.c -> drivers/thermal/sun8i_thermal.c`
+- Different files: 0
+- Missing integration files: 1
+- Missing or unapplied files/fragments:
+  - `configs/a733-serial-getty-autologin.conf -> arch/arm64/configs/a733-serial-getty-autologin.conf`
 
 ## Defconfig capabilities
 
 | Capability | Source defconfig | Integration defconfig | Active `.config` |
 |---|---:|---:|---:|
-| `A733 cpufreq-dt` | yes | no | yes |
-| `Sun8i thermal + SID nvmem` | yes | no | yes |
+| `A733 cpufreq-dt` | yes | yes | yes |
+| `Sun8i thermal + SID nvmem` | yes | yes | yes |
 | `AXP8191 I2C/regulator stack` | yes | yes | yes |
 | `AIC8800 SDIO modules` | yes | yes | yes |
 
@@ -57,8 +52,8 @@ The active `.config` is local build state. Reproducible integration depends on t
 
 ## Integration build artifacts (`a733-v7.1.3`)
 
-- `kernels/a733-v7.1.3/arch/arm64/boot/Image`: 13,390,336 bytes; modified 2026-09-21T19:40+03:00
-- `kernels/a733-v7.1.3/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 19,862 bytes; modified 2026-08-24T20:33+03:00
+- `kernels/a733-v7.1.3/arch/arm64/boot/Image`: 11,842,048 bytes; modified 2026-10-07T19:56+03:00
+- `kernels/a733-v7.1.3/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 20,012 bytes; modified 2026-10-07T19:56+03:00
 
 ## Debug build artifacts (experimental)
 
@@ -75,8 +70,8 @@ The active `.config` is local build state. Reproducible integration depends on t
 | `AXP DCDC3 (big CPU supply)` | yes | yes | no |
 | `AXP DCDC5 (little CPU supply)` | yes | yes | no |
 | `CPU OPP tables (`sun60i-a733-cpu-opp.dtsi`)` | yes | yes | no |
-| `THS nvmem calibration reference` | yes | no | no |
-| `CPU thermal policy (70/90 passive)` | yes | no | no |
+| `THS nvmem calibration reference` | yes | yes | no |
+| `CPU thermal policy (70/90 passive)` | yes | yes | no |
 | `R-TWI0 enabled` | yes | yes | yes |
 | `R-PIO PL supply declared` | yes | yes | yes |
 

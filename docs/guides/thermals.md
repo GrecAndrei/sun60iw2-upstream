@@ -35,6 +35,19 @@ vendor idle/skin sensors 5–7.
 | `cpu-b-thermal` | THS 0 | same | 110 °C | cpu6–7 |
 | ddr / npu / gpu | 1 / 2 / 4 | — | 110 °C | none yet |
 
+## Calibration and transition safety
+
+A733 calibration is mandatory: the generated driver rejects missing/short
+calibration cells, invalid factory data, out-of-range sensor trims, and failed
+calibration writes. It does not silently advertise uncalibrated sensors as
+validated protection. These are software error-path checks; the calibration
+formula and actual sensor readings still require exact-image/UART evidence.
+
+The full defconfig initially selects the **userspace** governor. Validate both
+policies and idle temperature readings before enabling automatic governors or
+stress tests. Policy bounds and thermal cooling can still request transitions;
+this setting is not a guarantee that firmware clocks remain untouched.
+
 ## Board check after flash
 
 ```sh

@@ -117,7 +117,8 @@ Promotion checks the trial checksums and installed module hashes, then syncs the
 normal Image/DTB pair **before** clearing the raw guard. A rollback boot restores
 the retained pair before clearing the guard, including after an interrupted
 promotion. The guard selects rollback on the **next reset**; it is not a watchdog.
-A hung kernel still requires a supervised manual reset.
+Without a separately armed and validated watchdog, a hung kernel still requires
+a supervised manual reset.
 
 For the next attempt, retain UART access and verify login, SD root, Wi-Fi,
 rollback, and clean shutdown first. The default userspace CPU governor avoids
@@ -125,6 +126,28 @@ automatic schedutil scaling, but policy limits and thermal cooling can still
 change frequency. Do not stress the CPUs or switch governors until two valid
 cpufreq policies, calibrated plausible temperatures, and regulator readings have
 been captured. Static checks do not establish safe DVFS transitions or power-off.
+
+### Development watchdog tests
+
+With the exact watchdog-enabled Image/DTB and matching modules validated, use
+`tools/a733-watchdog-expiry.py --expire --timeout 16` **on the board** for a
+controlled timer expiry. This is an explicit reset test: sync first, preserve
+a coherent backup, and capture UART throughout. The helper refuses the wrong
+root UUID, pending OTA trials, systemd ownership, active state, and nowayout.
+It leaves the fd open and withholds heartbeats; if the timer does not reset the
+board, it attempts disarm and reports failure. SSH disconnection alone is not
+proof: verify a fresh UART boot, changed boot ID, root UUID, and recovered health.
+
+For normal operation, the opt-in `configs/a733-systemd-watchdog.conf` belongs
+at `/etc/systemd/system.conf.d/60-a733-watchdog.conf`. Back up any existing file,
+verify the installed hash, and run `systemctl daemon-reexec`. Check manager
+properties and `/sys/class/watchdog/watchdog0/{state,timeout}`; observe an
+unchanged boot ID over several intervals, then verify persistence across reboot.
+The requested 15-second runtime timeout rounds to 16 seconds on this hardware.
+It does not cover firmware or early kernel boot before PID 1 arms the device.
+Do not infer hard-lock or watchdog/OTA-fallback validation from a fed runtime
+soak or a standalone expiry test. Dated results and limitations are in the
+[recovery follow-up](../archive/2026-10-07-recovery-followup.md).
 
 Every hardware result must identify:
 

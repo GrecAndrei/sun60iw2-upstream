@@ -13,6 +13,7 @@ import zlib
 from pathlib import Path
 
 DTB = "sun60i-a733-orangepi-4-pro.dtb"
+MODULE_METADATA = ("modules.order", "modules.builtin", "modules.builtin.modinfo")
 REQUIRED_CONFIG = {
     "CONFIG_ARCH_SUNXI=y", "CONFIG_SMP=y", "CONFIG_MODULE_UNLOAD=y",
     "CONFIG_CGROUPS=y", "CONFIG_INET=y",
@@ -113,10 +114,19 @@ def validate(kernel):
         for module in modules]
     if len(set(vermagic)) != 1 or vermagic[0] != image_vermagic(image_data):
         raise ValueError("Image/modules or module-pair vermagic mismatch")
+    metadata = [kernel / name for name in MODULE_METADATA]
+    for path in metadata:
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"missing or empty module metadata: {path.name}")
+    order = (kernel / "modules.order").read_text().splitlines()
+    for module in modules:
+        if not any(Path(entry).suffix in (".o", ".ko") and
+                   Path(entry).with_suffix(".ko").name == module.name for entry in order):
+            raise ValueError(f"modules.order omits {module.name}")
     return {"release": release, "vermagic": vermagic[0],
             "sha256": {str(path.relative_to(kernel)):
                        hashlib.sha256(path.read_bytes()).hexdigest()
-                       for path in [image, dtb, *modules]}}
+                       for path in [image, dtb, *modules, *metadata]}}
 
 
 def main():

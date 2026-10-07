@@ -18,6 +18,7 @@ REBOOT=0
 BUILD=0
 SELF_TEST=0
 ROLLBACK_MODULE_DIR=
+ROLLBACK_METADATA_DIR=
 
 usage() {
 	cat <<'EOF'
@@ -35,6 +36,7 @@ Options:
   --build           Build Image/DTBs and regenerate+build the AIC8800 modules
   --self-test        Trial-boot the current known-good Image/DTB
   --rollback-modules DIR  Supply the AIC8800 pair matching /boot/Image
+  --rollback-metadata DIR Supply original rollback module-index input files
   --reboot          Reboot after a successful install
   -h, --help        Show this help
 
@@ -63,6 +65,11 @@ while (($#)); do
 	--rollback-modules)
 		(($# >= 2)) || { echo "--rollback-modules needs a path" >&2; exit 2; }
 		ROLLBACK_MODULE_DIR=$2
+		shift 2
+		;;
+	--rollback-metadata)
+		(($# >= 2)) || { echo "--rollback-metadata needs a path" >&2; exit 2; }
+		ROLLBACK_METADATA_DIR=$2
 		shift 2
 		;;
 	--build)
@@ -152,6 +159,10 @@ SSH=(ssh -i "$IDENTITY_FILE" -o IdentitiesOnly=yes -p "$PORT" \
 SCP=(scp -i "$IDENTITY_FILE" -o IdentitiesOnly=yes -P "$PORT" \
 	-o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
 TARGET=$USER@$HOST
+"${SSH[@]}" "$TARGET" 'test "$(findmnt -n -o UUID /)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf' || {
+	echo "target root UUID is not the authorized A733 development card" >&2
+	exit 1
+}
 REMOTE_STAGE=/tmp/a733-ota-$REL-$$
 LOCAL_STAGE=$(mktemp -d "${TMPDIR:-/tmp}/a733-ota.XXXXXX")
 
@@ -233,6 +244,17 @@ verify_remote "$LOCAL_STAGE/a733-ota-trial.scr"
 "${SCP[@]}" "$LOCAL_STAGE/rollback.vermagic" "$LOCAL_STAGE/rollback.image.sha256" "$TARGET:$REMOTE_STAGE/"
 verify_remote "$LOCAL_STAGE/rollback.vermagic"
 verify_remote "$LOCAL_STAGE/rollback.image.sha256"
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	cp "$KERNEL_DIR/$metadata" "$LOCAL_STAGE/trial-$metadata"
+	"${SCP[@]}" "$LOCAL_STAGE/trial-$metadata" "$TARGET:$REMOTE_STAGE/"
+	verify_remote "$LOCAL_STAGE/trial-$metadata"
+	if [[ -n $ROLLBACK_METADATA_DIR ]]; then
+		[[ -s $ROLLBACK_METADATA_DIR/$metadata ]] || { echo "missing rollback $metadata" >&2; exit 1; }
+		cp "$ROLLBACK_METADATA_DIR/$metadata" "$LOCAL_STAGE/rollback-$metadata"
+		"${SCP[@]}" "$LOCAL_STAGE/rollback-$metadata" "$TARGET:$REMOTE_STAGE/"
+		verify_remote "$LOCAL_STAGE/rollback-$metadata"
+	fi
+done
 
 if [[ -n $ROLLBACK_MODULE_DIR ]]; then
 	for module in aic8800_core.ko aic8800_sdio.ko; do
@@ -299,6 +321,10 @@ fi
 }
 
 # Check rollback pairing before modifying any boot or module files.
+[ "$(findmnt -n -o UUID /)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf ] || {
+	echo "target root UUID is not the authorized A733 development card" >&2
+	exit 1
+}
 [ "$(findmnt -nro SOURCE /)" = /dev/mmcblk0p1 ] || {
 	echo "root filesystem is not /dev/mmcblk0p1" >&2; exit 1;
 }
@@ -347,6 +373,20 @@ done
 	echo "Wi-Fi firmware or regulatory.db is missing" >&2; exit 1;
 }
 
+# Snapshot retained metadata before any module or boot changes. Fail closed
+# rather than creating empty builtin lists or silently omitting module indexes.
+mkdir -p "$stage/rollback-metadata"
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	[ -s "$stage/trial-$metadata" ] || { echo "new build lacks $metadata" >&2; exit 1; }
+	metadata_source=/lib/modules/$rollback_release/$metadata
+	[ ! -f "$stage/rollback-$metadata" ] || metadata_source=$stage/rollback-$metadata
+	[ -s "$metadata_source" ] || {
+		echo "rollback lacks $metadata; supply --rollback-metadata from its original build" >&2; exit 1;
+	}
+	cp "$metadata_source" "$stage/rollback-metadata/$metadata"
+	cmp -s "$metadata_source" "$stage/rollback-metadata/$metadata" || exit 1
+done
+
 # Snapshot selected rollback modules before replacing any installed pair.
 mkdir -p "$stage/rollback-modules"
 cp "$rollback_core" "$stage/rollback-modules/aic8800_core.ko"
@@ -389,6 +429,30 @@ install_atomic "$stage/a733-ota-commit.service" /etc/systemd/system/a733-ota-com
 systemctl daemon-reload
 systemctl enable a733-ota-commit.service
 
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	for flavor in rollback trial; do
+		if [ "$flavor" = trial ]; then
+			[ "$self_test" != 1 ] || continue
+			metadata_source=$stage/trial-$metadata
+			metadata_release=$release
+		else
+			metadata_source=$stage/rollback-metadata/$metadata
+			metadata_release=$rollback_release
+		fi
+		if [ "$metadata" = modules.order ]; then
+			awk '{ sub(/\.o$/, ".ko"); if ($0 !~ /^kernel\//) $0 = "kernel/" $0; print }' "$metadata_source" > "$stage/$flavor.modules.order"
+			metadata_source=$stage/$flavor.modules.order
+		fi
+		install_atomic "$metadata_source" "/lib/modules/$metadata_release/$metadata"
+	done
+done
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	for flavor in rollback trial; do
+		if [ "$flavor" = trial ]; then metadata_release=$trial_release; else metadata_release=$rollback_release; fi
+		hash=$(sha256sum "/lib/modules/$metadata_release/$metadata" | awk '{print $1}')
+		printf '%s_%s_sha256=%s\n' "$flavor" "$metadata" "$hash" >> "$ota/trial/manifest.txt"
+	done
+done
 if command -v depmod >/dev/null 2>&1; then
 	depmod -a "$rollback_release"
 	[ "$self_test" = 1 ] || depmod -a "$release"

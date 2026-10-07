@@ -25,6 +25,11 @@ while [ "$i" -lt 25 ]; do
 	i=$((i + 1))
 done
 modprobe cfg80211 2>/dev/null || true
+# Builtin cfg80211 requests regulatory.db before the real rootfs is mounted.
+# Retry from userspace without selecting a country or bypassing signatures.
+if command -v iw >/dev/null 2>&1 && [ -s /lib/firmware/regulatory.db ]; then
+	iw reg reload || klog "WARNING: regulatory database reload failed"
+fi
 if ! lsmod 2>/dev/null | grep -q '^aic8800_sdio'; then
 	if [ -n "$MODDIR" ]; then
 		# The card can retain an older duplicate in its normal kernel module
@@ -43,11 +48,11 @@ fi
 i=0
 while [ "$i" -lt 30 ]; do
 	if [ -d /sys/class/net/wlan0 ]; then
-		# The high SDIO clock is safe once runtime firmware has brought wlan0
-		# into existence. Do not perform this write during MMC enumeration.
+		# Prefer the kernel-managed SDIO clock. Retain the guarded workaround
+		# only for older kernels, after runtime firmware has exposed wlan0.
 		if [ -x /usr/local/sbin/a733-sdio-clock.sh ]; then
 			/usr/local/sbin/a733-sdio-clock.sh ||
-				klog "WARNING: retained conservative SMHC1 clock"
+				klog "WARNING: clock override skipped; retaining kernel/firmware timing"
 		fi
 		ip link set wlan0 up 2>/dev/null || true
 		klog "wlan0 UP"

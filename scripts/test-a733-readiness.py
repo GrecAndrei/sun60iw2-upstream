@@ -29,6 +29,15 @@ def executable(path, text):
     path.chmod(0o755)
 
 
+def write_metadata(directory, label):
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "modules.order").write_text(
+        "drivers/net/wireless/aicsemi/aic8800/aic8800_core.o\n"
+        "drivers/net/wireless/aicsemi/aic8800/aic8800_sdio.o\n")
+    (directory / "modules.builtin").write_text(f"kernel/drivers/{label}.ko\n")
+    (directory / "modules.builtin.modinfo").write_bytes(f"{label}.alias=test\0".encode())
+
+
 def load_checker():
     spec = importlib.util.spec_from_file_location("check_build", ROOT / "scripts/check-a733-build.py")
     module = importlib.util.module_from_spec(spec)
@@ -117,6 +126,47 @@ return 0;
             self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class SdioClockTests(unittest.TestCase):
+    def run_helper(self, rate=None, register="0x80000000"):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            state = base / "register"
+            state.write_text(register)
+            ios = base / "ios"
+            if rate is not None:
+                ios.write_text(f"actual clock:\t{rate} Hz\n")
+            devmem = base / "devmem"
+            executable(devmem, f'''#!/bin/sh
+if [ "$#" = 3 ]; then printf '%s' "$3" > '{state}'; else cat '{state}'; fi
+''')
+            result = subprocess.run(["sh", str(ROOT / "scripts/a733-sdio-clock.sh")],
+                                    env={**os.environ, "DEVMEM": str(devmem),
+                                         "A733_SDIO_IOS": str(ios)},
+                                    capture_output=True, text=True, timeout=5)
+            return result, state.read_text()
+
+    def test_native_clock_does_not_touch_register(self):
+        result, register = self.run_helper(rate=46153845, register="0x82000002")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(register, "0x82000002")
+        self.assertIn("no register override", result.stdout)
+
+    def test_legacy_known_clock_is_updated(self):
+        result, register = self.run_helper(rate=12000000)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(register, "0x81000003")
+
+    def test_unexpected_register_remains_untouched(self):
+        result, register = self.run_helper(register="0x82000002")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(register, "0x82000002")
+
+    def test_malformed_rate_does_not_bypass_register_guard(self):
+        result, register = self.run_helper(rate="invalid", register="0x82000002")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(register, "0x82000002")
+
+
 class BuildSetTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -135,6 +185,7 @@ class BuildSetTests(unittest.TestCase):
         self.dtb = self.kernel / f"arch/arm64/boot/dts/allwinner/{DTB}"
         self.dtb.write_bytes(bytes.fromhex("d00dfeed00000028") + b"\0" * 32)
         self.checker = load_checker()
+        write_metadata(self.kernel, "trial")
         self.set_config("\n".join(sorted(self.checker.REQUIRED_CONFIG)) + "\n")
         self.magic = [RELEASE + " SMP mod_unload aarch64", RELEASE + " SMP mod_unload aarch64"]
 
@@ -158,6 +209,21 @@ class BuildSetTests(unittest.TestCase):
 
     def test_coherent_set(self):
         self.assertEqual(self.validate()["release"], RELEASE)
+
+    def test_installed_module_order_is_also_accepted(self):
+        order = self.kernel / "modules.order"
+        order.write_text(order.read_text().replace(".o\n", ".ko\n"))
+        self.validate()
+
+    def test_missing_module_metadata_is_rejected(self):
+        (self.kernel / "modules.builtin.modinfo").unlink()
+        with self.assertRaises(ValueError):
+            self.validate()
+
+    def test_module_order_must_include_both_modules(self):
+        (self.kernel / "modules.order").write_text("drivers/aic8800_core.ko\n")
+        with self.assertRaises(ValueError):
+            self.validate()
 
     def test_wrong_image_release(self):
         self.image.write_bytes(self.image.read_bytes().replace(RELEASE.encode(), b"7.1.3-old"))
@@ -370,6 +436,9 @@ class OfflineInstallerFixture:
             path = self.kernel / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
+        write_metadata(self.kernel, "trial")
+        self.old_metadata = self.rootfs / "lib/modules/7.1.3-rollback"
+        write_metadata(self.old_metadata, "rollback")
         self.rollback = self.base / "rollback-modules"
         self.rollback.mkdir()
         for name in ("core", "sdio"):
@@ -432,6 +501,25 @@ esac
             return disk.read(4)
 
 class OfflineInstallerTests(OfflineInstallerFixture, unittest.TestCase):
+    def test_missing_rollback_metadata_refused_before_writes(self):
+        (self.old_metadata / "modules.builtin").unlink()
+        before = self.snapshot()
+        result = self.install(check_only=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rollback lacks modules.builtin", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+        self.assertEqual(self.marker(), b"\0" * 4)
+
+    def test_module_metadata_installed_for_both_releases(self):
+        result = self.install(check_only=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for release, label in [(RELEASE, "trial"), ("7.1.3-rollback", "rollback")]:
+            target = self.rootfs / "lib/modules" / release
+            self.assertEqual((target / "modules.builtin").read_text(), f"kernel/drivers/{label}.ko\n")
+            self.assertTrue((target / "modules.builtin.modinfo").read_bytes().startswith(label.encode()))
+            self.assertTrue(all(line.startswith("kernel/") and line.endswith(".ko")
+                                for line in (target / "modules.order").read_text().splitlines()))
+
     def test_equal_rollback_pair_flags_must_match_retained_image(self):
         source = self.script.read_text().replace(
             "printf '7.1.3-rollback SMP aarch64\\n'",
@@ -509,6 +597,10 @@ class RemoteTransactionTests(OfflineInstallerFixture, unittest.TestCase):
             "aic8800_sdio.ko": self.kernel / "drivers/net/wireless/aicsemi/aic8800/aic8800_sdio.ko",
         }.items():
             (stage / name).write_bytes(origin.read_bytes())
+        for metadata in ("modules.order", "modules.builtin", "modules.builtin.modinfo"):
+            origin = self.kernel / metadata
+            if origin.exists():
+                (stage / f"trial-{metadata}").write_bytes(origin.read_bytes())
         (stage / "rollback.vermagic").write_text(expected_magic + "\n")
         (stage / "rollback.image.sha256").write_text(
             ("0" * 64 if stale_image else digest(self.boot / "Image")) + "\n")
@@ -535,7 +627,12 @@ class RemoteTransactionTests(OfflineInstallerFixture, unittest.TestCase):
                                 f"marker_partition={self.base / 'start'}")
         (self.rootfs / "usr/local/sbin").mkdir(parents=True, exist_ok=True)
         (self.rootfs / "etc/systemd/system").mkdir(parents=True, exist_ok=True)
-        executable(self.bin / "findmnt", '#!/bin/sh\necho /dev/mmcblk0p1\n')
+        executable(self.bin / "findmnt", '''#!/bin/sh
+case "$*" in
+*UUID*) echo "${TEST_ROOT_UUID:-6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf}" ;;
+*) echo /dev/mmcblk0p1 ;;
+esac
+''')
         executable(self.bin / "modinfo", f'''#!/bin/sh
 case "$*" in *7.1.3-rollback*|*rollback-aic8800*) echo '7.1.3-rollback SMP aarch64' ;;
 *) echo '{RELEASE} SMP aarch64' ;; esac
@@ -552,6 +649,32 @@ exec /usr/bin/dd "$@"
         return subprocess.run(["sh", str(transaction), str(stage), RELEASE, "0",
                                "1" if self_test else "0"], env={**self.env, **environment},
                               capture_output=True, text=True, timeout=15)
+
+    def test_missing_rollback_metadata_refused_before_writes(self):
+        (self.old_metadata / "modules.builtin.modinfo").unlink()
+        before = self.snapshot()
+        result = self.run_remote()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rollback lacks modules.builtin.modinfo", result.stderr)
+        self.assertEqual(self.marker(), b"\0" * 4)
+        self.assertEqual((self.boot / "Image").read_bytes(), b"Linux version 7.1.3-rollback (test)\0")
+
+    def test_module_metadata_installed_for_both_releases(self):
+        result = self.run_remote()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for release, label in [(RELEASE, "trial"), ("7.1.3-rollback", "rollback")]:
+            target = self.rootfs / "lib/modules" / release
+            self.assertEqual((target / "modules.builtin").read_text(), f"kernel/drivers/{label}.ko\n")
+            self.assertTrue((target / "modules.builtin.modinfo").read_bytes().startswith(label.encode()))
+            self.assertTrue(all(line.startswith("kernel/") and line.endswith(".ko")
+                                for line in (target / "modules.order").read_text().splitlines()))
+
+    def test_wrong_root_uuid_is_refused(self):
+        result = self.run_remote(TEST_ROOT_UUID="wrong-card")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("target root UUID", result.stderr)
+        self.assertEqual(self.marker(), b"\0" * 4)
+        self.assertEqual((self.boot / "Image").read_bytes(), b"Linux version 7.1.3-rollback (test)\0")
 
     def test_selftest_retains_actual_rollback_modules(self):
         result = self.run_remote(self_test=True)

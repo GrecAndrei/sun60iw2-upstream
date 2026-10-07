@@ -3,15 +3,15 @@
 #
 # Apply the A733 SMHC1 clock setting after the AIC8800 runtime driver exists.
 #
-# The generated CCU model currently cannot resolve pll-ref during early boot,
-# leaving SMHC1 on sys24M (12 MHz effective SDIO in 2x timing mode). The
-# peripheral PLL is already configured by firmware. Switching SMHC1 to its
-# 400 MHz output with a /4 module divider gives the requested 100 MHz module
-# clock (50 MHz effective SDIO) without touching the PLL configuration.
+# Older kernels left SMHC1 on sys24M (12 MHz effective SDIO). Prefer the
+# kernel-managed clock when debugfs confirms a usable SDIO rate; do not
+# override a working CCU configuration. The guarded legacy workaround below
+# accepts only its original known register value.
 
 set -eu
 
 DEVMEM=${DEVMEM:-/usr/bin/devmem}
+SDIO_IOS=${A733_SDIO_IOS:-/sys/kernel/debug/mmc1/ios}
 REG=0x02002d10
 DEFAULT=0x80000000
 TARGET=0x81000003
@@ -21,6 +21,19 @@ log()
 	echo "a733-sdio-clock: $*" > /dev/kmsg 2>/dev/null || true
 	echo "a733-sdio-clock: $*"
 }
+
+if [ -r "$SDIO_IOS" ]; then
+	actual_hz=$(awk '$1 == "actual" && $2 == "clock:" { print $3; exit }' "$SDIO_IOS")
+	case "$actual_hz" in
+	''|*[!0-9]*) ;;
+	*)
+		if [ "$actual_hz" -ge 25000000 ]; then
+			log "using kernel-managed SDIO clock $actual_hz Hz; no register override"
+			exit 0
+		fi
+		;;
+	esac
+fi
 
 [ -x "$DEVMEM" ] || {
 	log "missing devmem at $DEVMEM"

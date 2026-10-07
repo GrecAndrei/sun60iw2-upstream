@@ -17,7 +17,7 @@ before every command that uses `sudo`.
   patch boundaries, and tracked-output rules.
 - `validate-factory.py` — deterministic CCU/pinctrl/thermal factory validation.
 - `check-a733-build.py` — read-only Image/DTB/module release, embedded config,
-  required boot features, calibration wiring, and hash validation.
+  required boot features, calibration wiring, module-index inputs, and hashes.
 - `test-a733-readiness.py` — hermetic deployment/promotion/rollback, artifact,
   generator, calibration error-path, and pseudo-terminal UART regressions;
   never accesses the real board or card.
@@ -58,6 +58,10 @@ before every command that uses `sudo`.
   trial on an explicitly supplied mounted SD root and whole-device path.
   `--check-only` is read-only preflight (temporary host files only), including
   rollback pairing and firmware checks; a read-only rootfs mount is allowed.
+  Both OTA installers copy matching `modules.order`, `modules.builtin`, and
+  `modules.builtin.modinfo` before depmod. Retained metadata is snapshotted
+  from the installed rollback release; use `--rollback-metadata DIR` to supply
+  its original build/install metadata if missing. Empty stubs are rejected.
 - `a733-wifi-healthcheck.sh` — check association, routing, SDIO state, and fatal
   transport counters.
 - `install-aic8800-modules.sh` — **Board write**; install Image, DTB, modules,

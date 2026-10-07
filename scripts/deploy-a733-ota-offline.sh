@@ -14,6 +14,7 @@ DISK=
 CHECK_ONLY=0
 EXPECTED_UUID=6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf
 ROLLBACK_MODULE_DIR=${A733_ROLLBACK_MODULE_DIR:-}
+ROLLBACK_METADATA_DIR=${A733_ROLLBACK_METADATA_DIR:-}
 MARKER_SECTOR=65520
 PARTITION_START=65536
 DTB=sun60i-a733-orangepi-4-pro.dtb
@@ -34,6 +35,8 @@ Options:
                              (default: $EXPECTED_UUID)
   --rollback-modules DIR     Directory containing modules matching /boot/Image
                              (auto-discovered under artifacts/tmp by default)
+  --rollback-metadata DIR    Original rollback modules.order/builtin metadata
+                             (default: retained release's installed directory)
   --check-only               Validate everything without modifying the card
                              (a read-only rootfs mount is allowed)
   -h, --help                 Show this help
@@ -67,6 +70,11 @@ while (($#)); do
 	--rollback-modules)
 		(($# >= 2)) || fail "--rollback-modules needs a directory"
 		ROLLBACK_MODULE_DIR=$2
+		shift 2
+		;;
+	--rollback-metadata)
+		(($# >= 2)) || fail "--rollback-metadata needs a directory"
+		ROLLBACK_METADATA_DIR=$2
 		shift 2
 		;;
 	--check-only)
@@ -226,10 +234,22 @@ fi
 ROLLBACK_MODULE_DIR=$(readlink -e -- "$ROLLBACK_MODULE_DIR") ||
 	fail "rollback module directory does not exist"
 verify_module_pair "$ROLLBACK_MODULE_DIR" "$ROLLBACK_RELEASE" "$ROLLBACK_VERMAGIC"
+ROLLBACK_METADATA_DIR=${ROLLBACK_METADATA_DIR:-"$ROOT_MOUNT/lib/modules/$ROLLBACK_RELEASE"}
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	[[ -s $KERNEL_DIR/$metadata ]] || fail "new build lacks $metadata"
+	[[ -s $ROLLBACK_METADATA_DIR/$metadata ]] ||
+		fail "rollback lacks $metadata; supply --rollback-metadata from its original build"
+done
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/a733-offline-ota.XXXXXX")
 cleanup() { rm -rf "$WORK"; }
 trap cleanup EXIT
+mkdir -p "$WORK/rollback-metadata"
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	cp "$ROLLBACK_METADATA_DIR/$metadata" "$WORK/rollback-metadata/$metadata"
+	cmp -s "$ROLLBACK_METADATA_DIR/$metadata" "$WORK/rollback-metadata/$metadata" ||
+		fail "rollback metadata snapshot failed: $metadata"
+done
 
 CURRENT_BOOTCMD=$WORK/boot.cmd.current
 STAGED_BOOTCMD=$WORK/boot.cmd
@@ -318,6 +338,24 @@ mkdir -p "$ROOT_MOUNT/etc/systemd/system/multi-user.target.wants"
 ln -sfn ../a733-ota-commit.service \
 	"$ROOT_MOUNT/etc/systemd/system/multi-user.target.wants/a733-ota-commit.service"
 
+# Convert build-tree ordering to the installed kernel/ path convention.
+# Builtin lists/modinfo must come from the matching build, never empty stubs.
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	for flavor in trial rollback; do
+		if [[ $flavor == trial ]]; then
+			source=$KERNEL_DIR/$metadata
+			release=$NEW_RELEASE
+		else
+			source=$WORK/rollback-metadata/$metadata
+			release=$ROLLBACK_RELEASE
+		fi
+		if [[ $metadata == modules.order ]]; then
+			awk '{ sub(/\.o$/, ".ko"); if ($0 !~ /^kernel\//) $0 = "kernel/" $0; print }' "$source" > "$WORK/$flavor.modules.order"
+			source=$WORK/$flavor.modules.order
+		fi
+		install_atomic "$source" "$ROOT_MOUNT/lib/modules/$release/$metadata"
+	done
+done
 depmod -b "$ROOT_MOUNT" "$NEW_RELEASE"
 depmod -b "$ROOT_MOUNT" "$ROLLBACK_RELEASE"
 
@@ -332,6 +370,13 @@ trial_dtb_sha256=$(sha256sum "$NEW_DTB" | awk '{print $1}')
 trial_core_sha256=$(sha256sum "$CORE" | awk '{print $1}')
 trial_sdio_sha256=$(sha256sum "$SDIO" | awk '{print $1}')
 EOF
+for metadata in modules.order modules.builtin modules.builtin.modinfo; do
+	for flavor in rollback trial; do
+		if [[ $flavor == trial ]]; then release=$NEW_RELEASE; else release=$ROLLBACK_RELEASE; fi
+		hash=$(sha256sum "$ROOT_MOUNT/lib/modules/$release/$metadata" | awk '{print $1}')
+		printf '%s_%s_sha256=%s\n' "$flavor" "$metadata" "$hash" >> "$WORK/manifest.txt"
+	done
+done
 install_atomic "$WORK/manifest.txt" "$TRIAL/manifest.txt"
 (cd "$TRIAL" && sha256sum Image "$DTB") > "$WORK/SHA256SUMS"
 install_atomic "$WORK/SHA256SUMS" "$TRIAL/SHA256SUMS"

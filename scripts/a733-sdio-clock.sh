@@ -22,6 +22,13 @@ log()
 	echo "a733-sdio-clock: $*"
 }
 
+# The early rootfs Wi-Fi hook may precede systemd's debugfs mount. Make the
+# normal diagnostic view available before considering the legacy override.
+if [ "$SDIO_IOS" = /sys/kernel/debug/mmc1/ios ] && [ ! -r "$SDIO_IOS" ] &&
+   [ -d /sys/kernel/debug ]; then
+	mount -t debugfs -o nosuid,nodev,noexec debugfs /sys/kernel/debug 2>/dev/null || true
+fi
+
 if [ -r "$SDIO_IOS" ]; then
 	actual_hz=$(awk '$1 == "actual" && $2 == "clock:" { print $3; exit }' "$SDIO_IOS")
 	case "$actual_hz" in

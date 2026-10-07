@@ -126,6 +126,59 @@ return 0;
             self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class WatchdogExpiryTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "watchdog_expiry", ROOT / "tools/a733-watchdog-expiry.py")
+        self.helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.helper)
+
+    def test_wrong_uuid_refused_before_device_access(self):
+        with patch.object(self.helper, "command", return_value="wrong-card"), \
+             patch.object(self.helper.os, "open") as opened:
+            with self.assertRaises(ValueError):
+                self.helper.expire(16)
+            opened.assert_not_called()
+
+    def test_invalid_timeout_refused_before_preflight(self):
+        with patch.object(self.helper, "preflight") as preflight:
+            with self.assertRaises(ValueError):
+                self.helper.expire(17)
+            preflight.assert_not_called()
+
+    def test_systemd_owner_refused(self):
+        with patch.object(self.helper, "command", side_effect=[self.helper.ROOT_UUID, "15s"]), \
+             patch.object(self.helper.Path, "exists", return_value=False):
+            with self.assertRaisesRegex(ValueError, "systemd"):
+                self.helper.preflight()
+
+    def test_nowayout_refused(self):
+        with patch.object(self.helper, "command", side_effect=[self.helper.ROOT_UUID, "0"]), \
+             patch.object(self.helper.Path, "exists", return_value=False), \
+             patch.object(self.helper, "read", side_effect=["sunxi-wdt", "1"]):
+            with self.assertRaisesRegex(ValueError, "nowayout"):
+                self.helper.preflight()
+
+    def test_failed_expiry_is_bounded_and_disarmed(self):
+        with patch.object(self.helper, "preflight", return_value={"boot_id": "test"}), \
+             patch.object(self.helper.os, "open", return_value=80), \
+             patch.object(self.helper.fcntl, "ioctl"), \
+             patch.object(self.helper.time, "sleep") as sleep, \
+             patch.object(self.helper, "disarm") as disarm:
+            self.assertEqual(self.helper.expire(16), 1)
+            sleep.assert_called_with(24)
+            disarm.assert_called_once_with(80)
+
+    def test_ioctl_failure_also_disarms(self):
+        with patch.object(self.helper, "preflight", return_value={}), \
+             patch.object(self.helper.os, "open", return_value=80), \
+             patch.object(self.helper.fcntl, "ioctl", side_effect=OSError("ioctl failed")), \
+             patch.object(self.helper, "disarm") as disarm:
+            with self.assertRaises(OSError):
+                self.helper.expire(16)
+            disarm.assert_called_once_with(80)
+
+
 class SdioClockTests(unittest.TestCase):
     def run_helper(self, rate=None, register="0x80000000"):
         with tempfile.TemporaryDirectory() as directory:

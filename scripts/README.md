@@ -79,5 +79,11 @@ commands unless copied to the board:
 - Wi-Fi tests: `wifi-monitor.sh`, `wifi-station.sh`,
   `wifi-inject-probe.py`, `sdio-probe.sh`, `sdio-electrical-checklist.txt`.
 
+- `../tools/a733-watchdog-expiry.py` — **Board write/reset**; explicit `--expire`
+  performs a bounded watchdog timer test on the authorized root UUID only.
+  Refuses pending trials, an active/systemd-owned watchdog, or nowayout; if no
+  reset occurs, attempts disarm and fails rather than deliberately hanging.
+  Confirm recovery with UART and a changed boot ID, not SSH loss alone.
+
 Keep credentials, firmware blobs, captured logs, staged boot files, and rootfs
 content outside this repository under workspace `artifacts/`.

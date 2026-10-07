@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Read-only validation of an A733 Image/DTB/AIC8800 build set."""
+
+import argparse
+import gzip
+import hashlib
+import json
+import re
+import struct
+import subprocess
+import sys
+import zlib
+from pathlib import Path
+
+DTB = "sun60i-a733-orangepi-4-pro.dtb"
+REQUIRED_CONFIG = {
+    "CONFIG_ARCH_SUNXI=y", "CONFIG_SMP=y", "CONFIG_MODULE_UNLOAD=y",
+    "CONFIG_CGROUPS=y", "CONFIG_INET=y",
+    "CONFIG_UNIX=y", "CONFIG_PACKET=y", "CONFIG_DEVTMPFS_MOUNT=y",
+    "CONFIG_EXT4_FS=y", "CONFIG_MMC_SUNXI=y", "CONFIG_PWRSEQ_SIMPLE=y",
+    "CONFIG_SERIAL_8250_CONSOLE=y", "CONFIG_SERIAL_8250_DW=y",
+    "CONFIG_SUN60I_A733_CCU=y", "CONFIG_SUN60I_A733_R_CCU=y",
+    "CONFIG_SUN6I_RTC_CCU=y", "CONFIG_PINCTRL_SUN60I_A733=y",
+    "CONFIG_PINCTRL_SUN60I_A733_R=y", "CONFIG_I2C_SUNXI=y",
+    "CONFIG_MFD_AXP20X_I2C=y", "CONFIG_REGULATOR_AXP20X=y",
+    "CONFIG_CPUFREQ_DT=y", "CONFIG_CPU_THERMAL=y", "CONFIG_SUN8I_THERMAL=y",
+    "CONFIG_NVMEM_SUNXI_SID=y", "CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y",
+    "CONFIG_IKCONFIG=y", "CONFIG_IKCONFIG_PROC=y", "CONFIG_DEVMEM=y",
+    "CONFIG_CFG80211=y", "CONFIG_AIC8800_CORE=m", "CONFIG_AIC8800_SDIO=m",
+}
+
+
+def embedded_config(image):
+    start = 0
+    while True:
+        start = image.find(b"IKCFG_ST", start)
+        if start < 0:
+            raise ValueError("Image has no readable embedded kernel configuration")
+        start += 8
+        end = image.find(b"IKCFG_ED", start)
+        if end >= 0:
+            try:
+                return gzip.decompress(image[start:end]).decode()
+            except (OSError, EOFError, UnicodeError, zlib.error):
+                pass
+
+
+def image_vermagic(image_data):
+    if len(image_data) < 64 or image_data[56:60] != b"ARM\x64":
+        raise ValueError("not an arm64 Linux Image")
+    releases = set(re.findall(rb"Linux version ([^\s\x00]+)", image_data))
+    if len(releases) != 1:
+        raise ValueError("Image has no unambiguous kernel release")
+    release = releases.pop().decode()
+    config = embedded_config(image_data)
+    options = set(config.splitlines())
+    if any(option in options for option in ("CONFIG_RANDSTRUCT_FULL=y", "CONFIG_RANDSTRUCT_PERFORMANCE=y")):
+        raise ValueError("RANDSTRUCT requires the original build seed; cannot infer vermagic")
+    flags = []
+    if "CONFIG_SMP=y" in options:
+        flags.append("SMP")
+    if "CONFIG_PREEMPT_RT=y" in options:
+        flags.append("preempt_rt")
+    elif "CONFIG_PREEMPT_BUILD=y" in options:
+        flags.append("preempt")
+    if "CONFIG_MODULE_UNLOAD=y" in options:
+        flags.append("mod_unload")
+    if "CONFIG_MODVERSIONS=y" in options:
+        raise ValueError("MODVERSIONS requires symbol CRC validation against the original build")
+    return " ".join([release, *flags, "aarch64"])
+
+
+def validate(kernel):
+    release = (kernel / "include/config/kernel.release").read_text().strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.+-]+", release):
+        raise ValueError("invalid kernel release")
+    image = kernel / "arch/arm64/boot/Image"
+    dtb = kernel / "arch/arm64/boot/dts/allwinner" / DTB
+    modules = [kernel / "drivers/net/wireless/aicsemi/aic8800" / name
+               for name in ("aic8800_core.ko", "aic8800_sdio.ko")]
+    image_data = image.read_bytes()
+    if len(image_data) < 64 or image_data[56:60] != b"ARM\x64":
+        raise ValueError("not an arm64 Linux Image")
+    banners = set(re.findall(rb"Linux version ([^\s\x00]+)", image_data))
+    if banners != {release.encode()}:
+        raise ValueError(f"Image release does not match {release}")
+    config = (kernel / ".config").read_text()
+    if embedded_config(image_data).strip() != config.strip():
+        raise ValueError("Image embedded configuration differs from active .config")
+    missing = REQUIRED_CONFIG - set(config.splitlines())
+    if missing:
+        raise ValueError("build lacks required boot/recovery features: " + ", ".join(sorted(missing)))
+    dtb_data = dtb.read_bytes()
+    if len(dtb_data) < 40:
+        raise ValueError("truncated DTB")
+    magic, size = struct.unpack_from(">II", dtb_data)
+    if magic != 0xD00DFEED or size != len(dtb_data):
+        raise ValueError("invalid DTB header/size")
+    compatible = subprocess.check_output(
+        ["fdtget", "-t", "s", str(dtb), "/", "compatible"], text=True).split()
+    if "xunlong,orangepi-4-pro" not in compatible:
+        raise ValueError("DTB is not for Orange Pi 4 Pro")
+    cpu_input = subprocess.check_output(
+        ["fdtget", "-t", "s", str(dtb), "/soc/clock-controller@8870000", "clock-names"], text=True).strip()
+    if cpu_input.split() != ["dcxo", "pll-periph0-2x"]:
+        raise ValueError("CPU PLL DT inputs are incomplete")
+    calibration = subprocess.check_output(
+        ["fdtget", "-t", "x", str(dtb), "/soc/thermal-sensor@2522000", "nvmem-cells"], text=True).strip()
+    if not calibration:
+        raise ValueError("DTB lacks THS calibration reference")
+    vermagic = [subprocess.check_output(
+        ["modinfo", "-F", "vermagic", str(module)], text=True).strip()
+        for module in modules]
+    if len(set(vermagic)) != 1 or vermagic[0] != image_vermagic(image_data):
+        raise ValueError("Image/modules or module-pair vermagic mismatch")
+    return {"release": release, "vermagic": vermagic[0],
+            "sha256": {str(path.relative_to(kernel)):
+                       hashlib.sha256(path.read_bytes()).hexdigest()
+                       for path in [image, dtb, *modules]}}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("kernel", type=Path, nargs="?")
+    parser.add_argument("--image", type=Path, help="retained arm64 Image to inspect")
+    parser.add_argument("--vermagic-only", action="store_true", help="infer full vermagic from embedded config")
+    args = parser.parse_args()
+    if args.image is not None:
+        if args.kernel is not None or not args.vermagic_only:
+            parser.error("use --image IMAGE --vermagic-only without a kernel path")
+    elif args.kernel is None or args.vermagic_only:
+        parser.error("supply a kernel path, or --image IMAGE --vermagic-only")
+    try:
+        if args.image is not None:
+            print(image_vermagic(args.image.read_bytes()))
+        else:
+            print(json.dumps(validate(args.kernel.resolve()), indent=2))
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        print(f"A733 build validation failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

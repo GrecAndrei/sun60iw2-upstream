@@ -17,6 +17,7 @@ IDENTITY_FILE=${A733_IDENTITY_FILE:-"$HOME/.ssh/id_ed25519_a733"}
 REBOOT=0
 BUILD=0
 SELF_TEST=0
+ROLLBACK_MODULE_DIR=
 
 usage() {
 	cat <<'EOF'
@@ -33,6 +34,7 @@ Options:
   --port PORT       SSH port (default: A733_PORT or 22)
   --build           Build Image/DTBs and regenerate+build the AIC8800 modules
   --self-test        Trial-boot the current known-good Image/DTB
+  --rollback-modules DIR  Supply the AIC8800 pair matching /boot/Image
   --reboot          Reboot after a successful install
   -h, --help        Show this help
 
@@ -44,15 +46,23 @@ EOF
 while (($#)); do
 	case "$1" in
 	--host)
+		(($# >= 2)) || { echo "--host needs a value" >&2; exit 2; }
 		HOST=$2
 		shift 2
 		;;
 	--user)
+		(($# >= 2)) || { echo "--user needs a value" >&2; exit 2; }
 		USER=$2
 		shift 2
 		;;
 	--port)
+		(($# >= 2)) || { echo "--port needs a value" >&2; exit 2; }
 		PORT=$2
+		shift 2
+		;;
+	--rollback-modules)
+		(($# >= 2)) || { echo "--rollback-modules needs a path" >&2; exit 2; }
+		ROLLBACK_MODULE_DIR=$2
 		shift 2
 		;;
 	--build)
@@ -79,20 +89,23 @@ while (($#)); do
 	esac
 done
 
+if ((SELF_TEST && BUILD)); then
+	echo "--self-test and --build cannot be used together" >&2
+	exit 2
+fi
+
 if ((BUILD)); then
 	# Export first: it can make the integration tree dirty, which is part of
 	# the kernel release string embedded in both Image and module vermagic.
 	"$PROJECT_DIR/scripts/generate-aic8800-upstream.sh"
 	"$PROJECT_DIR/scripts/export-aic8800-kernel-skeleton.sh" "$KERNEL_DIR"
+	TRIAL_VERSION=${LOCALVERSION:--a733-trial-$(date -u +%Y%m%dT%H%M%S)}
 	make -C "$KERNEL_DIR" -j"$(nproc)" ARCH=arm64 \
-		CROSS_COMPILE=aarch64-linux-gnu- Image dtbs
-	"$PROJECT_DIR/scripts/check-aic8800-skeleton.sh" "$KERNEL_DIR"
+		CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$TRIAL_VERSION" Image dtbs modules
+	LOCALVERSION="$TRIAL_VERSION" "$PROJECT_DIR/scripts/check-aic8800-skeleton.sh" "$KERNEL_DIR"
 fi
 
-if ((SELF_TEST && BUILD)); then
-	echo "--self-test and --build cannot be used together" >&2
-	exit 2
-fi
+"$SCRIPT_DIR/check-a733-build.py" "$KERNEL_DIR" >/dev/null
 
 IMAGE=$KERNEL_DIR/arch/arm64/boot/Image
 DTB=$KERNEL_DIR/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb
@@ -150,6 +163,9 @@ trap cleanup EXIT
 
 echo "Staging update on $TARGET"
 "${SCP[@]}" "$TARGET:/boot/boot.cmd" "$LOCAL_STAGE/boot.cmd.current"
+"${SCP[@]}" "$TARGET:/boot/Image" "$LOCAL_STAGE/rollback.Image"
+"$SCRIPT_DIR/check-a733-build.py" --image "$LOCAL_STAGE/rollback.Image" --vermagic-only > "$LOCAL_STAGE/rollback.vermagic"
+sha256sum "$LOCAL_STAGE/rollback.Image" | awk '{ print $1 }' > "$LOCAL_STAGE/rollback.image.sha256"
 awk '
 BEGIN { inserted = 0; managed = 0 }
 $0 == "# A733 OTA trial guard (managed by deploy-a733-ota.sh)" { managed = 1 }
@@ -173,6 +189,9 @@ END {
 case ${awk_status:-0} in
 0) ;;
 40)
+	grep -Fq '${prefix}a733-ota/boot.scr' "$LOCAL_STAGE/boot.cmd.current" || {
+		echo "managed boot.cmd does not load the OTA guard" >&2; exit 1;
+	}
 	cp "$LOCAL_STAGE/boot.cmd.current" "$LOCAL_STAGE/boot.cmd"
 	;;
 *)
@@ -211,6 +230,18 @@ verify_remote "$TRIAL_SERVICE"
 verify_remote "$LOCAL_STAGE/boot.cmd"
 verify_remote "$LOCAL_STAGE/boot.scr"
 verify_remote "$LOCAL_STAGE/a733-ota-trial.scr"
+"${SCP[@]}" "$LOCAL_STAGE/rollback.vermagic" "$LOCAL_STAGE/rollback.image.sha256" "$TARGET:$REMOTE_STAGE/"
+verify_remote "$LOCAL_STAGE/rollback.vermagic"
+verify_remote "$LOCAL_STAGE/rollback.image.sha256"
+
+if [[ -n $ROLLBACK_MODULE_DIR ]]; then
+	for module in aic8800_core.ko aic8800_sdio.ko; do
+		[[ -f $ROLLBACK_MODULE_DIR/$module ]] || { echo "missing rollback $module" >&2; exit 1; }
+		cp "$ROLLBACK_MODULE_DIR/$module" "$LOCAL_STAGE/rollback-$module"
+		"${SCP[@]}" "$LOCAL_STAGE/rollback-$module" "$TARGET:$REMOTE_STAGE/"
+		verify_remote "$LOCAL_STAGE/rollback-$module"
+	done
+fi
 
 echo "Checksums match; staging one-shot boot trial"
 "${SSH[@]}" "$TARGET" sh -s -- "$REMOTE_STAGE" "$REL" "$REBOOT" "$SELF_TEST" <<'REMOTE'
@@ -229,12 +260,14 @@ marker_sector=65520
 install_atomic() {
 	source=$1
 	destination=$2
+	mode=${3:-0644}
 	directory=$(dirname "$destination")
 	temporary=$directory/.${destination##*/}.new
 
 	mkdir -p "$directory"
-	install -m 0644 "$source" "$temporary"
+	install -m "$mode" "$source" "$temporary"
 	mv -f "$temporary" "$destination"
+	cmp -s "$source" "$destination" || { echo "copy verification failed: $destination" >&2; exit 1; }
 }
 
 read_marker() {
@@ -244,10 +277,11 @@ read_marker() {
 
 write_pending_marker() {
 	marker_file="$ota/.raw-marker"
-	dd if=/dev/zero of="$marker_file" bs=512 count=1 status=none
-	printf '\247\063\001\132' | dd of="$marker_file" conv=notrunc status=none
+	dd if=/dev/zero of="$marker_file" bs=512 count=1 status=none || return 1
+	printf '\247\063\001\132' | dd of="$marker_file" conv=notrunc status=none || return 1
+	# Explicitly propagate errors: set -e is suppressed in an if ! function.
 	dd if="$marker_file" of="$marker_device" bs=512 seek="$marker_sector" count=1 \
-		conv=fsync,notrunc status=none
+		conv=fsync,notrunc status=none || return 1
 	rm -f "$marker_file"
 }
 
@@ -264,10 +298,64 @@ fi
 	exit 1
 }
 
+# Check rollback pairing before modifying any boot or module files.
+[ "$(findmnt -nro SOURCE /)" = /dev/mmcblk0p1 ] || {
+	echo "root filesystem is not /dev/mmcblk0p1" >&2; exit 1;
+}
+[ "$(sha256sum /boot/Image | awk '{ print $1 }')" = "$(cat "$stage/rollback.image.sha256")" ] || {
+	echo "retained Image changed during staging" >&2; exit 1;
+}
+expected_rollback_magic=$(cat "$stage/rollback.vermagic")
+rollback_release=$(strings /boot/Image | awk '/^Linux version / && !found { print $3; found=1 } END { if (!found) exit 1 }')
+if [ "$self_test" != 1 ] && [ "$rollback_release" = "$release" ]; then
+	echo "trial and rollback release strings are identical; use a unique build release" >&2
+	exit 1
+fi
+rollback_core=
+rollback_sdio=
+if [ -f "$stage/rollback-aic8800_core.ko" ]; then
+	rollback_core=$stage/rollback-aic8800_core.ko
+	rollback_sdio=$stage/rollback-aic8800_sdio.ko
+else
+	for directory in "/lib/modules/$rollback_release/extra" "/lib/modules/$rollback_release/kernel/drivers/net/wireless/aicsemi/aic8800" /root/aic8800; do
+		[ -f "$directory/aic8800_core.ko" ] && [ -f "$directory/aic8800_sdio.ko" ] || continue
+		core_magic=$(modinfo -F vermagic "$directory/aic8800_core.ko")
+		sdio_magic=$(modinfo -F vermagic "$directory/aic8800_sdio.ko")
+		[ "$core_magic" = "$expected_rollback_magic" ] &&
+			[ "$sdio_magic" = "$expected_rollback_magic" ] || continue
+		case "$core_magic" in "$rollback_release "*) ;;
+		*) continue ;; esac
+		rollback_core=$directory/aic8800_core.ko
+		rollback_sdio=$directory/aic8800_sdio.ko
+		break
+	done
+fi
+[ -n "$rollback_core" ] || { echo "no matching rollback modules; supply --rollback-modules" >&2; exit 1; }
+core_magic=$(modinfo -F vermagic "$rollback_core")
+sdio_magic=$(modinfo -F vermagic "$rollback_sdio")
+[ "$core_magic" = "$expected_rollback_magic" ] &&
+	[ "$sdio_magic" = "$expected_rollback_magic" ] || {
+	echo "rollback pair does not match retained Image's full vermagic" >&2; exit 1;
+}
+case "$core_magic" in "$rollback_release "*) ;;
+*) echo "rollback modules do not match /boot/Image" >&2; exit 1 ;; esac
+firmware_found=0
+for firmware in fmacfw_8800d80_u02.bin fmacfw_8800d80_h_u02.bin fmacfw_8800d80.bin; do
+	[ -s "/lib/firmware/aic8800d80/$firmware" ] && firmware_found=1
+done
+[ "$firmware_found" = 1 ] && [ -s /lib/firmware/regulatory.db ] || {
+	echo "Wi-Fi firmware or regulatory.db is missing" >&2; exit 1;
+}
+
+# Snapshot selected rollback modules before replacing any installed pair.
+mkdir -p "$stage/rollback-modules"
+cp "$rollback_core" "$stage/rollback-modules/aic8800_core.ko"
+cp "$rollback_sdio" "$stage/rollback-modules/aic8800_sdio.ko"
 install_atomic /boot/boot.cmd "$ota/rollback/boot.cmd"
 install_atomic /boot/boot.scr "$ota/rollback/boot.scr"
 install_atomic /boot/Image "$ota/rollback/Image"
 install_atomic "/boot/dtb/allwinner/$dtb" "$ota/rollback/$dtb"
+(cd "$ota/rollback" && sha256sum Image "$dtb" > SHA256SUMS && sha256sum -c SHA256SUMS)
 install_atomic "$stage/boot.cmd" /boot/boot.cmd
 install_atomic "$stage/boot.scr" /boot/boot.scr
 install_atomic "$stage/a733-ota-trial.scr" "$ota/boot.scr"
@@ -280,23 +368,40 @@ else
 	install_atomic "$stage/$dtb" "$ota/trial/$dtb"
 fi
 
-for module_dir in "/lib/modules/$release/extra"; do
-	install_atomic "$stage/aic8800_core.ko" "$module_dir/aic8800_core.ko"
-	install_atomic "$stage/aic8800_sdio.ko" "$module_dir/aic8800_sdio.ko"
+for module in aic8800_core.ko aic8800_sdio.ko; do
+	install_atomic "$stage/rollback-modules/$module" "/lib/modules/$rollback_release/extra/$module"
+	if [ "$self_test" != 1 ]; then
+		install_atomic "$stage/$module" "/lib/modules/$release/extra/$module"
+	fi
 done
-install -m 0755 "$stage/a733-sdio-clock.sh" /usr/local/sbin/a733-sdio-clock.sh
-install -m 0755 "$stage/aic8800-wifi-bringup.sh" /usr/local/sbin/aic8800-wifi-bringup.sh
-install -m 0755 "$stage/a733-ota-commit.sh" /usr/local/sbin/a733-ota-commit.sh
-install -m 0644 "$stage/a733-ota-commit.service" /etc/systemd/system/a733-ota-commit.service
+trial_release=$release
+[ "$self_test" != 1 ] || trial_release=$rollback_release
+printf 'rollback_release=%s\ntrial_release=%s\n' "$rollback_release" "$trial_release" > "$ota/trial/manifest.txt"
+for name in core sdio; do
+	hash=$(sha256sum "/lib/modules/$trial_release/extra/aic8800_${name}.ko" | awk '{ print $1 }')
+	printf 'trial_%s_sha256=%s\n' "$name" "$hash" >> "$ota/trial/manifest.txt"
+done
+(cd "$ota/trial" && sha256sum Image "$dtb" > SHA256SUMS && sha256sum -c SHA256SUMS)
+install_atomic "$stage/a733-sdio-clock.sh" /usr/local/sbin/a733-sdio-clock.sh 0755
+install_atomic "$stage/aic8800-wifi-bringup.sh" /usr/local/sbin/aic8800-wifi-bringup.sh 0755
+install_atomic "$stage/a733-ota-commit.sh" /usr/local/sbin/a733-ota-commit.sh 0755
+install_atomic "$stage/a733-ota-commit.service" /etc/systemd/system/a733-ota-commit.service
 systemctl daemon-reload
 systemctl enable a733-ota-commit.service
 
 if command -v depmod >/dev/null 2>&1; then
-	depmod -a "$release"
+	depmod -a "$rollback_release"
+	[ "$self_test" = 1 ] || depmod -a "$release"
 fi
-printf '1' > "$ota/pending"
+sync
+printf '1' > "$ota/.pending.new"
+mv -f "$ota/.pending.new" "$ota/pending"
+sync
 if ! write_pending_marker; then
 	rm -f "$ota/pending"
+	dd if=/dev/zero of="$marker_device" bs=512 seek="$marker_sector" count=1 \
+		conv=fsync,notrunc status=none || true
+	sync
 	echo "failed to write raw A733 trial marker" >&2
 	exit 1
 fi
@@ -308,7 +413,8 @@ if [ "$reboot_after" = 1 ]; then
 fi
 REMOTE
 
-echo "Installed and verified $REL on $TARGET"
+echo "Staged trial on $TARGET (not yet hardware-validated)."
+echo "Rollback is selected on the next reset; a hung kernel requires manual reset."
 if ((REBOOT)); then
 	echo "Reboot requested. Wait for the board to return before reconnecting."
 else

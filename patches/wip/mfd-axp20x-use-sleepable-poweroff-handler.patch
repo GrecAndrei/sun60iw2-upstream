@@ -1,0 +1,86 @@
+Subject: [WIP] mfd: axp20x: request AXP8191 power-off in sleepable context
+
+The captured A733 shutdown calls regmap I2C from the atomic sys-off stage
+and reports "No atomic I2C transfer handler". Move only AXP8191 shutdown
+to POWER_OFF_PREPARE and use a sleepable drain delay. Retain a final
+no-I/O handler for kernel_can_power_off(), report registration/write
+failures, and preserve existing behavior for other AXP variants.
+
+Software build validation only; physical power-off still needs captured
+UART evidence.
+
+diff --git a/drivers/mfd/axp20x.c b/drivers/mfd/axp20x.c
+index def46a054..bcbc9a629 100644
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -1280,6 +1280,7 @@ static int axp20x_power_off(struct sys_off_data *data)
+ {
+ 	struct axp20x_dev *axp20x = data->cb_data;
+ 	unsigned int shutdown_reg;
++	int ret;
+ 
+ 	switch (axp20x->variant) {
+ 	case AXP323_ID:
+@@ -1291,11 +1292,28 @@ static int axp20x_power_off(struct sys_off_data *data)
+ 		break;
+ 	}
+ 
+-	regmap_write(axp20x->regmap, shutdown_reg, AXP20X_OFF);
++	ret = regmap_write(axp20x->regmap, shutdown_reg, AXP20X_OFF);
++	if (ret && axp20x->variant == AXP8191_ID) {
++		dev_err(axp20x->dev, "failed to request power-off: %d\n", ret);
++		return NOTIFY_DONE;
++	}
+ 
+ 	/* Give capacitors etc. time to drain to avoid kernel panic msg. */
+-	mdelay(500);
++	if (axp20x->variant == AXP8191_ID)
++		msleep(500);
++	else
++		mdelay(500);
++
++	return NOTIFY_DONE;
++}
+ 
++static int axp8191_power_off_complete(struct sys_off_data *data)
++{
++	/*
++	 * The I2C write is done by the sleepable prepare handler. Keep a
++	 * final handler so kernel_can_power_off() does not convert poweroff
++	 * to halt on systems without another final handler. No I2C here.
++	 */
+ 	return NOTIFY_DONE;
+ }
+ 
+@@ -1454,6 +1472,22 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
+ {
+ 	int ret;
+ 
++	if (axp20x->variant == AXP8191_ID) {
++		/* The A733 I2C controller has no atomic transfer operation. */
++		ret = devm_register_sys_off_handler(axp20x->dev,
++						    SYS_OFF_MODE_POWER_OFF_PREPARE,
++						    SYS_OFF_PRIO_DEFAULT,
++						    axp20x_power_off, axp20x);
++		if (ret)
++			return dev_err_probe(axp20x->dev, ret,
++					     "failed to register power-off prepare handler\n");
++		ret = devm_register_power_off_handler(axp20x->dev,
++						     axp8191_power_off_complete, axp20x);
++		if (ret)
++			return dev_err_probe(axp20x->dev, ret,
++					     "failed to register power-off handler\n");
++	}
++
+ 	/*
+ 	 * The AXP806 supports either master/standalone or slave mode.
+ 	 * Slave mode allows sharing the serial bus, even with multiple
+@@ -1506,7 +1540,7 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
+ 		return ret;
+ 	}
+ 
+-	if (axp20x->variant != AXP288_ID)
++	if (axp20x->variant != AXP288_ID && axp20x->variant != AXP8191_ID)
+ 		devm_register_power_off_handler(axp20x->dev, axp20x_power_off, axp20x);
+ 
+ 	dev_info(axp20x->dev, "AXP20X driver loaded\n");

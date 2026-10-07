@@ -11,8 +11,25 @@ fallback. The migration checkpoint is not a submission-ready series.
 - `archive/linux-v7.0/` — historical six-patch Linux v7.0 series. It is kept
   for provenance only; patch 0001 has malformed hunk counts and the sequence
   must not be applied to Linux v7.1.3.
-- `wip/` — standalone drafts that have not been proven as a complete series.
-  Their presence is not build or boot evidence.
+- `wip/` — standalone drafts and the maintained candidate below; not active
+  or submission-ready. Their presence alone is not build or boot evidence.
+
+## Maintained Linux 7.2.9 WIP export
+
+`wip/linux-v7.2.9/` contains 16 subsystem-split `git format-patch` files, an
+ordered `series`, and base/tip/tree/hash manifest. Platform drafts are under
+`boot/`; AIC8800 drafts remain separate under `aic8800/`; the final development
+configuration patch depends on both. Clean `git am` replay of the complete
+sequence reconstructs the exact committed integration tree. A fresh full
+replay build is being validated; hardware testing remains pending.
+
+Regenerate after committed integration changes with
+`python3 scripts/export-a733-patch-series.py --replace`. The previous owned
+export is archived under workspace artifacts. Validate with
+`python3 scripts/check-a733-patch-series.py --build` in a managed job. Never
+hand-edit exported patches or apply archived drafts as the current series.
+This is still a bring-up integration export: subsystem splitting alone does
+not establish upstream coding quality or independent intermediate builds.
 
 `scripts/apply-patches.sh` is intentionally a guard command while no active
 series exists. It lists the inventory and refuses the old implicit

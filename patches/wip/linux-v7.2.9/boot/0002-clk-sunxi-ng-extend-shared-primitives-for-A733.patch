@@ -1,0 +1,379 @@
+From b7777cd57bc86e292823b83aef34f4494d93afd1 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 7 Oct 2026 22:33:59 +0300
+Subject: [PATCH 02/16] clk: sunxi-ng: extend shared primitives for A733
+
+Reconstructed boot split of integration a77404314aa583c0be42cc0127f80082f1c9f8ae.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/clk/sunxi-ng/ccu_common.c | 17 +++++++++++
+ drivers/clk/sunxi-ng/ccu_common.h |  3 ++
+ drivers/clk/sunxi-ng/ccu_div.c    | 31 +++++++++++++++++--
+ drivers/clk/sunxi-ng/ccu_div.h    |  1 +
+ drivers/clk/sunxi-ng/ccu_nkmp.c   | 26 +++++++++++++---
+ drivers/clk/sunxi-ng/ccu_nkmp.h   |  7 +++++
+ drivers/clk/sunxi-ng/ccu_nm.c     | 13 ++++++--
+ drivers/clk/sunxi-ng/ccu_sdm.c    | 51 ++++++++++++++++++++++---------
+ drivers/clk/sunxi-ng/ccu_sdm.h    | 29 +++++++++++-------
+ 9 files changed, 143 insertions(+), 35 deletions(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu_common.c b/drivers/clk/sunxi-ng/ccu_common.c
+index 1c083b4d0b7e0ee902eee132f138a7e6dbc38c20..543400c00d7e14ecbb82d1b0a2e3dd60744513e9 100644
+--- a/drivers/clk/sunxi-ng/ccu_common.c
++++ b/drivers/clk/sunxi-ng/ccu_common.c
+@@ -39,6 +39,23 @@ void ccu_helper_wait_for_lock(struct ccu_common *common, u32 lock)
+ }
+ EXPORT_SYMBOL_NS_GPL(ccu_helper_wait_for_lock, "SUNXI_CCU");
+ 
++void ccu_helper_wait_for_clear(struct ccu_common *common, u32 clear)
++{
++	u32 reg;
++
++	if (!clear)
++		return;
++
++	reg = readl(common->base + common->reg);
++	reg |= clear;
++	writel(reg, common->base + common->reg);
++
++	WARN_ON(readl_relaxed_poll_timeout_atomic(common->base + common->reg,
++						  reg, !(reg & clear),
++						  100, 10000));
++}
++EXPORT_SYMBOL_NS_GPL(ccu_helper_wait_for_clear, "SUNXI_CCU");
++
+ bool ccu_is_better_rate(struct ccu_common *common,
+ 			unsigned long target_rate,
+ 			unsigned long current_rate,
+diff --git a/drivers/clk/sunxi-ng/ccu_common.h b/drivers/clk/sunxi-ng/ccu_common.h
+index bbec283b9d9939f85b1ab45e0f2dc421ef9a632e..e05c30d8b2db5dd756c006c36e1c52f37f1b7366 100644
+--- a/drivers/clk/sunxi-ng/ccu_common.h
++++ b/drivers/clk/sunxi-ng/ccu_common.h
+@@ -21,6 +21,7 @@
+ #define CCU_FEATURE_CLOSEST_RATE	BIT(9)
+ #define CCU_FEATURE_DUAL_DIV		BIT(10)
+ #define CCU_FEATURE_UPDATE_BIT		BIT(11)
++#define CCU_FEATURE_CLEAR_MOD		BIT(12)
+ 
+ /* MMC timing mode switch bit */
+ #define CCU_MMC_NEW_TIMING_MODE		BIT(30)
+@@ -35,6 +36,7 @@ struct ccu_common {
+ 	u16		reg;
+ 	u16		lock_reg;
+ 	u32		prediv;
++	u32		clear;
+ 
+ 	unsigned long	min_rate;
+ 	unsigned long	max_rate;
+@@ -60,6 +62,7 @@ struct sunxi_ccu_desc {
+ };
+ 
+ void ccu_helper_wait_for_lock(struct ccu_common *common, u32 lock);
++void ccu_helper_wait_for_clear(struct ccu_common *common, u32 clear);
+ 
+ bool ccu_is_better_rate(struct ccu_common *common,
+ 			unsigned long target_rate,
+diff --git a/drivers/clk/sunxi-ng/ccu_div.c b/drivers/clk/sunxi-ng/ccu_div.c
+index 62d680ccb524b39d54f0e908c79736f0619f1b4b..c385e0160f13b530290239255e8b70f9b83eeb2d 100644
+--- a/drivers/clk/sunxi-ng/ccu_div.c
++++ b/drivers/clk/sunxi-ng/ccu_div.c
+@@ -20,8 +20,22 @@ static int ccu_div_determine_rate_helper(struct ccu_mux_internal *mux,
+ 	if (cd->common.features & CCU_FEATURE_FIXED_POSTDIV)
+ 		req->rate *= cd->fixed_post_div;
+ 
+-	ret = divider_determine_rate(&cd->common.hw, req, cd->div.table,
+-				     cd->div.width, cd->div.flags);
++	if (cd->div.flags & CLK_DIVIDER_READ_ONLY) {
++		unsigned long val;
++		u32 reg;
++
++		reg = readl(cd->common.base + cd->common.reg);
++		val = reg >> cd->div.shift;
++		val &= (1 << cd->div.width) - 1;
++
++		ret = divider_ro_determine_rate(&cd->common.hw, req, cd->div.table,
++						cd->div.width, cd->div.flags, val);
++
++	} else {
++		ret = divider_determine_rate(&cd->common.hw, req, cd->div.table,
++					     cd->div.width, cd->div.flags);
++	}
++
+ 	if (ret)
+ 		return ret;
+ 
+@@ -143,3 +157,16 @@ const struct clk_ops ccu_div_ops = {
+ 	.set_rate	= ccu_div_set_rate,
+ };
+ EXPORT_SYMBOL_NS_GPL(ccu_div_ops, "SUNXI_CCU");
++
++const struct clk_ops ccu_rodiv_ops = {
++	.disable	= ccu_div_disable,
++	.enable		= ccu_div_enable,
++	.is_enabled	= ccu_div_is_enabled,
++
++	.get_parent	= ccu_div_get_parent,
++	.set_parent	= ccu_div_set_parent,
++
++	.determine_rate	= ccu_div_determine_rate,
++	.recalc_rate	= ccu_div_recalc_rate,
++};
++EXPORT_SYMBOL_NS_GPL(ccu_rodiv_ops, "SUNXI_CCU");
+diff --git a/drivers/clk/sunxi-ng/ccu_div.h b/drivers/clk/sunxi-ng/ccu_div.h
+index be00b3277e976fb05e30045adb3070f0d6a43d18..a30a92780a0515f907c1b1ce0792aaeb81181b99 100644
+--- a/drivers/clk/sunxi-ng/ccu_div.h
++++ b/drivers/clk/sunxi-ng/ccu_div.h
+@@ -300,5 +300,6 @@ static inline struct ccu_div *hw_to_ccu_div(struct clk_hw *hw)
+ }
+ 
+ extern const struct clk_ops ccu_div_ops;
++extern const struct clk_ops ccu_rodiv_ops;
+ 
+ #endif /* _CCU_DIV_H_ */
+diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.c b/drivers/clk/sunxi-ng/ccu_nkmp.c
+index 25efb5b3760759f2943737856246ce93000ebf05..9f9040180352f9dbb9d33d02f72dd1e326dd1061 100644
+--- a/drivers/clk/sunxi-ng/ccu_nkmp.c
++++ b/drivers/clk/sunxi-ng/ccu_nkmp.c
+@@ -95,7 +95,7 @@ static unsigned long ccu_nkmp_recalc_rate(struct clk_hw *hw,
+ {
+ 	struct ccu_nkmp *nkmp = hw_to_ccu_nkmp(hw);
+ 	unsigned long n, m, k, p, rate;
+-	u32 reg;
++	u32 reg, p_reg;
+ 
+ 	reg = readl(nkmp->common.base + nkmp->common.reg);
+ 
+@@ -117,7 +117,12 @@ static unsigned long ccu_nkmp_recalc_rate(struct clk_hw *hw,
+ 	if (!m)
+ 		m++;
+ 
+-	p = reg >> nkmp->p.shift;
++	if (nkmp->p_reg)
++		p_reg = readl(nkmp->common.base + nkmp->p_reg);
++	else
++		p_reg = reg;
++
++	p = p_reg >> nkmp->p.shift;
+ 	p &= (1 << nkmp->p.width) - 1;
+ 
+ 	rate = ccu_nkmp_calc_rate(parent_rate, n, k, m, 1 << p);
+@@ -206,15 +211,28 @@ static int ccu_nkmp_set_rate(struct clk_hw *hw, unsigned long rate,
+ 	spin_lock_irqsave(nkmp->common.lock, flags);
+ 
+ 	reg = readl(nkmp->common.base + nkmp->common.reg);
+-	reg &= ~(n_mask | k_mask | m_mask | p_mask);
++	reg &= ~(n_mask | k_mask | m_mask);
++	if (!nkmp->p_reg)
++		reg &= ~p_mask;
+ 
+ 	reg |= ((_nkmp.n - nkmp->n.offset) << nkmp->n.shift) & n_mask;
+ 	reg |= ((_nkmp.k - nkmp->k.offset) << nkmp->k.shift) & k_mask;
+ 	reg |= ((_nkmp.m - nkmp->m.offset) << nkmp->m.shift) & m_mask;
+-	reg |= (ilog2(_nkmp.p) << nkmp->p.shift) & p_mask;
++	if (!nkmp->p_reg)
++		reg |= (ilog2(_nkmp.p) << nkmp->p.shift) & p_mask;
+ 
+ 	writel(reg, nkmp->common.base + nkmp->common.reg);
+ 
++	if (nkmp->p_reg) {
++		u32 preg = readl(nkmp->common.base + nkmp->p_reg);
++		preg &= ~p_mask;
++		preg |= (ilog2(_nkmp.p) << nkmp->p.shift) & p_mask;
++		writel(preg, nkmp->common.base + nkmp->p_reg);
++	}
++
++	if (nkmp->common.features & CCU_FEATURE_CLEAR_MOD)
++		ccu_helper_wait_for_clear(&nkmp->common, nkmp->common.clear);
++
+ 	spin_unlock_irqrestore(nkmp->common.lock, flags);
+ 
+ 	ccu_helper_wait_for_lock(&nkmp->common, nkmp->lock);
+diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.h b/drivers/clk/sunxi-ng/ccu_nkmp.h
+index f3b78157f1727ebb710b2ba65bfa630d92470ffc..8827442821b0d846793720296bcd51de5f3896d0 100644
+--- a/drivers/clk/sunxi-ng/ccu_nkmp.h
++++ b/drivers/clk/sunxi-ng/ccu_nkmp.h
+@@ -21,6 +21,13 @@ struct ccu_nkmp {
+ 	u32			enable;
+ 	u32			lock;
+ 
++	/*
++	 * Some SoCs have the P divider in a separate register from the
++	 * main PLL control register (e.g. sun60i-a733 CPU PLLs).
++	 * If p_reg is non-zero, the P divider is read/written there.
++	 */
++	u16			p_reg;
++
+ 	struct ccu_mult_internal	n;
+ 	struct ccu_mult_internal	k;
+ 	struct ccu_div_internal		m;
+diff --git a/drivers/clk/sunxi-ng/ccu_nm.c b/drivers/clk/sunxi-ng/ccu_nm.c
+index df01ed3b37a6b56e93e18cc4c1ad5909e2ba0c5b..e22ac94cc69834af569c112e8f47be173afef087 100644
+--- a/drivers/clk/sunxi-ng/ccu_nm.c
++++ b/drivers/clk/sunxi-ng/ccu_nm.c
+@@ -182,7 +182,9 @@ static int ccu_nm_set_rate(struct clk_hw *hw, unsigned long rate,
+ 
+ 		/* most SoCs require M to be 0 if fractional mode is used */
+ 		reg = readl(nm->common.base + nm->common.reg);
+-		reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
++		if (nm->m.width)
++			reg &= ~GENMASK(nm->m.width + nm->m.shift - 1,
++					 nm->m.shift);
+ 		writel(reg, nm->common.base + nm->common.reg);
+ 
+ 		spin_unlock_irqrestore(nm->common.lock, flags);
+@@ -215,12 +217,17 @@ static int ccu_nm_set_rate(struct clk_hw *hw, unsigned long rate,
+ 
+ 	reg = readl(nm->common.base + nm->common.reg);
+ 	reg &= ~GENMASK(nm->n.width + nm->n.shift - 1, nm->n.shift);
+-	reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
++	if (nm->m.width)
++		reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
+ 
+ 	reg |= (_nm.n - nm->n.offset) << nm->n.shift;
+-	reg |= (_nm.m - nm->m.offset) << nm->m.shift;
++	if (nm->m.width)
++		reg |= (_nm.m - nm->m.offset) << nm->m.shift;
+ 	writel(reg, nm->common.base + nm->common.reg);
+ 
++	if (nm->common.features & CCU_FEATURE_CLEAR_MOD)
++		ccu_helper_wait_for_clear(&nm->common, nm->common.clear);
++
+ 	spin_unlock_irqrestore(nm->common.lock, flags);
+ 
+ 	ccu_helper_wait_for_lock(&nm->common, nm->lock);
+diff --git a/drivers/clk/sunxi-ng/ccu_sdm.c b/drivers/clk/sunxi-ng/ccu_sdm.c
+index c564e5f9e61040c1d498e48a0a03d60bb5eb00b9..204e25feaa3652fd3f2680d53d9a4f18accd45e9 100644
+--- a/drivers/clk/sunxi-ng/ccu_sdm.c
++++ b/drivers/clk/sunxi-ng/ccu_sdm.c
+@@ -18,7 +18,10 @@ bool ccu_sdm_helper_is_enabled(struct ccu_common *common,
+ 	if (sdm->enable && !(readl(common->base + common->reg) & sdm->enable))
+ 		return false;
+ 
+-	return !!(readl(common->base + sdm->tuning_reg) & sdm->tuning_enable);
++	if (sdm->pat1_enable && !(readl(common->base + sdm->pat1_reg) & sdm->pat1_enable))
++		return false;
++
++	return !!(readl(common->base + sdm->pat0_reg) & sdm->pat0_enable);
+ }
+ EXPORT_SYMBOL_NS_GPL(ccu_sdm_helper_is_enabled, "SUNXI_CCU");
+ 
+@@ -37,18 +40,27 @@ void ccu_sdm_helper_enable(struct ccu_common *common,
+ 	for (i = 0; i < sdm->table_size; i++)
+ 		if (sdm->table[i].rate == rate)
+ 			writel(sdm->table[i].pattern,
+-			       common->base + sdm->tuning_reg);
++			       common->base + sdm->pat0_reg);
+ 
+ 	/* Make sure SDM is enabled */
+ 	spin_lock_irqsave(common->lock, flags);
+-	reg = readl(common->base + sdm->tuning_reg);
+-	writel(reg | sdm->tuning_enable, common->base + sdm->tuning_reg);
++	reg = readl(common->base + sdm->pat0_reg);
++	writel(reg | sdm->pat0_enable, common->base + sdm->pat0_reg);
+ 	spin_unlock_irqrestore(common->lock, flags);
+ 
+-	spin_lock_irqsave(common->lock, flags);
+-	reg = readl(common->base + common->reg);
+-	writel(reg | sdm->enable, common->base + common->reg);
+-	spin_unlock_irqrestore(common->lock, flags);
++	if (sdm->enable) {
++		spin_lock_irqsave(common->lock, flags);
++		reg = readl(common->base + common->reg);
++		writel(reg | sdm->enable, common->base + common->reg);
++		spin_unlock_irqrestore(common->lock, flags);
++	}
++
++	if (sdm->pat1_enable) {
++		spin_lock_irqsave(common->lock, flags);
++		reg = readl(common->base + sdm->pat1_reg);
++		writel(reg | sdm->pat1_enable, common->base + sdm->pat1_reg);
++		spin_unlock_irqrestore(common->lock, flags);
++	}
+ }
+ EXPORT_SYMBOL_NS_GPL(ccu_sdm_helper_enable, "SUNXI_CCU");
+ 
+@@ -61,14 +73,23 @@ void ccu_sdm_helper_disable(struct ccu_common *common,
+ 	if (!(common->features & CCU_FEATURE_SIGMA_DELTA_MOD))
+ 		return;
+ 
+-	spin_lock_irqsave(common->lock, flags);
+-	reg = readl(common->base + common->reg);
+-	writel(reg & ~sdm->enable, common->base + common->reg);
+-	spin_unlock_irqrestore(common->lock, flags);
++	if (sdm->enable) {
++		spin_lock_irqsave(common->lock, flags);
++		reg = readl(common->base + common->reg);
++		writel(reg & ~sdm->enable, common->base + common->reg);
++		spin_unlock_irqrestore(common->lock, flags);
++	}
++
++	if (sdm->pat1_enable) {
++		spin_lock_irqsave(common->lock, flags);
++		reg = readl(common->base + sdm->pat1_reg);
++		writel(reg & ~sdm->pat1_enable, common->base + sdm->pat1_reg);
++		spin_unlock_irqrestore(common->lock, flags);
++	}
+ 
+ 	spin_lock_irqsave(common->lock, flags);
+-	reg = readl(common->base + sdm->tuning_reg);
+-	writel(reg & ~sdm->tuning_enable, common->base + sdm->tuning_reg);
++	reg = readl(common->base + sdm->pat0_reg);
++	writel(reg & ~sdm->pat0_enable, common->base + sdm->pat0_reg);
+ 	spin_unlock_irqrestore(common->lock, flags);
+ }
+ EXPORT_SYMBOL_NS_GPL(ccu_sdm_helper_disable, "SUNXI_CCU");
+@@ -123,7 +144,7 @@ unsigned long ccu_sdm_helper_read_rate(struct ccu_common *common,
+ 	pr_debug("%s: clock is sigma-delta modulated\n",
+ 		 clk_hw_get_name(&common->hw));
+ 
+-	reg = readl(common->base + sdm->tuning_reg);
++	reg = readl(common->base + sdm->pat0_reg);
+ 
+ 	pr_debug("%s: pattern reg is 0x%x",
+ 		 clk_hw_get_name(&common->hw), reg);
+diff --git a/drivers/clk/sunxi-ng/ccu_sdm.h b/drivers/clk/sunxi-ng/ccu_sdm.h
+index c1a7159b89c31d5c8e3b2dbd060a431c9e65ec8f..e94cef141c7de817b4ad15553f6085f7e4850cbf 100644
+--- a/drivers/clk/sunxi-ng/ccu_sdm.h
++++ b/drivers/clk/sunxi-ng/ccu_sdm.h
+@@ -33,21 +33,28 @@ struct ccu_sdm_internal {
+ 	u32		table_size;
+ 	/* early SoCs don't have the SDM enable bit in the PLL register */
+ 	u32		enable;
+-	/* second enable bit in tuning register */
+-	u32		tuning_enable;
+-	u16		tuning_reg;
++	/* second enable bit in pattern0 register */
++	u32		pat0_enable;
++	u16		pat0_reg;
++	/* on some platforms, the sdm enable bit in pattern1 register */
++	u32		pat1_enable;
++	u16		pat1_reg;
+ };
+ 
+-#define _SUNXI_CCU_SDM(_table, _enable,			\
+-		       _reg, _reg_enable)		\
+-	{						\
+-		.table		= _table,		\
+-		.table_size	= ARRAY_SIZE(_table),	\
+-		.enable		= _enable,		\
+-		.tuning_enable	= _reg_enable,		\
+-		.tuning_reg	= _reg,			\
++#define _SUNXI_CCU_SDM_DUAL_PAT(_table, _enable, _pat0, _pat0_enable, _pat1, _pat1_enable) \
++	{								\
++		.table			= _table,			\
++		.table_size		= ARRAY_SIZE(_table),		\
++		.enable			= _enable,			\
++		.pat0_enable		= _pat0_enable,			\
++		.pat0_reg		= _pat0,			\
++		.pat1_enable		= _pat1_enable,			\
++		.pat1_reg		= _pat1,			\
+ 	}
+ 
++#define _SUNXI_CCU_SDM(_table, _enable, _pat0, _pat0_enable)	\
++	_SUNXI_CCU_SDM_DUAL_PAT(_table, _enable, _pat0, _pat0_enable, 0, 0)
++
+ bool ccu_sdm_helper_is_enabled(struct ccu_common *common,
+ 			       struct ccu_sdm_internal *sdm);
+ void ccu_sdm_helper_enable(struct ccu_common *common,

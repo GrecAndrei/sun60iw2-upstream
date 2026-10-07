@@ -126,6 +126,32 @@ return 0;
             self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class PatchSeriesPartitionTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "patch_export", ROOT / "scripts/export-a733-patch-series.py")
+        self.helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.helper)
+
+    def test_unknown_source_paths_are_not_silently_omitted(self):
+        with self.assertRaisesRegex(ValueError, "unclassified"):
+            self.helper.partition(["init/main.c"])
+
+    def test_shared_clock_changes_are_classified_once(self):
+        paths = ["drivers/clk/sunxi-ng/ccu_mux.c",
+                 "drivers/clk/sunxi-ng/ccu-sun60i-a733.c"]
+        groups = self.helper.partition(paths)
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(sorted(p for _, _, selected in groups for p in selected), sorted(paths))
+        self.assertIn("shared primitives", groups[0][1])
+
+    def test_wifi_and_config_are_separate_from_platform(self):
+        groups = self.helper.partition([
+            "drivers/mmc/host/sunxi-mmc.c", "drivers/net/wireless/aicsemi/Kconfig",
+            "arch/arm64/configs/sun60iw2_defconfig"])
+        self.assertEqual([area for area, _, _ in groups], ["boot", "aic8800", "integration"])
+
+
 class IntegrationDefaultsTests(unittest.TestCase):
     def test_installers_default_to_migration_tree(self):
         for name in ("deploy-a733-ota.sh", "deploy-a733-ota-offline.sh",

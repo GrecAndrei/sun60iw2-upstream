@@ -1,0 +1,27 @@
+From ec8031cd2a46091259007d1db32fa2c908fced76 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 7 Oct 2026 22:33:59 +0300
+Subject: [PATCH 10/16] clocksource: sun4i: guard an unset event handler
+
+Reconstructed boot split of integration a77404314aa583c0be42cc0127f80082f1c9f8ae.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/clocksource/timer-sun4i.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/clocksource/timer-sun4i.c b/drivers/clocksource/timer-sun4i.c
+index c2d04ab7cf2d38284a8a6fcdd0ab0ec30b6c72f8..57f1ee93dc4414d5be27e90507ffb1cdb5b56fa7 100644
+--- a/drivers/clocksource/timer-sun4i.c
++++ b/drivers/clocksource/timer-sun4i.c
+@@ -133,7 +133,8 @@ static irqreturn_t sun4i_timer_interrupt(int irq, void *dev_id)
+ 	struct timer_of *to = to_timer_of(evt);
+ 
+ 	sun4i_timer_clear_interrupt(timer_of_base(to));
+-	evt->event_handler(evt);
++	if (evt->event_handler)
++		evt->event_handler(evt);
+ 
+ 	return IRQ_HANDLED;
+ }

@@ -1,0 +1,592 @@
+From 235b4a8a3b2c6ee8179b7c1b75f7b4d12347427d Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 7 Oct 2026 22:33:59 +0300
+Subject: [PATCH 05/16] i2c: add A733 sunxi controller support
+
+Reconstructed boot split of integration a77404314aa583c0be42cc0127f80082f1c9f8ae.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/i2c/busses/Kconfig     |   9 +
+ drivers/i2c/busses/Makefile    |   1 +
+ drivers/i2c/busses/i2c-sunxi.c | 538 +++++++++++++++++++++++++++++++++
+ 3 files changed, 548 insertions(+)
+ create mode 100644 drivers/i2c/busses/i2c-sunxi.c
+
+diff --git a/drivers/i2c/busses/Kconfig b/drivers/i2c/busses/Kconfig
+index d354569942803436cd60351a09285d22a9ba3e5e..b6aa895990e4e8a4c1925a816ea3065825c9d66d 100644
+--- a/drivers/i2c/busses/Kconfig
++++ b/drivers/i2c/busses/Kconfig
+@@ -1539,6 +1539,15 @@ config I2C_SIBYTE
+ 	help
+ 	  Supports the SiByte SOC on-chip I2C interfaces (2 channels).
+ 
++config I2C_SUNXI
++	tristate "Allwinner sunxi TWI (I2C) controller"
++	depends on ARCH_SUNXI || COMPILE_TEST
++	help
++	  Supports the Allwinner TWI (I2C) controllers found on A64, H6,
++	  H616, A523, A733 and newer SoCs. This is a minimal polled-mode
++	  driver sufficient for talking to PMICs and other simple I2C
++	  devices.
++
+ config I2C_CROS_EC_TUNNEL
+ 	tristate "ChromeOS EC tunnel I2C bus"
+ 	depends on CROS_EC
+diff --git a/drivers/i2c/busses/Makefile b/drivers/i2c/busses/Makefile
+index 3755c54b3d82844593be3ad9eebb7d044514a88a..37e5a0671baeab1aae375ba52f67fdf9c61b14d0 100644
+--- a/drivers/i2c/busses/Makefile
++++ b/drivers/i2c/busses/Makefile
+@@ -158,6 +158,7 @@ obj-$(CONFIG_I2C_MLXCPLD)	+= i2c-mlxcpld.o
+ obj-$(CONFIG_I2C_OPAL)		+= i2c-opal.o
+ obj-$(CONFIG_I2C_PCA_ISA)	+= i2c-pca-isa.o
+ obj-$(CONFIG_I2C_SIBYTE)	+= i2c-sibyte.o
++obj-$(CONFIG_I2C_SUNXI)	+= i2c-sunxi.o
+ obj-$(CONFIG_I2C_XGENE_SLIMPRO) += i2c-xgene-slimpro.o
+ obj-$(CONFIG_SCx200_ACB)	+= scx200_acb.o
+ obj-$(CONFIG_I2C_FSI)		+= i2c-fsi.o
+diff --git a/drivers/i2c/busses/i2c-sunxi.c b/drivers/i2c/busses/i2c-sunxi.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..17e4408e08420bf22eccab8f3086036e2435153b
+--- /dev/null
++++ b/drivers/i2c/busses/i2c-sunxi.c
+@@ -0,0 +1,538 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Minimal Allwinner TWI (I2C) controller driver.
++ *
++ * Supports the Allwinner sunxi-twi-v101 register layout used on A64, H6,
++ * H616, A523, A733, etc. Polled-mode only, no DMA, no IRQ. Sufficient
++ * to talk to a single I2C device like the AXP8191 PMIC.
++ *
++ * The state machine here mirrors sunxi_twi_engine_core_process() in the
++ * vendor BSP (drivers/twi/twi-sunxi.c), but folded into a single polled
++ * driver function since we have no interrupt / workqueue.
++ *
++ * Note: register layout is shared with the A31 TWI. The driver does
++ * not attempt to support older variants (sun4i/sun5i/sun6i/sun7i).
++ */
++#include <linux/bitops.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/err.h>
++#include <linux/i2c.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++
++/* TWI registers */
++#define TWI_ADDR	0x00	/* slave address (legacy sun4i/sun5i only) */
++#define TWI_XADDR	0x04	/* extended (10-bit) slave address */
++#define TWI_DATA	0x08	/* data byte -- AND slave address on v101+ */
++#define TWI_CNTR	0x0c	/* control */
++#define TWI_STAT	0x10	/* status */
++#define TWI_CCR	0x14	/* clock control */
++#define TWI_SRST	0x18	/* soft reset */
++#define TWI_EFR	0x1c	/* enhanced feature */
++#define TWI_LCR	0x20	/* line control */
++
++/*
++ * IMPORTANT: On Allwinner TWI controllers with the v101 register layout
++ * (A64/H6/H616/A523/A733 and newer), the slave address byte is written
++ * to TWI_DATA after START -- not to TWI_ADDR. The vendor BSP uses this
++ * convention. TWI_ADDR is only used for slave-mode binding and for the
++ * older sun4i/sun5i master controller. Do not "fix" this to TWI_ADDR,
++ * it will break master xfers on these SoCs.
++ */
++#define TWI_STAT_MASK		0xff
++
++/* TWI_CNTR bits (per Allwinner A31/TWI-v101 reference manual) */
++#define TWI_CNTR_CLK_COUNT_MODE	BIT(0)	/* 1 = clock stretching support */
++#define TWI_CNTR_A_ACK		BIT(2)	/* send ACK (0 = send NACK) */
++#define TWI_CNTR_INT_FLAG	BIT(3)	/* IRQ status; write 1 to clear */
++#define TWI_CNTR_M_STP		BIT(4)	/* generate STOP (self-clearing) */
++#define TWI_CNTR_M_STA		BIT(5)	/* generate START (self-clearing) */
++#define TWI_CNTR_BUS_EN		BIT(6)	/* master mode enable */
++#define TWI_CNTR_INT_EN		BIT(7)	/* IRQ enable (unused in polled) */
++
++/* TWI_STAT values (standard I2C status codes per UM10204) */
++#define TWI_STAT_BUS_ERROR	0x00	/* bus error, misplace START/STOP */
++#define TWI_STAT_START		0x08	/* START transmitted */
++#define TWI_STAT_RSTART		0x10	/* repeated START transmitted */
++#define TWI_STAT_SLA_W_ACK	0x18	/* SLA+W transmitted, ACK received */
++#define TWI_STAT_SLA_W_NACK	0x20	/* SLA+W transmitted, NACK received */
++#define TWI_STAT_DATA_W_ACK	0x28	/* data byte transmitted, ACK received */
++#define TWI_STAT_DATA_W_NACK	0x30	/* data byte transmitted, NACK received */
++#define TWI_STAT_SLA_R_ACK	0x40	/* SLA+R transmitted, ACK received */
++#define TWI_STAT_SLA_R_NACK	0x48	/* SLA+R transmitted, NACK received */
++#define TWI_STAT_DATA_R_ACK	0x50	/* data byte received, ACK returned */
++#define TWI_STAT_DATA_R_NACK	0x58	/* data byte received, NACK returned */
++#define TWI_STAT_IDLE		0xf8	/* bus idle (only seen in polled) */
++#define TWI_STAT_IDLE_CLK	0xf9	/* idle with CLK_COUNT_MODE active */
++
++/* TWI_CCR bits */
++#define TWI_CCR_CLK_DUTY	BIT(7)	/* 1 = 40% duty (for 200/400KHz) */
++#define TWI_CCR_CLK_DUTY_30	BIT(8)	/* 1 = 30% duty (for 400KHz) */
++
++/* TWI_SRST bits */
++#define TWI_SRST_RESET		BIT(0)
++
++/* TWI_EFR bits (no extra data byte follows the address: required value) */
++#define TWI_EFR_WRITE		BIT(0)
++#define TWI_EFR_READ		BIT(1)
++
++/* TWI_LCR bits (line control - software-driven SDA/SCL for bus recovery) */
++#define TWI_LCR_SDA_CTL_EN	BIT(0)	/* enable software SDA drive */
++#define TWI_LCR_SDA_CTL		BIT(1)	/* SDA output value when CTL_EN=1 */
++#define TWI_LCR_SCL_CTL_EN	BIT(2)	/* enable software SCL drive */
++#define TWI_LCR_SCL_CTL		BIT(3)	/* SCL output value when CTL_EN=1 */
++#define TWI_LCR_SDA_STATE	BIT(4)	/* read-back: current SDA line level */
++#define TWI_LCR_SCL_STATE	BIT(5)	/* read-back: current SCL line level */
++
++#define TWI_TIMEOUT_MS		100
++
++struct sunxi_twi {
++	struct i2c_adapter		adapter;
++	void __iomem			*base;
++	struct clk			*clk;
++	struct reset_control		*rstc;
++	u32				bus_freq;
++	u32				ccr_val;
++	struct i2c_bus_recovery_info	recovery;
++};
++
++/* Map a TWI status to a sensible errno (see sunxi_twi_engine_core_process) */
++static int sunxi_twi_stat_to_errno(unsigned int stat)
++{
++	switch (stat) {
++	case TWI_STAT_BUS_ERROR:	return -EIO;
++	case TWI_STAT_SLA_W_NACK:	return -ENXIO;	/* no device at addr */
++	case TWI_STAT_SLA_R_NACK:	return -ENXIO;	/* no device at addr */
++	case TWI_STAT_DATA_W_NACK:	return -EIO;	/* slave rejected data */
++	case TWI_STAT_IDLE:		return 0;	/* transfer complete */
++	default:			return -EIO;	/* unexpected state */
++	}
++}
++
++/*
++ * Wait until TWI_STAT changes from 0xf8 (idle) to something else.
++ * Returns the status code (>= 0) or a negative errno on timeout.
++ */
++static int sunxi_twi_wait_for_event(struct sunxi_twi *twi)
++{
++	unsigned long deadline = jiffies + msecs_to_jiffies(TWI_TIMEOUT_MS);
++	unsigned int stat;
++
++	do {
++		stat = readl(twi->base + TWI_STAT) & TWI_STAT_MASK;
++		if (stat != TWI_STAT_IDLE && stat != TWI_STAT_IDLE_CLK)
++			return stat;
++		cond_resched();
++	} while (time_before(jiffies, deadline));
++
++	return -ETIMEDOUT;
++}
++
++/*
++ * Wait until TWI_STAT becomes 0xf8 (idle). Used at the end of a transfer
++ * to confirm the STOP has been clocked out and the bus is free.
++ */
++static int sunxi_twi_wait_for_idle(struct sunxi_twi *twi)
++{
++	unsigned long deadline = jiffies + msecs_to_jiffies(TWI_TIMEOUT_MS);
++	unsigned int stat;
++
++	do {
++		stat = readl(twi->base + TWI_STAT) & TWI_STAT_MASK;
++		if (stat == TWI_STAT_IDLE || stat == TWI_STAT_IDLE_CLK)
++			return 0;
++		cond_resched();
++	} while (time_before(jiffies, deadline));
++
++	return -ETIMEDOUT;
++}
++
++/*
++ * Best-effort STOP + bus recovery. Called on error paths to make sure
++ * we don't leave SDA held low. The STOP may be ignored by the slave but
++ * will at least pulse the line.
++ */
++static void sunxi_twi_recover(struct sunxi_twi *twi)
++{
++	writel(TWI_CNTR_BUS_EN | TWI_CNTR_CLK_COUNT_MODE | TWI_CNTR_M_STP,
++	       twi->base + TWI_CNTR);
++	sunxi_twi_wait_for_idle(twi);
++}
++
++static void sunxi_twi_soft_reset(struct sunxi_twi *twi)
++{
++	writel(TWI_SRST_RESET, twi->base + TWI_SRST);
++	udelay(10);
++	writel(0, twi->base + TWI_SRST);
++}
++
++static int sunxi_twi_init(struct sunxi_twi *twi)
++{
++	u32 clk_m, clk_n, ccr;
++	u64 input_clk;
++
++	/* Two-stage reset: first, the bootloader may have left the
++	 * controller in drv mode (vendor DTB has `twi_drv_used = <1>`).
++	 * A drv-mode soft reset is at TWI_DRV_CTRL[1]; clearing that
++	 * bit plus TWI_DRV_EN[0] takes the controller out of drv mode.
++	 * Then the engine-mode soft reset at TWI_SRST[0] clears the
++	 * engine state. Without both, engine-mode writes to TWI_CNTR
++	 * have no effect and the state machine gets stuck in 0xf9. */
++	writel(0x02, twi->base + 0x200); /* drv-mode soft reset */
++	udelay(10);
++	writel(0, twi->base + 0x200);    /* clear drv-mode reset + TWI_DRV_EN */
++
++	sunxi_twi_soft_reset(twi);
++
++	/* Clear any stale state from the bootloader: TWI_ADDR (slave
++	 * mode binding) and EFR (extra-data-byte follow). Some boot
++	 * loaders leave these set, which interferes with master xfers.
++	 *
++	 * Also clear TWI_LCR: if SCL_CTL_EN (bit 2) is set, the
++	 * controller is in software-driven SCL mode and will hold SCL
++	 * low until software toggles SCL_CTL -- which never happens in
++	 * a polled driver, so the address phase never sees a clock edge
++	 * and the state machine latches into 0xf9. */
++	writel(0, twi->base + TWI_ADDR);
++	writel(0, twi->base + TWI_XADDR);
++	writel(0, twi->base + TWI_EFR);
++	writel(0, twi->base + TWI_LCR);
++
++	/*
++	 * Compute clock divider per the v101 reference manual:
++	 *   Foscl = Fin / (2^N * (M+1) * 10)
++	 *   M is 4 bits at [6:3] of TWI_CCR
++	 *   N is 3 bits at [2:0] of TWI_CCR
++	 *
++	 * The assigned clock is r-twi0, whose parent is r-apbs1. The
++	 * r-ccu driver references the parent by firmware-name "dcxo"
++	 * which is owned by the rtc-ccu. On A733, if the r-ccu probes
++	 * before the rtc-ccu, the parent link is left as NULL and
++	 * clk_get_rate returns 0 forever. As a workaround, fall back
++	 * to 24 MHz which is the A733 boot default for the APBS mux
++	 * when the r-ccu reset value is in effect (parent dcxo at 24
++	 * MHz, divider 1).
++	 */
++	input_clk = clk_get_rate(twi->clk);
++	if (!input_clk)
++		input_clk = 24000000;
++
++	for (clk_m = 0; clk_m < 16; clk_m++) {
++		for (clk_n = 0; clk_n < 8; clk_n++) {
++			u64 sample = input_clk;
++			sample = sample / ((1 << clk_n) * (clk_m + 1) * 10);
++			if (sample <= twi->bus_freq) {
++				ccr = ((clk_m & 0xf) << 3) | (clk_n & 0x7);
++				if (twi->bus_freq >= 200000)
++					ccr |= TWI_CCR_CLK_DUTY;
++				twi->ccr_val = ccr;
++				writel(ccr, twi->base + TWI_CCR);
++				writel(TWI_CNTR_BUS_EN | TWI_CNTR_CLK_COUNT_MODE,
++				       twi->base + TWI_CNTR);
++				dev_info(twi->adapter.dev.parent,
++					 "input_clk=%llu bus_freq=%u ccr=0x%02x m=%u n=%u\n",
++					 input_clk, twi->bus_freq, ccr, clk_m, clk_n);
++				return 0;
++			}
++		}
++	}
++	return -EINVAL;
++}
++
++/*
++ * Transfer one i2c_msg in polled mode.
++ *
++ * State machine is a flat encoding of sunxi_twi_engine_core_process()'s
++ * switch(state) -- see vendor drivers/twi/twi-sunxi.c for the IRQ-driven
++ * version. Each step here is: "do action that triggers next state, then
++ * wait for that state, then decide what to do based on the status code".
++ */
++static int sunxi_twi_xfer_msg(struct sunxi_twi *twi, struct i2c_msg *msg,
++			      bool repeated_start, bool stop)
++{
++	u8 *buf = msg->buf;
++	u16 addr = (msg->addr << 1) | ((msg->flags & I2C_M_RD) ? 1 : 0);
++	bool read = msg->flags & I2C_M_RD;
++	unsigned int stat;
++	u32 cntr_base = TWI_CNTR_BUS_EN | TWI_CNTR_CLK_COUNT_MODE | TWI_CNTR_INT_EN;
++	int i, ret;
++
++	/* Assert START. Write M_STA=1 with INT_FLAG=0 (writing 0 to a w1c
++	 * bit is a no-op). For a repeated START, the preceding write left its
++	 * completion event pending. Clear that event only after M_STA is
++	 * latched, exactly as the hardware state machine requires. */
++	writel(cntr_base | TWI_CNTR_M_STA, twi->base + TWI_CNTR);
++	if (repeated_start)
++		writel(cntr_base | TWI_CNTR_INT_FLAG, twi->base + TWI_CNTR);
++
++	stat = sunxi_twi_wait_for_event(twi);
++	if (stat < 0) {
++		sunxi_twi_recover(twi);
++		return stat;
++	}
++	if (stat != TWI_STAT_START && stat != TWI_STAT_RSTART) {
++		sunxi_twi_recover(twi);
++		return sunxi_twi_stat_to_errno(stat);
++	}
++
++	/* Write slave address to TWI_DATA, then clear INT_FLAG to clock it. */
++	writel(addr & 0xff, twi->base + TWI_DATA);
++	writel(cntr_base | TWI_CNTR_INT_FLAG, twi->base + TWI_CNTR);
++
++	stat = sunxi_twi_wait_for_event(twi);
++	if (stat < 0) {
++		sunxi_twi_recover(twi);
++		dev_info(twi->adapter.dev.parent,
++			 "xfer: addr 0x%02x addr-phase timeout (stat=0x%02x cntr=0x%02x)\n",
++			 addr, readl(twi->base + TWI_STAT) & 0xff,
++			 readl(twi->base + TWI_CNTR));
++		return stat;
++	}
++
++	switch (stat) {
++	case TWI_STAT_SLA_W_ACK:
++		break;
++	case TWI_STAT_SLA_W_NACK:
++		sunxi_twi_recover(twi);
++		return -ENXIO;
++	case TWI_STAT_SLA_R_ACK:
++		if (read)
++			goto do_read;
++		sunxi_twi_recover(twi);
++		return -EIO;
++	case TWI_STAT_SLA_R_NACK:
++		sunxi_twi_recover(twi);
++		return -ENXIO;
++	default:
++		dev_info(twi->adapter.dev.parent,
++			 "xfer: addr 0x%02x unexpected addr-phase stat=0x%02x cntr=0x%02x\n",
++			 addr, stat, readl(twi->base + TWI_CNTR));
++		sunxi_twi_recover(twi);
++		return -EIO;
++	}
++
++	/* WRITE path */
++	for (i = 0; i < msg->len; i++) {
++		writel(buf[i], twi->base + TWI_DATA);
++		writel(cntr_base | TWI_CNTR_INT_FLAG, twi->base + TWI_CNTR);
++
++		stat = sunxi_twi_wait_for_event(twi);
++		if (stat < 0) {
++			sunxi_twi_recover(twi);
++			return stat;
++		}
++		if (stat != TWI_STAT_DATA_W_ACK) {
++			sunxi_twi_recover(twi);
++			return sunxi_twi_stat_to_errno(stat);
++		}
++	}
++
++	if (stop)
++		goto do_stop;
++	return 0;
++
++do_read:
++	for (i = 0; i < msg->len; i++) {
++		bool last = (i == msg->len - 1);
++		u32 ctrl = cntr_base | TWI_CNTR_INT_FLAG;
++
++		if (!last)
++			ctrl |= TWI_CNTR_A_ACK;
++		writel(ctrl, twi->base + TWI_CNTR);
++
++		stat = sunxi_twi_wait_for_event(twi);
++		if (stat < 0) {
++			sunxi_twi_recover(twi);
++			return stat;
++		}
++		if (stat != TWI_STAT_DATA_R_ACK &&
++		    stat != TWI_STAT_DATA_R_NACK) {
++			sunxi_twi_recover(twi);
++			return sunxi_twi_stat_to_errno(stat);
++		}
++		buf[i] = readl(twi->base + TWI_DATA) & 0xff;
++	}
++
++	if (stop)
++		goto do_stop;
++	return 0;
++
++do_stop:
++	/* Set M_STP first (without clearing INT_FLAG). */
++	writel(cntr_base | TWI_CNTR_M_STP, twi->base + TWI_CNTR);
++	/* Now clear INT_FLAG to let the controller execute the STOP. */
++	writel(cntr_base | TWI_CNTR_INT_FLAG, twi->base + TWI_CNTR);
++
++	ret = sunxi_twi_wait_for_idle(twi);
++	if (ret < 0)
++		return ret;
++	return 0;
++}
++
++static int sunxi_twi_xfer(struct i2c_adapter *adap, struct i2c_msg *msgs,
++			  int num)
++{
++	struct sunxi_twi *twi = i2c_get_adapdata(adap);
++	u32 cntr_base = TWI_CNTR_BUS_EN | TWI_CNTR_CLK_COUNT_MODE |
++			TWI_CNTR_INT_EN;
++	int i, ret;
++
++	/* Start each transaction from a known engine state. */
++	writel(cntr_base | TWI_CNTR_INT_FLAG, twi->base + TWI_CNTR);
++
++	for (i = 0; i < num; i++) {
++		ret = sunxi_twi_xfer_msg(twi, &msgs[i], i > 0,
++					 i == num - 1);
++		if (ret)
++			return ret;
++	}
++	return num;
++}
++
++static u32 sunxi_twi_func(struct i2c_adapter *adap)
++{
++	return I2C_FUNC_I2C | I2C_FUNC_SMBUS_EMUL;
++}
++
++static const struct i2c_algorithm sunxi_twi_algo = {
++	.master_xfer	= sunxi_twi_xfer,
++	.functionality	= sunxi_twi_func,
++};
++
++/* Bus recovery callbacks using TWI_LCR software-driven lines.
++ * These mirror the vendor BSP's set_scl / set_sda / get_sda, and allow
++ * i2c_generic_scl_recovery() to clock SCL 9 times to unstick a slave
++ * holding SDA low (e.g. AXP8191 after a partial transaction on cold boot). */
++
++static int sunxi_twi_get_scl(struct i2c_adapter *adap)
++{
++	struct sunxi_twi *twi = i2c_get_adapdata(adap);
++	return !!(readl(twi->base + TWI_LCR) & TWI_LCR_SCL_STATE);
++}
++
++static void sunxi_twi_set_scl(struct i2c_adapter *adap, int val)
++{
++	struct sunxi_twi *twi = i2c_get_adapdata(adap);
++	u32 lcr = readl(twi->base + TWI_LCR);
++
++	lcr |= TWI_LCR_SCL_CTL_EN;
++	if (val)
++		lcr |= TWI_LCR_SCL_CTL;
++	else
++		lcr &= ~TWI_LCR_SCL_CTL;
++	writel(lcr, twi->base + TWI_LCR);
++}
++
++static int sunxi_twi_get_sda(struct i2c_adapter *adap)
++{
++	struct sunxi_twi *twi = i2c_get_adapdata(adap);
++	return !!(readl(twi->base + TWI_LCR) & TWI_LCR_SDA_STATE);
++}
++
++static void sunxi_twi_prepare_recovery(struct i2c_adapter *adap)
++{
++	struct sunxi_twi *twi = i2c_get_adapdata(adap);
++	/* Put both lines under software control before pulsing SCL. */
++	writel(TWI_LCR_SCL_CTL_EN | TWI_LCR_SCL_CTL |
++	       TWI_LCR_SDA_CTL_EN | TWI_LCR_SDA_CTL,
++	       twi->base + TWI_LCR);
++}
++
++static void sunxi_twi_unprepare_recovery(struct i2c_adapter *adap)
++{
++	struct sunxi_twi *twi = i2c_get_adapdata(adap);
++	/* Return LCR to normal (hardware-driven lines). */
++	writel(0, twi->base + TWI_LCR);
++	/* Engine soft-reset after manual SCL pulsing. */
++	sunxi_twi_soft_reset(twi);
++}
++
++static int sunxi_twi_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct sunxi_twi *twi;
++	int ret;
++
++	twi = devm_kzalloc(dev, sizeof(*twi), GFP_KERNEL);
++	if (!twi)
++		return -ENOMEM;
++
++	twi->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(twi->base))
++		return PTR_ERR(twi->base);
++
++	twi->clk = devm_clk_get_enabled(dev, NULL);
++	if (IS_ERR(twi->clk))
++		return dev_err_probe(dev, PTR_ERR(twi->clk),
++				     "failed to get clock\n");
++
++	twi->rstc = devm_reset_control_get_optional_exclusive(dev, NULL);
++	if (IS_ERR(twi->rstc))
++		return dev_err_probe(dev, PTR_ERR(twi->rstc), "failed to get reset\n");
++	if (twi->rstc) {
++		int err = reset_control_reset(twi->rstc);
++		if (err)
++			return dev_err_probe(dev, err, "failed to reset TWI\n");
++	}
++
++	if (device_property_read_u32(dev, "clock-frequency", &twi->bus_freq))
++		twi->bus_freq = I2C_MAX_STANDARD_MODE_FREQ;
++
++	platform_set_drvdata(pdev, twi);
++
++	ret = sunxi_twi_init(twi);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to init TWI\n");
++
++	twi->adapter.owner = THIS_MODULE;
++	twi->adapter.algo = &sunxi_twi_algo;
++	twi->adapter.dev.parent = dev;
++	twi->adapter.dev.of_node = dev->of_node;
++	i2c_set_adapdata(&twi->adapter, twi);
++	strscpy(twi->adapter.name, "sunxi-twi", sizeof(twi->adapter.name));
++
++	twi->recovery.get_scl = sunxi_twi_get_scl;
++	twi->recovery.set_scl = sunxi_twi_set_scl;
++	twi->recovery.get_sda = sunxi_twi_get_sda;
++	twi->recovery.prepare_recovery = sunxi_twi_prepare_recovery;
++	twi->recovery.unprepare_recovery = sunxi_twi_unprepare_recovery;
++	twi->recovery.recover_bus = i2c_generic_scl_recovery;
++	twi->adapter.bus_recovery_info = &twi->recovery;
++
++	ret = i2c_add_adapter(&twi->adapter);
++	if (ret)
++		return ret;
++
++	return 0;
++}
++
++static void sunxi_twi_remove(struct platform_device *pdev)
++{
++	struct sunxi_twi *twi = platform_get_drvdata(pdev);
++	i2c_del_adapter(&twi->adapter);
++}
++
++static const struct of_device_id sunxi_twi_of_match[] = {
++	{ .compatible = "allwinner,sunxi-twi-v101", },
++	{ .compatible = "allwinner,sun6i-a31-i2c", },
++	{ },
++};
++MODULE_DEVICE_TABLE(of, sunxi_twi_of_match);
++
++static struct platform_driver sunxi_twi_driver = {
++	.probe		= sunxi_twi_probe,
++	.remove		= sunxi_twi_remove,
++	.driver		= {
++		.name	= "sunxi-twi",
++		.of_match_table = sunxi_twi_of_match,
++	},
++};
++module_platform_driver(sunxi_twi_driver);
++
++MODULE_DESCRIPTION("Minimal Allwinner TWI (I2C) controller driver");
++MODULE_AUTHOR("Porting effort");
++MODULE_LICENSE("GPL");

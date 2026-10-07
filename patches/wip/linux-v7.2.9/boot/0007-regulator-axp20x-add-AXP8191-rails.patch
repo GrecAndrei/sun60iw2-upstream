@@ -1,0 +1,235 @@
+From fb2c9cb048adb25d362cb9377b35391c1998f3d0 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 7 Oct 2026 22:33:59 +0300
+Subject: [PATCH 07/16] regulator: axp20x: add AXP8191 rails
+
+Reconstructed boot split of integration a77404314aa583c0be42cc0127f80082f1c9f8ae.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/regulator/axp20x-regulator.c | 190 ++++++++++++++++++++++++++-
+ 1 file changed, 188 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/regulator/axp20x-regulator.c b/drivers/regulator/axp20x-regulator.c
+index da891415efc0b398f87231af3ee0638c5f933255..dccdac77b59e08c50d6dcd4fd196042659a8de43 100644
+--- a/drivers/regulator/axp20x-regulator.c
++++ b/drivers/regulator/axp20x-regulator.c
+@@ -846,6 +846,169 @@ static const struct regulator_desc axp717_regulators[] = {
+ 		 AXP717_MODULE_EN_CONTROL_2, BIT(4)),
+ };
+ 
++/*
++ * AXP8191 register layout (from vendor BSP axp2101.h):
++ *   DCDC enable: 0x10 (DCDC1-8), 0x11 (DCDC9, DC1SW1, DC1SW2)
++ *   DCDC voltage: 0x12-0x1A (DC1OUT-DC9OUT)
++ *   LDO enable: 0x20-0x23 (one bit per rail)
++ *   LDO voltage: 0x24-0x3F (5-6 bits per rail)
++ */
++static const struct linear_range axp8191_dcdc1_ranges[] = {
++	REGULATOR_LINEAR_RANGE(1000000, 0x0, 0x1c, 100000),
++};
++
++static const struct linear_range axp8191_dcdc234_ranges[] = {
++	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
++	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
++};
++
++static const struct linear_range axp8191_dcdc6_ranges[] = {
++	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
++	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
++	REGULATOR_LINEAR_RANGE(1800000, 0x58, 0x67, 20000),
++	REGULATOR_LINEAR_RANGE(2440000, 0x68, 0x70, 40000),
++};
++
++static const struct linear_range axp8191_dcdc8_ranges[] = {
++	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
++	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
++	REGULATOR_LINEAR_RANGE(1900000, 0x58, 0x67, 100000),
++};
++
++static const struct linear_range axp8191_dcdc9_ranges[] = {
++	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
++	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
++	REGULATOR_LINEAR_RANGE(1900000, 0x58, 0x67, 100000),
++};
++
++static const struct regulator_desc axp8191_regulators[] = {
++	AXP_DESC_RANGES(AXP8191, DCDC1, "dcdc1", "vin-ps",
++			axp8191_dcdc1_ranges, 0x1d,
++			AXP8191_DC1OUT_VOL, GENMASK(4, 0),
++			AXP8191_DCDC_CTL1, BIT(0)),
++	AXP_DESC_RANGES(AXP8191, DCDC2, "dcdc2", "vin-ps",
++			axp8191_dcdc234_ranges, 0x58,
++			AXP8191_DC2OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL1, BIT(1)),
++	AXP_DESC_RANGES(AXP8191, DCDC3, "dcdc3", "vin-ps",
++			axp8191_dcdc234_ranges, 0x58,
++			AXP8191_DC3OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL1, BIT(2)),
++	AXP_DESC_RANGES(AXP8191, DCDC4, "dcdc4", "vin-ps",
++			axp8191_dcdc234_ranges, 0x58,
++			AXP8191_DC4OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL1, BIT(3)),
++	AXP_DESC_RANGES(AXP8191, DCDC5, "dcdc5", "vin-ps",
++			axp8191_dcdc234_ranges, 0x58,
++			AXP8191_DC5OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL1, BIT(4)),
++	AXP_DESC_RANGES(AXP8191, DCDC6, "dcdc6", "vin-ps",
++			axp8191_dcdc6_ranges, 0x71,
++			AXP8191_DC6OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL1, BIT(5)),
++	AXP_DESC_RANGES(AXP8191, DCDC7, "dcdc7", "vin-ps",
++			axp8191_dcdc234_ranges, 0x58,
++			AXP8191_DC7OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL1, BIT(6)),
++	AXP_DESC_RANGES(AXP8191, DCDC8, "dcdc8", "vin-ps",
++			axp8191_dcdc8_ranges, 0x69,
++			AXP8191_DC8OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL1, BIT(7)),
++	AXP_DESC_RANGES(AXP8191, DCDC9, "dcdc9", "vin-ps",
++			axp8191_dcdc9_ranges, 0x68,
++			AXP8191_DC9OUT_VOL, GENMASK(6, 0),
++			AXP8191_DCDC_CTL2, BIT(0)),
++	AXP_DESC_SW(AXP8191, DC1SW1, "dc1sw1", "swin",
++		    AXP8191_DCDC_CTL2, BIT(3)),
++	AXP_DESC_SW(AXP8191, DC1SW2, "dc1sw2", "swin",
++		    AXP8191_DCDC_CTL2, BIT(4)),
++	AXP_DESC(AXP8191, ALDO1, "aldo1", "aldo", 500, 3400, 100,
++		 AXP8191_ALDO1OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(0)),
++	AXP_DESC(AXP8191, ALDO2, "aldo2", "aldo", 500, 3400, 100,
++		 AXP8191_ALDO2OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(1)),
++	AXP_DESC(AXP8191, ALDO3, "aldo3", "aldo", 500, 3400, 100,
++		 AXP8191_ALDO3OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(2)),
++	AXP_DESC(AXP8191, ALDO4, "aldo4", "aldo", 500, 3400, 100,
++		 AXP8191_ALDO4OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(3)),
++	AXP_DESC(AXP8191, ALDO5, "aldo5", "aldo", 500, 3400, 100,
++		 AXP8191_ALDO5OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(4)),
++	AXP_DESC(AXP8191, ALDO6, "aldo6", "aldo", 500, 3400, 100,
++		 AXP8191_ALDO6OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(5)),
++	AXP_DESC(AXP8191, BLDO1, "bldo1", "bldo", 500, 3400, 100,
++		 AXP8191_BLDO1OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(6)),
++	AXP_DESC(AXP8191, BLDO2, "bldo2", "bldo", 500, 3400, 100,
++		 AXP8191_BLDO2OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL1, BIT(7)),
++	AXP_DESC(AXP8191, BLDO3, "bldo3", "bldo", 500, 3400, 100,
++		 AXP8191_BLDO3OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(0)),
++	AXP_DESC(AXP8191, BLDO4, "bldo4", "bldo", 500, 3400, 100,
++		 AXP8191_BLDO4OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(1)),
++	AXP_DESC(AXP8191, BLDO5, "bldo5", "bldo", 500, 3400, 100,
++		 AXP8191_BLDO5OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(2)),
++	AXP_DESC(AXP8191, CLDO1, "cldo1", "cldo", 500, 3400, 100,
++		 AXP8191_CLDO1OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(3)),
++	AXP_DESC(AXP8191, CLDO2, "cldo2", "cldo", 500, 3400, 100,
++		 AXP8191_CLDO2OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(4)),
++	AXP_DESC(AXP8191, CLDO3, "cldo3", "cldo", 500, 3400, 100,
++		 AXP8191_CLDO3OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(5)),
++	AXP_DESC(AXP8191, CLDO4, "cldo4", "cldo", 500, 3400, 100,
++		 AXP8191_CLDO4OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(6)),
++	AXP_DESC(AXP8191, CLDO5, "cldo5", "cldo", 500, 3400, 100,
++		 AXP8191_CLDO5OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL2, BIT(7)),
++	AXP_DESC(AXP8191, DLDO1, "dldo1", "dldo", 500, 3400, 100,
++		 AXP8191_DLDO1OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(0)),
++	AXP_DESC(AXP8191, DLDO2, "dldo2", "dldo", 500, 3400, 100,
++		 AXP8191_DLDO2OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(1)),
++	AXP_DESC(AXP8191, DLDO3, "dldo3", "dldo", 500, 3400, 100,
++		 AXP8191_DLDO3OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(2)),
++	AXP_DESC(AXP8191, DLDO4, "dldo4", "dldo", 500, 3400, 100,
++		 AXP8191_DLDO4OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(3)),
++	AXP_DESC(AXP8191, DLDO5, "dldo5", "dldo", 500, 3400, 100,
++		 AXP8191_DLDO5OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(4)),
++	AXP_DESC(AXP8191, DLDO6, "dldo6", "dldo", 500, 3400, 100,
++		 AXP8191_DLDO6OUT_VOL, GENMASK(4, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(5)),
++	AXP_DESC(AXP8191, ELDO1, "eldo1", "eldo", 500, 1500, 25,
++		 AXP8191_ELDO1OUT_VOL, GENMASK(5, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(6)),
++	AXP_DESC(AXP8191, ELDO2, "eldo2", "eldo", 500, 1500, 25,
++		 AXP8191_ELDO2OUT_VOL, GENMASK(5, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL3, BIT(7)),
++	AXP_DESC(AXP8191, ELDO3, "eldo3", "eldo", 500, 1500, 25,
++		 AXP8191_ELDO3OUT_VOL, GENMASK(5, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL4, BIT(0)),
++	AXP_DESC(AXP8191, ELDO4, "eldo4", "eldo", 500, 1500, 25,
++		 AXP8191_ELDO4OUT_VOL, GENMASK(5, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL4, BIT(1)),
++	AXP_DESC(AXP8191, ELDO5, "eldo5", "eldo", 500, 1500, 25,
++		 AXP8191_ELDO5OUT_VOL, GENMASK(5, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL4, BIT(2)),
++	AXP_DESC(AXP8191, ELDO6, "eldo6", "eldo", 500, 1500, 25,
++		 AXP8191_ELDO6OUT_VOL, GENMASK(5, 0),
++		 AXP8191_LDO_POWER_ON_OFF_CTL4, BIT(3)),
++	AXP_DESC_FIXED(AXP8191, RTCLDO, "rtcldo", "vin-ps", 1800),
++};
++
+ /* DCDC ranges shared with AXP813 */
+ static const struct linear_range axp803_dcdc234_ranges[] = {
+ 	REGULATOR_LINEAR_RANGE(500000,
+@@ -1398,8 +1561,8 @@ static int axp20x_regulator_parse_dt(struct platform_device *pdev)
+ 	regulators = of_get_child_by_name(np, "regulators");
+ 	if (!regulators) {
+ 		dev_warn(&pdev->dev, "regulators node not found\n");
+-	} else {
+-		of_property_read_u32(regulators, "x-powers,dcdc-freq", &dcdcfreq);
++	} else if (!of_property_read_u32(regulators, "x-powers,dcdc-freq",
++					 &dcdcfreq)) {
+ 		ret = axp20x_set_dcdc_freq(pdev, dcdcfreq);
+ 		if (ret < 0) {
+ 			dev_err(&pdev->dev, "Error setting dcdc frequency: %d\n", ret);
+@@ -1589,6 +1752,10 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
+ 		regulators = axp717_regulators;
+ 		nregulators = AXP717_REG_ID_MAX;
+ 		break;
++	case AXP8191_ID:
++		regulators = axp8191_regulators;
++		nregulators = AXP8191_REG_ID_MAX;
++		break;
+ 	case AXP803_ID:
+ 		regulators = axp803_regulators;
+ 		nregulators = AXP803_REG_ID_MAX;
+@@ -1638,6 +1805,25 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
+ 		if (axp20x->variant == AXP813_ID && i == AXP813_FLDO3)
+ 			continue;
+ 
++		/*
++		 * AXP8191: only register rails described in DT. Registering
++		 * the full set without always-on lets regulator_init_complete
++		 * disable bootloader-enabled DCDCs after a later rail fails.
++		 */
++		if (axp20x->variant == AXP8191_ID) {
++			struct device_node *regs, *node;
++
++			regs = of_get_child_by_name(pdev->dev.parent->of_node,
++						    "regulators");
++			if (!regs)
++				return 0;
++			node = of_get_child_by_name(regs, desc->name);
++			of_node_put(regs);
++			if (!node)
++				continue;
++			of_node_put(node);
++		}
++
+ 		/*
+ 		 * Regulators DC1SW, DC5LDO and RTCLDO on AXP15060 are
+ 		 * connected internally, so we have to handle their supply

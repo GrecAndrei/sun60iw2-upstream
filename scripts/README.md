@@ -85,6 +85,25 @@ commands unless copied to the board:
   reset occurs, attempts disarm and fails rather than deliberately hanging.
   Confirm recovery with UART and a changed boot ID, not SSH loss alone.
 
+### Maintained WIP integration patches
+
+- `export-a733-patch-series.py` — export the clean committed 7.2.9 integration
+  delta as subsystem-split `git format-patch` files, recording base/tip/tree,
+  ordered series, and SHA256 hashes. Unclassified paths or a dirty integration
+  tree are refused. `--replace` preserves the previous export under artifacts.
+- `check-a733-patch-series.py` — verify hashes, replay the complete series with
+  `git am` from its clean exact base in a fresh artifact-local worktree, and
+  require final-tree equality with the integration tip. `--build` additionally
+  builds the full defconfig, Image, DTBs, modules, and AIC8800 checks. Replay
+  trees/logs are retained under workspace `artifacts/patch-series/`.
+
+Use `python3 scripts/export-a733-patch-series.py --replace` after committed
+integration changes, then `python3 scripts/check-a733-patch-series.py --build`.
+Run the full build through managed background-process tooling. The maintained
+export lives under `patches/wip/linux-v7.2.9/`; it is not an active series or an
+upstream submission. Intermediate commits and boot-only subsets are not
+independently validated. AIC8800 drafts remain separate from platform patches.
+
 ### Host kernel release notifications
 
 - `check-kernel-releases.py` — fetch kernel.org release metadata only; notify

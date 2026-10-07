@@ -1,0 +1,354 @@
+From 8c21a6d59dc2344e6a06668dc5d73b973b747bb9 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 7 Oct 2026 22:33:59 +0300
+Subject: [PATCH 08/16] mmc: sunxi: add A733 clocks and SDIO bring-up handling
+
+Reconstructed boot split of integration a77404314aa583c0be42cc0127f80082f1c9f8ae.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/mmc/host/sunxi-mmc.c | 202 +++++++++++++++++++++++++++++++++--
+ 1 file changed, 196 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/mmc/host/sunxi-mmc.c b/drivers/mmc/host/sunxi-mmc.c
+index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339eae6ed8cb5 100644
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -69,6 +69,8 @@
+ /* New registers introduced in A64 */
+ #define SDXC_REG_A12A		0x058 /* SMC Auto Command 12 Register */
+ #define SDXC_REG_SD_NTSR	0x05C /* SMC New Timing Set Register */
++#define SDXC_REG_CSDC		0x054 /* CRC status detect control (SMHC v5p3) */
++#define SDXC_REG_EDSD		0x10C /* HS400 / eMMC delay select (SMHC v5p3) */
+ #define SDXC_REG_DRV_DL		0x140 /* Drive Delay Control Register */
+ #define SDXC_REG_SAMP_DL_REG	0x144 /* SMC sample delay control */
+ #define SDXC_REG_DS_DL_REG	0x148 /* SMC data strobe delay control */
+@@ -221,6 +223,15 @@
+ 
+ #define SDXC_2X_TIMING_MODE	BIT(31)
+ 
++/* A733 / SMHC v5p3 drive and new-timing sample phase bits */
++#define SDXC_DAT_DRV_PH_SEL		BIT(17)
++#define SDXC_CMD_DRV_PH_SEL		BIT(16)
++#define SDXC_STIMING_CMD_PH_MASK	GENMASK(5, 4)
++#define SDXC_STIMING_DAT_PH_MASK	GENMASK(9, 8)
++#define SDXC_HS400_MD_EN		BIT(31)
++#define SDXC_CRC_DET_PARA_MASK		GENMASK(3, 0)
++#define SDXC_CRC_DET_PARA_OTHER		0x3
++
+ #define SDXC_CAL_START		BIT(15)
+ #define SDXC_CAL_DONE		BIT(14)
+ #define SDXC_CAL_DL_SHIFT	8
+@@ -263,6 +274,9 @@ struct sunxi_mmc_cfg {
+ 
+ 	/* clock hardware can switch between old and new timing modes */
+ 	bool ccu_has_timings_switch;
++
++	/* module clock runs at twice the card clock in new timing mode */
++	bool needs_2x_clk;
+ };
+ 
+ struct sunxi_mmc_host {
+@@ -279,6 +293,9 @@ struct sunxi_mmc_host {
+ 	struct clk	*clk_mmc;
+ 	struct clk	*clk_sample;
+ 	struct clk	*clk_output;
++	struct clk	*clk_msi;
++	struct clk	*clk_store;
++	struct clk	*clk_mbus;
+ 
+ 	/* irq */
+ 	spinlock_t	lock;
+@@ -487,8 +504,24 @@ static void sunxi_mmc_dump_errinfo(struct sunxi_mmc_host *host)
+ 	/* For some cmds timeout is normal with sd/mmc cards */
+ 	if ((host->int_sum & SDXC_INTERRUPT_ERROR_BIT) ==
+ 		SDXC_RESP_TIMEOUT && (cmd->opcode == SD_IO_SEND_OP_COND ||
+-				      cmd->opcode == SD_IO_RW_DIRECT))
++				      cmd->opcode == SD_IO_RW_DIRECT)) {
++		/*
++		 * Temporary A733 Wi-Fi bring-up trace: mainline suppresses
++		 * these RTOs, but SDIO enumeration lives exactly here.
++		 */
++		if (host->cfg->needs_2x_clk)
++			dev_info(mmc_dev(host->mmc),
++				 "a733-sdio: cmd=%u arg=0x%x int=%08x status=%08x clock=%u actual=%u mclk=%lu drv_dl=%08x ntsr=%08x samp_dl=%08x\n",
++				 cmd->opcode, cmd->arg, host->int_sum,
++				 mmc_readl(host, REG_STAS),
++				 host->mmc->ios.clock,
++				 host->mmc->actual_clock,
++				 clk_get_rate(host->clk_mmc),
++				 mmc_readl(host, REG_DRV_DL),
++				 mmc_readl(host, REG_SD_NTSR),
++				 readl(host->reg_base + SDXC_REG_SAMP_DL_REG));
+ 		return;
++	}
+ 
+ 	dev_dbg(mmc_dev(host->mmc),
+ 		"smc %d err, cmd %d,%s%s%s%s%s%s%s%s%s%s !!\n",
+@@ -783,6 +816,9 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+ 	 * This block should be updated once support for other DDR
+ 	 * modes is added.
+ 	 */
++	if (host->cfg->needs_2x_clk)
++		clock <<= 1;
++
+ 	if (ios->timing == MMC_TIMING_MMC_DDR52 &&
+ 	    (host->use_new_timings ||
+ 	     ios->bus_width == MMC_BUS_WIDTH_8)) {
+@@ -824,7 +860,8 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+ 
+ 	/* update card clock rate to account for internal divider */
+ 	rate /= div;
+-
++	if (host->cfg->needs_2x_clk)
++		rate /= 2;
+ 	/*
+ 	 * Configure the controller to use the new timing mode if needed.
+ 	 * On controllers that only support the new timing mode, such as
+@@ -838,14 +875,61 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+ 		mmc_writel(host, REG_SD_NTSR, rval);
+ 	}
+ 
++	/*
++	 * A733 SMHC v5p3 (vendor sunxi-mmc-v5p3x): program drive delay and
++	 * NTSR sample phases. Vendor writes REG_DRV_DL with the module clock
++	 * gated (sunxi_r_op); leaving the clock running can leave the delay
++	 * line inert even when the register readback looks correct.
++	 */
++	if (host->cfg->needs_2x_clk) {
++		clk_disable_unprepare(host->clk_mmc);
++
++		rval = mmc_readl(host, REG_DRV_DL);
++		rval |= SDXC_CMD_DRV_PH_SEL;	/* CMD 180° */
++		rval &= ~SDXC_DAT_DRV_PH_SEL;	/* DAT 90° */
++		mmc_writel(host, REG_DRV_DL, rval);
++
++		ret = clk_prepare_enable(host->clk_mmc);
++		if (ret) {
++			dev_err(mmc_dev(mmc), "re-enable mmc clk err %d\n", ret);
++			return ret;
++		}
++
++		rval = mmc_readl(host, REG_SD_NTSR);
++		rval &= ~(SDXC_STIMING_CMD_PH_MASK | SDXC_STIMING_DAT_PH_MASK);
++		mmc_writel(host, REG_SD_NTSR, rval);
++
++		/*
++		 * Vendor sunxi-mmc-v5p3x programs these on every set_rate for
++		 * non-HS400 (SDIO identify included): clear HS400 mode and set
++		 * CRC detect parameter to OTHER (3). Mainline previously left
++		 * CSDC/EDSD at reset, which diverged from the working path.
++		 */
++		rval = readl(host->reg_base + SDXC_REG_EDSD);
++		rval &= ~SDXC_HS400_MD_EN;
++		writel(rval, host->reg_base + SDXC_REG_EDSD);
++
++		rval = readl(host->reg_base + SDXC_REG_CSDC);
++		rval &= ~SDXC_CRC_DET_PARA_MASK;
++		rval |= SDXC_CRC_DET_PARA_OTHER;
++		writel(rval, host->reg_base + SDXC_REG_CSDC);
++	}
++
+ 	/* sunxi_mmc_clk_set_phase expects the actual card clock rate */
+ 	ret = sunxi_mmc_clk_set_phase(host, ios, rate);
+ 	if (ret)
+ 		return ret;
+ 
+-	ret = sunxi_mmc_calibrate(host, SDXC_REG_SAMP_DL_REG);
+-	if (ret)
+-		return ret;
++	/*
++	 * Vendor v5p3 leaves SAMP_DL alone (software delay path commented
++	 * out). Forcing SAMP_DL_SW_EN with delay 0 diverges from that reset
++	 * state, so skip calibration on the A733 2x-clock controllers.
++	 */
++	if (!host->cfg->needs_2x_clk) {
++		ret = sunxi_mmc_calibrate(host, SDXC_REG_SAMP_DL_REG);
++		if (ret)
++			return ret;
++	}
+ 
+ 	/*
+ 	 * FIXME:
+@@ -1175,6 +1259,15 @@ static const struct sunxi_mmc_cfg sun20i_d1_cfg = {
+ 	.needs_new_timings = true,
+ };
+ 
++static const struct sunxi_mmc_cfg sun60i_a733_cfg = {
++	.idma_des_size_bits = 13,
++	.idma_des_shift = 2,
++	.can_calibrate = true,
++	.mask_data0 = true,
++	.needs_new_timings = true,
++	.needs_2x_clk = true,
++};
++
+ static const struct sunxi_mmc_cfg sun50i_a64_cfg = {
+ 	.idma_des_size_bits = 16,
+ 	.clk_delays = NULL,
+@@ -1218,6 +1311,7 @@ static const struct of_device_id sunxi_mmc_of_match[] = {
+ 	{ .compatible = "allwinner,sun50i-a100-mmc", .data = &sun20i_d1_cfg },
+ 	{ .compatible = "allwinner,sun50i-a100-emmc", .data = &sun50i_a100_emmc_cfg },
+ 	{ .compatible = "allwinner,sun50i-h616-mmc", .data = &sun50i_h616_cfg },
++	{ .compatible = "allwinner,sun60i-a733-mmc", .data = &sun60i_a733_cfg },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_mmc_of_match);
+@@ -1241,10 +1335,34 @@ static int sunxi_mmc_enable(struct sunxi_mmc_host *host)
+ 		goto error_assert_reset;
+ 	}
+ 
++	if (!IS_ERR_OR_NULL(host->clk_store)) {
++		ret = clk_prepare_enable(host->clk_store);
++		if (ret) {
++			dev_err(host->dev, "Enable store clk err %d\n", ret);
++			goto error_disable_clk_ahb;
++		}
++	}
++
++	if (!IS_ERR_OR_NULL(host->clk_mbus)) {
++		ret = clk_prepare_enable(host->clk_mbus);
++		if (ret) {
++			dev_err(host->dev, "Enable mbus clk err %d\n", ret);
++			goto error_disable_clk_store;
++		}
++	}
++
++	if (!IS_ERR_OR_NULL(host->clk_msi)) {
++		ret = clk_prepare_enable(host->clk_msi);
++		if (ret) {
++			dev_err(host->dev, "Enable msi clk err %d\n", ret);
++			goto error_disable_clk_mbus;
++		}
++	}
++
+ 	ret = clk_prepare_enable(host->clk_mmc);
+ 	if (ret) {
+ 		dev_err(host->dev, "Enable mmc clk err %d\n", ret);
+-		goto error_disable_clk_ahb;
++		goto error_disable_clk_msi;
+ 	}
+ 
+ 	ret = clk_prepare_enable(host->clk_output);
+@@ -1275,6 +1393,15 @@ static int sunxi_mmc_enable(struct sunxi_mmc_host *host)
+ 	clk_disable_unprepare(host->clk_output);
+ error_disable_clk_mmc:
+ 	clk_disable_unprepare(host->clk_mmc);
++error_disable_clk_msi:
++	if (!IS_ERR_OR_NULL(host->clk_msi))
++		clk_disable_unprepare(host->clk_msi);
++error_disable_clk_mbus:
++	if (!IS_ERR_OR_NULL(host->clk_mbus))
++		clk_disable_unprepare(host->clk_mbus);
++error_disable_clk_store:
++	if (!IS_ERR_OR_NULL(host->clk_store))
++		clk_disable_unprepare(host->clk_store);
+ error_disable_clk_ahb:
+ 	clk_disable_unprepare(host->clk_ahb);
+ error_assert_reset:
+@@ -1290,6 +1417,12 @@ static void sunxi_mmc_disable(struct sunxi_mmc_host *host)
+ 	clk_disable_unprepare(host->clk_sample);
+ 	clk_disable_unprepare(host->clk_output);
+ 	clk_disable_unprepare(host->clk_mmc);
++	if (!IS_ERR_OR_NULL(host->clk_msi))
++		clk_disable_unprepare(host->clk_msi);
++	if (!IS_ERR_OR_NULL(host->clk_mbus))
++		clk_disable_unprepare(host->clk_mbus);
++	if (!IS_ERR_OR_NULL(host->clk_store))
++		clk_disable_unprepare(host->clk_store);
+ 	clk_disable_unprepare(host->clk_ahb);
+ 
+ 	if (!IS_ERR(host->reset))
+@@ -1309,6 +1442,17 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
+ 	if (ret)
+ 		return ret;
+ 
++	/*
++	 * No vmmc-supply (A733 Wi-Fi SDIO matches vendor: rails are always-on
++	 * PMIC outputs, not MMC-tied). Without a regulator, ocr_avail stays 0
++	 * and mmc_select_voltage() prints "no support for card's volts".
++	 * Vendor sunxi-mmc falls back to the 2.8–3.4 V OCR mask in that case.
++	 */
++	if (!host->mmc->ocr_avail)
++		host->mmc->ocr_avail =
++			MMC_VDD_28_29 | MMC_VDD_29_30 | MMC_VDD_30_31 |
++			MMC_VDD_31_32 | MMC_VDD_32_33 | MMC_VDD_33_34;
++
+ 	host->reg_base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(host->reg_base))
+ 		return PTR_ERR(host->reg_base);
+@@ -1325,6 +1469,19 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
+ 		return PTR_ERR(host->clk_mmc);
+ 	}
+ 
++	/* Optional A733 SMHC bus clocks (vendor mmc_store/mmc_mbus/mmc_msi_lite). */
++	host->clk_store = devm_clk_get_optional(&pdev->dev, "mmc_store");
++	if (IS_ERR(host->clk_store))
++		return PTR_ERR(host->clk_store);
++
++	host->clk_mbus = devm_clk_get_optional(&pdev->dev, "mmc_mbus");
++	if (IS_ERR(host->clk_mbus))
++		return PTR_ERR(host->clk_mbus);
++
++	host->clk_msi = devm_clk_get_optional(&pdev->dev, "mmc_msi_lite");
++	if (IS_ERR(host->clk_msi))
++		return PTR_ERR(host->clk_msi);
++
+ 	if (host->cfg->clk_delays) {
+ 		host->clk_output = devm_clk_get(&pdev->dev, "output");
+ 		if (IS_ERR(host->clk_output)) {
+@@ -1362,6 +1519,24 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
+ 	return ret;
+ }
+ 
++static ssize_t rescan_store(struct device *dev,
++			    struct device_attribute *attr,
++			    const char *buf, size_t count)
++{
++	struct mmc_host *mmc = dev_get_drvdata(dev);
++
++	/*
++	 * Match vendor sunxi_mmc_rescan_card(): only mmc_detect_change(),
++	 * no host unbind/bind and no WL_REG_ON pulse.
++	 */
++	if (!mmc)
++		return -ENODEV;
++
++	mmc_detect_change(mmc, 0);
++	return count;
++}
++static DEVICE_ATTR_WO(rescan);
++
+ static int sunxi_mmc_probe(struct platform_device *pdev)
+ {
+ 	struct sunxi_mmc_host *host;
+@@ -1469,6 +1644,18 @@ static int sunxi_mmc_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		goto error_free_dma;
+ 
++	/*
++	 * Soft rescan for soldered SDIO (Wi-Fi): vendor aicbsp calls
++	 * sunxi_mmc_rescan_card() after power-on. Expose the same action
++	 * without tearing the host down.
++	 */
++	if (host->cfg->needs_2x_clk) {
++		ret = device_create_file(&pdev->dev, &dev_attr_rescan);
++		if (ret)
++			dev_warn(&pdev->dev, "failed to create rescan attr: %d\n",
++				 ret);
++	}
++
+ 	dev_info(&pdev->dev, "initialized, max. request size: %u KB%s\n",
+ 		 mmc->max_req_size >> 10,
+ 		 host->use_new_timings ? ", uses new timings mode" : "");
+@@ -1485,6 +1672,9 @@ static void sunxi_mmc_remove(struct platform_device *pdev)
+ 	struct mmc_host	*mmc = platform_get_drvdata(pdev);
+ 	struct sunxi_mmc_host *host = mmc_priv(mmc);
+ 
++	if (host->cfg->needs_2x_clk)
++		device_remove_file(&pdev->dev, &dev_attr_rescan);
++
+ 	mmc_remove_host(mmc);
+ 	pm_runtime_disable(&pdev->dev);
+ 	if (!pm_runtime_status_suspended(&pdev->dev)) {

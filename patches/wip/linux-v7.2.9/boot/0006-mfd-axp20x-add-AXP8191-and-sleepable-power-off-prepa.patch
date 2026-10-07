@@ -1,0 +1,327 @@
+From 989a9a312bb9ecd19725a583081046aec9f289d4 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 7 Oct 2026 22:33:59 +0300
+Subject: [PATCH 06/16] mfd: axp20x: add AXP8191 and sleepable power-off
+ preparation
+
+Reconstructed boot split of integration a77404314aa583c0be42cc0127f80082f1c9f8ae.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/mfd/axp20x-i2c.c   |   2 +
+ drivers/mfd/axp20x.c       |  88 +++++++++++++++++++++++++++++--
+ include/linux/mfd/axp20x.h | 105 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 192 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/mfd/axp20x-i2c.c b/drivers/mfd/axp20x-i2c.c
+index 5c93136f977e72c764e68d9c0c19d7f3e082e395..e65e26c1ba0d25b2278f1647e3efbd8358d1c55f 100644
+--- a/drivers/mfd/axp20x-i2c.c
++++ b/drivers/mfd/axp20x-i2c.c
+@@ -70,6 +70,7 @@ static const struct of_device_id axp20x_i2c_of_match[] = {
+ 	{ .compatible = "x-powers,axp803", .data = (void *)AXP803_ID },
+ 	{ .compatible = "x-powers,axp806", .data = (void *)AXP806_ID },
+ 	{ .compatible = "x-powers,axp15060", .data = (void *)AXP15060_ID },
++	{ .compatible = "x-powers,axp8191", .data = (void *)AXP8191_ID },
+ 	{ },
+ };
+ MODULE_DEVICE_TABLE(of, axp20x_i2c_of_match);
+@@ -87,6 +88,7 @@ static const struct i2c_device_id axp20x_i2c_id[] = {
+ 	{ "axp803" },
+ 	{ "axp806" },
+ 	{ "axp15060" },
++	{ "axp8191" },
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(i2c, axp20x_i2c_id);
+diff --git a/drivers/mfd/axp20x.c b/drivers/mfd/axp20x.c
+index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01a44dc9fd 100644
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -17,6 +17,7 @@
+ #include <linux/bitops.h>
+ #include <linux/delay.h>
+ #include <linux/err.h>
++#include <linux/init.h>
+ #include <linux/interrupt.h>
+ #include <linux/kernel.h>
+ #include <linux/mfd/axp20x.h>
+@@ -49,6 +50,7 @@ static const char * const axp20x_model_names[] = {
+ 	[AXP809_ID] = "AXP809",
+ 	[AXP813_ID] = "AXP813",
+ 	[AXP15060_ID] = "AXP15060",
++	[AXP8191_ID] = "AXP8191",
+ };
+ 
+ static const struct regmap_range axp152_writeable_ranges[] = {
+@@ -465,6 +467,42 @@ static const struct regmap_config axp717_regmap_config = {
+ 	.cache_type = REGCACHE_MAPLE,
+ };
+ 
++/*
++ * AXP8191 regmap access window (per vendor BSP):
++ *   writable: 0x03..0x18D (IC_TYPE through DCDC_DEBUG4)
++ *   max_register = 0x18D
++ *   use_single_write = true (one STOP+START per byte)
++ *   cache_type = REGCACHE_RBTREE
++ */
++static const struct regmap_range axp8191_writeable_ranges[] = {
++	regmap_reg_range(AXP8191_IC_TYPE, 0x18D),
++};
++
++static const struct regmap_range axp8191_volatile_ranges[] = {
++	regmap_reg_range(AXP8191_IC_TYPE, 0x18D),
++};
++
++static const struct regmap_access_table axp8191_writeable_table = {
++	.yes_ranges = axp8191_writeable_ranges,
++	.n_yes_ranges = ARRAY_SIZE(axp8191_writeable_ranges),
++};
++
++static const struct regmap_access_table axp8191_volatile_table = {
++	.yes_ranges = axp8191_volatile_ranges,
++	.n_yes_ranges = ARRAY_SIZE(axp8191_volatile_ranges),
++};
++
++static const struct regmap_config axp8191_regmap_config = {
++	.reg_bits = 8,
++	.val_bits = 8,
++	.wr_table = &axp8191_writeable_table,
++	.volatile_table = &axp8191_volatile_table,
++	.max_register = 0x18D,
++	.use_single_read = true,
++	.use_single_write = true,
++	.cache_type = REGCACHE_RBTREE,
++};
++
+ static const struct regmap_config axp806_regmap_config = {
+ 	.reg_bits	= 8,
+ 	.val_bits	= 8,
+@@ -1242,6 +1280,7 @@ static int axp20x_power_off(struct sys_off_data *data)
+ {
+ 	struct axp20x_dev *axp20x = data->cb_data;
+ 	unsigned int shutdown_reg;
++	int ret;
+ 
+ 	switch (axp20x->variant) {
+ 	case AXP323_ID:
+@@ -1253,14 +1292,31 @@ static int axp20x_power_off(struct sys_off_data *data)
+ 		break;
+ 	}
+ 
+-	regmap_write(axp20x->regmap, shutdown_reg, AXP20X_OFF);
++	ret = regmap_write(axp20x->regmap, shutdown_reg, AXP20X_OFF);
++	if (ret && axp20x->variant == AXP8191_ID) {
++		dev_err(axp20x->dev, "failed to request power-off: %d\n", ret);
++		return NOTIFY_DONE;
++	}
+ 
+ 	/* Give capacitors etc. time to drain to avoid kernel panic msg. */
+-	mdelay(500);
++	if (axp20x->variant == AXP8191_ID)
++		msleep(500);
++	else
++		mdelay(500);
+ 
+ 	return NOTIFY_DONE;
+ }
+ 
++static int axp8191_power_off_complete(struct sys_off_data *data)
++{
++	/*
++	 * The I2C write is done by the sleepable prepare handler. Keep a
++	 * final handler so kernel_can_power_off() does not convert poweroff
++	 * to halt on systems without another final handler. No I2C here.
++	 */
++	return NOTIFY_DONE;
++}
++
+ int axp20x_match_device(struct axp20x_dev *axp20x)
+ {
+ 	struct device *dev = axp20x->dev;
+@@ -1374,6 +1430,16 @@ int axp20x_match_device(struct axp20x_dev *axp20x)
+ 		axp20x->regmap_cfg = &axp15060_regmap_config;
+ 		axp20x->regmap_irq_chip = &axp15060_regmap_irq_chip;
+ 		break;
++	case AXP8191_ID:
++		/*
++		 * AXP8191 has its own dedicated register layout (DCDC1-9,
++		 * ALDO1-6, BLDO1-5, CLDO1-5, DLDO1-6, ELDO1-6, DC1SW1/2,
++		 * RTCLDO). No IRQ chip wired up yet; use regulator-only cells.
++		 */
++		axp20x->nr_cells = ARRAY_SIZE(axp_regulator_only_cells);
++		axp20x->cells = axp_regulator_only_cells;
++		axp20x->regmap_cfg = &axp8191_regmap_config;
++		break;
+ 	default:
+ 		dev_err(dev, "unsupported AXP20X ID %u\n", axp20x->variant);
+ 		return -EINVAL;
+@@ -1406,6 +1472,22 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
+ {
+ 	int ret;
+ 
++	if (axp20x->variant == AXP8191_ID) {
++		/* The A733 I2C controller has no atomic transfer operation. */
++		ret = devm_register_sys_off_handler(axp20x->dev,
++						    SYS_OFF_MODE_POWER_OFF_PREPARE,
++						    SYS_OFF_PRIO_DEFAULT,
++						    axp20x_power_off, axp20x);
++		if (ret)
++			return dev_err_probe(axp20x->dev, ret,
++					     "failed to register power-off prepare handler\n");
++		ret = devm_register_power_off_handler(axp20x->dev,
++						     axp8191_power_off_complete, axp20x);
++		if (ret)
++			return dev_err_probe(axp20x->dev, ret,
++					     "failed to register power-off handler\n");
++	}
++
+ 	/*
+ 	 * The AXP806 supports either master/standalone or slave mode.
+ 	 * Slave mode allows sharing the serial bus, even with multiple
+@@ -1458,7 +1540,7 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
+ 		return ret;
+ 	}
+ 
+-	if (axp20x->variant != AXP288_ID)
++	if (axp20x->variant != AXP288_ID && axp20x->variant != AXP8191_ID)
+ 		devm_register_power_off_handler(axp20x->dev, axp20x_power_off, axp20x);
+ 
+ 	dev_info(axp20x->dev, "AXP20X driver loaded\n");
+diff --git a/include/linux/mfd/axp20x.h b/include/linux/mfd/axp20x.h
+index b352661d99a155b62f4b661dc85c7a7a4c2bc3fc..16ac232adb730c224534542ba60b7faa33fef010 100644
+--- a/include/linux/mfd/axp20x.h
++++ b/include/linux/mfd/axp20x.h
+@@ -26,6 +26,7 @@ enum axp20x_variants {
+ 	AXP809_ID,
+ 	AXP813_ID,
+ 	AXP15060_ID,
++	AXP8191_ID,
+ 	NR_AXP20X_VARIANTS,
+ };
+ 
+@@ -161,6 +162,8 @@ enum axp20x_variants {
+ #define AXP717_CLDO3_CONTROL		0x9d
+ #define AXP717_CLDO4_CONTROL		0x9e
+ #define AXP717_CPUSLDO_CONTROL		0x9f
++#define AXP8191_BLDO5_CONTROL		0xa0
++#define AXP8191_CLDO5_CONTROL		0xa1
+ #define AXP717_BATT_PERCENT_DATA	0xa4
+ #define AXP717_ADC_CH_EN_CONTROL	0xc0
+ #define AXP717_BATT_V_H			0xc4
+@@ -178,6 +181,64 @@ enum axp20x_variants {
+ #define AXP717_TYPEC_CC_MODE_CONTROL	0xe3
+ #define AXP717_TYPEC_CC_STATUS		0xe7
+ 
++/* AXP8191 register map (vendor BSP axp2101.h) */
++#define AXP8191_IC_TYPE			0x03
++#define AXP8191_CHIP_ID			0x0e
++#define AXP8191_DCDC_CTL1		0x10
++#define AXP8191_DCDC_CTL2		0x11
++#define AXP8191_DC1OUT_VOL		0x12
++#define AXP8191_DC2OUT_VOL		0x13
++#define AXP8191_DC3OUT_VOL		0x14
++#define AXP8191_DC4OUT_VOL		0x15
++#define AXP8191_DC5OUT_VOL		0x16
++#define AXP8191_DC6OUT_VOL		0x17
++#define AXP8191_DC7OUT_VOL		0x18
++#define AXP8191_DC8OUT_VOL		0x19
++#define AXP8191_DC9OUT_VOL		0x1a
++#define AXP8191_LDO_POWER_ON_OFF_CTL1	0x20
++#define AXP8191_LDO_POWER_ON_OFF_CTL2	0x21
++#define AXP8191_LDO_POWER_ON_OFF_CTL3	0x22
++#define AXP8191_LDO_POWER_ON_OFF_CTL4	0x23
++#define AXP8191_ALDO1OUT_VOL		0x24
++#define AXP8191_ALDO2OUT_VOL		0x25
++#define AXP8191_ALDO3OUT_VOL		0x26
++#define AXP8191_ALDO4OUT_VOL		0x27
++#define AXP8191_ALDO5OUT_VOL		0x28
++#define AXP8191_ALDO6OUT_VOL		0x29
++#define AXP8191_BLDO1OUT_VOL		0x2a
++#define AXP8191_BLDO2OUT_VOL		0x2b
++#define AXP8191_BLDO3OUT_VOL		0x2c
++#define AXP8191_BLDO4OUT_VOL		0x2d
++#define AXP8191_BLDO5OUT_VOL		0x2e
++#define AXP8191_CLDO1OUT_VOL		0x2f
++#define AXP8191_CLDO2OUT_VOL		0x30
++#define AXP8191_CLDO3OUT_VOL		0x31
++#define AXP8191_CLDO4OUT_VOL		0x32
++#define AXP8191_CLDO5OUT_VOL		0x33
++#define AXP8191_DLDO1OUT_VOL		0x34
++#define AXP8191_DLDO2OUT_VOL		0x35
++#define AXP8191_DLDO3OUT_VOL		0x36
++#define AXP8191_DLDO4OUT_VOL		0x37
++#define AXP8191_DLDO5OUT_VOL		0x38
++#define AXP8191_DLDO6OUT_VOL		0x39
++#define AXP8191_ELDO1OUT_VOL		0x3a
++#define AXP8191_ELDO2OUT_VOL		0x3b
++#define AXP8191_ELDO3OUT_VOL		0x3c
++#define AXP8191_ELDO4OUT_VOL		0x3d
++#define AXP8191_ELDO5OUT_VOL		0x3e
++#define AXP8191_ELDO6OUT_VOL		0x3f
++#define AXP8191_IRQ_ENABLE1		0x40
++#define AXP8191_IRQ_ENABLE2		0x41
++#define AXP8191_IRQ_ENABLE3		0x42
++#define AXP8191_IRQ_ENABLE4		0x43
++#define AXP8191_IRQ_STATUS1		0x48
++#define AXP8191_IRQ_STATUS2		0x49
++#define AXP8191_IRQ_STATUS3		0x4a
++#define AXP8191_IRQ_STATUS4		0x4b
++#define AXP8191_POWEROFF_SOURCE_EN1	0x52
++#define AXP8191_POWEROFF_SOURCE_EN2	0x53
++#define AXP8191_OVP_DISCHARGE_TEMPERATURE_CFG	0x54
++
+ #define AXP806_STARTUP_SRC		0x00
+ #define AXP806_CHIP_ID			0x03
+ #define AXP806_PWR_OUT_CTRL1		0x10
+@@ -520,6 +581,50 @@ enum {
+ 	AXP717_REG_ID_MAX,
+ };
+ 
++enum {
++	AXP8191_DCDC1 = 0,
++	AXP8191_DCDC2,
++	AXP8191_DCDC3,
++	AXP8191_DCDC4,
++	AXP8191_DCDC5,
++	AXP8191_DCDC6,
++	AXP8191_DCDC7,
++	AXP8191_DCDC8,
++	AXP8191_DCDC9,
++	AXP8191_DC1SW1,
++	AXP8191_DC1SW2,
++	AXP8191_ALDO1,
++	AXP8191_ALDO2,
++	AXP8191_ALDO3,
++	AXP8191_ALDO4,
++	AXP8191_ALDO5,
++	AXP8191_ALDO6,
++	AXP8191_BLDO1,
++	AXP8191_BLDO2,
++	AXP8191_BLDO3,
++	AXP8191_BLDO4,
++	AXP8191_BLDO5,
++	AXP8191_CLDO1,
++	AXP8191_CLDO2,
++	AXP8191_CLDO3,
++	AXP8191_CLDO4,
++	AXP8191_CLDO5,
++	AXP8191_DLDO1,
++	AXP8191_DLDO2,
++	AXP8191_DLDO3,
++	AXP8191_DLDO4,
++	AXP8191_DLDO5,
++	AXP8191_DLDO6,
++	AXP8191_ELDO1,
++	AXP8191_ELDO2,
++	AXP8191_ELDO3,
++	AXP8191_ELDO4,
++	AXP8191_ELDO5,
++	AXP8191_ELDO6,
++	AXP8191_RTCLDO,
++	AXP8191_REG_ID_MAX,
++};
++
+ enum {
+ 	AXP806_DCDCA = 0,
+ 	AXP806_DCDCB,

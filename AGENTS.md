@@ -13,6 +13,15 @@ authorize unrelated targets, destructive disk/bootloader changes, secret
 publication, or unsafe stress/DVFS experiments. Higher-priority instructions,
 tool permissions, and all repository rules below still apply.
 
+## Dependency installation
+
+Install missing development tools and build/test dependencies autonomously;
+do not report a missing executable as a blocker without attempting installation.
+Use trusted package repositories and prefer isolated environments under workspace
+`artifacts/` (for example, a Python venv); install system packages when necessary
+and permitted. Retry validation and record versions. Ask only for genuine
+credential, permission, network, or out-of-scope blockers, not routine approval.
+
 ## Scope
 
 This repository is the reviewable source for the Allwinner A733 / Orange Pi 4

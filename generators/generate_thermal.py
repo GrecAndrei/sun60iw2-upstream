@@ -66,14 +66,14 @@ static int {name}_ths_calibrate(struct ths_device *tmdev,
 {{
 \tstruct device *dev = tmdev->dev;
 \tu32 ths_cal[{cal["efuse_words"]}];
-\tint i, ft_temp;
+\tint i, ft_temp, ret;
 
-\tif (!caldata[0] || callen < {cal["efuse_size"]})
+\tif (callen < {cal["efuse_size"]} || !caldata[0])
 \t\treturn -EINVAL;
 
-\tths_cal[0] = caldata[0] | (caldata[1] << 16);
-\tths_cal[1] = caldata[2] | (caldata[3] << 16);
-\tths_cal[2] = caldata[4] | (caldata[5] << 16);
+\tths_cal[0] = caldata[0] | ((u32)caldata[1] << 16);
+\tths_cal[1] = caldata[2] | ((u32)caldata[3] << 16);
+\tths_cal[2] = caldata[4] | ((u32)caldata[5] << 16);
 
 \tft_temp = ths_cal[0] & FT_TEMP_MASK;
 \tif (!ft_temp)
@@ -93,15 +93,17 @@ static int {name}_ths_calibrate(struct ths_device *tmdev,
 \t\tcdata = CALIBRATE_DEFAULT -
 \t\t\t((sensor_temp - ft_temp * 100) / {cal["scale_divisor"]});
 \t\tif (cdata & ~TEMP_CALIB_MASK) {{
-\t\t\tdev_warn(dev, \"sensor%d is not calibrated.\\n\", i);
-\t\t\tcontinue;
+\t\t\tdev_err(dev, \"sensor%d calibration is out of range\\n\", i);
+\t\t\treturn -ERANGE;
 \t\t}}
 
 \t\toffset = (i % 2) * 16;
-\t\tregmap_update_bits(tmdev->regmap,
-\t\t\t\t   SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
-\t\t\t\t   TEMP_CALIB_MASK << offset,
-\t\t\t\t   cdata << offset);
+\t\tret = regmap_update_bits(tmdev->regmap,
+\t\t\t\t\t SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
+\t\t\t\t\t TEMP_CALIB_MASK << offset,
+\t\t\t\t\t cdata << offset);
+\t\tif (ret)
+\t\t\treturn ret;
 \t}}
 
 \treturn 0;
@@ -146,6 +148,7 @@ static const struct ths_thermal_chip {name}_ths = {{
 \t.sensor_num = {chip["sensor_num"]},
 \t.has_bus_clk_reset = {"true" if chip["has_bus_clk_reset"] else "false"},
 \t.has_mod_clk = {"true" if chip["has_mod_clk"] else "false"},
+\t.calibration_required = {"true" if chip.get("calibration_required") else "false"},
 \t.ft_deviation = {chip["ft_deviation"]},
 \t.temp_data_base = {chip["temp_data_base"]},
 \t.calibrate = {name}_ths_calibrate,
@@ -260,6 +263,43 @@ def patch_driver(orig_text, chips):
         )
         if "platform_get_irq_optional" not in text:
             raise ValueError("cannot make the THS interrupt optional")
+
+    # The A733 data owns its calibration routine even when the pinned
+    # template already contains an older implementation. Replace complete
+    # owned blocks, then add strict error handling without changing other SoCs.
+    for chip in chips:
+        if not chip.get("calibration_required"):
+            continue
+        name = re.escape(chip["name"])
+        text, count = re.subn(
+            rf"static int {name}_ths_calibrate\(.*?\n\}}\n",
+            lambda match: generate_calibrate(chip), text, flags=re.S,
+        )
+        if count != 1:
+            raise ValueError("cannot replace owned calibration function")
+        text, count = re.subn(
+            rf"static const struct ths_thermal_chip {name}_ths = \{{.*?\n\}};\n",
+            lambda match: generate_chip_struct(chip), text, flags=re.S,
+        )
+        if count != 1:
+            raise ValueError("cannot replace owned chip descriptor")
+
+    if "bool            calibration_required;" not in text:
+        needle = "\tbool            has_bus_clk_reset;"
+        if needle not in text:
+            raise ValueError("cannot locate thermal chip flags")
+        text = text.replace(needle, needle + "\n\tbool            calibration_required;")
+    if "if (tmdev->chip->calibration_required)" not in text:
+        needle = '\t\tif (PTR_ERR(calcell) == -EPROBE_DEFER)\n\t\t\treturn -EPROBE_DEFER;'
+        if needle not in text:
+            raise ValueError("cannot locate calibration lookup error handling")
+        text = text.replace(needle, needle + '\n\t\tif (tmdev->chip->calibration_required)\n\t\t\treturn PTR_ERR(calcell);')
+        needle = "\ttmdev->chip->calibrate(tmdev, caldata, callen);"
+        if needle not in text:
+            raise ValueError("cannot locate calibration callback")
+        text = text.replace(needle,
+            "\tret = tmdev->chip->calibrate(tmdev, caldata, callen);\n"
+            "\tif (!tmdev->chip->calibration_required)\n\t\tret = 0;")
 
     return text
 

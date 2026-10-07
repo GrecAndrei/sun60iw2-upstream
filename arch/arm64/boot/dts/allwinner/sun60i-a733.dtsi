@@ -189,8 +189,8 @@
 		cpupll_ccu: clock-controller@8870000 {
 			compatible = "allwinner,sun60i-a733-cpupll-ccu";
 			reg = <0x08870000 0x4000>;
-			clocks = <&osc24M>;
-			clock-names = "dcxo";
+			clocks = <&osc24M>, <&ccu CLK_PLL_PERIPH0_2X>;
+			clock-names = "dcxo", "pll-periph0-2x";
 			#clock-cells = <1>;
 			#reset-cells = <1>;
 		};

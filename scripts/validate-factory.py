@@ -108,6 +108,31 @@ def main() -> int:
         and "SUN60I_A733_PLL_REF_REG" not in pll_regs_match.group("body"),
     )
 
+    # CPU PLL parents must resolve through the controller's DT clock input,
+    # not a global "dcxo" name (the fixed-clock provider is named osc24M).
+    cpupll = ccu_outputs["cpupll"]
+    check(
+        checks,
+        "cpupll_external_parents_use_dt_input",
+        cpupll.count('{ .fw_name = "dcxo" },') == 4
+        and cpupll.count('CLK_HW_INIT_PARENTS_DATA("pll-cpu-') == 4
+        and not re.search(r'CLK_HW_INIT\("pll-cpu-[^"\n]+", "dcxo"', cpupll),
+    )
+    dtsi = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi").read_text()
+    check(
+        checks,
+        "cpupll_dcxo_input_is_declared",
+        bool(re.search(r'cpupll_ccu:.*?clocks = <&osc24M>, <&ccu CLK_PLL_PERIPH0_2X>;\s*'
+                       r'clock-names = "dcxo", "pll-periph0-2x";', dtsi, re.S)),
+    )
+    check(
+        checks,
+        "cpupll_auxiliary_parent_matches_main_ccu",
+        '"pll-peri0-2x"' not in cpupll
+        and cpupll.count('.fw_name = "pll-periph0-2x"') == 3
+        and '"pll-periph0-2x"' in main_ccu,
+    )
+
     # 4. Generator Python syntax
     for script in [
         "generate_ccu.py",
@@ -159,6 +184,19 @@ def main() -> int:
         "CONFIG_MFD_AXP20X=y",
         "CONFIG_MFD_AXP20X_I2C=y",
         "CONFIG_REGULATOR_AXP20X=y",
+        "CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y",
+        "CONFIG_MODULE_UNLOAD=y",
+        "CONFIG_DEVMEM=y",
+        "CONFIG_IKCONFIG=y",
+        "CONFIG_IKCONFIG_PROC=y",
+        "CONFIG_CGROUPS=y",
+        "CONFIG_FHANDLE=y",
+        "CONFIG_BINFMT_ELF=y",
+        "CONFIG_BINFMT_SCRIPT=y",
+        "CONFIG_INET=y",
+        "CONFIG_IPV6=y",
+        "CONFIG_UNIX=y",
+        "CONFIG_PACKET=y",
         "CONFIG_CFG80211=y",
         "CONFIG_WLAN=y",
         "CONFIG_WLAN_VENDOR_AICSEMI=y",

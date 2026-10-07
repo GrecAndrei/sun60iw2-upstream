@@ -26,6 +26,10 @@
 #include "ccu_nkmp.h"
 #include "ccu_mux.h"
 
+static const struct clk_parent_data pll_cpu_back_parents[] = {
+	{ .fw_name = "dcxo" },
+};
+
 static struct ccu_nm pll_cpu_back_clk = {
 	.enable		= BIT(31),
 	.lock		= BIT(28),
@@ -37,9 +41,13 @@ static struct ccu_nm pll_cpu_back_clk = {
 		.reg		= 0x000,
 		.features	= CCU_FEATURE_CLEAR_MOD,
 		.clear		= BIT(26),
-		.hw.init	= CLK_HW_INIT("pll-cpu-back", "dcxo", &ccu_nm_ops,
+		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-back", pll_cpu_back_parents, &ccu_nm_ops,
 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
 	},
+};
+
+static const struct clk_parent_data pll_cpu_l_parents[] = {
+	{ .fw_name = "dcxo" },
 };
 
 static struct ccu_nkmp pll_cpu_l_clk = {
@@ -53,9 +61,13 @@ static struct ccu_nkmp pll_cpu_l_clk = {
 		.reg		= 0x1000,
 		.features	= CCU_FEATURE_CLEAR_MOD,
 		.clear		= BIT(26),
-		.hw.init	= CLK_HW_INIT("pll-cpu-l", "dcxo", &ccu_nkmp_ops,
+		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-l", pll_cpu_l_parents, &ccu_nkmp_ops,
 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
 	},
+};
+
+static const struct clk_parent_data pll_cpu_b_parents[] = {
+	{ .fw_name = "dcxo" },
 };
 
 static struct ccu_nkmp pll_cpu_b_clk = {
@@ -69,9 +81,13 @@ static struct ccu_nkmp pll_cpu_b_clk = {
 		.reg		= 0x2000,
 		.features	= CCU_FEATURE_CLEAR_MOD,
 		.clear		= BIT(26),
-		.hw.init	= CLK_HW_INIT("pll-cpu-b", "dcxo", &ccu_nkmp_ops,
+		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-b", pll_cpu_b_parents, &ccu_nkmp_ops,
 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
 	},
+};
+
+static const struct clk_parent_data pll_cpu_dsu_parents[] = {
+	{ .fw_name = "dcxo" },
 };
 
 static struct ccu_nkmp pll_cpu_dsu_clk = {
@@ -85,7 +101,7 @@ static struct ccu_nkmp pll_cpu_dsu_clk = {
 		.reg		= 0x3000,
 		.features	= CCU_FEATURE_CLEAR_MOD,
 		.clear		= BIT(26),
-		.hw.init	= CLK_HW_INIT("pll-cpu-dsu", "dcxo", &ccu_nkmp_ops,
+		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-dsu", pll_cpu_dsu_parents, &ccu_nkmp_ops,
 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
 	},
 };
@@ -95,7 +111,7 @@ static const struct clk_parent_data cpu_b_parents[] = {
 	{ .fw_name = "dcxo", .name = "dcxo" },
 	{ .fw_name = "dcxo", .name = "dcxo" },
 	{ .hw = &pll_cpu_b_clk.common.hw },
-	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
+	{ .fw_name = "pll-periph0-2x", .name = "pll-periph0-2x" },
 	{ .hw = &pll_cpu_back_clk.common.hw },
 };
 
@@ -104,7 +120,7 @@ static const struct clk_parent_data cpu_dsu_parents[] = {
 	{ .fw_name = "dcxo", .name = "dcxo" },
 	{ .fw_name = "dcxo", .name = "dcxo" },
 	{ .hw = &pll_cpu_dsu_clk.common.hw },
-	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
+	{ .fw_name = "pll-periph0-2x", .name = "pll-periph0-2x" },
 	{ .hw = &pll_cpu_back_clk.common.hw },
 };
 
@@ -113,7 +129,7 @@ static const struct clk_parent_data cpu_l_parents[] = {
 	{ .fw_name = "dcxo", .name = "dcxo" },
 	{ .fw_name = "dcxo", .name = "dcxo" },
 	{ .hw = &pll_cpu_l_clk.common.hw },
-	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
+	{ .fw_name = "pll-periph0-2x", .name = "pll-periph0-2x" },
 	{ .hw = &pll_cpu_back_clk.common.hw },
 };
 static SUNXI_CCU_MUX_DATA(cpu_l_clk, "cpu_l", cpu_l_parents, 0x101c, 24, 3, CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);

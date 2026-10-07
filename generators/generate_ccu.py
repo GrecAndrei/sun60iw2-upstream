@@ -808,15 +808,28 @@ static const struct clk_ops sun60i_fixed_rate_gate_ops = {
         if clear:
             fields.append("\t\t.features\t= CCU_FEATURE_CLEAR_MOD,")
             fields.append(f"\t\t.clear\t\t= {clear},")
+        if c.get("parent_fw_name"):
+            init = (
+                f'CLK_HW_INIT_PARENTS_DATA("{c["name"]}", {name}_parents, '
+            )
+        else:
+            init = f'CLK_HW_INIT("{c["name"]}", "{parent}", '
         fields.append(
-            f'\t\t.hw.init\t= CLK_HW_INIT("{c["name"]}", "{parent}", '
+            f'\t\t.hw.init\t= {init}'
             f"&{ops},\n\t\t\t\t\t      {flags}),"
         )
         fields.append("\t},")
         fields.append("};")
 
         struct = "ccu_nkmp" if is_nkmp else "ccu_nm"
-        return f"static struct {struct} {name}_clk = {{\n" + "\n".join(fields) + "\n\n"
+        parent_decl = ""
+        if c.get("parent_fw_name"):
+            parent_decl = (
+                f"static const struct clk_parent_data {name}_parents[] = {{\n"
+                f'\t{{ .fw_name = "{c["parent_fw_name"]}" }},\n'
+                "};\n\n"
+            )
+        return parent_decl + f"static struct {struct} {name}_clk = {{\n" + "\n".join(fields) + "\n\n"
 
 
     def emit_parent_arrays(self) -> str:
@@ -1357,6 +1370,17 @@ def main() -> int:
 
     gen = Generator(merged, domain)
     rendered = gen.render()
+
+    if args.output_file and not args.write:
+        print("Error: --output-file requires --write", file=sys.stderr)
+        return 1
+    if args.write:
+        if gen.unsupported:
+            print("Error: refusing to write unsupported clock entries", file=sys.stderr)
+            return 1
+        output_path = args.output_file or domain["output_file"]
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(rendered)
 
     if not args.no_output:
         print(rendered, end="")

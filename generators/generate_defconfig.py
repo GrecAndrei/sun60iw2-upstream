@@ -31,7 +31,8 @@ DEFCONFIG_SPEC = {
         "CONFIG_NR_CPUS": "8",
         "CONFIG_ARM_PSCI": "y",
         "CONFIG_CPU_FREQ": "y",
-        "CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL": "y",
+        # Preserve the firmware frequency until DVFS transitions are validated.
+        "CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE": "y",
         "CONFIG_CPU_FREQ_GOV_PERFORMANCE": "y",
         "CONFIG_CPU_FREQ_GOV_POWERSAVE": "y",
         "CONFIG_CPU_FREQ_GOV_USERSPACE": "y",
@@ -50,6 +51,12 @@ DEFCONFIG_SPEC = {
         "CONFIG_SUN8I_THERMAL": "y",
         "CONFIG_NVMEM": "y",
         "CONFIG_NVMEM_SUNXI_SID": "y",
+    },
+    "userspace": {
+        "CONFIG_CGROUPS": "y",
+        "CONFIG_FHANDLE": "y",
+        "CONFIG_BINFMT_ELF": "y",
+        "CONFIG_BINFMT_SCRIPT": "y",
     },
     "serial": {
         "CONFIG_SERIAL_8250": "y",
@@ -98,7 +105,12 @@ DEFCONFIG_SPEC = {
     },
     "network": {
         "CONFIG_MODULES": "y",
+        "CONFIG_MODULE_UNLOAD": "y",
         "CONFIG_NET": "y",
+        "CONFIG_INET": "y",
+        "CONFIG_IPV6": "y",
+        "CONFIG_UNIX": "y",
+        "CONFIG_PACKET": "y",
         "CONFIG_NETDEVICES": "y",
         "CONFIG_WLAN": "y",
         "CONFIG_CFG80211": "y",
@@ -132,6 +144,9 @@ DEFCONFIG_SPEC = {
         "CONFIG_EARLY_PRINTK": "y",
         "CONFIG_PRINTK_TIME": "y",
         "CONFIG_DYNAMIC_DEBUG": "y",
+        "CONFIG_IKCONFIG": "y",
+        "CONFIG_IKCONFIG_PROC": "y",
+        "CONFIG_DEVMEM": "y",  # Temporary guarded SMHC1 clock workaround.
     },
 }
 

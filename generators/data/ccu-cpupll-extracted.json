@@ -18,7 +18,8 @@
       "lock": "BIT(28)",
       "min_rate": 159000000,
       "max_rate": 2520000000,
-      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL"
+      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL",
+      "parent_fw_name": "dcxo"
     },
     {
       "name": "pll-cpu-l",
@@ -38,7 +39,8 @@
       "enable": "BIT(31)",
       "lock": "BIT(28)",
       "max_rate": 2256000000,
-      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL"
+      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL",
+      "parent_fw_name": "dcxo"
     },
     {
       "name": "pll-cpu-b",
@@ -58,7 +60,8 @@
       "enable": "BIT(31)",
       "lock": "BIT(28)",
       "max_rate": 2256000000,
-      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL"
+      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL",
+      "parent_fw_name": "dcxo"
     },
     {
       "name": "pll-cpu-dsu",
@@ -78,7 +81,8 @@
       "enable": "BIT(31)",
       "lock": "BIT(28)",
       "max_rate": 2256000000,
-      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL"
+      "flags": "CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL",
+      "parent_fw_name": "dcxo"
     },
     {
       "name": "cpu_l_parents",
@@ -88,7 +92,7 @@
         "dcxo",
         "dcxo",
         "pll-cpu-l",
-        "pll-peri0-2x",
+        "pll-periph0-2x",
         "pll-cpu-back"
       ]
     },
@@ -105,7 +109,7 @@
         "dcxo",
         "dcxo",
         "pll-cpu-l",
-        "pll-peri0-2x",
+        "pll-periph0-2x",
         "pll-cpu-back"
       ],
       "id": "CPU_L"
@@ -118,7 +122,7 @@
         "dcxo",
         "dcxo",
         "pll-cpu-b",
-        "pll-peri0-2x",
+        "pll-periph0-2x",
         "pll-cpu-back"
       ]
     },
@@ -135,7 +139,7 @@
         "dcxo",
         "dcxo",
         "pll-cpu-b",
-        "pll-peri0-2x",
+        "pll-periph0-2x",
         "pll-cpu-back"
       ],
       "id": "CPU_B"
@@ -148,7 +152,7 @@
         "dcxo",
         "dcxo",
         "pll-cpu-dsu",
-        "pll-peri0-2x",
+        "pll-periph0-2x",
         "pll-cpu-back"
       ]
     },
@@ -165,7 +169,7 @@
         "dcxo",
         "dcxo",
         "pll-cpu-dsu",
-        "pll-peri0-2x",
+        "pll-periph0-2x",
         "pll-cpu-back"
       ],
       "id": "CPU_DSU"

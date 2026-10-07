@@ -68,6 +68,7 @@ struct tsensor {
 struct ths_thermal_chip {
 	bool            has_mod_clk;
 	bool            has_bus_clk_reset;
+	bool            calibration_required;
 	bool		needs_sram;
 	int		sensor_num;
 	int		offset;
@@ -226,14 +227,14 @@ static int sun60i_a733_ths_calibrate(struct ths_device *tmdev,
 {
 	struct device *dev = tmdev->dev;
 	u32 ths_cal[3];
-	int i, ft_temp;
+	int i, ft_temp, ret;
 
-	if (!caldata[0] || callen < 12)
+	if (callen < 12 || !caldata[0])
 		return -EINVAL;
 
-	ths_cal[0] = caldata[0] | (caldata[1] << 16);
-	ths_cal[1] = caldata[2] | (caldata[3] << 16);
-	ths_cal[2] = caldata[4] | (caldata[5] << 16);
+	ths_cal[0] = caldata[0] | ((u32)caldata[1] << 16);
+	ths_cal[1] = caldata[2] | ((u32)caldata[3] << 16);
+	ths_cal[2] = caldata[4] | ((u32)caldata[5] << 16);
 
 	ft_temp = ths_cal[0] & FT_TEMP_MASK;
 	if (!ft_temp)
@@ -267,15 +268,17 @@ static int sun60i_a733_ths_calibrate(struct ths_device *tmdev,
 		cdata = CALIBRATE_DEFAULT -
 			((sensor_temp - ft_temp * 100) / SUN60I_A733_SCALE_BELOW);
 		if (cdata & ~TEMP_CALIB_MASK) {
-			dev_warn(dev, "sensor%d is not calibrated.\n", i);
-			continue;
+			dev_err(dev, "sensor%d calibration is out of range\n", i);
+			return -ERANGE;
 		}
 
 		offset = (i % 2) * 16;
-		regmap_update_bits(tmdev->regmap,
-				   SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
-				   TEMP_CALIB_MASK << offset,
-				   cdata << offset);
+		ret = regmap_update_bits(tmdev->regmap,
+					 SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
+					 TEMP_CALIB_MASK << offset,
+					 cdata << offset);
+		if (ret)
+			return ret;
 	}
 
 	return 0;
@@ -386,6 +389,8 @@ static int sun8i_ths_calibrate(struct ths_device *tmdev)
 	if (IS_ERR(calcell)) {
 		if (PTR_ERR(calcell) == -EPROBE_DEFER)
 			return -EPROBE_DEFER;
+		if (tmdev->chip->calibration_required)
+			return PTR_ERR(calcell);
 		/*
 		 * Even if the external calibration data stored in sid is
 		 * not accessible, the THS hardware can still work, although
@@ -408,7 +413,9 @@ static int sun8i_ths_calibrate(struct ths_device *tmdev)
 		goto out;
 	}
 
-	tmdev->chip->calibrate(tmdev, caldata, callen);
+	ret = tmdev->chip->calibrate(tmdev, caldata, callen);
+	if (!tmdev->chip->calibration_required)
+		ret = 0;
 
 	kfree(caldata);
 out:
@@ -699,6 +706,7 @@ static const struct ths_thermal_chip sun60i_a733_ths = {
 	.sensor_num = 5,
 	.has_bus_clk_reset = true,
 	.has_mod_clk = true,
+	.calibration_required = true,
 	.ft_deviation = 0,
 	.temp_data_base = SUN50I_H6_THS_TEMP_DATA,
 	.calibrate = sun60i_a733_ths_calibrate,

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check kernel.org for A733 integration updates (notification only)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/libexec/a733/check-kernel-releases.py --desktop-notify
+TimeoutStartSec=45
+NoNewPrivileges=yes
+StandardOutput=journal
+StandardError=journal

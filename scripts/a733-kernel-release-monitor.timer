@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily kernel release notification for A733
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=a733-kernel-release-monitor.service
+
+[Install]
+WantedBy=timers.target

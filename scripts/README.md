@@ -85,5 +85,28 @@ commands unless copied to the board:
   reset occurs, attempts disarm and fails rather than deliberately hanging.
   Confirm recovery with UART and a changed boot ID, not SSH loss alone.
 
+### Host kernel release notifications
+
+- `check-kernel-releases.py` — fetch kernel.org release metadata only; notify
+  about newer patches, new stable branches, and explicit EOL or an unlisted
+  branch. Default host integration baseline: 7.2.9 (not the board version).
+  Atomic state under `$XDG_STATE_HOME/a733-kernel-monitor/` suppresses repeats;
+  failed feed/desktop delivery does not consume alerts. `--feed-file` is offline.
+- `test-kernel-release-monitor.py` — offline notifier regressions.
+- `install-kernel-release-monitor.sh` — install for the current host user and
+  enable the daily systemd timer; backs up existing installed files.
+- `a733-kernel-release-monitor.service` and `a733-kernel-release-monitor.timer`
+  — user-session notification service and daily timer with a randomized delay
+  and catch-up after missed runs. No kernel downloads, builds, deployment,
+  sudo, board commands, or automatic reboot.
+
+Run `./scripts/install-kernel-release-monitor.sh` on the host. Requires Python,
+user systemd, and `notify-send`. View alerts with
+`journalctl --user -u a733-kernel-release-monitor.service`; disable with
+`systemctl --user disable --now a733-kernel-release-monitor.timer`.
+Change the installed service's `--baseline` argument when adopting a new kernel
+baseline, then reload user systemd. No lingering is enabled: the timer runs
+while the user manager is running and catches up on the next session.
+
 Keep credentials, firmware blobs, captured logs, staged boot files, and rootfs
 content outside this repository under workspace `artifacts/`.

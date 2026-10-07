@@ -103,6 +103,13 @@ DEFCONFIG_SPEC = {
         "CONFIG_MFD_AXP20X_I2C": "y",
         "CONFIG_REGULATOR_AXP20X": "y",
     },
+    "watchdog": {
+        "CONFIG_WATCHDOG": "y",
+        "CONFIG_WATCHDOG_SYSFS": "y",
+        "CONFIG_SUNXI_WATCHDOG": "y",
+        # Keep nowayout disabled while validating expiry/recovery on hardware.
+        "CONFIG_WATCHDOG_NOWAYOUT": "n",
+    },
     "network": {
         "CONFIG_MODULES": "y",
         "CONFIG_MODULE_UNLOAD": "y",

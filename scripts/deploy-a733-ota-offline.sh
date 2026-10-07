@@ -8,7 +8,7 @@ set -euo pipefail
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 WORKSPACE_DIR=$(CDPATH= cd -- "$PROJECT_DIR/../.." && pwd)
-KERNEL_DIR=${KERNEL_DIR:-"$WORKSPACE_DIR/kernels/a733-v7.1.3"}
+KERNEL_DIR=${KERNEL_DIR:-"$WORKSPACE_DIR/kernels/a733-v7.2.9"}
 ROOT_MOUNT=
 DISK=
 CHECK_ONLY=0

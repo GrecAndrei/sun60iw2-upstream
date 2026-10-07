@@ -10,7 +10,7 @@ WORKSPACE_DIR=$(CDPATH= cd -- "$PROJECT_DIR/../.." && pwd)
 MNT=${MNT:-/mnt/sun60i-a733-rootfs}
 PART=${PART:-/dev/mmcblk0p1}
 STAGING=${STAGING:-"$WORKSPACE_DIR/artifacts/aic8800-board-install"}
-K=${KERNEL_DIR:-"$WORKSPACE_DIR/kernels/a733-v7.1.3"}
+K=${KERNEL_DIR:-"$WORKSPACE_DIR/kernels/a733-v7.2.9"}
 IMG=$K/arch/arm64/boot/Image
 DTB=$K/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb
 SKIP_MOUNT=${SKIP_MOUNT:-0}
@@ -151,7 +151,7 @@ fi
 
 # Autoload via modules-load (belt) + SDIO aliases via depmod (suspenders).
 cat > "$MNT/etc/modules-load.d/aic8800.conf" <<'EOF'
-# Force AIC8800 SDIO Wi-Fi at boot. cfg80211 is built-in on 7.1.3-a733.
+# Force AIC8800 SDIO Wi-Fi at boot. cfg80211 is built-in on the A733 build.
 aic8800_sdio
 EOF
 

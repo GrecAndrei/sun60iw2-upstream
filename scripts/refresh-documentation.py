@@ -23,7 +23,7 @@ WORKSPACE = ROOT.parents[1]
 STATUS_PATH = ROOT / "docs" / "status.md"
 TREES = {
     "source": ROOT,
-    "integration": WORKSPACE / "kernels" / "a733-v7.1.3",
+    "integration": WORKSPACE / "kernels" / "a733-v7.2.9",
     "baseline": WORKSPACE / "kernels" / "mainline-v7",
     "debug": WORKSPACE / "kernels" / "a733-debug",
     "vendor": WORKSPACE / "references" / "orangepi-vendor-linux-6.6",
@@ -431,7 +431,7 @@ def render_snapshot() -> str:
         ),
         (
             f"| `{display_path(TREES['integration'])}` | primary integration "
-            f"build (`a733-v7.1.3`) | {snapshot_state(integration)} |"
+            f"build (`a733-v7.2.9`; hardware pending) | {snapshot_state(integration)} |"
         ),
         (
             f"| `{display_path(TREES['baseline'])}` | Linux v7.0 comparison / "
@@ -509,7 +509,7 @@ def render_snapshot() -> str:
             "",
             "The active `.config` is local build state. Reproducible integration depends on the checked-in defconfig, which may lag it.",
             "",
-            "## Integration build artifacts (`a733-v7.1.3`)",
+            "## Integration build artifacts (`a733-v7.2.9`)",
             "",
             (
                 f"- `{display_path(integration_tree)}arch/arm64/boot/Image`: "
@@ -549,7 +549,7 @@ def render_snapshot() -> str:
         ]
     )
     for label, snapshot in (
-        ("Integration `a733-v7.1.3`", integration),
+        ("Integration `a733-v7.2.9`", integration),
         ("Linux v7.0", baseline),
         ("Debug worktree", debug),
     ):

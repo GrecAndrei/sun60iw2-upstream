@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 DTB = "sun60i-a733-orangepi-4-pro.dtb"
-RELEASE = "7.1.3-test"
+RELEASE = "7.2.9-test"
 
 
 def digest(path):
@@ -124,6 +124,20 @@ return 0;
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run([str(path / "test")], capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class IntegrationDefaultsTests(unittest.TestCase):
+    def test_installers_default_to_migration_tree(self):
+        for name in ("deploy-a733-ota.sh", "deploy-a733-ota-offline.sh",
+                     "install-aic8800-modules.sh"):
+            text = (ROOT / "scripts" / name).read_text()
+            self.assertIn("kernels/a733-v7.2.9", text)
+            self.assertNotIn("kernels/a733-v7.1.3", text)
+
+    def test_status_targets_candidate_not_hardware_fallback(self):
+        text = (ROOT / "scripts/refresh-documentation.py").read_text()
+        self.assertIn('"integration": WORKSPACE / "kernels" / "a733-v7.2.9"', text)
+        self.assertIn("hardware pending", text)
 
 
 class WatchdogExpiryTests(unittest.TestCase):

@@ -9,7 +9,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
-KERNEL_DIR=${KERNEL_DIR:-"$PROJECT_DIR/../../kernels/a733-v7.1.3"}
+KERNEL_DIR=${KERNEL_DIR:-"$PROJECT_DIR/../../kernels/a733-v7.2.9"}
 HOST=${A733_HOST:-auto}
 USER=${A733_USER:-root}
 PORT=${A733_PORT:-22}

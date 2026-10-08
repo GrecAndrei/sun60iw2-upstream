@@ -13,8 +13,11 @@ python3 scripts/validate-factory.py
 There is no active reproducible patch series. `scripts/apply-patches.sh`
 intentionally refuses the historical implicit series; use `--list` only to
 inspect the archived/WIP inventory. The current integration reference is the
-Linux v7.2.9 migration tree. Its hardware validation is pending; retain the
-proven 7.1.3 tree and immutable Image/DTB/module bundles for guarded rollback:
+Linux v7.2.9 migration tree. Its checkout Image has not been deployed. The
+maintained 16-patch WIP export has passed clean replay/build and guarded board
+boot/recovery tests; see [the exact hardware evidence](../archive/2026-10-08-linux-7.2.9-hardware-trial.md).
+Retain the proven 7.1.3 tree and hashed Image/DTB/module bundles for guarded
+rollback. Rebuilds are new candidates, not automatically hardware-validated:
 
 Install the repository-owned defconfigs before configuring the integration
 checkout; its copies may lag source changes:

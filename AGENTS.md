@@ -41,9 +41,16 @@ refuses the old implicit application behavior.
 
 The current migration/integration target is `../../kernels/a733-v7.2.9/` on
 `debug/a733-v7.2.9`, based on the signed stable tag `v7.2.9`. The net port
-checkpoint is `a77404314`; host checks do not establish hardware success.
+checkpoint is `a77404314`; current integration tip `27276740a` corrects the
+RTC binding syntax. Host checks alone do not establish hardware success.
 Preserve `../../kernels/a733-v7.1.3/` and its hashed, hardware-proven boot bundles
-as fallback. The board remains on 7.1.3 until guarded 7.2.9 testing passes.
+as fallback. The last recorded board state is the clean-series 7.2.9 candidate
+`7.2.9-a733-series-check-00016-g94deac78d3f7`, after guarded promotion, normal
+reboot, watchdog expiry, cross-release 7.1.3 fallback and restoration tests.
+Exact hashes and limitations are in
+`docs/archive/2026-10-08-linux-7.2.9-hardware-trial.md`. The integration checkout's
+own Image is a different release and has not been deployed. Keep WIP patch
+exports distinct from an active/submission-ready upstream series.
 Use the new tree for integration builds. Create a future active series
 only after regenerating the *entire* sequence from a clean target release and
 verifying apply, build, and hardware evidence. Keep that work separate from

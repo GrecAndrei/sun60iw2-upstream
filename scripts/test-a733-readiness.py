@@ -215,7 +215,8 @@ class IntegrationDefaultsTests(unittest.TestCase):
     def test_status_targets_candidate_not_hardware_fallback(self):
         text = (ROOT / "scripts/refresh-documentation.py").read_text()
         self.assertIn('"integration": WORKSPACE / "kernels" / "a733-v7.2.9"', text)
-        self.assertIn("hardware pending", text)
+        self.assertIn("checkout Image not deployed", text)
+        self.assertIn("archive/2026-10-08-linux-7.2.9-hardware-trial.md", text)
 
 
 class WatchdogExpiryTests(unittest.TestCase):

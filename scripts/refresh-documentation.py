@@ -420,6 +420,10 @@ def render_snapshot() -> str:
         "",
         "Refresh with `python3 scripts/refresh-documentation.py`; verify with `python3 scripts/refresh-documentation.py --check`.",
         "",
+        "Guarded 7.2.9 clean-series board evidence is recorded in "
+        "[the hardware trial](archive/2026-10-08-linux-7.2.9-hardware-trial.md). "
+        "The checkout build below is a different release and has not been deployed.",
+        "",
         "## Workspace roles",
         "",
         "| Path | Role | Observable state |",
@@ -431,7 +435,7 @@ def render_snapshot() -> str:
         ),
         (
             f"| `{display_path(TREES['integration'])}` | primary integration "
-            f"build (`a733-v7.2.9`; hardware pending) | {snapshot_state(integration)} |"
+            f"build (`a733-v7.2.9`; checkout Image not deployed) | {snapshot_state(integration)} |"
         ),
         (
             f"| `{display_path(TREES['baseline'])}` | Linux v7.0 comparison / "

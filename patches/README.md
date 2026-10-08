@@ -22,7 +22,9 @@ ordered `series`, and base/tip/tree/hash manifest. Platform drafts are under
 configuration patch depends on both. Clean `git am` replay of the complete
 sequence reconstructs the exact committed integration tree. The initial `a77404314` export passed a fresh full Image/DTB/modules and
 AIC8800 build. The RTC YAML indentation fix at `27276740a` has been exported;
-its separate clean replay/build is in progress. Hardware testing remains
+its separate clean replay/build also passed Image/DTB/modules and AIC8800
+checks. The current validated candidate is sealed under workspace artifacts
+`builds/a733-series-rtc-fixed-7.2.9/`. Hardware testing remains
 pending. Evidence is under workspace `artifacts/patch-series/`.
 
 Regenerate after committed integration changes with

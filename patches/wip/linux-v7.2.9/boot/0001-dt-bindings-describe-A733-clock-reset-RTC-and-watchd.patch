@@ -1,16 +1,16 @@
-From be81b4a58f4d7681a9b7fc8c74a9a580c53ff13a Mon Sep 17 00:00:00 2001
+From 1247c3442b2505e28eadb9e2e533b0c3cb9cb64e Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 7 Oct 2026 22:33:59 +0300
+Date: Thu, 8 Oct 2026 22:26:07 +0300
 Subject: [PATCH 01/16] dt-bindings: describe A733 clock reset RTC and watchdog
  providers
 
-Reconstructed boot split of integration a77404314aa583c0be42cc0127f80082f1c9f8ae.
+Reconstructed boot split of integration 27276740a172a44c0a639a5fc2b088f740bee997.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  .../clock/allwinner,sun60i-a733-ccu.yaml      | 107 +++++++
- .../bindings/rtc/allwinner,sun6i-a31-rtc.yaml |   7 +-
+ .../bindings/rtc/allwinner,sun6i-a31-rtc.yaml |   1 +
  .../watchdog/allwinner,sun4i-a10-wdt.yaml     |   3 +
  include/dt-bindings/clock/sun60i-a733-ccu.h   | 290 ++++++++++++++++++
  .../clock/sun60i-a733-cpupll-ccu.h            |  15 +
@@ -19,7 +19,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 10 files changed, 631 insertions(+), 3 deletions(-)
+ 10 files changed, 628 insertions(+)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
  create mode 100644 include/dt-bindings/clock/sun60i-a733-ccu.h
  create mode 100644 include/dt-bindings/clock/sun60i-a733-cpupll-ccu.h
@@ -142,20 +142,14 @@ index 0000000000000000000000000000000000000000..5a831b5c4029abce1df43b7975494b34
 +
 +...
 diff --git a/Documentation/devicetree/bindings/rtc/allwinner,sun6i-a31-rtc.yaml b/Documentation/devicetree/bindings/rtc/allwinner,sun6i-a31-rtc.yaml
-index 9df5cdb6f63f2b8b9d8841c5acd6e9bbc351a9fb..0dae9299a5ce6873eb7b9285b638789d430c9671 100644
+index 9df5cdb6f63f2b8b9d8841c5acd6e9bbc351a9fb..197a6f67b180a2ec5556f12de56bf5b9231870af 100644
 --- a/Documentation/devicetree/bindings/rtc/allwinner,sun6i-a31-rtc.yaml
 +++ b/Documentation/devicetree/bindings/rtc/allwinner,sun6i-a31-rtc.yaml
-@@ -30,9 +30,10 @@ properties:
-           - const: allwinner,sun50i-a64-rtc
-           - const: allwinner,sun8i-h3-rtc
-       - items:
--          - enum:
--              - allwinner,sun20i-d1-rtc
--              - allwinner,sun55i-a523-rtc
-+                - enum:
-+                    - allwinner,sun20i-d1-rtc
-+                    - allwinner,sun55i-a523-rtc
-+                    - allwinner,sun60i-a733-rtc
+@@ -33,6 +33,7 @@ properties:
+           - enum:
+               - allwinner,sun20i-d1-rtc
+               - allwinner,sun55i-a523-rtc
++              - allwinner,sun60i-a733-rtc
            - const: allwinner,sun50i-r329-rtc
  
    reg:

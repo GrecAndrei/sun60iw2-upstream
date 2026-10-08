@@ -20,8 +20,10 @@ fallback. The migration checkpoint is not a submission-ready series.
 ordered `series`, and base/tip/tree/hash manifest. Platform drafts are under
 `boot/`; AIC8800 drafts remain separate under `aic8800/`; the final development
 configuration patch depends on both. Clean `git am` replay of the complete
-sequence reconstructs the exact committed integration tree. A fresh full
-replay build is being validated; hardware testing remains pending.
+sequence reconstructs the exact committed integration tree. The initial `a77404314` export passed a fresh full Image/DTB/modules and
+AIC8800 build. The RTC YAML indentation fix at `27276740a` has been exported;
+its separate clean replay/build is in progress. Hardware testing remains
+pending. Evidence is under workspace `artifacts/patch-series/`.
 
 Regenerate after committed integration changes with
 `python3 scripts/export-a733-patch-series.py --replace`. The previous owned

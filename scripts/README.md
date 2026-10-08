@@ -85,6 +85,12 @@ commands unless copied to the board:
   reset occurs, attempts disarm and fails rather than deliberately hanging.
   Confirm recovery with UART and a changed boot ID, not SSH loss alone.
 
+- `snapshot-a733-build.py` — copy a validated build into a new host artifact
+  bundle, revalidate the copied Image/DTB/modules/config/metadata, record hashes
+  and full vermagic, and mark files read-only. Existing bundles are refused.
+  Example: `python3 scripts/snapshot-a733-build.py KERNEL ARTIFACT_DIRECTORY`.
+  These snapshots are not filesystem-immutable or hardware-tested by creation.
+
 ### Maintained WIP integration patches
 
 - `export-a733-patch-series.py` — export the clean committed 7.2.9 integration

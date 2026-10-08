@@ -126,6 +126,58 @@ return 0;
             self.assertEqual(result.returncode, 0, result.stderr)
 
 
+class BuildSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "build_snapshot", ROOT / "scripts/snapshot-a733-build.py")
+        self.helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.helper)
+
+    def test_existing_bundle_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "bundle"
+            output.mkdir()
+            marker = output / "owner-file"
+            marker.write_text("preserve")
+            with self.assertRaisesRegex(ValueError, "overwrite"):
+                self.helper.snapshot(Path(temporary), output)
+            self.assertEqual(marker.read_text(), "preserve")
+
+    def fixture(self, parent):
+        source = parent / "source"
+        for relative in (".config", "include/config/kernel.release", "System.map", "Module.symvers"):
+            path = source / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("fixture")
+        return source, {"release": RELEASE, "vermagic": "fixture", "sha256": {}}
+
+    def test_copied_bundle_is_revalidated_and_sealed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            source, build_set = self.fixture(parent)
+            output = parent / "bundle"
+            with patch.object(self.helper.check, "validate", return_value=build_set) as validate:
+                self.helper.snapshot(source, output)
+                self.assertEqual(validate.call_count, 2)
+                self.assertEqual(validate.call_args.args[0].name, "tree")
+            for line in (output / "SHA256SUMS").read_text().splitlines():
+                expected, relative = line.split("  ", 1)
+                path = output / relative
+                self.assertEqual(digest(path), expected)
+                self.assertEqual(path.stat().st_mode & 0o222, 0)
+
+    def test_mismatching_copy_is_not_published(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            source, build_set = self.fixture(parent)
+            output = parent / "bundle"
+            with patch.object(self.helper.check, "validate", side_effect=[build_set, {}]):
+                with self.assertRaisesRegex(ValueError, "differs"):
+                    self.helper.snapshot(source, output)
+            self.assertFalse(output.exists())
+            self.assertFalse(list(parent.glob(".build-snapshot-*")))
+
+
 class PatchSeriesPartitionTests(unittest.TestCase):
     def setUp(self):
         spec = importlib.util.spec_from_file_location(

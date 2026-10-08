@@ -10,7 +10,7 @@ Refresh with `python3 scripts/refresh-documentation.py`; verify with `python3 sc
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-boot-recovery`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; hardware pending) | `debug/a733-v7.2.9` at `a77404314`; 0 working-tree change(s) |
+| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; hardware pending) | `debug/a733-v7.2.9` at `27276740a`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `detached` at `028ef9c96`; 18 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | `detached` at `ad299312e`; 20 working-tree change(s) |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |

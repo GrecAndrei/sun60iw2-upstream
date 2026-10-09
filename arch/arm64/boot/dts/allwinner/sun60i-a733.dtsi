@@ -604,8 +604,8 @@
 			clocks = <&ccu CLK_BUS_OHCI0>, <&ccu CLK_USB_OHCI0>,
 				 <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>;
 			assigned-clocks = <&ccu CLK_USB_OHCI0>;
+			/* The SYS_24M input has a fixed divide-by-two predivider. */
 			assigned-clock-parents = <&ccu CLK_SYS_24M>;
-			assigned-clock-rates = <12000000>;
 			resets = <&ccu RST_BUS_OHCI0>;
 			phys = <&usbphy 0>;
 			phy-names = "usb";
@@ -631,8 +631,8 @@
 			clocks = <&ccu CLK_BUS_OHCI1>, <&ccu CLK_USB_OHCI1>,
 				 <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>;
 			assigned-clocks = <&ccu CLK_USB_OHCI1>;
+			/* The SYS_24M input has a fixed divide-by-two predivider. */
 			assigned-clock-parents = <&ccu CLK_SYS_24M>;
-			assigned-clock-rates = <12000000>;
 			resets = <&ccu RST_BUS_OHCI1>;
 			phys = <&usbphy 1>;
 			phy-names = "usb";

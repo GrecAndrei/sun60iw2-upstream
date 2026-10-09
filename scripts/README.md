@@ -66,6 +66,16 @@ before every command that uses `sudo`.
   transport counters.
 - `install-aic8800-modules.sh` — **Board write**; install Image, DTB, modules,
   firmware, and boot helpers onto a selected root filesystem.
+- `install-a733-modules.py` — **Board write**; install every ordered module from
+  a module-root package matching the running designated board. Checks root UUID,
+  full vermagic, paths, existing-payload collisions and copied hashes before
+  depmod. Install the controlled USB modprobe policy first; the narrow OTA
+  installer does not automatically install these additional modules.
+- `a733-usb-host.sh` — **Board write**; host1-only USB initialization after
+  normal 16-second watchdog/15-second feeding checks. Host0 remains blocked.
+  Used by `configs/a733-usb-host.service` with the module-autoload blocklist in
+  `configs/a733-usb-host-modprobe.conf`; older fallback kernels lacking these
+  modules skip the service.
 
 ## Installed board assets and diagnostics
 

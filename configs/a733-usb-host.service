@@ -1,0 +1,15 @@
+[Unit]
+Description=Controlled A733 USB host1 initialization
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/lib/modules/%v/drivers/usb/host/ehci-platform.ko
+ConditionKernelCommandLine=!a733.ota_rollback=1
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/a733-usb-host.sh
+RemainAfterExit=yes
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

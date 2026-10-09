@@ -322,12 +322,13 @@
 	status = "okay";
 };
 
+/* PHY0 OTG/host routing is not yet validated on this board. */
 &ehci0 {
-	status = "okay";
+	status = "disabled";
 };
 
 &ohci0 {
-	status = "okay";
+	status = "disabled";
 };
 
 &ehci1 {

@@ -233,6 +233,59 @@ class PatchSeriesPartitionTests(unittest.TestCase):
         self.assertEqual([area for area, _, _ in groups], ["boot", "aic8800", "integration"])
 
 
+class ModuleRootInstallationTests(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("install_modules", ROOT / "scripts/install-a733-modules.py")
+        self.helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.helper)
+
+    def test_unsafe_and_duplicate_module_order_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "a.ko").write_bytes(b"module")
+            for contents in ("../escape.ko\n", "/absolute.ko\n", "a.ko\na.ko\n"):
+                (source / "modules.order").write_text(contents)
+                with self.assertRaises(ValueError):
+                    self.helper.ordered_modules(source)
+
+    def test_module_symlink_escape_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            source = base / "source"
+            source.mkdir()
+            (base / "outside.ko").write_bytes(b"outside")
+            (source / "a.ko").symlink_to(base / "outside.ko")
+            (source / "modules.order").write_text("a.ko\n")
+            with self.assertRaises(ValueError):
+                self.helper.ordered_modules(source)
+
+    def test_existing_payload_collision_is_refused_before_any_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            package = base / "package"
+            source = package / "lib/modules" / os.uname().release
+            source.mkdir(parents=True)
+            (source / "modules.order").write_text("a.o\nb.o\n")
+            for name in ("a.ko", "b.ko", "modules.builtin", "modules.builtin.modinfo"):
+                (source / name).write_bytes(b"new")
+            installed = base / "installed"
+            target = installed / os.uname().release
+            target.mkdir(parents=True)
+            (target / "b.ko").write_bytes(b"existing")
+            magic = os.uname().release + " SMP preempt mod_unload aarch64"
+            def fake_path(value):
+                return installed if value == "/lib/modules" else Path(value)
+            def fake_output(command, **kwargs):
+                return (self.helper.ROOT_UUID if command[0] == "findmnt" else magic) + "\n"
+            with patch.object(self.helper, "Path", side_effect=fake_path), \
+                    patch.object(self.helper.os, "geteuid", return_value=0), \
+                    patch.object(self.helper.subprocess, "check_output", side_effect=fake_output):
+                with self.assertRaisesRegex(ValueError, "differing installed payload"):
+                    self.helper.install(package, magic)
+            self.assertFalse((target / "a.ko").exists())
+            self.assertEqual((target / "b.ko").read_bytes(), b"existing")
+
+
 class IntegrationDefaultsTests(unittest.TestCase):
     def test_usb_bus_dependencies_and_ohci_oscillator_rate(self):
         text = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi").read_text()
@@ -243,7 +296,21 @@ class IntegrationDefaultsTests(unittest.TestCase):
             if label.startswith("ohci"):
                 self.assertIn('"allwinner,sun60i-a733-ohci"', block)
                 self.assertIn("assigned-clock-parents = <&ccu CLK_SYS_24M>", block)
-                self.assertIn("assigned-clock-rates = <12000000>", block)
+                self.assertNotIn("assigned-clock-rates", block)
+        ccu = (ROOT / "generators/data/upstream/ccu-sun60i-a733.c").read_text()
+        self.assertIn("{ .index = 1, .div = 2 }", ccu)
+
+    def test_usb_boot_is_watchdog_gated_and_host0_disabled(self):
+        board = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts").read_text()
+        for label in ("ehci0", "ohci0"):
+            self.assertRegex(board, rf'&{label}\s*\{{\s*status = "disabled";')
+        service = (ROOT / "configs/a733-usb-host.service").read_text()
+        self.assertIn("After=network-online.target", service)
+        self.assertIn("ConditionPathExists=/lib/modules/%v/drivers/usb/host/ehci-platform.ko", service)
+        script = (ROOT / "scripts/a733-usb-host.sh").read_text()
+        self.assertLess(script.index("/sys/class/watchdog/watchdog0/state"), script.index('modprobe "$module"'))
+        self.assertIn("RuntimeWatchdogUSec --value", script)
+        self.assertIn("foreign host0 driver override", script)
 
     def test_usb_host_driver_dependencies_are_explicit_and_modular(self):
         spec = importlib.util.spec_from_file_location(
@@ -267,7 +334,7 @@ class IntegrationDefaultsTests(unittest.TestCase):
     def test_status_targets_candidate_not_hardware_fallback(self):
         text = (ROOT / "scripts/refresh-documentation.py").read_text()
         self.assertIn('"integration": WORKSPACE / "kernels" / "a733-v7.2.9"', text)
-        self.assertIn("checkout Image not deployed", text)
+        self.assertIn("Hardware validation is artifact-specific", text)
         self.assertIn("archive/2026-10-08-linux-7.2.9-hardware-trial.md", text)
 
 

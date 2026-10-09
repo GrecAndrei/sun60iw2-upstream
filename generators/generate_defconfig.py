@@ -132,6 +132,17 @@ DEFCONFIG_SPEC = {
         "CONFIG_USB_EHCI_HCD": "y",
         "CONFIG_USB_EHCI_ROOT_HUB_TT": "y",
         "CONFIG_USB_OHCI_HCD": "y",
+        # Load platform hosts/PHY only after watchdog feeding is established.
+        # Core HCD selection alone does not bind the board's generic DT nodes.
+        "CONFIG_USB_EHCI_HCD_PLATFORM": "m",
+        "CONFIG_USB_OHCI_HCD_PLATFORM": "m",
+        "CONFIG_EXTCON": "y",
+        "CONFIG_PHY_SUN4I_USB": "m",
+        "CONFIG_USB_HID": "y",
+        "CONFIG_INPUT_EVDEV": "y",
+        "CONFIG_SCSI": "y",
+        "CONFIG_BLK_DEV_SD": "m",
+        "CONFIG_USB_STORAGE": "m",
         "CONFIG_USB_DWC3": "y",
         "CONFIG_USB_DWC3_HOST": "y",
     },

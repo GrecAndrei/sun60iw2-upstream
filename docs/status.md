@@ -34,11 +34,12 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 ## Source/integration synchronization
 
-- Exact file matches: 37
+- Exact file matches: 36
 - Integrated fragment checks: 2
-- Different files: 1
+- Different files: 2
 - Missing integration files: 2
 - Different source/integration files:
+  - `configs/sun60iw2_defconfig -> arch/arm64/configs/sun60iw2_defconfig`
   - `drivers/mmc/host/sunxi-mmc.c`
 - Missing or unapplied files/fragments:
   - `configs/a733-serial-getty-autologin.conf -> arch/arm64/configs/a733-serial-getty-autologin.conf`

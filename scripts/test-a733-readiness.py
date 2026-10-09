@@ -205,6 +205,18 @@ class PatchSeriesPartitionTests(unittest.TestCase):
 
 
 class IntegrationDefaultsTests(unittest.TestCase):
+    def test_usb_host_driver_dependencies_are_explicit_and_modular(self):
+        spec = importlib.util.spec_from_file_location(
+            "defconfig_usb", ROOT / "generators/generate_defconfig.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        usb = module.DEFCONFIG_SPEC["usb"]
+        for key in ("CONFIG_USB_EHCI_HCD_PLATFORM", "CONFIG_USB_OHCI_HCD_PLATFORM",
+                    "CONFIG_PHY_SUN4I_USB", "CONFIG_USB_STORAGE", "CONFIG_BLK_DEV_SD"):
+            self.assertEqual(usb[key], "m", key)
+        for key in ("CONFIG_EXTCON", "CONFIG_SCSI", "CONFIG_USB_HID", "CONFIG_INPUT_EVDEV"):
+            self.assertEqual(usb[key], "y", key)
+
     def test_installers_default_to_migration_tree(self):
         for name in ("deploy-a733-ota.sh", "deploy-a733-ota-offline.sh",
                      "install-aic8800-modules.sh"):

@@ -234,6 +234,17 @@ class PatchSeriesPartitionTests(unittest.TestCase):
 
 
 class IntegrationDefaultsTests(unittest.TestCase):
+    def test_usb_bus_dependencies_and_ohci_oscillator_rate(self):
+        text = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi").read_text()
+        for label in ("ehci0", "ohci0", "ehci1", "ohci1"):
+            block = re.search(rf"{label}: usb@[^{{]+\{{(.*?)\n\t\t\}};", text, re.S).group(1)
+            self.assertIn("CLK_AHB_USB_SYS", block)
+            self.assertIn("CLK_BUS_MSI_LITE2", block)
+            if label.startswith("ohci"):
+                self.assertIn('"allwinner,sun60i-a733-ohci"', block)
+                self.assertIn("assigned-clock-parents = <&ccu CLK_SYS_24M>", block)
+                self.assertIn("assigned-clock-rates = <12000000>", block)
+
     def test_usb_host_driver_dependencies_are_explicit_and_modular(self):
         spec = importlib.util.spec_from_file_location(
             "defconfig_usb", ROOT / "generators/generate_defconfig.py")

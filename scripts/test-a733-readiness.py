@@ -149,7 +149,36 @@ class BuildSnapshotTests(unittest.TestCase):
             path = source / relative
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("fixture")
+        (source / "modules.order").write_text("")
         return source, {"release": RELEASE, "vermagic": "fixture", "sha256": {}}
+
+    def test_additional_ordered_modules_are_sealed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            source, build_set = self.fixture(parent)
+            module = source / "drivers/usb/host/ehci-platform.ko"
+            module.parent.mkdir(parents=True)
+            module.write_bytes(b"usb-module-fixture")
+            (source / "modules.order").write_text("drivers/usb/host/ehci-platform.o\n")
+            output = parent / "bundle"
+            with patch.object(self.helper.check, "validate", return_value=build_set):
+                self.helper.snapshot(source, output)
+            copied = output / "tree/drivers/usb/host/ehci-platform.ko"
+            self.assertEqual(copied.read_bytes(), module.read_bytes())
+            self.assertEqual(copied.stat().st_mode & 0o222, 0)
+            self.assertIn("tree/drivers/usb/host/ehci-platform.ko", (output / "SHA256SUMS").read_text())
+
+    def test_unsafe_ordered_module_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            parent = Path(temporary)
+            source, build_set = self.fixture(parent)
+            (source / "modules.order").write_text("../outside.ko\n")
+            output = parent / "bundle"
+            with patch.object(self.helper.check, "validate", return_value=build_set):
+                with self.assertRaisesRegex(ValueError, "unsafe"):
+                    self.helper.snapshot(source, output)
+            self.assertFalse(output.exists())
+            self.assertFalse(list(parent.glob(".build-snapshot-*")))
 
     def test_copied_bundle_is_revalidated_and_sealed(self):
         with tempfile.TemporaryDirectory() as temporary:

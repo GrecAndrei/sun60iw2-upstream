@@ -25,11 +25,23 @@ def snapshot(kernel, output):
     try:
         paths = set(build_set["sha256"]) | {".config", "include/config/kernel.release",
                                             "System.map", "Module.symvers"}
+        # Preserve every built module, not only the AIC8800 deployment pair.
+        # USB trials use modules outside the Wi-Fi installer's narrow scope.
+        for entry in (kernel / "modules.order").read_text().splitlines():
+            relative = Path(entry.removesuffix(".o") + ".ko" if entry.endswith(".o") else entry)
+            if (relative.is_absolute() or ".." in relative.parts
+                    or relative.suffix != ".ko"
+                    or not (kernel / relative).resolve().is_relative_to(kernel.resolve())):
+                raise ValueError("unsafe modules.order path")
+            paths.add(relative.as_posix())
         tree = staging / "tree"
         for relative in sorted(paths):
             destination = tree / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
+            expected = hashlib.sha256((kernel / relative).read_bytes()).digest()
             shutil.copy2(kernel / relative, destination)
+            if hashlib.sha256(destination.read_bytes()).digest() != expected:
+                raise ValueError("snapshot payload changed while copying")
         # Validate copied payload/config/metadata, not merely the source checkout.
         copied = check.validate(tree)
         if copied != build_set:
@@ -38,7 +50,7 @@ def snapshot(kernel, output):
         (staging / "README.md").write_text(
             "# A733 host-only build snapshot\n\n"
             f"Release: `{copied['release']}`.\n\nFull vermagic: `{copied['vermagic']}`.\n\n"
-            "Exact Image/DTB, AIC8800 module pair, original module index inputs,\n"
+            "Exact Image/DTB, all modules listed in modules.order, original module index inputs,\n"
             "embedded/active config, release metadata, System.map and Module.symvers\n"
             "were copied and revalidated. Verify with `sha256sum -c SHA256SUMS`.\n"
             "Files are read-only, not filesystem-immutable. No board deployment or\n"

@@ -16,7 +16,7 @@ ARTIFACTS = ROOT.parents[1] / "artifacts"
 OUTPUT = ROOT / "patches/wip/linux-v7.2.9"
 # Full net-delta coverage, ordered by provider/dependency; AIC8800 is separate.
 GROUPS = [
-    ("boot", "dt-bindings: describe A733 clock reset RTC and watchdog providers", [
+    ("boot", "dt-bindings: describe A733 clock reset RTC watchdog and USB hosts", [
         "Documentation/devicetree/bindings/", "include/dt-bindings/"]),
     ("boot", "clk: sunxi-ng: extend shared primitives for A733", [
         "drivers/clk/sunxi-ng/ccu_common.", "drivers/clk/sunxi-ng/ccu_div.",

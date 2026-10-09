@@ -1,4 +1,4 @@
-boot/0001-dt-bindings-describe-A733-clock-reset-RTC-and-watchd.patch
+boot/0001-dt-bindings-describe-A733-clock-reset-RTC-watchdog-a.patch
 boot/0002-clk-sunxi-ng-extend-shared-primitives-for-A733.patch
 boot/0003-clk-sunxi-ng-add-A733-controllers-and-RTC-clock-inte.patch
 boot/0004-pinctrl-sunxi-add-A733-controllers-and-TYPE_4-layout.patch

@@ -74,6 +74,37 @@ Vendor 6.6 source is secondary explanatory material only; no BSP implementation
 has been copied. Generic platform HCD drivers accept only four clock handles,
 so simply appending every vendor clock is not a correct solution.
 
+## Clock-wiring follow-up
+
+The initial export subsequently passed a full clean-series build. Source
+`c5d81c4` and integration `4eb9482db` then added explicit USB system AHB and
+MSI-lite2 dependencies, moved the common USB reference clock to the PHY,
+and assigned each OHCI clock to the independent 24 MHz source divided by two.
+The A733 OHCI binding permits the four clocks supported by the generic driver.
+No CPU, DDR or PLL rates were changed.
+
+UUID-verified read-only inspection at the DT-defined CCU base `0x02002000`
+found `0x5c0 = 0x110103ff`, `0x5a4 = 0x30001`, `0x1a00 = 0x8`, and
+both OHCI control registers zero. Thus firmware currently leaves the USB
+system/MSI-lite2/calibration gates on. The unassigned OHCI clocks resolve to
+11,076,923 Hz in clk_summary, not 12 MHz. Evidence:
+`artifacts/logs/a733-usb-baseline-clock-state.log`. An earlier read used an
+incorrect adjacent base; its separately named wrong-base log is not CCU evidence.
+
+The clock-corrected Image/DTB/modules build, snapshot, 71 source regressions,
+55 factory checks, OHCI schema and targeted actual-DTB USB host/PHY schema
+checks passed. The maintained export cleanly replays to the corrected tree.
+Bundle: `artifacts/builds/a733-usb-clock-corrected/`; release
+`7.2.9-a733-usb-host-20261009T081554-00004-g4eb9482db71a`.
+This still inherits firmware calibration-gate state; explicit calibration
+ownership and complete A733 PHY compatibility remain follow-up work.
+
+The planned guarded trial suppresses automatic promotion, stages additional
+modules in an isolated lab module root, and blocks host0 binding before any
+module load. Initial testing is host1-only with the normal 16-second watchdog
+active. No USB media will be written. Both the validated 7.2.9 boot set and
+exact 7.1.3 fallback must be backed up before deployment.
+
 The initial USB candidate has **not been deployed**. The board remains on the
 validated baseline with normal watchdog feeding; the proven fallback bundles
 are unchanged. Proceed with the clock/PHY evidence work before a guarded trial.

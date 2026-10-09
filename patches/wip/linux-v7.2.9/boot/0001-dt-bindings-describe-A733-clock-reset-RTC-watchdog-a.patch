@@ -1,16 +1,17 @@
-From 29dcc67a735538c3eee37eddd1c823ea751c6fa3 Mon Sep 17 00:00:00 2001
+From 7a3fdbde99a6d726a185ddfaf93f4b4bf9166292 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Fri, 9 Oct 2026 10:37:55 +0300
-Subject: [PATCH 01/16] dt-bindings: describe A733 clock reset RTC and watchdog
- providers
+Date: Fri, 9 Oct 2026 11:15:42 +0300
+Subject: [PATCH 01/16] dt-bindings: describe A733 clock reset RTC watchdog and
+ USB hosts
 
-Reconstructed boot split of integration 2a3ab57b01efeb8f3c20821de21679481cc2fc84.
+Reconstructed boot split of integration 4eb9482db71a7643646b37b444bea0e15eb4db5c.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  .../clock/allwinner,sun60i-a733-ccu.yaml      | 107 +++++++
  .../bindings/rtc/allwinner,sun6i-a31-rtc.yaml |   1 +
+ .../devicetree/bindings/usb/generic-ohci.yaml |   5 +-
  .../watchdog/allwinner,sun4i-a10-wdt.yaml     |   3 +
  include/dt-bindings/clock/sun60i-a733-ccu.h   | 290 ++++++++++++++++++
  .../clock/sun60i-a733-cpupll-ccu.h            |  15 +
@@ -19,7 +20,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 10 files changed, 628 insertions(+)
+ 11 files changed, 632 insertions(+), 1 deletion(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
  create mode 100644 include/dt-bindings/clock/sun60i-a733-ccu.h
  create mode 100644 include/dt-bindings/clock/sun60i-a733-cpupll-ccu.h
@@ -153,6 +154,29 @@ index 9df5cdb6f63f2b8b9d8841c5acd6e9bbc351a9fb..197a6f67b180a2ec5556f12de56bf5b9
            - const: allwinner,sun50i-r329-rtc
  
    reg:
+diff --git a/Documentation/devicetree/bindings/usb/generic-ohci.yaml b/Documentation/devicetree/bindings/usb/generic-ohci.yaml
+index d42f448fa204466760d05af24d3fad3db452d5d3..288254411c3a4bf213953feba7972853064ce63c 100644
+--- a/Documentation/devicetree/bindings/usb/generic-ohci.yaml
++++ b/Documentation/devicetree/bindings/usb/generic-ohci.yaml
+@@ -20,6 +20,7 @@ properties:
+               - allwinner,sun50i-h6-ohci
+               - allwinner,sun50i-h616-ohci
+               - allwinner,sun55i-a523-ohci
++              - allwinner,sun60i-a733-ohci
+               - allwinner,sun5i-a13-ohci
+               - allwinner,sun6i-a31-ohci
+               - allwinner,sun7i-a20-ohci
+@@ -198,7 +199,9 @@ allOf:
+       properties:
+         compatible:
+           contains:
+-            const: rockchip,rk3588-ohci
++            enum:
++              - allwinner,sun60i-a733-ohci
++              - rockchip,rk3588-ohci
+     then:
+       properties:
+         clocks:
 diff --git a/Documentation/devicetree/bindings/watchdog/allwinner,sun4i-a10-wdt.yaml b/Documentation/devicetree/bindings/watchdog/allwinner,sun4i-a10-wdt.yaml
 index b35ac03d51727fd0de82636391766f14292f3226..0744e005e974e449a632252635ce8264a9b13e8f 100644
 --- a/Documentation/devicetree/bindings/watchdog/allwinner,sun4i-a10-wdt.yaml

@@ -61,7 +61,10 @@ active throttling and safe load/DVFS behavior remain unvalidated.
 
 This inventory refers specifically to the sealed
 `7.2.9-a733-series-check-00016-g94deac78d3f7` candidate, not every earlier
-build. The board remains shut down; this review used existing artifacts only.
+build. The initial review was host-only; subsequent UUID-verified UART/SSH
+inspection confirmed empty USB buses and unbound platform controllers.
+The owner powered the board back on; the initial modular USB build remains
+host-only. See [the USB investigation](archive/2026-10-09-usb-host-investigation.md).
 
 - **Runtime demonstrated:** SD-root boot, UART/autologin, native SDIO Wi-Fi,
   normal reboot, watchdog feeding/controlled expiry, guarded promotion and

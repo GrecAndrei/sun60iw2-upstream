@@ -41,8 +41,10 @@ refuses the old implicit application behavior.
 
 The current migration/integration target is `../../kernels/a733-v7.2.9/` on
 `debug/a733-v7.2.9`, based on the signed stable tag `v7.2.9`. The net port
-checkpoint is `a77404314`; current integration tip `27276740a` corrects the
-RTC binding syntax. Host checks alone do not establish hardware success.
+checkpoint is `a77404314`; checkpoint `27276740a` corrects the RTC binding
+syntax. Initial USB configuration checkpoint `2a3ab57b0` is host-only;
+see `docs/archive/2026-10-09-usb-host-investigation.md` and the current export
+manifest for later integration changes. Host checks alone do not establish hardware success.
 Preserve `../../kernels/a733-v7.1.3/` and its hashed, hardware-proven boot bundles
 as fallback. The last recorded board state is the clean-series 7.2.9 candidate
 `7.2.9-a733-series-check-00016-g94deac78d3f7`, after guarded promotion, normal

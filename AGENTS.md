@@ -46,13 +46,15 @@ syntax. Initial USB configuration checkpoint `2a3ab57b0` is host-only;
 see `docs/archive/2026-10-09-usb-host-investigation.md` and the current export
 manifest for later integration changes. Host checks alone do not establish hardware success.
 Preserve `../../kernels/a733-v7.1.3/` and its hashed, hardware-proven boot bundles
-as fallback. The last recorded board state is the clean-series 7.2.9 candidate
-`7.2.9-a733-series-check-00016-g94deac78d3f7`, after guarded promotion, normal
-reboot, watchdog expiry, cross-release 7.1.3 fallback and restoration tests.
-Exact hashes and limitations are in
-`docs/archive/2026-10-08-linux-7.2.9-hardware-trial.md`. The integration checkout's
-own Image is a different release and has not been deployed. Keep WIP patch
-exports distinct from an active/submission-ready upstream series.
+as fallback. The recovery-tested clean-series 7.2.9 candidate and exact hashes
+are recorded in `docs/archive/2026-10-08-linux-7.2.9-hardware-trial.md`.
+The later USB host1 trial used the sealed integration build
+`7.2.9-a733-usb-host-20261009T081554-00004-g4eb9482db71a`: USB hub/storage
+transfers and watchdog/Wi-Fi checks passed, followed by guarded promotion.
+See `docs/archive/2026-10-09-usb-host-investigation.md` for exact hashes,
+persistence results and remaining PHY/host0 limitations. Subsequent rebuilds
+do not inherit those results. Keep WIP patch exports distinct from an
+active/submission-ready upstream series.
 Use the new tree for integration builds. Create a future active series
 only after regenerating the *entire* sequence from a clean target release and
 verifying apply, build, and hardware evidence. Keep that work separate from

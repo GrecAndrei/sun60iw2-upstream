@@ -105,6 +105,54 @@ module load. Initial testing is host1-only with the normal 16-second watchdog
 active. No USB media will be written. Both the validated 7.2.9 boot set and
 exact 7.1.3 fallback must be backed up before deployment.
 
-The initial USB candidate has **not been deployed**. The board remains on the
-validated baseline with normal watchdog feeding; the proven fallback bundles
-are unchanged. Proceed with the clock/PHY evidence work before a guarded trial.
+## Guarded host1 hardware trial
+
+The initial configuration-only build was not deployed. The corrected `4eb9482db`
+bundle was subsequently trial-booted with automatic promotion suppressed.
+Exact Image SHA256: `d475da9d899f8425836bf15ac3256b7dde7e260cda65a8d61cbee600e0ae0d60`.
+Exact DTB SHA256: `a73c4d8cb517ec0b0b1a09210c391b268f4dcb3e56ded7fc10463fb766fa757c`.
+Boot ID: `4b812290-6fe0-479b-a902-d94846bcd623`.
+
+A tooling restart had dropped the old UART reader before this boot; initial
+boot UART coverage is missing. A single-reader PTY console was re-established
+at `artifacts/logs/uart/a733-uart-20261009T084120.951526Z.log`. Its trusted
+userspace output verified release, root UUID, DHCP address `.224`, trial
+command line and normal watchdog feeding. The complete kernel boot messages
+were retained separately through dmesg. No host-key checks were bypassed.
+
+After preflight checked the attempted guard and pending state, host0 bindings
+were blocked and host1 PHY/EHCI/OHCI modules loaded under UART/watchdog
+supervision. EHCI/OHCI bound at `4200000.usb` / `4200400.usb`, IRQs 414/415.
+Both root buses appeared; an actual `1a40:0101` USB 2.0 hub enumerated at
+480 Mb/s. A USB flash drive subsequently enumerated through hub downstream
+ports `1-1.3` and `1-1.1`. Physical connector mapping has not been established.
+
+The 3,963,904-sector USB disk and both partitions were unmounted and explicitly
+made read-only. A bounded 8 MiB direct read to /dev/null passed (0.518 seconds).
+No files were copied from it and no USB media writes were performed. This is
+storage/DMA transfer evidence, not sustained performance or filesystem testing.
+A concurrent bounded Wi-Fi/watchdog check passed 40/40 gateway replies,
+zero loss, 2.056 ms average, unchanged boot ID and active 16-second watchdog
+with 15-second PID1 feeding. No services failed.
+
+All 13 ordered modules were installed with full vermagic and copied-hash
+checks. The controlled host1 service was installed/enabled and passed an
+idempotent start; an autoload blocklist keeps PHY/controller loading behind
+the watchdog check. Fallback kernels without the modules skip this service.
+The candidate was then promoted using the normal commit service after exact
+trial hashes were checked; the temporary promotion-suppression drop-in was
+removed. Normal reboot persistence is still pending.
+
+The OHCI clock is 12 MHz, but an unsupported assigned-rate operation emitted
+`-22` during probe. The next source revision removes assigned-clock-rates and
+retains the explicit SYS_24M parent with its fixed divide-by-two predivider.
+Host0 is disabled in the next board DTS until its routing is validated.
+Neither change has yet been hardware-tested. HID/peripheral coverage beyond
+the observed storage device, full PHY calibration ownership and whole-board
+validation remain open.
+
+Evidence: workspace `artifacts/logs/a733-usb-{clock-guarded-deployment,host1-runtime,storage-enumeration,storage-read-only,host1-wifi-watchdog-soak,persistent-service-install,host1-promotion}.log`.
+Coherent pre-trial backup:
+`artifacts/backups/a733-before-usb-trial-20261009T082553/`.
+The exact 7.1.3 fallback also remains on-board at `/boot/a733-preserved-7.1.3/`;
+the current rollback slot retains the proven pre-USB 7.2.9 boot set.

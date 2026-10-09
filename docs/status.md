@@ -5,14 +5,14 @@ This is an evidence report generated from the workspace. It records source and a
 
 Refresh with `python3 scripts/refresh-documentation.py`; verify with `python3 scripts/refresh-documentation.py --check`.
 
-Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](archive/2026-10-08-linux-7.2.9-hardware-trial.md). The checkout build below is a different release and has not been deployed.
+Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](archive/2026-10-08-linux-7.2.9-hardware-trial.md). Hardware validation is artifact-specific; checkout rebuilds do not inherit earlier results.
 
 ## Workspace roles
 
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-boot-recovery`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; checkout Image not deployed) | `debug/a733-v7.2.9` at `4eb9482db`; 0 working-tree change(s) |
+| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `4eb9482db`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `detached` at `028ef9c96`; 18 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | `detached` at `ad299312e`; 20 working-tree change(s) |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |
@@ -34,15 +34,19 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 ## Source/integration synchronization
 
-- Exact file matches: 37
+- Exact file matches: 35
 - Integrated fragment checks: 2
-- Different files: 1
-- Missing integration files: 2
+- Different files: 3
+- Missing integration files: 4
 - Different source/integration files:
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
   - `drivers/mmc/host/sunxi-mmc.c`
 - Missing or unapplied files/fragments:
   - `configs/a733-serial-getty-autologin.conf -> arch/arm64/configs/a733-serial-getty-autologin.conf`
   - `configs/a733-systemd-watchdog.conf -> arch/arm64/configs/a733-systemd-watchdog.conf`
+  - `configs/a733-usb-host-modprobe.conf -> arch/arm64/configs/a733-usb-host-modprobe.conf`
+  - `configs/a733-usb-host.service -> arch/arm64/configs/a733-usb-host.service`
 
 ## Defconfig capabilities
 

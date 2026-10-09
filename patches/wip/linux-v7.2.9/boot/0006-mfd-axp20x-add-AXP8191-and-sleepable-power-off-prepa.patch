@@ -1,10 +1,10 @@
-From f4c2f335743f748a0363af34c82c233fb48dba06 Mon Sep 17 00:00:00 2001
+From 08bd28bae5b781b8c49a6733cc616c0627ad0025 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 8 Oct 2026 22:26:07 +0300
+Date: Fri, 9 Oct 2026 10:37:55 +0300
 Subject: [PATCH 06/16] mfd: axp20x: add AXP8191 and sleepable power-off
  preparation
 
-Reconstructed boot split of integration 27276740a172a44c0a639a5fc2b088f740bee997.
+Reconstructed boot split of integration 2a3ab57b01efeb8f3c20821de21679481cc2fc84.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

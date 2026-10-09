@@ -1,26 +1,26 @@
-From 6c3ecd9f16cdeac00b735167703adf3d1cd53515 Mon Sep 17 00:00:00 2001
+From 38fb29b604bddbd39799a1958a34f5fd7a8c7b85 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 8 Oct 2026 22:26:07 +0300
+Date: Fri, 9 Oct 2026 10:37:55 +0300
 Subject: [PATCH 16/16] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration 27276740a172a44c0a639a5fc2b088f740bee997.
+Reconstructed integration split of integration 2a3ab57b01efeb8f3c20821de21679481cc2fc84.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 138 ++++++++++++++++++
- arch/arm64/configs/sun60iw2_minimal_defconfig |  49 +++++++
- 2 files changed, 187 insertions(+)
+ arch/arm64/configs/sun60iw2_defconfig         | 147 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++++
+ 2 files changed, 196 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..0325239f031ea13d8b3cc021e97f87f8fda1e079
+index 0000000000000000000000000000000000000000..bb050c27e6e2c52f1ee989cc20927e53476766e0
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,147 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -131,13 +131,22 @@ index 0000000000000000000000000000000000000000..0325239f031ea13d8b3cc021e97f87f8
 +CONFIG_WLAN_VENDOR_AICSEMI=y
 +
 +# USB
++CONFIG_BLK_DEV_SD=m
++CONFIG_EXTCON=y
++CONFIG_INPUT_EVDEV=y
++CONFIG_PHY_SUN4I_USB=m
++CONFIG_SCSI=y
 +CONFIG_USB=y
 +CONFIG_USB_COMMON=y
 +CONFIG_USB_DWC3=y
 +CONFIG_USB_DWC3_HOST=y
 +CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_HCD_PLATFORM=m
 +CONFIG_USB_EHCI_ROOT_HUB_TT=y
++CONFIG_USB_HID=y
 +CONFIG_USB_OHCI_HCD=y
++CONFIG_USB_OHCI_HCD_PLATFORM=m
++CONFIG_USB_STORAGE=m
 +CONFIG_USB_SUPPORT=y
 +
 +# FILESYSTEMS

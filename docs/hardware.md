@@ -47,8 +47,8 @@ tracked board/SoC DTS and the integration/debug trees on every refresh.
   coolers
 
 See [`guides/thermals.md`](guides/thermals.md) for config, flash, and
-board check steps. Thermal **board** verification was not completed when
-this text was written; declarations and Image/DTB build are in tree.
+board check steps. Idle sensor readings have been captured; absolute accuracy,
+active throttling and safe load/DVFS behavior remain unvalidated.
 
 ### MMC
 
@@ -56,6 +56,52 @@ this text was written; declarations and Image/DTB build are in tree.
   gate clocks so Wi-Fi enable does not hang root I/O
 - Pin controllers: hardware-managed I/O-voltage domains (auto-hard /
   TYPE_4 layout)
+
+## Last tested feature boundary (7.2.9)
+
+This inventory refers specifically to the sealed
+`7.2.9-a733-series-check-00016-g94deac78d3f7` candidate, not every earlier
+build. The board remains shut down; this review used existing artifacts only.
+
+- **Runtime demonstrated:** SD-root boot, UART/autologin, native SDIO Wi-Fi,
+  normal reboot, watchdog feeding/controlled expiry, guarded promotion and
+  actual cross-release fallback/restoration. The shutdown reached UART
+  `reboot: Power down`; physical rail removal was not measured.
+- **Partial evidence:** five thermal sensors return readings and both CPU
+  policies use the userspace governor. Absolute temperature accuracy, active
+  throttling, safe DVFS transitions, suspend/resume and load protection remain
+  unvalidated. AXP8191 is used during boot/recovery; this is not validation of
+  every regulator or transition.
+- **USB is declared, not demonstrated in this candidate:** both EHCI/OHCI
+  pairs and the D1-compatible PHY are enabled in the board/SoC DTS. The sealed
+  `.config` enables EHCI/OHCI core and HID, but disables
+  `CONFIG_USB_EHCI_HCD_PLATFORM`, `CONFIG_USB_OHCI_HCD_PLATFORM` and
+  `CONFIG_GENERIC_PHY`. The upstream matching PHY is `PHY_SUN4I_USB`.
+  Decoding the RX byte fragments in the last 7.2.9 UART boot shows USB-core/HID
+  registration, but no host-controller/root-bus or peripheral enumeration.
+  This does not establish whether a different earlier image had working USB.
+  USB mass storage also needs configuration work: `CONFIG_SCSI` is disabled.
+- **Ethernet and Bluetooth:** board nodes are enabled, but the candidate has
+  `CONFIG_STMMAC_ETH` and `CONFIG_BT` disabled. DTS presence is not usable
+  driver support; board wiring and vendor runtime must also be checked.
+- **eMMC:** `mmc2` is disabled in the board DTS; hardware presence and a safe,
+  non-destructive validation plan must precede enablement.
+- **Display/GPU, audio, PCIe and RTC timekeeping:** the candidate disables
+  `CONFIG_DRM`, `CONFIG_SOUND`, `CONFIG_PCI` and `CONFIG_RTC_CLASS`.
+  Existing RTC clock-provider support does not establish RTC timekeeping.
+- **Wi-Fi follow-up:** the draft netdev falls back to a random MAC when
+  platform address lookup fails; persistent/factory addressing is unresolved.
+
+Evidence: sealed bundle `.config` under workspace
+`artifacts/builds/a733-series-rtc-fixed-7.2.9/tree/`, final restored runtime
+log, and `artifacts/logs/uart/a733-uart-20261008T192044.011228Z.log` (RX byte
+fragments must be decoded before searching across serial chunk boundaries).
+See the linked hardware trial for exact payload hashes and bounded tests.
+
+The next low-scope checkpoint is to resolve and test the existing USB host
+configuration, not assume a new USB port is needed. Before selecting Ethernet
+as the next larger feature, verify that its declared controller/PHY actually
+matches the shipped board. HDMI/display is a larger subsequent workstream.
 
 ## Trees
 

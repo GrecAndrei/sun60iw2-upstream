@@ -125,6 +125,93 @@ An initial `/dev/mem` `pread` failed with `EFAULT`; that failed attempt is
 retained in `a733-usb3-shared-state-before.log`, not treated as register evidence.
 The successful capture uses read-only `mmap` of the documented apertures.
 
+## Disabled implementation checkpoint
+
+Source `c0467b1` / integration `41c3687ee` add an original experimental
+DWC3 USB2 PHY implementation. It is opt-in, built-in, and defaults off.
+Direct `W=1` compilation and strict checkpatch passed with no diagnostics;
+masked field-save/restore regressions passed. The driver performs no PHY or
+calibration register accesses in probe. Consumer init saves the original state,
+selects manual REXT trim and host PHY controls, and applies the board tuning;
+consumer exit restores only the calibration/control fields it owns and the
+original tuning. The shared calibration clock remains referenced for the
+built-in driver's lifetime, avoiding accidental removal while USB0/USB1 run.
+Manual unbind is suppressed. This exclusive-window, single-consumer draft is
+not a replacement for a future multi-client calibration provider.
+
+The shipped compatible's `has_vbusvldext` byte was independently resolved from
+the matching Image RELA data: `allwinner,sunxi-plat-phy` at
+`0xffffffc008f547a8` points to `0xffffffc008f54a08`, first byte 1; the v2 match
+points to a different byte 0. Evidence:
+`artifacts/logs/a733-usb3-vendor-u2-match-data.txt`.
+This supports setting PHY control bits 5/10 for this exact image/compatible.
+
+Disabled SoC nodes and draft schemas now describe the PHY, the existing
+A733-compatible PCK600 provider and a DWC3 simple wrapper. The wrapper owns
+system AHB/MSI-lite2 gates and the controller reset; the child owns the three
+controller clocks. This avoids pretending that DWC3 core consumes arbitrary
+extra clock names: its clock-get routine retrieves only named bus/ref/suspend
+clocks. The direct-socket stage is capped at high-speed, with only its USB2
+PHY listed. No SuperSpeed PHY or lane tables are declared implemented.
+The existing mainline simple-wrapper driver gains an A733 match; no BSP
+implementation was copied.
+
+The PCK600 aperture is verified in the shipped DTB's parent node:
+`pck-600@7060000`, size `0xb000`; domain index 8 is the USB2/DWC3 domain.
+A separate one-line mainline-driver safety fix initializes each domain's
+`pd->pck` owner before registering callbacks. Previously the error-reporting
+path could dereference an unset owner on a power-transition timeout.
+The modified object compiled; no timeout or crash was deliberately induced.
+
+Draft schema validation was performed against the integrated kernel's binding
+collection. An initial source-only `dt-doc-validate` could not resolve the
+upstream DWC3 reference; its diagnostic is retained, not claimed as a pass.
+The corrected integrated run completed with no diagnostics. Targeted actual-DTB
+validation passed, as did an **offline** fixture with the three draft nodes
+changed to `okay` so disabled-node missing-property exemptions could not hide
+requirements. That fixture was not deployed. Evidence:
+`artifacts/logs/a733-dwc3-draft-doc-validate-integrated.log`,
+`a733-dwc3-draft-dtb-validation.log`, and
+`a733-dwc3-enabled-fixture-schema-validation.log`.
+These checks do not establish full-board schema or hardware validation.
+
+## First direct-USB2 guarded candidate
+
+Maintained integration `f70a37722` keeps the draft nodes disabled; its refreshed
+**18-patch** WIP export passed exact-tree replay. Separate experimental branch
+`debug/a733-dwc3-usb2-trial-20261011`, tip `a53c43181`, enables only the direct
+USB2 topology. PCK600 remains modular for watchdog-gated loading; the shared
+calibration PHY is built in. The config and temporary enable patch are retained
+under local artifacts, separate from maintained source.
+
+Sealed bundle: `artifacts/builds/a733-dwc3-usb2-first-trial/`.
+Release: `7.2.9-a733-dwc3-u2-trial-20261011T134611-00011-ga53c43181f6f`.
+Full vermagic adds `SMP preempt mod_unload aarch64`.
+Image SHA256: `22cf456dead32156a820603ae5c0f4156e05e1d0f819a03b517e43c59fc88b6c`.
+DTB SHA256: `45caa3819c107a357890f8be1b134759cde03edaaf5364d249aa19d7d274bb7b`.
+Full Image/DTBs/modules, AIC8800, sealed snapshot and targeted actual-DTB schemas
+passed. A coherent pre-trial backup verified current USB2, host1 rollback,
+preserved 7.1.3 Images/DTBs and all current ordered modules against sealed data.
+Build/backup evidence is local under `artifacts/logs/a733-dwc3-usb2-*` and
+`a733-before-dwc3-coherent-backup.log`.
+
+This is a candidate, not hardware validation. Trial policy suppresses promotion
+and automatic loading of PCK600/DWC3/xHCI. The planned controlled probe verifies
+watchdog feeding, UUID, exact release and attempted guard first, refuses
+mounted/swap USB media, quiesces **all four existing HCDs** before modifying the
+inherited shared calibration state, then restores host1 followed by host0.
+Linux window reservation and masked updates do not alone establish analog
+coexistence; USB0/USB1 must be revalidated after the new state is installed.
+No SuperSpeed implementation or transfer result is claimed.
+
+The controller reset was also verified directly in the Image. The vendor reset
+array at `0xffffffc00966fa28` has a **12-byte** stride: the assert/deassert
+routines at `0xffffffc0089fa760` / `0xffffffc0089fa800` multiply the reset ID by
+3 then shift by 2. Vendor ID `0x58` resolves to CCU offset `0x135c`, mask
+`0x10000`, key zero, matching mainline `RST_BUS_USB2=89`. An initial 8-byte
+stride interpretation was wrong and is retained separately, not used as evidence.
+See `artifacts/logs/a733-usb3-vendor-reset-{ops.disasm,provenance.txt}`.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

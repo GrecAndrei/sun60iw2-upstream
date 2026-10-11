@@ -21,6 +21,13 @@ before every command that uses `sudo`.
 - `test-a733-readiness.py` — hermetic deployment/promotion/rollback, artifact,
   generator, calibration error-path, and pseudo-terminal UART regressions;
   never accesses the real board or card.
+- `test-a733-serdes-lab-ownership.py` — offline execution of explicitly supplied,
+  trusted lab-provider C with mocked kernel primitives and ASan/UBSan. Use
+  `--baseline PATH` and/or `--hardened PATH`; add `--strict-probe` for the
+  hardened named-AHB/MBUS variant. Tests inherited masks, normal cleanup,
+  compound faults, fail-closed retries, probe errors and no probe MMIO. No real MMIO,
+  board access, module loading or full CCF/electrical validation. Requires a
+  host compiler with sanitizer libraries; compiles and runs a temporary binary.
 - `refresh-documentation.py` — regenerate or check `docs/status.md`.
 - `report-aic8800-progress.sh` — write ignored local AIC8800 validation summary.
 

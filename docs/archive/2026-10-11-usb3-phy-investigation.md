@@ -624,6 +624,91 @@ No further board access, reboot or trial is authorized by this break request.
 On resumption, reverify actual boot/guard state; do not assume normal boot,
 clear pending state or completed gate-enabled comparison from this checkpoint.
 
+## Offline hardening and stronger ordering evidence
+
+The owner's subsequent request was offline-only. No SSH, UART input, reboot
+or deployment occurred during this phase. Original sealed comparison bundles
+and the power-down evidence above are unchanged.
+
+The new maintained `scripts/test-a733-serdes-lab-ownership.py` executes the
+actual original and hardened C callbacks with mocked kernel primitives,
+ASan and UBSan, rather than only a Python reference model. It reproduced
+hidden reset/rail cleanup errors, unchecked gate-restoration readback and
+permitted retries after uncertain cleanup in the original lab code. The
+isolated fix marks the provider fail-closed and rejects later preparation
+before touching any primitive. Cleanup failures can still leave physical
+state changed; error logging is not restoration. A void CCF `unprepare`
+callback cannot return a failure, so the future hardened capture helper also
+rejects explicit supplier cleanup-fault messages. Twelve hermetic log-policy
+cases passed with output mocked; no real dmesg was read.
+
+Probe tests additionally showed that bulk-get-all accepted one access clock
+or wrong clock names. The new variant requires both named `ahb` and `mbus`
+inputs, preserves dependency deferral, and performs no probe MMIO. This is
+not a flaw observed in the deployed control's already validated two-clock
+DT, nor evidence causing its zero ID.
+
+Kernel branch `debug/a733-serdes-offline-hardening-20261012` has separate
+commits `adb082297` (cleanup) and `3df3282f9` (named dependencies), based on
+`575c834a1`. The two-commit export
+`artifacts/tmp/a733-serdes-offline-hardening.patch` passed forward/reverse
+checks and exact changed-source replay. Original C: 55 cases, intentionally
+reproducing the gaps. Hardened C: 56 cases including 19 probe scenarios.
+Host GCC16.2.1, ASan/UBSan, W=1 kernel object and strict checkpatch passed.
+A full Image/modules/DTBs build, AIC8800 regeneration/compile, factory and
+78 hermetic readiness regressions passed. Release is
+`7.2.9-a733-serdes-offline-20261012-00017-g3df3282f99aa`; an initially overlong
+release suffix was rejected and shortened, with its failed log preserved.
+No new bundle is sealed/deployed and none inherits hardware validation.
+Evidence includes `a733-offline-real-c-probe-dependency-contract-tests.log`,
+`a733-offline-hardened-full-image-modules-dtbs.log` and
+`a733-offline-hardened-wifi-and-hermetic-regressions.log` under `artifacts/logs/`.
+
+Shipping PHY creation at `0xffffffc008abdcb0` maps resources, gets clocks,
+creates objects and registers the provider; it does not directly run the USB
+PHY callback. The exact ops init RELA slot is
+`0xffffffc008f52d80 -> 0xffffffc008ab9f60`; generic `phy_init` later dispatches
+the first stored ops slot. The existing signature read at
+`0xffffffc00883deac` precedes recognized-core initialization at
+`0xffffffc00883e1a4`. That core-init function directly calls generic PHY init
+at `0xffffffc00883ca00`/`0xffffffc00883ca10`, not through core-soft-reset as an
+initial scan incorrectly assumed. Independent BL decoding caught that
+assumption. Thus supplier creation must not be conflated with the later
+100-MHz request, bit4 or PMA/lane work. Reproduction:
+`artifacts/tmp/a733-phy-registration-offline-proof.py`, pinned spans/call sites
+and matching IDA/independent instruction files under `artifacts/logs/`.
+This is not a complete asynchronous/indirect graph or proof of DP runtime
+order; no speculative frequency changes follow from it.
+
+A further primary-image audit found a **remaining clock-helper difference**:
+shipped SerDes AHB/MBUS objects have feature bit8, and their same-register
+helper ORs auxiliary constants `0x010000ff` at CCU offset `0x5c0` and
+`0x41055800` at `0x5e0`, besides the known gate masks. This is pinned from
+object bytes/RELA and the instruction pair at `0xffffffc0089fb6e0`, not
+inferred from secondary BSP labels. The saved baseline AHB word
+`0x110103ff` already contains the first constant; no matching saved MBUS word
+at `0x020025e0` was found. The earlier proven-baseline read-only inventory
+also reported both `ahb-serdes` and `mbus-serdes` hardware-enabled with zero
+Linux references (`a733-serdes-readonly-supplier-inventory.log`). This narrows
+the simple access-gates-off hypothesis for that baseline, not the whole-bank
+modifier question or another artifact's sequencing. Register meanings,
+necessity and causal relevance remain unresolved. Do **not** blindly copy those multi-bit constants or call
+successful CCF votes proof that the full shipped access sequence was matched.
+No CCU changes were made for this observation. Reproduction:
+`artifacts/tmp/a733-serdes-access-clock-modifier-proof.py` and corresponding
+`artifacts/logs/a733-serdes-access-clock-modifier-proof.{log,json}`.
+The main CCU-probe decompilation initially merged sleep-init because IDA lacked
+`panic` noreturn; it was explicitly trimmed/reanalyzed. Only the corrected
+outputs are usable; the old output is marked invalid.
+
+CCF balancing restores logical references, not necessarily the physical
+state of an enabled firmware clock with zero Linux references. These mocked
+tests do not execute full CCF/devres, electrical clocks, retention or bus
+fault behavior. The gate-enabled ID comparison remains unrun. Never compare
+the old control Image with a newly hardened gate Image as otherwise-identical:
+a changed pair requires both variants rebuilt and a fresh control capture
+in a separately authorized hardware phase.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

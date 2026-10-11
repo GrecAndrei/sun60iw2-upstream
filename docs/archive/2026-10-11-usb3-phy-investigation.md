@@ -212,6 +212,55 @@ routines at `0xffffffc0089fa760` / `0xffffffc0089fa800` multiply the reset ID by
 stride interpretation was wrong and is retained separately, not used as evidence.
 See `artifacts/logs/a733-usb3-vendor-reset-{ops.disasm,provenance.txt}`.
 
+## First guarded runtime attempt: rejected core signature
+
+The first candidate booted with trusted UART/pinned SSH identity, exact payload
+hashes, active 16-second watchdog / 15-second feeding and promotion suppressed.
+Boot ID: `8079892e-3069-4e6e-84f4-38a8dde7e867`. All **19 modules** were installed
+with full-vermagic and copied-hash checks. An initial installer invocation
+omitted its required `--vermagic`; it changed no modules and was corrected.
+Both legacy hosts initialized before the controlled probe.
+
+The probe quiesced all four HCDs and loaded PCK600, xHCI platform, the simple
+wrapper and DWC3. DWC3 then reported at kernel time `377.230941`:
+`dwc3 6a00000.usb: this is not a DesignWare USB3 DRD Core`.
+No DWC3 binding, direct-socket enumeration or SuperSpeed success is claimed.
+The trial remains unpromoted and its attempted marker is retained.
+
+Restarting the maintained USB2 service alone did not restore explicitly
+unbound host1 devices: `modprobe` of an already-loaded driver does not rebind
+them. A bounded explicit host1 rebind followed by service restart restored
+all four existing HCDs; UART marker `A733_DWC3_U2_FAILED_PROBE_USB2_RESTORED`
+records this. Investigation is checking actual PPU state versus Linux's
+cached domain state before any power-domain repair or another candidate.
+Evidence: `artifacts/logs/a733-dwc3-usb2-{controlled-controller-probe,
+failed-probe-diagnose-restore,explicit-host-restoration}.log`.
+
+## Diagnostic correction and recovery requirement
+
+Read-only PPU policy/status sampling after the PCK600 driver held its bus clock
+showed USB2 domain 8 at `PWPR=0x8`, `PWSR=0x8` (ON). Thus a stale OFF state is
+not established as the cause of the rejected signature; no speculative PPU
+power-state change was made. GPU_CORE domain 6 differed (`PWPR=8`, `PWSR=0`);
+GPU remains outside this USB trial and was not powered or stressed.
+
+A temporary diagnostic module from experimental commit `afb509691` made an
+incorrect register-helper call: Linux 7.2.9's `dwc3_readl` takes a **DWC3
+context**, not `dwc->regs`. That instrumentation caused an unintended null
+access/Oops at kernel time `1275.946029`. This is an agent diagnostic bug,
+not evidence that the original driver or USB hardware crashed. USB2 controllers
+were restored by the bounded failure handler. Promotion stayed suppressed;
+a guarded reboot to the exact preserved USB2 bundle was requested. Reboot
+completion still requires UART/SSH evidence and is not inferred from the command.
+
+The faulty diagnostic is retired. Corrected experimental tip `71a25d7d1` adds
+only one error log of the already-read local `reg` in `dwc3_core_is_valid`.
+It performs **no additional MMIO reads** and retains the original error path.
+Its net patch relative to `a53c43181` is retained under local artifacts. No
+further probe is allowed on the Oops-affected boot; first establish a clean
+known-good boot, then validate a new candidate. Maintained source and the
+sealed first Image/DTB were not altered by this temporary module.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

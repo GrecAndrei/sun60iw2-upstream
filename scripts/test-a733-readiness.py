@@ -320,6 +320,26 @@ class IntegrationDefaultsTests(unittest.TestCase):
         embedded = script.split("python3 - <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
         compile(embedded, "a733-usb-host-inline", "exec")
 
+    def test_dwc3_usb2_draft_preserves_shared_calibration_fields(self):
+        driver = (ROOT / "drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c").read_text()
+        self.assertIn("builtin_platform_driver", driver)
+        self.assertIn(".suppress_bind_attrs = true", driver)
+        self.assertIn("devm_clk_get_enabled", driver)
+        self.assertNotIn("clk_disable", driver)
+        self.assertIn("data->saved_cal_control", driver)
+        self.assertIn("data->saved_cal_trim", driver)
+        # Model the exact masked save/update/restore used by this draft.
+        update = lambda original, mask, value: (original & ~mask) | (value & mask)
+        original = 0x00c81103
+        mask = (1 << 0) | (1 << 10)
+        enabled = update(original, mask, 1 << 10)
+        self.assertEqual(enabled, 0x00c81502)
+        self.assertEqual(enabled & ~mask, original & ~mask)
+        self.assertEqual(update(enabled, mask, original), original)
+        trim = 0xc8c8c800
+        self.assertEqual(update(trim, 0xff00, 0xc800), trim)
+        self.assertEqual(update(update(trim, 0xff00, 0xc800), 0xff00, trim), trim)
+
     def test_usb_host_driver_dependencies_are_explicit_and_modular(self):
         spec = importlib.util.spec_from_file_location(
             "defconfig_usb", ROOT / "generators/generate_defconfig.py")

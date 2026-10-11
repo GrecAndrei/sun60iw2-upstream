@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-$(CONFIG_PHY_SUN60I_A733_DWC3_USB2) += phy-sun60i-a733-dwc3-usb2.o

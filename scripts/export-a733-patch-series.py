@@ -34,6 +34,7 @@ GROUPS = [
     ("boot", "clocksource: sun4i: guard an unset event handler", ["drivers/clocksource/"]),
     ("boot", "nvmem: sunxi: add A733 SID support", ["drivers/nvmem/"]),
     ("boot", "thermal: sun8i: add A733 sensors and calibrated readiness handling", ["drivers/thermal/"]),
+    ("boot", "phy: allwinner: add experimental A733 DWC3 USB2 PHY", ["drivers/phy/allwinner/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
     ("aic8800", "wifi: add separate AIC8800 SDIO integration draft", ["drivers/net/wireless/"]),
     ("aic8800", "bluetooth: add separate AIC8800 serdev integration draft", ["drivers/bluetooth/"]),

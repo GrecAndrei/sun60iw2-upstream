@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config PHY_SUN60I_A733_DWC3_USB2
+	bool "Experimental Allwinner A733 DWC3 USB2 PHY"
+	depends on ARCH_SUNXI || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	select GENERIC_PHY
+	help
+	  Build the reconstructed host-only USB2 PHY for A733's DWC3 block.
+	  This is an experimental draft with shared calibration ownership
+	  limitations. It is built-in so its held calibration clock cannot
+	  disappear while the existing USB0/USB1 hosts remain active.
+	  No PHY register initialization occurs until a consumer calls init.
+	  Leave disabled until a guarded trial and matching DT binding exist.

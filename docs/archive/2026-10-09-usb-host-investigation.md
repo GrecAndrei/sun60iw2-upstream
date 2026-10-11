@@ -156,3 +156,63 @@ Coherent pre-trial backup:
 `artifacts/backups/a733-before-usb-trial-20261009T082553/`.
 The exact 7.1.3 fallback also remains on-board at `/boot/a733-preserved-7.1.3/`;
 the current rollback slot retains the proven pre-USB 7.2.9 boot set.
+
+## All-host scope and confirmed connector wiring
+
+The owner requested all USB hosts, not just the initial host1 baseline.
+The official download page now exposes the V1.3.2 schematic dated 2026-01-09.
+Workspace copy: `artifacts/re/opi4pro-v1.3.2-schematic.pdf`, SHA256
+`94870b7c131a551821ed15c3450a221dcab8999099a140b18941048af67cda08`.
+Source: official schematic Drive folder `1eb7S3xMriPHYjE6dfLSS5q-cSjVXvbQw`,
+file `1uBjcmxtbsLXRwO0SNQnwHng_JTqoSl7X`. PDF page 20 (drawing sheet 21)
+shows:
+
+- USB1 feeds FE1.1s hub U92; downstream ports 1 and 3 feed the two USB2 sockets.
+  This agrees with both downstream addresses observed during the storage trial.
+- USB0 D+/D- feed the USB2 connection of the upper USB3 Type-A socket.
+- USB2 D+/D- feed the lower USB2 socket in the USB3/USB2 connector stack.
+- Combo0 SuperSpeed lanes feed the upper USB3 socket.
+- Both sockets in that stack share U24 power switching: PB7/PWR_EN1 low
+  enables VCC5V0_USB30. The shipped DTB independently agrees: regulator
+  phandle `0xc0`, GPIO bank B pin 7, active-low.
+
+Thus an earlier Type-C/data-role concern was not a verified wiring fact;
+host0 is needed for USB2 fallback in the USB3 Type-A socket. Actual board
+revision has not been read from PCB markings. PB7 is unclaimed in the live
+Linux pinctrl view. The next host0 trial adds the corresponding GPIO-controlled
+VBUS supply but retains the startup policy's host0 bind block until an explicit
+guarded test. Vendor `open_clock` at `0xffffffc008ac2dac` clears bit 0 of
+controller-base + `0x420`; this agrees with the upstream D1 PHY HCI-route
+operation at PHY-base + `0x20`.
+
+USB3 is a separate DWC3 controller at `0x06a00000`, requiring USB2 PHY
+`0x06b00000`, combo0 Cadence PHY, clocks/resets and power domain 8.
+Linux 7.2.9 already provides an A733-compatible PCK600 power-domain driver;
+Cadence PHY register/initialization compatibility still needs evidence.
+No host0 or SuperSpeed success is claimed yet.
+
+### Host0 offline checkpoint, 2026-10-11
+
+Source commit `1abd3cd` and integration commit `17bba9198` add host0 VBUS
+and enable its DTS nodes for controlled trials; the maintained startup helper
+still blocks host0 binding. The owner requested shutdown before these trials.
+UART confirmed `[ 4038.803180] reboot: Power down` following filesystem
+unmount and sync; UUID, clear guard and absent pending state were checked.
+
+All 75 readiness regressions, factory/layout/documentation checks and
+whitespace checks passed. The refreshed 16-patch WIP export replayed to the
+exact committed integration tree. Image/DTBs/modules and AIC8800 skeleton
+compile succeeded. Sealed bundle: `artifacts/builds/a733-host0-trial/`.
+
+- Release: `7.2.9-a733-host0-20261011T124926-00006-g17bba91987fe`.
+- Image SHA256:
+  `9cd83acac4640cb6304a7a3bc60710ab13d431d4b30c1a5273ad1cafba1ab0bc`.
+- DTB SHA256:
+  `1f2e41f0a3a96735c354669299d025d1ef3238534ce6e942b1b257e9e96aa481`.
+- Full vermagic: release above plus `SMP preempt mod_unload aarch64`.
+
+Logs: `artifacts/logs/a733-host0-build.log`,
+`a733-host0-export-replay.log`, and `a733-usb-host0-source-regressions.log`.
+This bundle is not deployed or hardware-tested. Pending: baseline persistence,
+guarded deployment with all matching modules and rollback metadata, explicit
+host0 binding, socket storage validation and USB3 PHY enablement.

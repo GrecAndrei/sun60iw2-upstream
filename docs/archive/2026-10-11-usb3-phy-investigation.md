@@ -475,6 +475,71 @@ assistant address error: host0 is `4101000.usb`/`4101400.usb`, not
 `4100000.usb`/`4100400.usb`. The corrected sysfs check passed; neither failure
 was a board crash or missing hardware binding.
 
+## Isolated SerDes prerequisite laboratory (undeployed)
+
+Continued investigation traced shipped supplier lifecycle rather than stopping
+at the restored baseline. IDA/disassembly of SerDes init
+`0xffffffc008ab90b0` shows voltage arguments `0x1b7740` (1,800,000 uV),
+regulator enable, separate SerDes reset deassertion, and USB bus gates.
+Suspend `0xffffffc008ab5430` reverses gates/reset/rail ownership. Evidence:
+`artifacts/logs/a733-ida-vendor-*-ownership.{c,disasm}`. No PMA/lane sequence
+is inferred from that supplier initialization.
+
+The schematic has an internal discrepancy: PDF page2 / sheet03 power-tree
+summary associates `AVDD-H-COMB0` with CLDO4, but page3 / sheet04 power
+sequence and the actual page4 / sheet05 PMIC net wiring associate it with
+**CLDO5**, consistent with the exact shipped DT supply phandle `0x73`.
+Rendered net evidence is
+`artifacts/re/opi4pro-pmic-detail-left-offline.png`. CLDO5 also feeds other
+I/O nets; it is not an exclusively USB-owned switch. The current baseline
+omits its DT regulator node and exposes no CLDO5 in sysfs; this is not proof
+that the physical rail is disabled. The driver supports the descriptor but
+registers only DT-described AXP8191 rails. Inventory was read-only and is in
+`artifacts/logs/a733-serdes-readonly-supplier-inventory.log`.
+
+An original lab provider lives in
+`artifacts/experiments/a733-serdes-bus-provider/`, not maintained source:
+
+- Explicit managed control resource, mandatory rail/reset/access-clock
+  dependencies, no probe MMIO, no hard-coded physical mapping or PHY tables.
+- CCF prepare callback runs through the existing wrapper bulk preparation
+  **before** core population/GSNPSID. The paired prerequisite claims no bus
+  frequency; this abstraction is experimental, not an upstream clock ABI.
+- Requires the already-reported rail voltage to be 1.8 V; it never calls
+  `regulator_set_voltage`. The lab DT has no voltage constraints, preserving
+  the inherited selector, and keeps shared CLDO5 always-on.
+- Saves/restores only bits16/17 and releases only acquired references;
+  restores reset only if it changed an initially asserted reset. Exclusive
+  reset ownership prohibits simultaneous DP/PCIe providers. Suspend rejected.
+- A prerequisites-only control and a gate-enabled fixture differ by exactly
+  one DT property; neither fixture is approved for deployment. Never clear
+  inherited gate bits just to manufacture an off control.
+
+Initial provider W=1 compilation, strict checkpatch, six reference-model/source
+scope tests and both fixture compilations passed. The reference model is not
+execution of driver C or hardware validation. Exact flattened-DT equivalence
+check passed: control SHA256
+`225194ef653759468083b57f0c653dd5c3d9666fd0a72705c87b91fba99c1d3d`,
+gate-enabled SHA256
+`48fd6920240a0d7996a014e4c7dc9a3ef46e340a900ecf564503f753e5b61e6c`.
+
+Separately, `artifacts/tmp/a733-serdes-access-clock-proof.py` verifies the
+pinned Image RELA gate objects and their exact masks/registers: vendor ID
+`0x43` maps SerDes AHB to CCU `0x5c0.bit8`, vendor ID `0x4f` maps SerDes MBUS
+to `0x5e0.bit28`, matching maintained IDs67/80. IDA gate-enable and locked
+RMW instruction crosschecks establish object layout. This proves register
+identity, not that both gates are electrically necessary for a valid DWC3 ID.
+
+Isolated full-kernel candidate worktree:
+`artifacts/experiments/a733-serdes-u2-trial`, branch
+`debug/a733-serdes-u2-trial-20261011`, lab source commit `2ba17a9c4` on
+`71a25d7d1`. The built-in laboratory provider defaults off; the new DT is a
+separate explicitly named lab target. The ordinary board DT and maintained
+integration source are unchanged. Patch exported locally to
+`artifacts/tmp/a733-serdes-usb-bus-laboratory.patch`. Full Image/modules/DTB
+build was started, but completion/sealing/deployment are not claimed here.
+The board remains on the exact restored proven USB2 bundle.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

@@ -261,6 +261,20 @@ further probe is allowed on the Oops-affected boot; first establish a clean
 known-good boot, then validate a new candidate. Maintained source and the
 sealed first Image/DTB were not altered by this temporary module.
 
+## Recovery blocked on physical reset
+
+UART reached `systemd-shutdown[1]: Rebooting.` at kernel time `1488.752340`
+after root UUID `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf` was remounted read-only
+and all filesystems were unmounted. No subsequent boot appeared; the capture's
+last output was over six minutes old when checked. Although shutdown reported
+a 16-second hardware watchdog, it did **not** demonstrate an automatic reset.
+The OTA guard remains next-reset recovery, not a watchdog. Physical reset or
+power cycle was requested; recovery is not yet verified. Persistent UART capture
+remains active. No additional trial may be deployed until the exact proven USB2
+bundle is observed booting and its pending/guard state, hashes and modules are
+verified. The corrected cached-signature candidate built and sealed successfully
+but remains undeployed.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

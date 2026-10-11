@@ -5,11 +5,13 @@
 The owner requested all USB hosts. USB0/USB1 EHCI/OHCI now have separate
 root-bus, read-only storage and reboot-persistence evidence in
 [the USB investigation](2026-10-09-usb-host-investigation.md).
-USB3/DWC3 remains disabled: no SuperSpeed result is claimed here.
-The running proven bundle remains
+Maintained USB3/DWC3 nodes remain disabled: no SuperSpeed result is claimed.
+The retained proven USB2 bundle is
 `7.2.9-a733-host0-20261011T124926-00006-g17bba91987fe`.
-No USB3 PHY, clock, calibration or power-domain writes were made during
-this investigation. The newer prerequisite build was not deployed.
+At the initial prerequisite checkpoint, no USB3 PHY, clock, calibration or
+power-domain writes were made and the prerequisite build was not deployed.
+Later guarded high-speed-only DWC3 trials and recovery are recorded separately
+below; they do not inherit USB2 or SuperSpeed validation.
 
 ## Corrected software prerequisite
 
@@ -274,6 +276,44 @@ remains active. No additional trial may be deployed until the exact proven USB2
 bundle is observed booting and its pending/guard state, hashes and modules are
 verified. The corrected cached-signature candidate built and sealed successfully
 but remains undeployed.
+
+## Physical recovery verified and cached-signature trial prepared
+
+The owner's physical restart selected the exact retained USB2 boot set:
+UART `A733 OTA: prior trial did not commit; loading rollback boot set`.
+Recovery boot ID `e3f3d97a-d817-43c3-b22d-60d5e43b27a1` ran the proven
+`7.2.9-a733-host0-20261011T124926-00006-g17bba91987fe` with rollback cmdline,
+no pending file and a clear raw guard sector. Active watchdog/feeding and
+Image/DTB, **all 13 ordered module hashes/full vermagic**, original built-in
+metadata and preserved 7.1.3 Image were checked against sealed data.
+
+A subsequent normal reboot, boot ID `7cd94e01-a6e2-4a5d-99da-3445095124d5`,
+had no trial/rollback cmdline; the same checks passed, and the maintained
+service automatically bound all four EHCI/OHCI controllers. This resolves
+the earlier physical-reset blocker. Evidence:
+`artifacts/logs/a733-clean-usb2-{recovery-verification,
+post-normal-reboot-verification}.log` and persistent UART capture.
+
+At low load on the bare board (owner reports no heatsink/fan), thermal sensors
+reported approximately 55–58 degrees C. CPU trip settings are 70/90/110 degrees
+C, but absolute accuracy and thermal/DVFS protection remain unvalidated.
+No CPU stress, rate/voltage change or trip-setting experiment was performed.
+
+Corrected **complete** candidate, not a live replacement module:
+`artifacts/builds/a733-dwc3-cached-signature-trial/`, source tip `71a25d7d1`.
+Release `7.2.9-a733-dwc3-cached-id-20261011T143139-00013-g71a25d7d1fad`;
+full vermagic adds `SMP preempt mod_unload aarch64`.
+Image `f2fddeac03233e7a71ad52dfe396123f37889a682517d9e51bdc30e50bbc7b93`;
+DTB `45caa3819c107a357890f8be1b134759cde03edaaf5364d249aa19d7d274bb7b`.
+Full build/AIC/snapshot, 19-module packaging and targeted actual-DTB schemas
+passed. The helper forbids live core replacement and automatically restores
+host1 explicitly before restarting the maintained service if a probe fails.
+
+Initial staging encountered a local package filename error before installing
+any trial payload. The filename was corrected; guarded deployment completed
+with promotion still suppressed. Boot/probe outcome is pending separate evidence.
+The cached-signature log prints the already-read local `reg` value only;
+it introduces neither a new register read nor an alternate pointer argument.
 
 ## Next implementation gates
 

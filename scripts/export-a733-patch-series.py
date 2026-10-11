@@ -29,12 +29,14 @@ GROUPS = [
     ("boot", "mfd: axp20x: add AXP8191 and sleepable power-off preparation", [
         "drivers/mfd/", "include/linux/mfd/axp20x.h"]),
     ("boot", "regulator: axp20x: add AXP8191 rails", ["drivers/regulator/"]),
+    ("boot", "pmdomain: sunxi: initialize PCK600 domain owner", ["drivers/pmdomain/sunxi/"]),
     ("boot", "mmc: sunxi: add A733 clocks and SDIO bring-up handling", ["drivers/mmc/host/"]),
     ("boot", "dma: sun6i: add A733 controller support", ["drivers/dma/"]),
     ("boot", "clocksource: sun4i: guard an unset event handler", ["drivers/clocksource/"]),
     ("boot", "nvmem: sunxi: add A733 SID support", ["drivers/nvmem/"]),
     ("boot", "thermal: sun8i: add A733 sensors and calibrated readiness handling", ["drivers/thermal/"]),
-    ("boot", "phy: allwinner: add experimental A733 DWC3 USB2 PHY", ["drivers/phy/allwinner/"]),
+    ("boot", "usb: add experimental A733 DWC3 USB2 PHY and shared-bus wrapper", [
+        "drivers/phy/allwinner/", "drivers/usb/dwc3/dwc3-of-simple.c"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
     ("aic8800", "wifi: add separate AIC8800 SDIO integration draft", ["drivers/net/wireless/"]),
     ("aic8800", "bluetooth: add separate AIC8800 serdev integration draft", ["drivers/bluetooth/"]),

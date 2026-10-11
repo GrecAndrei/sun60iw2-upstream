@@ -327,6 +327,12 @@
 };
  */
 
+/* Direct DWC3 USB2 socket: draft stays disabled until a guarded PHY trial. */
+&dwc3_usb2_phy {
+	phy-supply = <&reg_usb30_vbus>;
+	allwinner,phy-tuning = <0x143338d6>;
+};
+
 &usbphy {
 	usb0_vbus-supply = <&reg_usb30_vbus>;
 	usb1_vbus-supply = <&reg_usb_host_vbus>;

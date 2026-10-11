@@ -320,6 +320,22 @@ class IntegrationDefaultsTests(unittest.TestCase):
         embedded = script.split("python3 - <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
         compile(embedded, "a733-usb-host-inline", "exec")
 
+    def test_pck600_domain_owner_is_initialized_before_callbacks(self):
+        driver = (ROOT / "drivers/pmdomain/sunxi/sun55i-pck600.c").read_text()
+        self.assertIn("pd->pck = pck;", driver)
+        self.assertLess(driver.index("pd->pck = pck;"),
+                        driver.index("pm_genpd_init(&pd->genpd"))
+
+    def test_dwc3_draft_nodes_are_disabled_and_high_speed_only(self):
+        soc = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi").read_text()
+        for label in ("usb3", "dwc3_usb2_phy", "pck600"):
+            block = soc.split(label + ":", 1)[1].split("\n\t\t};", 1)[0]
+            self.assertIn('status = "disabled";', block)
+        self.assertIn('maximum-speed = "high-speed";', soc)
+        self.assertIn('power-domains = <&pck600 PD_USB2>;', soc)
+        self.assertIn('clock-names = "system", "msi";', soc)
+        self.assertIn('clock-names = "bus_early", "ref", "suspend";', soc)
+
     def test_dwc3_usb2_draft_preserves_shared_calibration_fields(self):
         driver = (ROOT / "drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c").read_text()
         self.assertIn("builtin_platform_driver", driver)

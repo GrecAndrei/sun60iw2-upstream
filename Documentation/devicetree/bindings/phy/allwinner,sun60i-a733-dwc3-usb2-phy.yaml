@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Allwinner A733 DWC3 USB2 PHY (experimental)
+
+maintainers:
+  - GrecAndrei <alex092lap@duck.com>
+
+description: |
+  The dedicated USB2 PHY for the A733 DWC3 controller is separate from
+  the two EHCI/OHCI PHYs. This draft describes fixed host mode and manual
+  resistor trimming reconstructed from the shipped Orange Pi image.
+  The calibration window includes shared control bits; it must have exactly
+  one Linux owner. A future shared calibration provider is needed before
+  supporting other clients that modify this window concurrently.
+
+properties:
+  compatible:
+    const: allwinner,sun60i-a733-dwc3-usb2-phy
+
+  reg:
+    items:
+      - description: USB2 PHY register block
+      - description: Shared calibration registers at system-control offset 0x160
+
+  reg-names:
+    items:
+      - const: phy
+      - const: calibration
+
+  clocks:
+    maxItems: 1
+
+  clock-names:
+    const: calibration
+
+  "#phy-cells":
+    const: 0
+
+  phy-supply:
+    description: VBUS supply for the host socket
+
+  allwinner,phy-tuning:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description: |
+      Board-specific PHY tuning register word at PHY-relative offset 0x18.
+      This raw-word draft property requires refinement before upstreaming.
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - clocks
+  - clock-names
+  - "#phy-cells"
+  - allwinner,phy-tuning
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/sun60i-a733-ccu.h>
+
+    phy@6b00000 {
+        compatible = "allwinner,sun60i-a733-dwc3-usb2-phy";
+        reg = <0x06b00000 0x800>, <0x03000160 0xc>;
+        reg-names = "phy", "calibration";
+        clocks = <&ccu CLK_RES_DCAP_24M>;
+        clock-names = "calibration";
+        #phy-cells = <0>;
+        allwinner,phy-tuning = <0x143338d6>;
+    };
+...

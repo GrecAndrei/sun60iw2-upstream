@@ -8,7 +8,7 @@
 #include <dt-bindings/clock/sun60i-a733-cpupll-ccu.h>
 #include <dt-bindings/reset/sun60i-a733-ccu.h>
 #include <dt-bindings/reset/sun60i-a733-r-ccu.h>
-#include <dt-bindings/power/sun60i-a733-power.h>
+#include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
 #include <dt-bindings/thermal/thermal.h>
 
 / {
@@ -569,6 +569,57 @@
 			cap-sdio-irq;
 			#address-cells = <1>;
 			#size-cells = <0>;
+		};
+
+		/* Disabled draft: DWC3's direct USB2 path precedes SuperSpeed PHY work. */
+		usb3: usb3 {
+			compatible = "allwinner,sun60i-a733-dwc3";
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges;
+			clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>;
+			clock-names = "system", "msi";
+			resets = <&ccu RST_BUS_USB2>;
+			status = "disabled";
+
+			dwc3: usb@6a00000 {
+				compatible = "snps,dwc3";
+				reg = <0x06a00000 0x100000>;
+				interrupts = <GIC_SPI 155 IRQ_TYPE_LEVEL_HIGH>;
+				clocks = <&ccu CLK_USB2_MF>, <&ccu CLK_USB2_U2_REF>,
+					 <&ccu CLK_USB2_SUSPEND>;
+				clock-names = "bus_early", "ref", "suspend";
+				assigned-clocks = <&ccu CLK_USB2_SUSPEND>;
+				assigned-clock-parents = <&ccu CLK_SYS_24M>;
+				assigned-clock-rates = <24000000>;
+				power-domains = <&pck600 PD_USB2>;
+				phys = <&dwc3_usb2_phy>;
+				phy-names = "usb2-phy";
+				phy_type = "utmi";
+				dr_mode = "host";
+				maximum-speed = "high-speed";
+				snps,dis_enblslpm_quirk;
+				snps,dis_u2_susphy_quirk;
+				snps,dis_u3_susphy_quirk;
+			};
+		};
+
+		dwc3_usb2_phy: phy@6b00000 {
+			compatible = "allwinner,sun60i-a733-dwc3-usb2-phy";
+			reg = <0x06b00000 0x800>, <0x03000160 0xc>;
+			reg-names = "phy", "calibration";
+			clocks = <&ccu CLK_RES_DCAP_24M>;
+			clock-names = "calibration";
+			#phy-cells = <0>;
+			status = "disabled";
+		};
+
+		pck600: power-controller@7060000 {
+			compatible = "allwinner,sun60i-a733-pck-600";
+			reg = <0x07060000 0xb000>;
+			clocks = <&r_ccu CLK_BUS_R_PPU>;
+			#power-domain-cells = <1>;
+			status = "disabled";
 		};
 
 		usbphy: phy@4100400 {

@@ -143,7 +143,11 @@ DEFCONFIG_SPEC = {
         "CONFIG_SCSI": "y",
         "CONFIG_BLK_DEV_SD": "m",
         "CONFIG_USB_STORAGE": "m",
-        "CONFIG_USB_DWC3": "y",
+        # DWC3 host mode does not select the xHCI core on its own.
+        # Keep both modular for controlled, watchdog-gated USB3 trials.
+        "CONFIG_USB_XHCI_HCD": "m",
+        "CONFIG_USB_XHCI_PLATFORM": "m",
+        "CONFIG_USB_DWC3": "m",
         "CONFIG_USB_DWC3_HOST": "y",
     },
     "filesystems": {

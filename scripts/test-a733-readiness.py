@@ -327,6 +327,7 @@ class IntegrationDefaultsTests(unittest.TestCase):
         spec.loader.exec_module(module)
         usb = module.DEFCONFIG_SPEC["usb"]
         for key in ("CONFIG_USB_EHCI_HCD_PLATFORM", "CONFIG_USB_OHCI_HCD_PLATFORM",
+                    "CONFIG_USB_XHCI_HCD", "CONFIG_USB_XHCI_PLATFORM", "CONFIG_USB_DWC3",
                     "CONFIG_PHY_SUN4I_USB", "CONFIG_USB_STORAGE", "CONFIG_BLK_DEV_SD"):
             self.assertEqual(usb[key], "m", key)
         for key in ("CONFIG_EXTCON", "CONFIG_SCSI", "CONFIG_USB_HID", "CONFIG_INPUT_EVDEV"):

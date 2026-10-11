@@ -56,6 +56,16 @@
 		regulator-always-on;
 	};
 
+	/* USB0's USB3 socket and the direct USB2 socket share U24/PB7. */
+	reg_usb30_vbus: regulator-usb30-vbus {
+		compatible = "regulator-fixed";
+		regulator-name = "usb30-vbus";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-enable-ramp-delay = <1000>;
+		gpios = <&pio 1 7 GPIO_ACTIVE_LOW>;
+	};
+
 	/*
 	 * Vendor: enable BLDO5/CLDO1 -> 10 ms -> assert WL_REG_ON (PM1 high) ->
 	 * 50 ms -> sunxi_mmc_rescan. Mainline equivalent is mmc-pwrseq-simple:
@@ -318,17 +328,18 @@
  */
 
 &usbphy {
+	usb0_vbus-supply = <&reg_usb30_vbus>;
 	usb1_vbus-supply = <&reg_usb_host_vbus>;
 	status = "okay";
 };
 
-/* PHY0 OTG/host routing is not yet validated on this board. */
+/* Host0 binding remains blocked by the controlled startup policy for trials. */
 &ehci0 {
-	status = "disabled";
+	status = "okay";
 };
 
 &ohci0 {
-	status = "disabled";
+	status = "okay";
 };
 
 &ehci1 {

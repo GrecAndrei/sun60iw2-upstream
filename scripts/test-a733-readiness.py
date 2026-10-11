@@ -300,10 +300,10 @@ class IntegrationDefaultsTests(unittest.TestCase):
         ccu = (ROOT / "generators/data/upstream/ccu-sun60i-a733.c").read_text()
         self.assertIn("{ .index = 1, .div = 2 }", ccu)
 
-    def test_usb_boot_is_watchdog_gated_and_host0_disabled(self):
+    def test_usb_boot_is_watchdog_gated_and_host0_has_verified_vbus(self):
         board = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts").read_text()
-        for label in ("ehci0", "ohci0"):
-            self.assertRegex(board, rf'&{label}\s*\{{\s*status = "disabled";')
+        self.assertIn("usb0_vbus-supply = <&reg_usb30_vbus>", board)
+        self.assertIn("gpios = <&pio 1 7 GPIO_ACTIVE_LOW>", board)
         service = (ROOT / "configs/a733-usb-host.service").read_text()
         self.assertIn("After=network-online.target", service)
         self.assertIn("ConditionPathExists=/lib/modules/%v/drivers/usb/host/ehci-platform.ko", service)
@@ -311,6 +311,7 @@ class IntegrationDefaultsTests(unittest.TestCase):
         self.assertLess(script.index("/sys/class/watchdog/watchdog0/state"), script.index('modprobe "$module"'))
         self.assertIn("RuntimeWatchdogUSec --value", script)
         self.assertIn("foreign host0 driver override", script)
+        self.assertIn("a733-usb-host0-blocked", script)
 
     def test_usb_host_driver_dependencies_are_explicit_and_modular(self):
         spec = importlib.util.spec_from_file_location(

@@ -238,3 +238,21 @@ Guard was clear, pending trial absent, no failed units reported, and both
 Image/DTB hashes matched the previously tested corrected bundle exactly.
 Log: `artifacts/logs/a733-host1-reboot-persistence.log`.
 This confirms service/module persistence for that bundle, not host0 or USB3.
+
+### USB3 PHY comparison evidence
+
+Focused shipped-kernel disassembly is retained in
+`artifacts/logs/a733-usb3-vendor-combo0-init-focused.disasm`,
+`a733-usb3-vendor-combo0-param-config.disasm` and
+`a733-usb3-vendor-u2-probe.disasm`. Symbols were resolved using the matching
+shipped Image/System.map, not the secondary BSP source.
+At `0xffffffc008aba110`, combo0 init calls `combo0_usb_param_config`
+(`0xffffffc008ab74f0`), followed by `combo0_usb_phy_reset`
+(`0xffffffc008ab4da4`). Parameter configuration performs 16-bit writes:
+relative offsets `0x44`, `0x54`, `0x58` receive `0x1a`, `0x34`, `0xda`.
+These offsets correspond to doubled Cadence Torrent register indices
+`CMN_SSM_BIAS_TMR`, `CMN_PLLSM0_PLLPRE_TMR`, `CMN_PLLSM0_PLLLOCK_TMR`.
+This is a useful register-layout lead, not proof that a generic Torrent
+compatible or its existing reference-clock tables can be used unchanged.
+The Allwinner top-level wrapper/reset, clock selection, USB2 PHY/calibration
+and shared display lanes still need independently matched ownership.

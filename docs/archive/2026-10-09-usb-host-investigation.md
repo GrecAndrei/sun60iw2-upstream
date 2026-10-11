@@ -213,6 +213,14 @@ compile succeeded. Sealed bundle: `artifacts/builds/a733-host0-trial/`.
 
 Logs: `artifacts/logs/a733-host0-build.log`,
 `a733-host0-export-replay.log`, and `a733-usb-host0-source-regressions.log`.
+The complete processed schema cache was rebuilt. The first targeted validation
+used `|` separators incorrectly; dtschema uses colon-separated substring
+selectors, so its empty output is not validation evidence. The corrected run
+uses `generic-ehci:generic-ohci:allwinner,sun4i-a10-usb-phy:fixed-regulator`;
+it passed with no diagnostics. Its transcript is
+`artifacts/logs/a733-host0-dtb-validation-corrected-selector.log`.
+This is targeted validation only, not whole-board schema coverage.
+
 This bundle is not deployed or hardware-tested. Pending: baseline persistence,
 guarded deployment with all matching modules and rollback metadata, explicit
 host0 binding, socket storage validation and USB3 PHY enablement.

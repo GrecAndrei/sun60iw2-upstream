@@ -392,6 +392,60 @@ investigation. Future work must model an explicit shared owner and dependencies;
 no hard-coded physical writes, speculative reset forcing, or copying the BSP
 implementation into the maintained USB2 PHY.
 
+## Additional offline proof: dependency machinery and exact candidate DT
+
+`artifacts/tmp/a733-offline-serdes-proof.py` checks the pinned Image/vendor DTB/
+trial DTB hashes, exact mask/writeback instruction words, enabled vendor
+SerDes resources, reset-map entry, mandatory PHY parser relocation, compiled
+fw_devlink flags, and **every candidate DT node** for absent SerDes resources.
+All checks passed; output is `artifacts/logs/a733-offline-serdes-proof.log`.
+This is a repeatable static check, not a hardware simulation.
+
+The shipped dependency machinery is present, not inferred from mainline alone:
+
+- `of_supplier_bindings` starts at `0xffffffc008f0ebd0`. Matching Image RELA
+  at entry `0xffffffc008f0ec90` points to `parse_phys`,
+  `0xffffffc00897f250`; entry stride is **16 bytes** and its optional flag
+  at entry+8 is zero. This stride is distinct from the 12-byte CCU reset map.
+- `parse_phys` parses `phys` with `#phy-cells`. The shipped
+  `of_fwnode_add_links`, `0xffffffc00897d690`, walks to a compatible supplier
+  ancestor. The DT's combo0 USB PHY subnode has no compatible property;
+  its enclosing SerDes node does, identifying the provider dependency.
+- `__driver_probe_device`, `0xffffffc0087274c0`, calls
+  `device_links_check_suppliers`, `0xffffffc0087236f0`, and proceeds to its
+  driver-probe path only on success. That checker returns `-EPROBE_DEFER`
+  for an unavailable mandatory supplier. The compiled flag word at
+  `0xffffffc009638e30` is `0x120`; the shipped checker distinguishes it from
+  permissive `0x180`. Extracted DT bootargs do not override fw_devlink.
+- Actual bootloader-added arguments, dependency-cycle relaxation and vendor
+  runtime state are not captured by this static result; therefore supplier
+  ordering under every vendor boot is **not** asserted.
+
+An IDA boundary error was caught while checking the small parser: its initial
+function merged adjacent parsers because `__stack_chk_fail` lacked a noreturn
+prototype. The original `a733-ida-vendor-parse_phys.c` is retained as invalid
+for this claim. The corrected bounded `0x97f250..0x97f2f0` result is
+`a733-ida-vendor-parse_phys-corrected.c`, independently checked with raw
+instructions in `a733-ida-crosscheck-parse-phys.disasm`. Inferred extra
+arguments in pseudocode are not treated as a kernel ABI. Core/supplier
+pseudocode refreshed after that annotation has a `-noreturn-corrected` suffix.
+
+**What is now proven:** the working image has a concrete SerDes supplier
+probe path that controls shared USB bus bits; the entire exact failed candidate
+DT lacks that provider/resource/dependency; both cores test the same physical
+ID aperture. **What is not proven:** those bits were clear on the failed boot,
+that asserting them alone yields a valid ID, or that all other requirements
+are already satisfied. The earlier clock ownership capture is post-rejection,
+when clocks have been unwound, and must not be presented as an in-probe gate
+measurement.
+
+Causal proof requires a future guarded comparison with an explicit shared
+provider: capture its owned state under valid clock/reset/power ownership,
+keep core/PHY/clock/power settings identical, vary only the proven bus-gate
+prerequisite, and compare cached GSNPSID. Separate SerDes reset/rail prerequisites
+must not be changed simultaneously and blamed on a single bit. No such test
+has been run or queued during the owner's offline-only interval.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

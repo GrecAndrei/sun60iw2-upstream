@@ -221,6 +221,20 @@ it passed with no diagnostics. Its transcript is
 `artifacts/logs/a733-host0-dtb-validation-corrected-selector.log`.
 This is targeted validation only, not whole-board schema coverage.
 
-This bundle is not deployed or hardware-tested. Pending: baseline persistence,
-guarded deployment with all matching modules and rollback metadata, explicit
-host0 binding, socket storage validation and USB3 PHY enablement.
+This bundle is not deployed or hardware-tested. Pending: guarded deployment
+with all matching modules and rollback metadata, explicit host0 binding, socket
+storage validation and USB3 PHY enablement.
+
+### Host1 persistence after owner power-on, 2026-10-11
+
+UART captured the original promoted corrected host1 kernel booting; DHCP
+returned `192.168.50.224`, verified through trusted UART with the designated
+root UUID before pinned SSH use. Boot ID:
+`35792cd0-943b-4f65-82ef-c68c9fa8f503`.
+`a733-usb-host.service` automatically completed, both host1 HCDs bound, and
+hub `1a40:0101` returned at 480 Mb/s. Host0 remained unbound.
+OHCI1 was 12 MHz; watchdog state/timeout/feeding remained active/16 s/15 s.
+Guard was clear, pending trial absent, no failed units reported, and both
+Image/DTB hashes matched the previously tested corrected bundle exactly.
+Log: `artifacts/logs/a733-host1-reboot-persistence.log`.
+This confirms service/module persistence for that bundle, not host0 or USB3.

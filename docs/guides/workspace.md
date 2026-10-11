@@ -8,8 +8,8 @@ trees as interchangeable copies.
 
 1. `projects/sun60iw2-upstream/` — reviewable source, generators, maintained
    documentation, and generated outputs.
-2. `kernels/a733-v7.2.9/` — current migration/integration build, with hardware
-   validation pending. `kernels/a733-v7.1.3/` and its captured build bundles are
+2. `kernels/a733-v7.2.9/` — current migration/integration build; hardware
+   validation is artifact-specific. `kernels/a733-v7.1.3/` and its captured build bundles are
    the hardware-proven fallback. Neither branch represents merged upstream work.
 3. `artifacts/` — local binaries, logs, root filesystems, backups, and test
    material. An artifact is evidence only when its revision/checksum and test
@@ -37,6 +37,23 @@ for the hardware-evidence hierarchy.
   see [`../../scripts/README.md`](../../scripts/README.md) before using commands
   that mount media, write raw sectors, or reboot hardware.
 - `.tmp/` — ignored local validation output only.
+
+## Stable board SSH identity
+
+Use the local SSH alias `a733` with `HostName a733.local`, not the board's
+current DHCP address. The designated board has static hostname `a733`;
+systemd-resolved advertises it through mDNS on `wlan0`. Both board and
+workstation need mDNS enabled on the connected LAN interface. Verify with
+`resolvectl query -4 a733.local` and `getent ahostsv4 a733.local`.
+A DHCP address change should not require editing the alias.
+
+Retain `HostKeyAlias a733-board`, `StrictHostKeyChecking yes`, the existing
+UART-established key in `artifacts/config/a733-known-hosts`, and the authorized
+SSH identity. mDNS is discovery, not authentication: never replace the pinned
+key just because a hostname resolves. Verify the designated root UUID after
+connecting. If resolution fails (for example across VLANs that do not pass
+multicast), use trusted UART to discover the address; do not disable host-key
+verification or guess a replacement identity.
 
 ## Local-output policy
 

@@ -263,12 +263,45 @@ Exact trial Image/DTB hashes matched the sealed bundle. Evidence:
 `artifacts/logs/a733-host0-{guarded-deployment,postboot-module-install,controlled-bind,runtime}.log`;
 UART capture `artifacts/logs/uart/a733-uart-20261011T125008.970435Z.log`
 and its exact-byte `.raw` companion. Host0 physical-device data transfers
-remain pending; controller binding/root buses alone are not full port success.
+passed subsequently: the owner attached the test stick on `usb3/3-1` beneath
+`4101000.usb`, directly establishing host0's physical data path. Disk and both
+partitions were verified unmounted and explicitly marked read-only before an
+8 MiB direct read to `/dev/null`: 0.519044 s (about 16.2 MB/s). No filesystem
+mounts or media/file writes were performed. Evidence:
+`artifacts/logs/a733-host0-storage-{enumeration,read-only}.log`.
+This is a bounded transfer, not sustained throughput qualification.
 A bounded concurrent Wi-Fi/watchdog check passed: 40/40 gateway replies,
 zero loss, 1.372 ms average, unchanged trial boot ID and all four HCDs still
 bound; log `artifacts/logs/a733-host0-wifi-watchdog-soak.log`.
-The trial is not promoted, and maintained startup still blocks host0 pending
-peripheral evidence. USB3/DWC3 remains separate and disabled.
+After peripheral evidence, source commit `141e13b` extended maintained startup
+to initialize host1 first and then explicitly bind host0 with a 10-second
+per-probe bound. Startup remains gated on normal watchdog state/feeding;
+legacy DTBs without verified host0 VBUS remain host1-only. Foreign overrides
+are refused, already-bound expected HCDs are accepted for idempotency, and
+probe timeout requests recovery reboot. Helper regressions, factory/layout,
+documentation and whitespace checks passed before installation. Unit verification
+and an idempotent service restart passed on the board.
+
+The temporary promotion suppression was removed; the normal OTA commit service
+promoted the exact tested Image/DTB and cleared pending/guard state. A normal
+reboot then returned boot ID `4ac459df-f440-4e09-a2ea-b4967aaece87` and both
+USB2 host pairs loaded automatically. The stick returned on host0 at 480 Mb/s;
+it was again verified unmounted and marked read-only before another 8 MiB read.
+A second 40/40 Wi-Fi check passed with zero loss and 1.411 ms average; watchdog
+feeding and all HCD bindings remained intact. No failed units or trial command
+line remained, guard was clear and pending/suppression absent.
+Evidence: `artifacts/logs/a733-both-usb2-hosts-{persistence-install,postreboot-validation}.log`
+and `a733-host0-promote-normal-reboot.log`, plus the same persistent UART capture.
+The rollback slot retains the exact working host1-only Image and matching
+modules; the separately preserved 7.1.3 fallback remains intact.
+USB3/DWC3 remains separate and disabled.
+
+The owner requested elimination of manual DHCP edits. Existing mDNS support
+already resolves static hostname `a733` as `a733.local`. The workstation alias
+now uses `HostName a733.local`; its pinned `HostKeyAlias a733-board`, strict
+verification and known-hosts file remain unchanged. Pinned SSH through mDNS
+verified the root UUID and release after reboot. Evidence:
+`artifacts/logs/a733-mdns-pinned-ssh-verification.log`.
 
 ### USB3 PHY comparison evidence
 

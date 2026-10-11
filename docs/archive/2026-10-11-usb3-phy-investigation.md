@@ -446,6 +446,35 @@ prerequisite, and compare cached GSNPSID. Separate SerDes reset/rail prerequisit
 must not be changed simultaneously and blamed on a single bit. No such test
 has been run or queued during the owner's offline-only interval.
 
+## Owner-authorized restart after offline investigation
+
+The owner resumed board access. UART capture
+`artifacts/logs/uart/a733-uart-20261011T195658.676990Z.log` started without
+startup bytes; initial output was incomplete/garbled, so it does not prove
+an early bootloader rollback message. Pinned SSH independently verified the
+exact proven host0 Image/DTB, all 13 module hashes/full vermagic, built-in
+metadata, preserved 7.1.3 Image, designated root UUID, clear raw guard, no
+pending trial, and active 16-second watchdog/systemd 15-second feeding.
+Recovery boot ID was `757b866c-54fb-408f-9f93-65193e621a98`, with
+`a733.ota_rollback=1`. USB startup was intentionally inactive on that boot.
+
+After rechecking those invariants, a normal reboot completed: boot ID
+`4e0026de-c304-4e79-b519-7110840c67ca`, no OTA cmdline, exact payload and
+watchdog checks repeated successfully, active USB service, all four HCDs
+bound, and no failed units. Hub `1a40:0101` and storage `090c:1000` enumerated
+at 480 Mb/s; no storage transfer/mount was performed. Sensors at uptime
+50 seconds reported approximately 40–42°C, not calibrated thermal safety.
+DWC3 remained unbound; no SerDes MMIO experiment or new probe was performed.
+
+Evidence: `a733-restarted-recovery-verification.log`,
+`a733-restarted-pre-normal-reboot.log`,
+`a733-restarted-normal-baseline-verification.log`, and
+`a733-restarted-normal-host-verification-corrected.log` under
+`artifacts/logs/`. Retained failed checks reflect missing `lsusb` and an
+assistant address error: host0 is `4101000.usb`/`4101400.usb`, not
+`4100000.usb`/`4100400.usb`. The corrected sysfs check passed; neither failure
+was a board crash or missing hardware binding.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

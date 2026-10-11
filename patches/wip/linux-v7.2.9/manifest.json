@@ -2,88 +2,88 @@
   "format": "a733-wip-series-v1",
   "base_tag": "v7.2.9",
   "base_commit": "5fce161649b4d779d1b76d9fcd52dc77779774b8",
-  "integration_tip": "4eb9482db71a7643646b37b444bea0e15eb4db5c",
-  "expected_tree": "12bd849d2a49406e9cfeaa5151da526cf049580d",
+  "integration_tip": "17bba91987fe88d777856aee0bccdae55e7b1274",
+  "expected_tree": "c60e688ea66b5c7b0bfaf1f8e23df5c2f47c57d6",
   "patches": [
     {
       "path": "boot/0001-dt-bindings-describe-A733-clock-reset-RTC-watchdog-a.patch",
       "subject": "dt-bindings: describe A733 clock reset RTC watchdog and USB hosts",
-      "sha256": "d9437a2c1f9277eed08b5d986e15c2c04a0e389fb7ceccca062e9dbde9816877"
+      "sha256": "b579d0e94f3406abf6cad7f6e581748db11442fe0a6651a8e7d053bf7f7330a3"
     },
     {
       "path": "boot/0002-clk-sunxi-ng-extend-shared-primitives-for-A733.patch",
       "subject": "clk: sunxi-ng: extend shared primitives for A733",
-      "sha256": "d4a5a4331fd193de3e18fc8eb28b679564656a8c3f7801666e292188336b053e"
+      "sha256": "93247682f030a6ef2866c25d74329c4dac3f5239200443b4de99cc1ef9bdf458"
     },
     {
       "path": "boot/0003-clk-sunxi-ng-add-A733-controllers-and-RTC-clock-inte.patch",
       "subject": "clk: sunxi-ng: add A733 controllers and RTC clock integration",
-      "sha256": "174f709ee61d22d915220be791d2f2f7f3e44fa2342fee882ffa414b2147c66b"
+      "sha256": "ae341692f3b79073ebb42bd9af082f2cabd9bd08476040dff0a52fde6d19173e"
     },
     {
       "path": "boot/0004-pinctrl-sunxi-add-A733-controllers-and-TYPE_4-layout.patch",
       "subject": "pinctrl: sunxi: add A733 controllers and TYPE_4 layout",
-      "sha256": "aa7b77d87b8a23807a8a52705d1fcdbae0aa2724d34d80d80aee9fe097c5a168"
+      "sha256": "2a37d260a70eb53f294e95a836a9c69678df105ee6bb7726f8cd8032650c073d"
     },
     {
       "path": "boot/0005-i2c-add-A733-sunxi-controller-support.patch",
       "subject": "i2c: add A733 sunxi controller support",
-      "sha256": "ddf324078b5168e29b04c18f0c3bfbf940c7c739bb8999b55745c30301932f88"
+      "sha256": "55ab24c1061a69226309e3455880f3b2ddedc14e2c0caf82a26840b4474a05b8"
     },
     {
       "path": "boot/0006-mfd-axp20x-add-AXP8191-and-sleepable-power-off-prepa.patch",
       "subject": "mfd: axp20x: add AXP8191 and sleepable power-off preparation",
-      "sha256": "42488e721ef7d8356762a98c2ab2860654cae28f84a2cd01c8d7802ef05ba58e"
+      "sha256": "d9f0fb355dc5eaaa2cbde53ff0d38b8179b5abaae52e7a4ce26a00788c388f3a"
     },
     {
       "path": "boot/0007-regulator-axp20x-add-AXP8191-rails.patch",
       "subject": "regulator: axp20x: add AXP8191 rails",
-      "sha256": "2f5ef629b5b0024fd4de12cd23e7f40dec23663916995fa93dd5b8de041d9ea9"
+      "sha256": "4c5dd25462093220515e4360e5791d5e25fdfa8c1c0a92ec73e4403b41376ae7"
     },
     {
       "path": "boot/0008-mmc-sunxi-add-A733-clocks-and-SDIO-bring-up-handling.patch",
       "subject": "mmc: sunxi: add A733 clocks and SDIO bring-up handling",
-      "sha256": "c6073e3c15bd3721898508520ab385af66194fa48fc436b324bebc3ba650f14d"
+      "sha256": "c0edf2edfd1df0e45099ae2eb958244794b18955abb0f11cbbea7c68f36326b9"
     },
     {
       "path": "boot/0009-dma-sun6i-add-A733-controller-support.patch",
       "subject": "dma: sun6i: add A733 controller support",
-      "sha256": "6935a6f1e1e77fb59d92f34697326486f599152d1debed5fb778979069b48fb9"
+      "sha256": "811205f7c85116b0e1a69575ba48962cc0f4157600b8e825d8a3091f79359806"
     },
     {
       "path": "boot/0010-clocksource-sun4i-guard-an-unset-event-handler.patch",
       "subject": "clocksource: sun4i: guard an unset event handler",
-      "sha256": "aff156e7bb78ae4066526a971359dad27cfbfeaf6a2c34836bf31f181fb74c63"
+      "sha256": "9cb6b92a60eb31d454dd2ff1939ceed87df8fedfd02001736b58eb331fb697b0"
     },
     {
       "path": "boot/0011-nvmem-sunxi-add-A733-SID-support.patch",
       "subject": "nvmem: sunxi: add A733 SID support",
-      "sha256": "2cd4e1ca116b0653c0849e00f1be0d89d592b1c17bad735a076d3e12e46c8c4e"
+      "sha256": "67dabbe7782b6c1bc2938922863e67220b8b13e739ea32ad21157f5f5d7fe767"
     },
     {
       "path": "boot/0012-thermal-sun8i-add-A733-sensors-and-calibrated-readin.patch",
       "subject": "thermal: sun8i: add A733 sensors and calibrated readiness handling",
-      "sha256": "5fbdbf4e3d7092588658278ef8c172e16e0f39303a473a635eccd2ecaf54fd82"
+      "sha256": "ae2dde9fb7ecdbeec5b2d1fb3565721de0e5c741361866d75aa3d4368edfcf92"
     },
     {
       "path": "boot/0013-arm64-dts-add-A733-Orange-Pi-4-Pro-board-and-OPP-dec.patch",
       "subject": "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations",
-      "sha256": "3ead1c98ad532a1d5d0ec8ea416031df71d73f4d198b12f668e674a43da9f237"
+      "sha256": "479a30b830eeb7d07ba4a9df9da03df65188afe2028e3a336ee16a88978cab75"
     },
     {
       "path": "aic8800/0014-wifi-add-separate-AIC8800-SDIO-integration-draft.patch",
       "subject": "wifi: add separate AIC8800 SDIO integration draft",
-      "sha256": "d8ca9862351db49c45522e8ffec66160427cd704cf69bc28ea05813fceca3cfb"
+      "sha256": "1b6f6bdf9125b0ae0dcf2d3530d46b6e57b9f5846f0f087a353a317985274804"
     },
     {
       "path": "aic8800/0015-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch",
       "subject": "bluetooth: add separate AIC8800 serdev integration draft",
-      "sha256": "6ef47269f1a7c044eb8887a598080ca05144ad010e0c6b34537c456e41cee8c3"
+      "sha256": "193ec326b9417c0c0b246fa7f616f0b760a3c3f83115e4f9e9a6451fab82fe3c"
     },
     {
       "path": "integration/0016-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch",
       "subject": "arm64: configs: add A733 development boot and Wi-Fi configurations",
-      "sha256": "fee9563deb0ecfa43a13fc374603590151763804e4b10948f594be4d01aa3c66"
+      "sha256": "25246b9458157f0cdabb98f802192fdbcbfae3d49d18278644cab3e6aa0b1bdd"
     }
   ],
   "status": "WIP; hardware validation pending"

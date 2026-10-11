@@ -239,6 +239,37 @@ Image/DTB hashes matched the previously tested corrected bundle exactly.
 Log: `artifacts/logs/a733-host1-reboot-persistence.log`.
 This confirms service/module persistence for that bundle, not host0 or USB3.
 
+### Guarded host0 root-bus trial, 2026-10-11
+
+After verified coherent backup
+`artifacts/backups/a733-before-host0-20261011T125418/`, the sealed host0
+bundle above was deployed with matching module package and preserved original
+rollback metadata. Normal promotion was suppressed with a temporary commit
+service condition. Trusted UART confirmed the trial release, root UUID and
+new DHCP `192.168.50.57` before pinned SSH reconnection. Trial boot ID:
+`1d9ea6e1-853e-4549-9e6a-00903d1e936e`.
+
+All 13 ordered modules were installed with full-vermagic/hash checks. Host1
+was restored first. An explicit bounded lab bind then cleared only the known
+host0 driver overrides and bound EHCI0/OHCI0 with watchdog active, 16 s timeout,
+15 s feeding, pending trial and attempted marker verified first. Both hosts
+now expose four root buses. EHCI0/OHCI0 IRQs are 416/417; host1 IRQs are
+414/415. Both OHCI clocks are 12 MHz. The GPIO-controlled `usb30-vbus`
+regulator reports enabled at 5 V (nominal software state, not voltage measured).
+No failed units were reported and the previous assigned-rate warnings were
+absent from USB probe messages.
+
+Exact trial Image/DTB hashes matched the sealed bundle. Evidence:
+`artifacts/logs/a733-host0-{guarded-deployment,postboot-module-install,controlled-bind,runtime}.log`;
+UART capture `artifacts/logs/uart/a733-uart-20261011T125008.970435Z.log`
+and its exact-byte `.raw` companion. Host0 physical-device data transfers
+remain pending; controller binding/root buses alone are not full port success.
+A bounded concurrent Wi-Fi/watchdog check passed: 40/40 gateway replies,
+zero loss, 1.372 ms average, unchanged trial boot ID and all four HCDs still
+bound; log `artifacts/logs/a733-host0-wifi-watchdog-soak.log`.
+The trial is not promoted, and maintained startup still blocks host0 pending
+peripheral evidence. USB3/DWC3 remains separate and disabled.
+
 ### USB3 PHY comparison evidence
 
 Focused shipped-kernel disassembly is retained in

@@ -311,9 +311,76 @@ host1 explicitly before restarting the maintained service if a probe fails.
 
 Initial staging encountered a local package filename error before installing
 any trial payload. The filename was corrected; guarded deployment completed
-with promotion still suppressed. Boot/probe outcome is pending separate evidence.
-The cached-signature log prints the already-read local `reg` value only;
-it introduces neither a new register read nor an alternate pointer argument.
+with promotion still suppressed. The corrected full candidate booted and its 19-module installer passed.
+At UART time 145.307624, the controlled probe printed
+`dwc3 6a00000.usb: unrecognized core GSNPSID=00000000`, then the original
+invalid-core rejection. No direct USB2 enumeration or promotion occurred.
+The bounded failure handler reported `A733_DWC3_U2_FAILED_PROBE_USB2_RESTORED`.
+Evidence: `artifacts/logs/a733-cached-signature-{postboot-module-install,
+controlled-probe,shared-state-before}.log` and UART capture. The cached-signature
+log prints the already-read local `reg` value only; it introduces neither a
+new register read nor an alternate pointer argument. This trial did not
+reproduce the retired diagnostic's Oops.
+
+The owner subsequently requested offline-only work and reported shutting down
+the board. No subsequent SSH, deployment, reboot or active UART input is
+permitted during that offline phase. Shutdown completion and the next guarded
+rollback boot have not been verified; retained UART capture is passive.
+
+## Offline IDA investigation: missing supplier-probe side effects
+
+IDA analysis uses the exact matching shipped Image, SHA-256
+`fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a`,
+wrapped in `artifacts/re/ubuntu-v5.15.147/vmlinux-arm64.elf` (SHA-256
+`1566325abe553a81b1c8ee0589090dd6f96ed2787e7f619b1047d9e7d2488412`).
+IDA loads this reconstructed ELF at zero: add `0xffffffc008000000` to an IDA
+address to obtain the shipped virtual address. Symbols imported into the
+working IDB come from the matching `System.map`; decompiler inferred argument
+lists, error-path reconstruction and register names are not hardware facts.
+
+The shipped `dwc3_probe` at `0xffffffc00883d704` maps the resource starting
+at offset `0xc100`, deasserts reset and prepares/enables its clock array before
+reading mapped offset `0x20`: physical **`0x06a0c120`**, the same GSNPSID
+aperture as 7.2.9. The signature check precedes its later `dwc3_core_init`
+(`0xffffffc00883c7b0`), which calls generic PHY initialization. Consequently,
+merely moving USB2 analog tuning into its existing PHY init cannot explain a
+missing prerequisite at this earlier signature check. Do not bypass the check
+or fabricate a valid signature.
+
+A distinct **supplier probe** side effect is missing from the current draft:
+
+- `sunxi_cadence_phy_probe`, `0xffffffc008abe020`, maps DT resource 0 to the
+  provider's first pointer (`0x06c00000`) and resource 1 to its second pointer
+  (`0x06c06000`). The shipped DT has neither `usb-disable` nor `udp-disable`.
+- Probe calls `sunxi_cadence_phy_serdes_init`, `0xffffffc008ab90b0`, whose
+  USB-enabled path calls `combo_usb_clk_set` at `0xffffffc008ab4980`.
+- That helper performs a masked read/modify/write of first-resource offset
+  `0x8`, setting **bits 16 and 17**: physical **`0x06c00008`**. It does not
+  program the PMA, PHY lane tables or CPU/DDR clocks.
+- The probe-init path also deasserts the SerDes reset and reads the second
+  resource's version register at offset `0x1ffc` (`0x06c07ffc`). Independent
+  12-byte-stride decoding of reset ID `0x5b` confirms CCU `0x13c4`, bit 16,
+  matching maintained `RST_BUS_SERDES=92`. This is distinct from DWC3 reset
+  ID `0x58`, CCU `0x135c`, bit 16 (`RST_BUS_USB2=89`).
+- The later combo0 USB PHY **init** separately enables first-resource bit 4,
+  requests the SerDes functional clock at 100 MHz and programs combo0/lane
+  state. These later operations must not be conflated with the earlier
+  supplier-probe gate setup or treated as a proven PMA reference frequency.
+
+Evidence saved locally: `a733-ida-vendor-{dwc3_probe,
+sunxi_cadence_phy_probe,sunxi_cadence_phy_serdes_init,combo_usb_clk_set,
+sunxi_cadence_combo0_usb_phy_init}.c`, `a733-ida-crosscheck-serdes-{usb-gates,
+probe-init}.disasm`, and `a733-serdes-offline-provenance.json`, all under
+`artifacts/logs/`. The IDB is saved beside the reconstructed ELF.
+
+**Interpretation boundary:** this establishes a missing initialization path,
+not that these two bits alone cause the zero ID. Exact electrical meanings,
+actual vendor boot ordering, retention and ownership across DP/PCIe/USB,
+required power/rail sequencing and safe USB2-only prerequisites still need
+proof. No SerDes register was read or written on the board during this offline
+investigation. Future work must model an explicit shared owner and dependencies;
+no hard-coded physical writes, speculative reset forcing, or copying the BSP
+implementation into the maintained USB2 PHY.
 
 ## Next implementation gates
 

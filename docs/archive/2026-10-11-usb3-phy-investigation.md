@@ -597,6 +597,33 @@ in this checkpoint. Evidence logs include
 `a733-serdes-exact-dtb-validation-sealing-and-packaging.log`, and
 `a733-serdes-fresh-coherent-baseline-backup.log` under `artifacts/logs/`.
 
+## Control result and owner-requested break
+
+The prerequisites-only identity capture completed on boot
+`2aed578d-fd7c-46aa-8a5f-46b847f0bb54`. Provider log at uptime69.558589:
+prior gate mask `00000000`, observed control `00000000`, reset released by
+this provider, gate trial disabled. Cached GSNPSID at uptime69.635156 was
+`00000000`; original rejection followed, with no Oops. The helper unbound
+the wrapper and verified all four existing USB2 HCDs remained bound. No PHY
+initialization or promotion occurred. Evidence:
+`artifacts/logs/a733-serdes-prerequisites-identity-only-capture.log`.
+This establishes the comparison control, not a successful DWC3 detection.
+
+A guarded reboot selected the proven rollback; UART captured
+`A733 OTA: prior trial did not commit; loading rollback boot set`.
+The owner then requested shutdown and a break, superseding further trial
+work. Pinned SSH verified designated root UUID and the proven host0 release
+on rollback boot `bdf419e3-7a38-431e-9e85-22ed7b75229a` before requesting
+poweroff. UART captured root remounted read-only, all filesystems unmounted,
+and `[117.576209] reboot: Power down`. Evidence:
+`artifacts/logs/a733-serdes-owner-break-clean-shutdown.log` and the persistent
+`artifacts/logs/uart/a733-uart-20261011T195658.676990Z.log`.
+Electrical rail removal was not measured. The board reached clean software
+power-down; **the gate-enabled bundle remains undeployed and untested**.
+No further board access, reboot or trial is authorized by this break request.
+On resumption, reverify actual boot/guard state; do not assume normal boot,
+clear pending state or completed gate-enabled comparison from this checkpoint.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

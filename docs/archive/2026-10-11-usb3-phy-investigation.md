@@ -373,6 +373,16 @@ sunxi_cadence_combo0_usb_phy_init}.c`, `a733-ida-crosscheck-serdes-{usb-gates,
 probe-init}.disasm`, and `a733-serdes-offline-provenance.json`, all under
 `artifacts/logs/`. The IDB is saved beside the reconstructed ELF.
 
+Secondary source cross-check only: the 6.6 reference's
+`bsp/drivers/phy/sunxi-cadence-combophy.c` calls the matching offset-8 bits
+`USB3P1_HCLK_EN` (16), `USB3P1_ACLK_EN` (17), and
+`USB3P1_USB2P0_PHY_RSTN` (4). Its operations agree with the shipped binary,
+but those descriptive names do not establish electrical behavior. In
+particular, the later bit-4 operation is a reset release according to this
+secondary naming, not a third independently proven clock gate. The source
+also names bits 20/21 as clock selections but contains no use of those
+constants; do not invent a USB2-only mux configuration from their names.
+
 **Interpretation boundary:** this establishes a missing initialization path,
 not that these two bits alone cause the zero ID. Exact electrical meanings,
 actual vendor boot ordering, retention and ownership across DP/PCIe/USB,

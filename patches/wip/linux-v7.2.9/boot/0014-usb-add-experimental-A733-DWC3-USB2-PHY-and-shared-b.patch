@@ -1,0 +1,249 @@
+From 6b0a16894fe0b4f86c7ccdd0df659c8cf42092cb Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sun, 11 Oct 2026 16:42:07 +0300
+Subject: [PATCH 14/18] usb: add experimental A733 DWC3 USB2 PHY and shared-bus
+ wrapper
+
+Reconstructed boot split of integration f70a37722736a3ad0025aad3f365cb4e10cfce68.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/phy/allwinner/Kconfig                 |   2 +
+ drivers/phy/allwinner/Kconfig.a733            |  13 ++
+ drivers/phy/allwinner/Makefile                |   2 +
+ drivers/phy/allwinner/Makefile.a733           |   2 +
+ .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 162 ++++++++++++++++++
+ drivers/usb/dwc3/dwc3-of-simple.c             |   1 +
+ 6 files changed, 182 insertions(+)
+ create mode 100644 drivers/phy/allwinner/Kconfig.a733
+ create mode 100644 drivers/phy/allwinner/Makefile.a733
+ create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
+
+diff --git a/drivers/phy/allwinner/Kconfig b/drivers/phy/allwinner/Kconfig
+index fb584518b2d0fd9ff7ceeced3f7e6ccd20c57914..c3bc0b3d0d0882d83a065b6234338758130d8442 100644
+--- a/drivers/phy/allwinner/Kconfig
++++ b/drivers/phy/allwinner/Kconfig
+@@ -57,3 +57,5 @@ config PHY_SUN50I_USB3
+ 	  part of Allwinner H6 SoC.
+ 
+ 	  This driver controls each individual USB 2+3 host PHY combo.
++
++source "drivers/phy/allwinner/Kconfig.a733"
+diff --git a/drivers/phy/allwinner/Kconfig.a733 b/drivers/phy/allwinner/Kconfig.a733
+new file mode 100644
+index 0000000000000000000000000000000000000000..68e63f81f5a1e05e83ceee916b5c39456b9e581a
+--- /dev/null
++++ b/drivers/phy/allwinner/Kconfig.a733
+@@ -0,0 +1,13 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config PHY_SUN60I_A733_DWC3_USB2
++	bool "Experimental Allwinner A733 DWC3 USB2 PHY"
++	depends on ARCH_SUNXI || COMPILE_TEST
++	depends on HAS_IOMEM && OF
++	select GENERIC_PHY
++	help
++	  Build the reconstructed host-only USB2 PHY for A733's DWC3 block.
++	  This is an experimental draft with shared calibration ownership
++	  limitations. It is built-in so its held calibration clock cannot
++	  disappear while the existing USB0/USB1 hosts remain active.
++	  No PHY register initialization occurs until a consumer calls init.
++	  Leave disabled until a guarded trial and matching DT binding exist.
+diff --git a/drivers/phy/allwinner/Makefile b/drivers/phy/allwinner/Makefile
+index bd74901a12551e798ab2e2717d5711ba27cb6d22..c5c964df6ab8e620540e580d7c84d0be9aa1b687 100644
+--- a/drivers/phy/allwinner/Makefile
++++ b/drivers/phy/allwinner/Makefile
+@@ -3,3 +3,5 @@ obj-$(CONFIG_PHY_SUN4I_USB)		+= phy-sun4i-usb.o
+ obj-$(CONFIG_PHY_SUN6I_MIPI_DPHY)	+= phy-sun6i-mipi-dphy.o
+ obj-$(CONFIG_PHY_SUN9I_USB)		+= phy-sun9i-usb.o
+ obj-$(CONFIG_PHY_SUN50I_USB3)		+= phy-sun50i-usb3.o
++
++include $(srctree)/drivers/phy/allwinner/Makefile.a733
+diff --git a/drivers/phy/allwinner/Makefile.a733 b/drivers/phy/allwinner/Makefile.a733
+new file mode 100644
+index 0000000000000000000000000000000000000000..5056142076131f3fbec45c2b112ebfe19797dcbe
+--- /dev/null
++++ b/drivers/phy/allwinner/Makefile.a733
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-$(CONFIG_PHY_SUN60I_A733_DWC3_USB2) += phy-sun60i-a733-dwc3-usb2.o
+diff --git a/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a9d050705a1adc0301ddcf470b95757bf704dd5
+--- /dev/null
++++ b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
+@@ -0,0 +1,162 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Experimental A733 DWC3 USB2 PHY, reconstructed from the shipped image.
++ *
++ * Calibration bit 0 is shared with the existing USB0/USB1 PHYs. This draft
++ * reserves the calibration register window exclusively, saves its state,
++ * and restores only the fields it changes. The calibration clock is held
++ * for the built-in driver's lifetime, including while the DWC3 consumer is
++ * detached. Multi-client calibration requires a separate shared provider
++ * before this can become an upstream-ready implementation.
++ */
++#include <linux/bitfield.h>
++#include <linux/clk.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/phy/phy.h>
++#include <linux/platform_device.h>
++#include <linux/slab.h>
++
++#define A733_PHY_CTRL		0x10
++#define A733_PHY_TUNE		0x18
++#define A733_PHY_SIDDQ		BIT(3)
++#define A733_PHY_VBUS_VALID	BIT(5)
++#define A733_PHY_OTG_DISABLE	BIT(10)
++#define A733_PHY_CTRL_MASK	(A733_PHY_SIDDQ | A733_PHY_VBUS_VALID | \
++				 A733_PHY_OTG_DISABLE)
++
++/* Offsets within the reserved system-control calibration window. */
++#define A733_CAL_CTRL		0x0
++#define A733_CAL_TRIM		0x8
++#define A733_CAL_ENABLE		BIT(0)
++#define A733_CAL_USB2_MANUAL	BIT(10)
++#define A733_CAL_CTRL_MASK	(A733_CAL_ENABLE | A733_CAL_USB2_MANUAL)
++#define A733_CAL_USB2_TRIM	GENMASK(15, 8)
++
++struct a733_dwc3_usb2_phy {
++	void __iomem *base;
++	void __iomem *calibration;
++	u32 tuning;
++	u32 saved_control;
++	u32 saved_tuning;
++	u32 saved_cal_control;
++	u32 saved_cal_trim;
++};
++
++static void a733_usb2_update(void __iomem *reg, u32 mask, u32 value)
++{
++	u32 control = readl(reg);
++
++	writel((control & ~mask) | (value & mask), reg);
++}
++
++static int a733_usb2_init(struct phy *phy)
++{
++	struct a733_dwc3_usb2_phy *data = phy_get_drvdata(phy);
++
++	/* Generic PHY init counting serializes this single consumer instance. */
++	data->saved_control = readl(data->base + A733_PHY_CTRL);
++	data->saved_tuning = readl(data->base + A733_PHY_TUNE);
++	data->saved_cal_control = readl(data->calibration + A733_CAL_CTRL);
++	data->saved_cal_trim = readl(data->calibration + A733_CAL_TRIM);
++
++	/* REXT mode 2: USB2 manual trim; preserve unrelated channel fields. */
++	a733_usb2_update(data->calibration + A733_CAL_CTRL,
++			 A733_CAL_CTRL_MASK, A733_CAL_USB2_MANUAL);
++	a733_usb2_update(data->calibration + A733_CAL_TRIM,
++			 A733_CAL_USB2_TRIM,
++			 FIELD_PREP(A733_CAL_USB2_TRIM, 0xc8));
++	a733_usb2_update(data->base + A733_PHY_CTRL, A733_PHY_CTRL_MASK,
++			 A733_PHY_VBUS_VALID | A733_PHY_OTG_DISABLE);
++	writel(data->tuning, data->base + A733_PHY_TUNE);
++
++	return 0;
++}
++
++static int a733_usb2_exit(struct phy *phy)
++{
++	struct a733_dwc3_usb2_phy *data = phy_get_drvdata(phy);
++
++	writel(data->saved_tuning, data->base + A733_PHY_TUNE);
++	a733_usb2_update(data->base + A733_PHY_CTRL, A733_PHY_CTRL_MASK,
++			 data->saved_control);
++	a733_usb2_update(data->calibration + A733_CAL_TRIM,
++			 A733_CAL_USB2_TRIM, data->saved_cal_trim);
++	a733_usb2_update(data->calibration + A733_CAL_CTRL,
++			 A733_CAL_CTRL_MASK, data->saved_cal_control);
++
++	return 0;
++}
++
++static int a733_usb2_set_mode(struct phy *phy, enum phy_mode mode, int submode)
++{
++	/* This first draft implements only the fixed host wiring of this board. */
++	return mode == PHY_MODE_USB_HOST ? 0 : -EINVAL;
++}
++
++static const struct phy_ops a733_usb2_ops = {
++	.init = a733_usb2_init,
++	.exit = a733_usb2_exit,
++	.set_mode = a733_usb2_set_mode,
++	.owner = THIS_MODULE,
++};
++
++static int a733_usb2_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct a733_dwc3_usb2_phy *data;
++	struct phy_provider *provider;
++	struct clk *calibration_clk;
++	struct phy *phy;
++	int ret;
++
++	data = devm_kzalloc(dev, sizeof(*data), GFP_KERNEL);
++	if (!data)
++		return -ENOMEM;
++
++	data->base = devm_platform_ioremap_resource_byname(pdev, "phy");
++	if (IS_ERR(data->base))
++		return PTR_ERR(data->base);
++	data->calibration = devm_platform_ioremap_resource_byname(pdev, "calibration");
++	if (IS_ERR(data->calibration))
++		return PTR_ERR(data->calibration);
++
++	ret = of_property_read_u32(dev->of_node, "allwinner,phy-tuning", &data->tuning);
++	if (ret)
++		return dev_err_probe(dev, ret, "missing PHY tuning word\n");
++
++	phy = devm_phy_create(dev, NULL, &a733_usb2_ops);
++	if (IS_ERR(phy))
++		return PTR_ERR(phy);
++	phy_set_drvdata(phy, data);
++
++	/* No PHY or calibration register access happens in probe. */
++	calibration_clk = devm_clk_get_enabled(dev, "calibration");
++	if (IS_ERR(calibration_clk))
++		return dev_err_probe(dev, PTR_ERR(calibration_clk),
++				     "failed to hold shared calibration clock\n");
++
++	provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
++	return PTR_ERR_OR_ZERO(provider);
++}
++
++static const struct of_device_id a733_usb2_of_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-dwc3-usb2-phy" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, a733_usb2_of_match);
++
++static struct platform_driver a733_usb2_driver = {
++	.probe = a733_usb2_probe,
++	.driver = {
++		.name = "a733-dwc3-usb2-phy",
++		.of_match_table = a733_usb2_of_match,
++		/* Shared inherited-clock ownership forbids a live manual unbind. */
++		.suppress_bind_attrs = true,
++	},
++};
++builtin_platform_driver(a733_usb2_driver);
++
++MODULE_DESCRIPTION("Experimental Allwinner A733 DWC3 USB2 PHY");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/usb/dwc3/dwc3-of-simple.c b/drivers/usb/dwc3/dwc3-of-simple.c
+index c116143335d9f97086c7cfdc3b26b738858fdc27..c1a490b997380d1dd4bfab10ab65614cdea98a28 100644
+--- a/drivers/usb/dwc3/dwc3-of-simple.c
++++ b/drivers/usb/dwc3/dwc3-of-simple.c
+@@ -172,6 +172,7 @@ static const struct of_device_id of_dwc3_simple_match[] = {
+ 	{ .compatible = "rockchip,rk3399-dwc3" },
+ 	{ .compatible = "sprd,sc9860-dwc3" },
+ 	{ .compatible = "allwinner,sun50i-h6-dwc3" },
++	{ .compatible = "allwinner,sun60i-a733-dwc3" },
+ 	{ .compatible = "hisilicon,hi3670-dwc3" },
+ 	{ .compatible = "hisilicon,hi3798mv200-dwc3" },
+ 	{ .compatible = "intel,keembay-dwc3" },

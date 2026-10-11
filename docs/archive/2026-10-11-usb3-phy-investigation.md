@@ -540,6 +540,63 @@ integration source are unchanged. Patch exported locally to
 build was started, but completion/sealing/deployment are not claimed here.
 The board remains on the exact restored proven USB2 bundle.
 
+## Sealed identity-only comparison candidates
+
+The initial full laboratory build completed successfully. A separate debug
+commit `575c834a1` then narrowed the experiment: the normal cached GSNPSID
+read is logged, and a recognized core deliberately returns `-ECANCELED`
+through normal clock/reset unwind before hardware-parameter caching, generic
+PHY initialization or controller programming. An unrecognized ID follows
+its existing rejection path. The identity-only behavior is restricted to
+A733 wrappers in a build with the lab Kconfig option. It neither supplies
+an invented signature nor bypasses validation.
+
+That revision was rebuilt successfully as Image/modules/DTBs, with W=1 core
+object, strict checkpatch, matching AIC8800 compile check and clean Git state.
+Lab provider/wrapper binding checks and targeted DTB checks passed. Both
+actual comparison DTBs were additionally validated against the experimental
+processed schema with **empty diagnostic output**. This is targeted validation,
+not whole-board electrical/upstream validation. The two-commit laboratory
+export at `artifacts/tmp/a733-serdes-usb-bus-laboratory-series.patch` passes
+forward checks on exact base `71a25d7d1` and reverse checks on its tip.
+
+Sealed bundles are
+`artifacts/builds/a733-dwc3-serdes-{prerequisites,gates}-trial/`:
+
+- Both release `7.2.9-a733-serdes-u2-lab-20261011-00015-g575c834a1a57`,
+  full vermagic suffix `SMP preempt mod_unload aarch64`, same 19 modules.
+- Shared Image SHA256:
+  `96349fd0477a64e9aaf49bf7ce5e77d993637010f47144140f21a7ead678913b`.
+- Control/gate-enabled DTB hashes remain the two values recorded above.
+- Shared AIC core:
+  `6f870626d5c4988f047d8e277714187e579f0356e18f19c97ef00527aca3c4af`;
+  SDIO `a70c6b75ff33544aa671dc91c1524328aed92834a8655177db6fce0b8990b6fb`.
+
+`artifacts/tmp/a733-serdes-seal-comparison.py` stages the explicitly selected
+lab DT at the bootloader's canonical filename without replacing the normal
+source-tree DT output. Each bundle includes hashed `LAB-PROVENANCE.json`;
+SHA256 manifests and all module vermagics were verified before packaging.
+A fresh coherent designated-board backup, including proven USB2/7.1.3 and
+matching module trees, passed embedded hash checks; path is recorded in
+`artifacts/logs/a733-serdes-u2-backup-path.txt`.
+
+The identity-only helper does not detach existing HCDs or initialize a PHY.
+It requires exact release/config/variant, pending next-reset guard, suppressed
+promotion, active watchdog, bound existing HCDs, unloaded core and an already
+bound explicit supplier. After exactly one cached-ID capture it unbinds only
+the laboratory DWC3 wrapper to restore supplier-owned state, verifies the
+existing HCDs and rejects faulted boots. Timeouts request recovery but do not
+promise physical reset. Preflight failure cannot trigger cleanup on another
+target. No inherited gates are cleared to manufacture a comparison.
+
+A prerequisites-only guarded deployment was started after fresh baseline
+verification; no result, identity improvement or hardware success is claimed
+in this checkpoint. Evidence logs include
+`a733-serdes-identity-only-rebuild-and-wifi-validation.log`,
+`a733-serdes-lab-bindings-validation.log`,
+`a733-serdes-exact-dtb-validation-sealing-and-packaging.log`, and
+`a733-serdes-fresh-coherent-baseline-backup.log` under `artifacts/logs/`.
+
 ## Next implementation gates
 
 1. Match and own shared resistor calibration without breaking active USB2.

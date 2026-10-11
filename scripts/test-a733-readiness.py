@@ -312,6 +312,13 @@ class IntegrationDefaultsTests(unittest.TestCase):
         self.assertIn("RuntimeWatchdogUSec --value", script)
         self.assertIn("foreign host0 driver override", script)
         self.assertIn("a733-usb-host0-blocked", script)
+        self.assertIn("usb0_vbus-supply", script)
+        self.assertIn("legacy host0 remains blocked", script)
+        self.assertIn("child.wait(timeout=10)", script)
+        self.assertIn('["systemctl", "reboot", "--no-block"]', script)
+        self.assertIn('if link.exists():', script)
+        embedded = script.split("python3 - <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
+        compile(embedded, "a733-usb-host-inline", "exec")
 
     def test_usb_host_driver_dependencies_are_explicit_and_modular(self):
         spec = importlib.util.spec_from_file_location(

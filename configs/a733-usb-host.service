@@ -1,5 +1,5 @@
 [Unit]
-Description=Controlled A733 USB host1 initialization
+Description=Controlled A733 USB2 host initialization
 Wants=network-online.target
 After=network-online.target
 ConditionPathExists=/lib/modules/%v/drivers/usb/host/ehci-platform.ko

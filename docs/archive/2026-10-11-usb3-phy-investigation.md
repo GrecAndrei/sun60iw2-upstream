@@ -701,9 +701,58 @@ The main CCU-probe decompilation initially merged sleep-init because IDA lacked
 `panic` noreturn; it was explicitly trimmed/reanalyzed. Only the corrected
 outputs are usable; the old output is marked invalid.
 
+The follow-up init-data scan independently pinned `hw+16 -> init` and
+`init+48 -> core.flags` against shipping `__clk_register`. SerDes AHB/MBUS
+init flags are `0x8`, causing their gate initialization to skip the default
+disable path; `serdes-phy-cfg` flags are `0x4`, and `usb2-mf` flags are zero.
+These are **CCF init flags**, not the separate common feature bit8 (`0x100`).
+They reinforce the distinction between inherited access gates and later PHY
+configuration, without proving another consumer's runtime ordering or
+justifying an early 100-MHz write. Reproduction:
+`artifacts/tmp/a733-serdes-clock-init-flags-proof.py`; matching registration
+and gate-initializer instruction files are under `artifacts/logs/`.
+
+### Real-framework UML follow-up (still offline)
+
+The separate `debug/a733-serdes-uml-offline-20261012` checkpoint `88bdf4aab`
+adds only UML test scaffolding on `3df3282f9`; the provider source remains
+byte-identical (SHA256
+`e38824e824a3e1f89f33d3fbc0fbaf911343d0d9db0cf1e58d8e64178c10065f`).
+**Ten cases passed executing actual Linux CCF, reset-control and regulator
+consumer frameworks** with synthetic clocks/regulator/reset actors and a
+registered UML `logic_iomem` RAM backend. IO callbacks check prerequisites
+at each read/write. Cases cover gated/control restoration, always-on rail
+retention, voltage rejection, reset/rail/compound cleanup failures, rejected
+gate writes with verified retry, failed gate restoration with persistent
+retry blocking, and inherited clock-enable state. Lockdep/atomic-sleep debug
+were enabled; full captured output has no warning, BUG/Oops or matching
+lock/sleep diagnostic. W=1 object and strict checkpatch also passed cleanly.
+
+Evidence: `artifacts/logs/a733-offline-uml-real-framework-kunit{,-raw}.log`,
+`a733-offline-uml-framework-object-w1.log` and
+`a733-offline-uml-framework-checkpatch.log`. Reproduction/config and bounded
+claims are in that worktree's `README-a733-uml-lab.md`. SPDX validation added
+`ply 3.11` to the isolated dtschema venv. Preserved earlier failures were a
+software-reference field spelling error, invalid plain-RAM use of indirect
+IO, and an unnecessary Kconfig select cycle; none involved the board.
+
+This is stronger lifetime coverage, **not electrical/ARM64 hardware, real
+CCU/PMA, probe/devres, suspend/retention or signature validation**. Low-level
+actors and IO behavior remain simulations. No physical register range is
+mapped, no host module loaded, and no new ARM64 bundle sealed/deployed.
+The maintained integration and original sealed comparison pair are unchanged.
+A clean-tip rerun passed all ten cases again; exact touched-file patch replay
+and reverse checks passed on `3df3282f9`. Export:
+`artifacts/tmp/a733-serdes-uml-framework-tests.patch`; replay metadata:
+`artifacts/logs/a733-serdes-uml-test-replay.json`. Documentation refresh/check,
+repository layout and all 55 factory checks also passed in
+`artifacts/logs/a733-offline-uml-clean-tip-and-evidence-checkpoint.log`.
+This isolated test patch is not part of the maintained ARM64 WIP series.
+
 CCF balancing restores logical references, not necessarily the physical
-state of an enabled firmware clock with zero Linux references. These mocked
-tests do not execute full CCF/devres, electrical clocks, retention or bus
+state of an enabled firmware clock with zero Linux references. The host-C
+harness does not execute full CCF/devres; UML extends the framework coverage,
+but neither suite validates electrical clocks, retention or physical bus
 fault behavior. The gate-enabled ID comparison remains unrun. Never compare
 the old control Image with a newly hardened gate Image as otherwise-identical:
 a changed pair requires both variants rebuilt and a fresh control capture

@@ -310,8 +310,42 @@ GSNPSID was `33313130`. `Resetting HCD` appeared at 53.753565 seconds and
 xHCI child appeared. All four legacy HCDs and the `1a40:0101` 480-Mbit/s hub
 were restored. Evidence is in
 `artifacts/logs/a733-ref-bridge-recheck-{prepare,probe,recovery}-20261015.log`.
-Explicit recovery has requested guarded rollback; final verification of
-this recheck's recovery is pending. The same-image trial remains unpromoted.
+Rollback payload hashes and the preserved 7.1.3 fallback verified, the
+guard was cleared and normal reboot completed. Fresh preflight and USB2
+recovery checks passed on the known-good host0 release, with watchdog active.
+See `artifacts/logs/a733-ref-bridge-final-recovery-clock-chain-20261015.log`.
+The same-image trial remains unpromoted.
+
+The recovered baseline's read-only parent capture reports `pll-ref` at
+22153846 Hz, `pll-periph0-4x` at 2215384600 Hz, and the clock named
+`pll-periph0-600M` at 553846150 Hz. The trial divider value 5 divides by six,
+consistent with the reported 92307692 Hz. PLL_REF word `0xf8675f00` is
+unchanged firmware configuration; using the current driver's factors gives
+96/104 times the declared 24 MHz input. A 26 MHz input would instead produce
+24 MHz. This is a clock-model/oscillator hypothesis, not a measured input
+frequency or permission to retune PLLs. Main CCU baseline words are now
+correctly captured at `0x02002000` (PLL_REF), `0x020020a0` (PERIPH0),
+`0x020033c0`, `0x02003360`, and `0x02003364`.
+
+Read-only RTC selection word `0x07090160=983fb0f7` selects index 2 in bits
+15:14. The exact shipped Image's `dcxo_clk` object at
+`ffffffc0096813f8` pins shift 14, width 2 and register offset `0x160`;
+RELA-resolved parent array at `ffffffc008f26680` is `dcxo24M`, `dcxo19_2M`,
+`dcxo26M`, `dcxo24M`. The shipped `ccu_mux_get_parent` callback at
+`ffffffc0089fba90` delegates to the extracted-field helper at
+`ffffffc0089fb9e0`. Thus firmware configuration selects the shipped 26 MHz
+model, whereas the current upstream DT declares 24 MHz. The schematic also
+labels a 26 MHz oscillator, but populated-board frequency is not measured.
+This explains the CCF accounting discrepancy under the current model; it
+is not evidence that physical configuration clocking was actually 92.3 MHz
+or the cause of reset failure. No oscillator/PLL configuration was changed.
+The existing laboratory gate's 24 MHz parent check only checks that model,
+not a waveform. Any future oscillator-model correction needs separate
+whole-tree clock-consumer review rather than a USB-only frequency tweak.
+Reproducible binary proof and decompilation are retained as
+`artifacts/tmp/a733-shipped-dcxo-selection-proof-20261015.py`,
+`artifacts/logs/a733-shipped-dcxo-selection-proof-20261015.json` and
+`artifacts/logs/a733-ida-shipped-dcxo-mux-20261015.c`.
 
 ## Evidence
 

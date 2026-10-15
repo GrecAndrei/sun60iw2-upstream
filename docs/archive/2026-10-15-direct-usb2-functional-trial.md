@@ -69,8 +69,114 @@ ASan/UBSan. W=1, strict checkpatch and binding-document checks passed. These
 are software tests, not physical sequencing proof. An initial test-wrapper
 macro spelling failure was corrected and retained separately.
 
-The next cohort is being rebuilt; no release-bit4 hardware outcome is yet
-established. The maintained kernel and source PHY implementation are unchanged.
+Release-bit4 trial boot `9b31db2f-4580-4448-a80f-a685fc4dfc66` used
+`7.2.9-a733-u2-rst4-20261015-00019-ga71b89451762`, Image SHA256
+`c9f19658454a9d72e39e3dd6891ca14aa85db1e112139c47fbeb367b20b2294c` and
+DTB SHA256 `c014fbc3971de9ca5b53ce23996f75806a6bfd87234a0e3d6bc270a7c0d66662`.
+UART readback was `00030010` and GSNPSID remained `33313130`; nevertheless
+DCTL core soft reset again timed out (`-110`). Thus the additional bit is
+not sufficient in this cohort. All four legacy HCDs and the USB2 hub were
+restored, temperatures remained about 51 C, and clean rollback/normal reboot
+was requested and verified. Probe and recovery logs are
+`artifacts/logs/a733-usb2-release-{functional-probe,failed-probe-recovery,rollback-to-normal}-20261015.log`.
+SSH disconnect status 255 after a requested reboot is not itself a failed
+recovery; the UART marker and following boot identify the actual transition.
+
+## Configured-host reset-path investigation
+
+The shipped Image's `dwc3_core_soft_reset` at `0xffffffc00883c500` first checks
+current role at structure offset `0x36c`, then separately checks configured
+mode at `0x368`. The corrected shipped probe decompilation stores the
+`usb_get_dr_mode()` result at decimal offset 872 (`0x368`). For configured
+host, its alternate branch pulses bit 31 of GUSB3PIPECTL(0) and
+GUSB2PHYCFG(0), waits 1–2 ms, clears both, then waits 50 ms; it does not issue
+DCTL.CSFTRST. The newer comparison BSP source lacks this exact branch, so it
+must not be used as a substitute for the shipped binary.
+
+Experimental checkpoint `16923e6cd` tests that reset path only for the A733
+wrapper parent, fixed host mode, and high-speed limit. Non-DT, other parent,
+peripheral mode and non-high-speed paths retain ordinary behavior. The same
+sealed release-bit4 DTB is reused; the SerDes provider and USB2 PHY source
+are unchanged. The branch is temporary generic-core instrumentation, not
+maintained support or an upstream-ready workaround. It adds no reference-clock,
+PMA/lane, voltage or frequency programming. Actual extracted-C execution
+passed 33 reset-path/fence/timeout cases under ASan/UBSan; strict diff
+checkpatch, W=1 core compilation, full Image/modules/DTBs, AIC8800 check,
+and exact forward/reverse patch replay passed.
+
+The sealed candidate is `7.2.9-a733-host-rst-20261015-00020-g16923e6cd78e`,
+Image SHA256 `565ca36352ec30387212b01d9053f554a321ce52ec48a027a0720f2dbe922083`,
+with the identical release-bit4 DTB. Its first probe logged
+`A733_HOST_PHY_RESET mode=1 hw=2 role=0`, passed DWC3 core initialization,
+and entered xHCI setup. However the inherited userspace helper requested
+recovery after 10 seconds. xHCI subsequently reported `can't setup: -110`
+during shutdown. Since native xHCI setup allows two separate 10-second
+reset/readiness waits, that run is confounded by premature recovery; it is
+not clean proof of which xHCI handshake failed. No functional root bus,
+peripheral enumeration or traffic is established. UART shows clean reset
+into rollback and verified return toward the normal boot.
+
+A same-image/DTB recheck raises only `LOAD_dwc3`'s userspace allowance to
+45 seconds; all other module and sysfs cleanup limits remain 10 seconds.
+Actual extracted userspace callback tests verify that selection. Focused
+xHCI dynamic-debug output is enabled before the platform HCD loads, without
+new hardware settings or kernel changes.
+
+The same-image recheck, boot `fee8a173-94eb-4135-bca5-2139d328ae37`,
+completed naturally within its 45-second allowance. Dynamic debug logged
+`Resetting HCD` at 56.265 s, then `can't setup: -110` at 69.704 s; neither
+`Wait for controller to be ready for doorbell rings` nor `Reset complete`
+appeared. In this exact kernel's `xhci_reset`, the former follows successful
+CMD_RESET handshake, so this localizes the failure to CMD_RESET clearing,
+not later controller readiness. DWC3 was bound but its xHCI child did not
+bind; no functional direct-port root bus or transfer was established.
+Wrapper removal and all four legacy HCD/hub restoration completed normally.
+
+Recovery then verified normal boot `ecaed0f4-2e24-4612-ba50-52dc7c13bcd4` on
+`7.2.9-a733-host0-20261011T124926-00006-g17bba91987fe`: exact normal Image/DTB,
+13 module hashes/full vermagic, preserved 7.1.3 Image, cleared pending marker
+and raw guard, and the active 16-second watchdog. Temperatures were about
+49–50 C. No trial was promoted. Recovery and diagnostic logs are
+`artifacts/logs/a733-host-reset-native-wait-{recheck,recovery,rollback-to-normal}-20261015.log`
+and `artifacts/logs/a733-host-reset-final-recovery-clock-baseline-20261015.log`.
+The latter's initial supplemental-clock check rejected a sysfs module entry;
+the preceding sealed boot/module verification had passed. A sysfs module
+entry is not equivalent to a bound device, so the read-only supplemental
+check was corrected to require no controller binding rather than no module
+entry. No hardware setting was changed by that correction.
+
+The current evidence does not justify bypassing xHCI reset. Further work
+must establish the actual SerDes functional/reference-clock and PHY contract;
+GSNPSID accessibility and successful software-framework ownership tests do
+not establish those clocks or PHY operation. The maintained kernel/PHY
+implementation and known-good boot set remain unchanged.
+
+## Read-only reference-clock follow-up
+
+The recovered normal baseline returned these clock-control words via
+read-only mappings of the already-active CCU/RTC apertures (no inactive
+SerDes/PMA accesses):
+
+- CCU `0x030013c0`: `00000000` (SerDes configuration clock control).
+- RTC `0x0709016c`: `00000500` (DCXO output gates).
+- CCU `0x03001360` and `0x03001364`: both `00000000`.
+
+The shipped DT supplies `serdes-clk`, `dcxo-serdes0-clk` and
+`dcxo-serdes1-clk`; its DCXO provider is RTC CCU, not R-CCU. Shipped clock
+objects `dcxo_serdes0_clk` at `0xffffffc0096811e8` and `dcxo_serdes1_clk`
+at `0xffffffc009681298` contain masks `0x10`/`0x20` and register offset
+`0x16c`. The configuration-clock object at `0xffffffc009674a40` contains
+gate word `80000000` and offset `0x13c0`. The pinned offline contract script
+is `artifacts/tmp/a733-serdes-reference-contract-offline-20261015.py`;
+readback is in `artifacts/logs/a733-recovered-clock-words-readonly-20261015.log`.
+The RTC bit 4 here is a different register from SerDes offset-8 bit 4.
+
+These are baseline observations, not in-probe clock readbacks or frequency
+measurements. The current lab provider only votes its two access clocks;
+it does not implement the shipped functional/reference-clock contract.
+Clock ownership, failure rollback and interaction with the shared RTC block
+must be established before extending the trial. Reference votes alone are
+not presumed sufficient, and no PMA/lane sequence was deployed.
 
 ## Evidence
 

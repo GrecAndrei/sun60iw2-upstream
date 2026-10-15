@@ -292,6 +292,27 @@ rollback and normal-boot verification are pending. Evidence is retained in
 `artifacts/logs/a733-ref-bridge-{functional-probe,failed-probe-recovery}-20261015.log`
 and the persistent UART capture. No trial has been promoted.
 
+### Same-bundle corrected-address recheck
+
+Fresh normal-boot preflight verified the host0 release, fallback hashes,
+guard-clear state and USB2 recovery before restaging the identical bridge
+bundle. The helper derived `0x020033c0` from the live DT. Cold readbacks were
+configuration `00000000` and RTC `00000500`, with no CCF owners. On xHCI
+failure, before wrapper removal, readbacks were configuration `81000005`
+and RTC `00000510`, with one prepare/enable vote each. After removal they
+were configuration `01000005` and RTC `00000500`, with zero votes. Thus the
+sampled configuration and reference gate bits did change; configuration
+mux/divider fields persisted until reboot. No rejected-write claim remains.
+CCF still reported 92307692 Hz and 24000000 Hz, not measured frequencies.
+
+GSNPSID was `33313130`. `Resetting HCD` appeared at 53.753565 seconds and
+`can't setup: -110` at 67.128848 seconds. No `Reset complete` or successful
+xHCI child appeared. All four legacy HCDs and the `1a40:0101` 480-Mbit/s hub
+were restored. Evidence is in
+`artifacts/logs/a733-ref-bridge-recheck-{prepare,probe,recovery}-20261015.log`.
+Explicit recovery has requested guarded rollback; final verification of
+this recheck's recovery is pending. The same-image trial remains unpromoted.
+
 ## Evidence
 
 - Build/seal: `artifacts/logs/a733-direct-u2-build-seal-20261015.log`.

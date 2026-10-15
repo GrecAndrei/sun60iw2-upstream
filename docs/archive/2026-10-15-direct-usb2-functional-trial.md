@@ -257,8 +257,40 @@ Image SHA256 is
 DTB SHA256 is
 `e0e392932ad7a3115ebd0ca46f9e5b09ccaa86f6f391a3a05fb779a33091bb1a`.
 Unlike the preceding DT-only cohort, this is a rebuilt kernel/module set.
-Guarded staging has started after fresh baseline and USB2 preflight; its
-functional outcome is pending. No trial has been promoted.
+Guarded staging and exact-bundle preparation passed after fresh baseline
+and USB2 preflight. The controlled probe still failed xHCI CMD_RESET:
+`Resetting HCD` at 54.785223 seconds, followed by `can't setup: -110` at
+68.165283 seconds. GSNPSID was `33313130`; no xHCI child remained bound.
+This does not establish root-bus operation or traffic on the direct port.
+
+Preflight readbacks were configuration word `0x030013c0=00000000` and RTC
+word `0x0709016c=00000500`, with zero CCF owners. After the failed xHCI
+probe, before wrapper removal, CCF reported one prepare/enable vote for
+both clocks, configuration rate 92307692 Hz (not the requested 100 MHz),
+and reference rate 24000000 Hz. RTC read `00000510` and returned to
+`00000500` after wrapper removal, with both CCF votes returning to zero.
+These are software-reported rates and register samples, not measured
+waveforms.
+
+**Diagnostic-address correction:** the helper sampled `0x030013c0` for
+configuration, but both sealed and shipped DTs map the main CCU at
+`0x02002000`. Offset `0x13c0` therefore resolves to `0x020033c0`.
+The zero samples at the former address are not CCU configuration evidence;
+the earlier inference of rejected writes is withdrawn. The same error also
+affects the main-CCU baseline samples listed above at `0x03001360` and
+`0x03001364`. RTC samples are unaffected. A corrected helper derives the
+address from the live DT and verifies the expected mapping. The original
+cold configuration-gate assertion was therefore ineffective, though CCF
+ownership checks passed. A fresh guarded recheck is needed for valid
+in-probe configuration readback; no speculative CCU writes are justified.
+
+Failure cleanup restored all four legacy HCDs and the USB2 hub. The explicit
+recovery helper captured inventory, restored hosts and emitted
+`A733_DIRECT_U2_PHY_EXIT_AND_USB01_RESTORED_REBOOT_TO_ROLLBACK` before SSH
+closed on reboot (exit 255 is not by itself a recovery failure). Final
+rollback and normal-boot verification are pending. Evidence is retained in
+`artifacts/logs/a733-ref-bridge-{functional-probe,failed-probe-recovery}-20261015.log`
+and the persistent UART capture. No trial has been promoted.
 
 ## Evidence
 

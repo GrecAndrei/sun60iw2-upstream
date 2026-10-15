@@ -347,6 +347,42 @@ Reproducible binary proof and decompilation are retained as
 `artifacts/logs/a733-shipped-dcxo-selection-proof-20261015.json` and
 `artifacts/logs/a733-ida-shipped-dcxo-mux-20261015.c`.
 
+## Offline follow-up: missing combo control and parameter contract
+
+Exact shipped ARM64 helper bytes were executed under Unicorn 2.x in private
+RAM, never against board MMIO. Forty-six `combo0_usb_clk_set` cases at
+`ffffffc008ab49d0` confirm that enable sets mask `0x01100001` in combo0
+control resource offset 4 and clears low four bits in parent resource 1
+offsets `0x100` and `0x104`. Shipped DT resources resolve those words to
+`0x06c01004`, `0x06c06100`, and `0x06c06104`. All writes are 32-bit. These
+are absent from the current bus-prerequisite provider; naming them clock
+operations follows the shipped helper, not a full register specification.
+Its disable operation clears/sets those fields rather than restoring their
+inherited state, so copying that inverse is not an ownership solution.
+
+Eight raw `combo0_usb_phy_reset` cases at `ffffffc008ab4da4` pin additional
+control writes, polls, and a readiness-dependent 16-bit PMA write at combo0
+PMA offset `0x18010`. Delay and logging callees are mocked; ready bits and
+register contents are synthetic. These tests validate instruction-level
+branches and widths, not timing or physical reset behavior.
+
+Six parameter-callback traces at `ffffffc008ab74f0` confirm that the parent's
+`udp-disable`-absent flag selects `combo0_configure_usb_dp.isra.0` at
+`ffffffc008ab5620` after USB initialization. The shipped DT indeed lacks
+that property. Synthetic modes 0/1/2 each give 234 writes, including 231
+PMA halfword writes, on this shared path; the USB-only synthetic path gives
+170 writes, including 169 PMA halfword writes. Live vendor orientation/mode
+was not captured. This establishes that the provider/clock-only experiment
+is not equivalent to shipped PHY initialization; it does not establish that
+all those writes are necessary for high-speed USB or safe to deploy.
+
+Scripts `artifacts/tmp/a733-shipped-{combo-clock,combo-reset,usb-dp-param}-emulation-20261015.py`
+and corresponding JSON/logs retain the Image hash, synthetic cases, write
+footprints, branch results and limits. There were no hardware writes in
+this follow-up. The board remains on the recovered known-good boot set;
+next work must isolate and validate control/reset ownership and readiness
+before another candidate, without blindly importing PMA/lane tables.
+
 ## Evidence
 
 - Build/seal: `artifacts/logs/a733-direct-u2-build-seal-20261015.log`.

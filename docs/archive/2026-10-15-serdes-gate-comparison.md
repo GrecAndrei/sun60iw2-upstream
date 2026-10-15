@@ -66,10 +66,40 @@ boot set` and the retained host0 kernel. The rollback check verified the
 normal Image/DTB and 7.1.3 fallback hashes, a cleared raw marker and no pending
 trial, then requested a normal reboot. The next normal boot passed the full
 USB2/module/payload/watchdog baseline verification again before gate-enabled
-staging. That variant has now been staged and its guarded reboot requested;
-its ID outcome remains pending. The SSH connection closing with status 255
-during the first requested reboot was followed by this positive UART/recovery
-evidence, not treated as proof by itself.
+staging. The SSH connection closing with status 255 during a requested reboot
+is not treated as proof by itself; UART and subsequent recovery checks are
+required.
+
+The gate-enabled boot `4a4aa616-6b96-4249-bf57-e6f7046281b3` passed the same
+preflight and verified all 19 installed modules. Its single probe recorded
+`prior=00000000 observed=00030000 reset-released=1 gates-trial=1` and
+**GSNPSID `33313130` (recognized)**. The explicit
+`A733_SERDES_ID_VALID_STOP_BEFORE_PHY_INIT` marker was captured; probe error
+`-125` is the intentional `-ECANCELED` stop, not an initialization failure.
+The wrapper was unbound afterward, all four USB2 HCD bindings remained intact,
+and no cleanup-fault/kernel-fault marker was observed. The final SerDes clock
+summary showed zero logical prepare/enable counts, not a claim of restoring
+all inherited physical clock state. Final temperatures were approximately
+48–51 C. Next-reset rollback then booted the retained kernel and passed
+payload/marker checks before a second normal reboot. Final normal recovery
+passed the full original baseline verifier: known-good release and payloads,
+all 13 installed module hashes/full vermagic, four USB2 bindings, active
+watchdog, cleared marker, no pending trial and no OTA boot argument. The
+7.1.3 Image/DTB hashes remained unchanged. UART captured
+`A733_HARDENED_COMPARISON_COMPLETE_NORMAL_USB2_RESTORED_NO_PROMOTION`.
+The board is left on normal known-good USB2, not either lab variant; UART
+capture remains available.
+
+### What this establishes
+
+With identical Image/modules/config and the single explicit DT-property
+difference, enabling the owned SerDes USB gate bits exposed the previously
+zero DWC3 identity in this exact prerequisite sequence. The prior owned mask
+was zero in both boots; the gates variant read back `0x00030000`.
+This is concrete register-accessibility evidence, not universal necessity or
+sufficiency, PHY/PMA/lane operation, SuperSpeed traffic, retention, or an
+upstream-approved ownership/binding design. No extra CCU auxiliary OR masks
+or early 100-MHz/PHY selector programming were needed for this narrow result.
 
 ## Evidence paths
 
@@ -82,6 +112,21 @@ evidence, not treated as proof by itself.
 - Control staging: `artifacts/logs/a733-serdes-hardened-control-stage-reboot-20261015.log`.
 - Control preflight/ID/final capture:
   `artifacts/logs/a733-serdes-hardened-control-{postboot,id-capture,final-and-rollback}-20261015.log`.
+- Gate-enabled capture and final/rollback request:
+  `artifacts/logs/a733-serdes-hardened-gates-{id-capture,final-and-rollback}-20261015.log`.
+- Machine-checked bundle/log/UART association:
+  `artifacts/logs/a733-serdes-hardened-comparison-proof-20261015.{json,log}`.
+- Final normal recovery:
+  `artifacts/logs/a733-serdes-hardened-final-normal-recovery-20261015.log`.
+- Frozen logs and UART prefix through the final recovery marker:
+  `artifacts/evidence/a733-serdes-matched-20261015/SHA256SUMS`.
 
-No success at detecting DWC3, no physical-clock restoration proof, and no
-SuperSpeed, suspend/retention or upstream-readiness claim is made here.
+Final closeout verified the frozen evidence manifest and both original
+historical comparison manifests unchanged. Repository layout, all 55 factory
+checks, documentation refresh/check and whitespace checks passed in
+`artifacts/logs/a733-serdes-valid-id-final-evidence-validation-20261015.log`.
+No maintained kernel/DTS/provider implementation was changed by this trial.
+
+DWC3 identity detection is established only for the exact gate-enabled cohort.
+There is no physical-clock restoration proof, nor a SuperSpeed,
+suspend/retention or upstream-readiness claim.

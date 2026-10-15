@@ -753,7 +753,12 @@ CCF balancing restores logical references, not necessarily the physical
 state of an enabled firmware clock with zero Linux references. The host-C
 harness does not execute full CCF/devres; UML extends the framework coverage,
 but neither suite validates electrical clocks, retention or physical bus
-fault behavior. The gate-enabled ID comparison remains unrun. Never compare
+fault behavior. At this offline checkpoint the gate-enabled ID comparison
+remained unrun. The later, separately authorized matched hardened comparison
+read **`00000000` in control and recognized `33313130` with gates enabled**;
+see [the 2026-10-15 trial](2026-10-15-serdes-gate-comparison.md) for exact
+artifacts, UART evidence and scope. No PHY init or SuperSpeed result follows
+from that ID-only capture. Never compare
 the old control Image with a newly hardened gate Image as otherwise-identical:
 a changed pair requires both variants rebuilt and a fresh control capture
 in a separately authorized hardware phase.

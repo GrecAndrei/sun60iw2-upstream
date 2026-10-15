@@ -178,6 +178,88 @@ Clock ownership, failure rollback and interaction with the shared RTC block
 must be established before extending the trial. Reference votes alone are
 not presumed sufficient, and no PMA/lane sequence was deployed.
 
+## Existing-clock DT-only prerequisite trial
+
+The integration RTC CCU already exports `CLK_HOSC_SERDES0`, with the
+shipped bit-4/offset-`0x16c` gate and an oscillator parent. The main CCU
+already exports `CLK_SERDES_PHY` at `0x13c0`. No new clock or RTC driver is
+needed to exercise these votes. Experimental binding checkpoint `6177713ab`
+and DT checkpoint `2597f7a16` append configuration/reference clocks after
+`system`, `msi` and the existing SerDes access/reset prerequisite in the
+wrapper's bulk-clock list. The configuration assignment requests the
+shipped 100 MHz from the existing 600 MHz fixed-factor parent; it does not
+request a PLL rate change. The unchanged wrapper already gets/prepares,
+unwinds and releases its complete bulk-clock list.
+
+Bundle `artifacts/builds/a733-dwc3-ref-clocks-20261015/` deliberately retains
+the preceding `16923e6cd` Image and every module byte, release and full
+vermagic. Its replacement DTB SHA256 is
+`1fe7172418ebe62e5cea48f63683a59547bb310ea6bff6004ba0719652cbc9f3`.
+`SOURCE-PROVENANCE.json` separates Image/module origin from DT-source tip.
+Flattened comparison proves only five wrapper properties changed: clocks,
+clock-names and the three configuration-clock assignment properties. Exact
+forward/reverse patch replay, DT compilation, binding-document checks and
+wrapper DT validation with the full kernel reference schemas passed. The
+first schema-only invocation lacked the child DWC3 reference schemas; it
+was not an actual DTS failure. Checkpatch required separating binding and
+DT commits; the generic new-file MAINTAINERS advisory was explicitly
+excluded for the isolated laboratory DT. A byte-text decoder error and a
+read-only staging-copy error were corrected before sealing; original failed
+logs remain retained.
+
+Preflight requires zero software owners and disabled inherited configuration
+and SerDes0 reference gates before the controlled probe. Read-only CCU/RTC
+snapshots and CCF summaries will be captured around the trial. Clock votes
+are not treated as measured waveforms or a completed PHY implementation.
+No PMA/lane table, CCU key/modifier workaround or CPU/voltage experiment is
+added. The assigned configuration divider can remain changed after module
+cleanup; hard rollback and a fresh baseline check are required rather than
+claiming physical restoration from balanced CCF counts.
+
+The DT-only attempt aborted in preflight, before legacy-host quiescing or
+DWC3 loading: `hosc-serdes0` was absent from the live CCF summary. The first
+helper reported `KeyError`; it now reports an explicit missing-clock error.
+Read-only inspection confirmed `/sys/bus/platform/devices/7090000.rtc`
+exists but has no bound driver, with compatible `allwinner,sun60i-a733-rtc`.
+The existing RTC CCU definition alone therefore does not register this clock
+on this build. Recovery verified rollback payload hashes, cleared the guard
+and requested normal reboot. The owner subsequently restarted the board;
+fresh preflight verified the known-good host0 release, expected root UUID,
+watchdog, preserved fallback payloads and USB2 baseline. No functional-port
+result was obtained from the DT-only attempt.
+
+## Isolated reference-gate bridge candidate
+
+Experimental commits `e26579157`, `74cb58780` and `eca632fd4` add a separate,
+default-off laboratory gate provider and DT variant rather than pretending
+the absent RTC driver registers its CCU. It exclusively claims physical
+word `0x0709016c`, checks a reported 24 MHz oscillator parent and a cold bit 4,
+and registers the standard CCF gate helper for that bit. Probe registration
+does not write the word. Other RTC/calendar fields are not initialized;
+system suspend is rejected. Exclusive resource claiming rejects an already
+claimed RTC word, but is not a general RTC coexistence/retention contract.
+No PMA/lane programming or xHCI-reset bypass is introduced.
+
+Twelve actual extracted-C probe tests passed with host resource/registration
+mocks and ASan/UBSan. Eleven UML real-framework cases passed, including a
+standard-gate shared-vote/unrelated-field test (test commit `892e2031e`).
+That UML case does not execute the ARM64 platform probe or physical RTC IO.
+W=1 object compilation, strict source/DT checkpatch, binding-document checks,
+full build, full-reference sealed-DTB validation and forward/reverse patch
+application checks passed. Existing `/soc` and wrapper DTC warnings remain;
+these results are not hardware or electrical-clock validation.
+
+Sealed bundle `artifacts/builds/a733-dwc3-ref-bridge-20261015/` has release
+`7.2.9-a733-ref-bridge-20261015-00025-geca632fd4705` and full vermagic
+`7.2.9-a733-ref-bridge-20261015-00025-geca632fd4705 SMP preempt mod_unload aarch64`.
+Image SHA256 is
+`00d99804d0834ce67134753e535ca4ebc30330b41b6e39b6d5dbb74dcde30dab`;
+DTB SHA256 is
+`e0e392932ad7a3115ebd0ca46f9e5b09ccaa86f6f391a3a05fb779a33091bb1a`.
+Unlike the preceding DT-only cohort, this is a rebuilt kernel/module set.
+Guarded staging has started after fresh baseline and USB2 preflight; its
+functional outcome is pending. No trial has been promoted.
+
 ## Evidence
 
 - Build/seal: `artifacts/logs/a733-direct-u2-build-seal-20261015.log`.

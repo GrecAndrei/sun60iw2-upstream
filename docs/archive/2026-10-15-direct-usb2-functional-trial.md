@@ -383,6 +383,75 @@ this follow-up. The board remains on the recovered known-good boot set;
 next work must isolate and validate control/reset ownership and readiness
 before another candidate, without blindly importing PMA/lane tables.
 
+### Offline saved-field control prototype
+
+Experimental checkpoints `790a40af9`, `5a939b925` and `f9c5ed0fb` add an
+independently written, default-off control-clock ownership prototype and
+draft binding. It claims only the exact three words above, acquires the
+existing access/configuration/reference prerequisites, snapshots all owned
+fields before writing, verifies writes, and restores saved fields in reverse
+order while preserving unrelated changes. Failed restoration latches retry
+blocking and requires reset recovery. It does not use the shipped disable
+recipe, map PMA, initialize lanes, bypass xHCI reset or support suspend.
+At those checkpoints there was no enabling board DT or sealed/deployed build
+for this prototype.
+
+Seventy-two actual extracted-C callback cases passed ASan/UBSan checks for
+saved fields, dependency rejection before IO, partial write failures,
+cleanup failures and retry blocking. Thirteen actual extracted-C probe cases
+passed with host resource/registration mocks; they check exact resource
+bounds, deferred dependencies and registration failures without MMIO. Mock
+resource tests do not prove real devm cleanup or foreign-driver exclusion.
+W=1 ARM64 object compilation, binding-document validation, strict source
+checkpatch and forward/reverse patch checks passed. The first build paused
+on the new default-off Kconfig prompt; it was answered off. Its first style
+check identified the absent draft binding, which was then added before the
+successful retry. Failed logs are retained.
+
+UML checkpoint `125f98d58` includes the identical prototype C and exercises
+its callbacks through real CCF with the existing synthetic prerequisite
+fixture. All twelve suite cases passed, including shared votes, final-release
+restoration, unrelated-field preservation and balanced dependencies. The raw
+kernel log has no warning/BUG/Oops/lockdep diagnostic. This is not a complete
+ARM64 platform topology, live register semantics or DP/PCIe coexistence test.
+Evidence is retained under
+`artifacts/logs/a733-combo0-control-{offline-validated,probe-tests,real-framework-uml}-20261015.log`;
+the raw UML capture has suffix `-raw.log`. The callback and probe tests live
+in the experimental worktree's `tools/testing/a733-combo0-{control,probe}-lab-test.py`.
+None of these offline results establish that the three fields alone can
+release xHCI reset. Maintained support and the recovered board are unchanged.
+
+### Observation-only candidate preparation
+
+Follow-up checkpoints `ee6de8c96`, `788894f3f` and `5bde10714` force platform
+probe to set `observe_only=true`, with no DT write-enable property. Prepare
+acquires the established access/configuration/reference prerequisites, reads
+and logs only the three control words, unwinds those votes and returns
+`-ECANCELED` before wrapper child population. The saved-field write path
+remains accessible only to offline fixtures. This is not entirely write-free
+hardware activity: the already-tested prerequisite providers still vote
+their clocks and reset. It introduces no writes to the three new control
+words or PMA/lane tables, and no DWC3/xHCI probe is intended.
+
+The new isolated observation DT appends this prerequisite last. A bounded
+remote helper requires exactly three observation records, no DWC3 binding,
+no xHCI reset attempt, zero residual functional-clock votes and restored
+legacy hosts. It retains one observation per boot and guarded rollback.
+Source observation tests now pass 73 callback and 13 probe cases; UML
+checkpoint `4460225f9` passes all 15 real-framework cases, including failed
+writes, failed restoration/retry blocking and zero-write observation
+cancellation. Strict style, W=1 object, schema-document and exact exported
+patch replay checks passed. The first reduced replay fixture omitted the
+existing wrapper binding; adding that base file fixed the fixture, after
+which all touched files matched the tip and both actual-C suites passed.
+The export base/tip is `eca632fd4..5bde10714`.
+
+The observation-only full build and seal is running, not deployed. Sealed
+DT validation and fresh target/backup/guard preflight remain mandatory
+before any hardware observation. The board remains on the verified host0
+baseline. Source/helpers/logs use the `a733-combo0-observe` stem; there is
+no new functional USB or PHY claim.
+
 ## Evidence
 
 - Build/seal: `artifacts/logs/a733-direct-u2-build-seal-20261015.log`.

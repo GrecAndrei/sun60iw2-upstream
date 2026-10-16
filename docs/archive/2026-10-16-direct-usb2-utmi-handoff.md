@@ -214,9 +214,9 @@ CMD_RESET and the deferred worker cleared bit 21 at 73.915522 seconds, but
 again did not enumerate the already-connected stick. The nominal 100-ms
 interval is therefore not a demonstrated fix. Runtime PM inventory found
 both native root hubs suspended; setting the USB2 root's `power/control`
-to `on` resumed it, but still produced no enumeration. No additional direct
-MMIO writes were made in this boot. A physical unplug/reinsert test was then
-requested to distinguish hotplug from already-present-at-boot behavior.
+to `on` resumed it, but still produced no enumeration. Up to this negative
+checkpoint, no additional direct MMIO writes had been made. The owner then
+confirmed a physical unplug/reinsert: it also produced no enumeration.
 No automatic enumeration or transfer success is claimed for this artifact.
 
 The worker also logged the new kernel's deprecation warning for `system_wq`;
@@ -224,9 +224,34 @@ it did execute. This diagnostic is distinct from the enumeration failure.
 Logs are `artifacts/logs/a733-utmi-deferred-automatic-functional-probe-20261016.log`,
 `artifacts/logs/a733-native-root-resume-probe-20261016.log` and
 `artifacts/logs/a733-deferred-before-rehandoff-live-state-20261016.log`.
-The board remains in a guarded, unpromoted trial with recovery payloads intact.
 USB inspection tooling installed for these tests is board package
 `usbutils 019-1`.
+
+### Deferred-cohort live positive control
+
+A standard hub-class root-port Clear/Set `PORT_POWER` request pair returned
+success, but status remained `00010000` even after Clear: an actual power cycle
+was **not** observed, nor did these requests cause enumeration. The subsequent
+guarded, idle 20-ms selector cycle `00130010 -> 00330010 -> 00130010` did cause
+the stick to enumerate on xHCI at 480 Mbit/s at 1530.138236 seconds. Both direct
+64-MiB reads matched the preceding cohorts' digest at 14.807/14.778 MiB/s,
+without new kernel errors. This is a **manual positive control**, not an
+automatic fix. The native reset on subsequent wrapper exit also passed.
+
+The read helper was inadvertently reused with an `AUTOMATIC_DEFERRED` success
+label. That label is invalid for this cohort; an explicit `A733_EVIDENCE_CORRECTION`
+was appended to the read log and UART, without rewriting the original evidence.
+Use the typed, hash-sealed classification in
+`artifacts/logs/a733-deferred-live-positive-control-evidence-20261016.json`,
+which records `automatic_success: false` and manual MMIO use. Supporting logs
+are `artifacts/logs/a733-deferred-positive-control-rehandoff-20261016.log`,
+`artifacts/logs/a733-deferred-live-positive-control-read-test-20261016.log` and
+`artifacts/logs/uart/a733-deferred-live-positive-control-filtered-20261016.log`.
+
+A fresh-boot comparison using the identical sealed deferred Image/DTB, but
+keeping the native USB2 root awake **before** handoff, is the next bounded
+runtime-PM test. It does not add an arbitrary handoff delay or claim that PM
+caused the preceding failures. No trial has been promoted.
 
 ## Limits
 

@@ -248,10 +248,51 @@ are `artifacts/logs/a733-deferred-positive-control-rehandoff-20261016.log`,
 `artifacts/logs/a733-deferred-live-positive-control-read-test-20261016.log` and
 `artifacts/logs/uart/a733-deferred-live-positive-control-filtered-20261016.log`.
 
-A fresh-boot comparison using the identical sealed deferred Image/DTB, but
-keeping the native USB2 root awake **before** handoff, is the next bounded
-runtime-PM test. It does not add an arbitrary handoff delay or claim that PM
-caused the preceding failures. No trial has been promoted.
+### Root-awake comparison and night pause
+
+Fresh boot `b0e4915e-91cb-4a2f-a490-a6a49724ee1c` used the identical sealed
+deferred Image/DTB with a hash-checked controlled-probe helper that kept the
+native USB2 root awake **before** legacy restoration and handoff. Its PM state
+changed from `suspended` to `active`; native reset passed and handoff occurred
+at 58.024508 seconds. The stick still did not enumerate. Keeping this root
+awake alone is therefore not a demonstrated fix; no transfer test was run in
+this cohort. See `artifacts/logs/a733-utmi-awake-controlled-functional-probe-20261016.log`
+and `artifacts/logs/a733-utmi-awake-after-probe-topology-20261016.log`.
+
+The next diagnostic was prepared to repeat the known 20-ms idle selector
+cycle with explicit, barrier-ordered 32-bit stores, rather than assume Python
+mapped writes have identical access semantics. Local source is
+`artifacts/tmp/a733-utmi-word-cycle-20261016.c`, built statically with
+`aarch64-linux-gnu-gcc 16.1.0`; executable SHA256 is
+`2f6927cfb14c3b03131813c6ba8bd455efd75f44ea50215932fa701adbb8c381`.
+The disassembly under
+`artifacts/logs/a733-utmi-word-cycle-store-width-20261016.disasm` verifies the
+`str w` store and barriers. **This executable was not copied to or run on the
+board before the owner requested the night pause.** Access width is only a
+hypothesis; differences in cycle count and timing also require control.
+
+Experiments stopped for the night. During exit the root-awake cohort again
+returned native reset `-110` with zero capabilities. The helper nevertheless
+verified restored fields and zero functional clock votes, restored all legacy
+HCDs and rebooted to rollback. Rollback boot
+`c261e846-4708-409a-b3fd-c99984fd3580` verified the retained host0 and preserved
+7.1.3 payload hashes and cleared guard, then rebooted normally.
+
+Final normal boot `6e459d3a-85a1-4921-bbce-383b47a2d717` was verified as
+`7.2.9-a733-host0-20261011T124926-00006-g17bba91987fe` on the designated root
+UUID, with no OTA trial/rollback arguments, no pending trial, zero raw guard,
+all 13 matching module hashes/full vermagics, all four legacy HCD bindings,
+and no bound DWC3 controller. Watchdog state was active with a 16-second timeout
+and PID1's 15-second watchdog setting; reported temperatures were about 50 C.
+UART capture remains available with only fatal-kernel notification watches;
+all experimental event monitors were stopped. No trial has been promoted.
+
+Recovery evidence is in `artifacts/logs/a733-night-pause-trial-recovery-20261016.log`,
+`artifacts/logs/a733-night-pause-verified-rollback-to-normal-20261016.log` and
+`artifacts/logs/a733-night-pause-normal-host0-verification-20261016.log`.
+Before resuming hardware work, recheck the actual board/root UUID and recovery
+state and use a fresh guarded trial namespace. Never run a diagnostic against
+the normal baseline by assuming an old trial is still active.
 
 ## Limits
 

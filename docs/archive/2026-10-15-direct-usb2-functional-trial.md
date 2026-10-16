@@ -1,5 +1,9 @@
 # Direct-socket USB2 functional trial — 2026-10-15
 
+For the later successful high-speed enumeration and read-transfer result, see
+[the 2026-10-16 UTMI handoff investigation](2026-10-16-direct-usb2-utmi-handoff.md).
+The failed-trial descriptions below are historical, not the current result.
+
 Following the [matched SerDes gate result](2026-10-15-serdes-gate-comparison.md),
 the owner requested continued work toward functioning USB hosts. The next
 isolated candidate permits normal DWC3 initialization after the recognized
@@ -446,11 +450,10 @@ existing wrapper binding; adding that base file fixed the fixture, after
 which all touched files matched the tip and both actual-C suites passed.
 The export base/tip is `eca632fd4..5bde10714`.
 
-The observation-only full build and seal is running, not deployed. Sealed
-DT validation and fresh target/backup/guard preflight remain mandatory
-before any hardware observation. The board remains on the verified host0
-baseline. Source/helpers/logs use the `a733-combo0-observe` stem; there is
-no new functional USB or PHY claim.
+The observation-only full build, seal, DT validation and guarded hardware
+capture completed. See the 2026-10-15 investigation checkpoint below for observed
+words and cleanup. The board was returned to the verified host0 baseline;
+there is no new functional USB or PHY claim.
 
 ## Evidence
 
@@ -458,3 +461,30 @@ no new functional USB or PHY claim.
 - Staging/reboot: `artifacts/logs/a733-direct-u2-stage-reboot-20261015.log`.
 - Controlled probe: `artifacts/logs/a733-direct-u2-functional-probe-20261015.log`.
 - UART: `artifacts/logs/uart/a733-uart-serdes-20261015T145107Z.{log,raw}`.
+
+
+## Investigation checkpoint — 2026-10-15 (historical)
+
+### Results since the earlier direct-port trials
+
+The experimental combo0 observation bundle `artifacts/builds/a733-dwc3-combo0-observe-20261015/` was built, sealed, schema-validated and staged under the guarded trial procedure. Its capture read combo0 words `0x06c01004=0`, `0x06c06100=0xf`, and `0x06c06104=0xf`. The probe made no writes to these words, DWC3, or xHCI; it cancelled as designed. Legacy hosts and hub were restored. Earlier combo0 saved-field writes (`01100001,00000000,00000000`) followed by restoration (`00000000,0000000f,0000000f`) also did not resolve xHCI reset timeout.
+
+The maintained CCU description now includes the shipped USB2 reference-clock gate bit 31 at `0x02003348`; maintained generator input/output change was committed as `96c2a66` (the isolated experimental counterpart is `f12eddfc6`). The guarded reference-gate-only trial verified bit 31 enabled while the probe ran and disabled afterward, but still failed xHCI CMD_RESET with `-110`; no xHCI child appeared. No promotion followed.
+
+A separate combined verified-clock-fields bundle exists at `artifacts/builds/a733-dwc3-clks-combined-20261015/`. It is built but, as of this checkpoint, **not staged and not hardware-tested**. No authorization to promote any trial has been given.
+
+### Vendor-source lead: U2-only PIPE clock
+
+A new source-level lead is the vendor AW USB2 PHY driver `references/orangepi-vendor-linux-6.6/bsp/drivers/usb/phy/sunxi-awphy-plat.c`. For its PHY2 path, `sunxi_phy2_init()` optionally enables a child clock named `u2_only_clk`, after requesting 120 MHz; `sunxi_phy_plat_create()` retrieves that clock from the child DT node. The A733 CCU implementation already describes `usb2-u2-pipe` at main-CCU offset `0x1364` with gate bit 31 and a `pll-periph0-480M` parent option. The vendor Synopsys Combo PHY source also names `USB2_U2_PIPE_CLK_SEL` as bit 20 of its USB bus-gating register at subsystem offset `0x8`; its enable helper shown in source sets ACLK/HCLK and the U3-only UTMI selector, not bit 20. These are vendor-source observations, not proof that the same sequence applies to the shipped board image or current direct-port topology. The vendor sources remain secondary to exact-image evidence.
+
+Important correction to the earlier conversational diagnosis: it asserted that DWC3 HCRST requires both UTMI and PIPE clocks, and that the missing U2-only PIPE path is the cause. **That causal claim is not established.** We have not proved from exact shipped binary or on-board measurement which clock(s) this specific DWC_usb31 instance requires for HCRST, nor captured these U2-only clock/gating fields during a working or failed direct-port initialization. The putative `0x06c00008`/bit-20 relationship and proposed main-CCU gate are hypotheses only. Do not treat the prior assistant's confident explanation as a hardware finding or as authorization to write registers.
+
+### Current state and blocker
+
+Direct USB2 remains nonfunctional. Repeated guarded trials—direct USB2, DWC3 reset-path variations, combo0 control fields, and USB2 reference-gate-only—have failed to produce a successful xHCI CMD_RESET. The native xHCI reset path reports `can't setup: -110`; there is no verified direct-port root hub, device enumeration, or transfer. Prior reset-path instrumentation established that this is the CMD_RESET handshake failure, not a later xHCI readiness wait. The known-good host0 USB path and 7.1.3 fallback have been restored/retained after trials; no trial was promoted.
+
+The remaining engineering blocker is identifying, from exact shipped-image/runtime evidence, the complete and safe clock/reset/PHY initialization contract for this direct port. In particular, the U2-only PIPE clock lead must be checked against the shipped DT/binary and read-only recovered baseline before any proposed trial. CCF rates/votes and register samples do not demonstrate physical clock waveforms. No PMA/lane recipe, speculative CCU write, supply change, or xHCI reset bypass is justified by current evidence.
+
+Next guarded test, if pursued: first verify normal host0, root UUID `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`, exact bundle, watchdog, persistent UART, fresh coherent backup, and rollback readiness. Establish the relevant clock IDs, parent/rate programming, gating/reset ownership, and supported PHY topology from the exact shipped image; then decide whether the un-staged combined bundle is a bounded test. Preserve the established high-speed-only cap, collect exact UART evidence, and restore the known-good boot set on failure. Never promote automatically.
+
+Evidence added in this investigation includes `artifacts/logs/a733-u2ref-gate-functional-probe-20261015.log`, `artifacts/logs/a733-u2ref-gate-recovery-20261015.log`, `artifacts/logs/a733-u2ref-gate-rollback-to-normal-20261015.log`, `artifacts/logs/a733-usb-vendor-clock-indices.txt`, and `artifacts/logs/a733-usb3-vendor-clock-indices.txt`. Further register/source analysis must be recorded with exact provenance; vendor source is not hardware proof.

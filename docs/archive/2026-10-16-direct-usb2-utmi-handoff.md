@@ -294,6 +294,41 @@ Before resuming hardware work, recheck the actual board/root UUID and recovery
 state and use a fresh guarded trial namespace. Never run a diagnostic against
 the normal baseline by assuming an old trial is still active.
 
+### Offline follow-up, 2026-10-17
+
+The requested shutdown reached UART `reboot: Power down` at 138.729797 seconds;
+the bounded capture and hashes are recorded in
+`artifacts/logs/a733-night-pause-powerdown-evidence-20261016.json`.
+No board commands, deployments or power-on were performed during the offline
+follow-up.
+
+Offline review found a lab teardown race, not an enumeration fix. Driver core
+sends `BUS_NOTIFY_UNBIND_DRIVER` before PM callbacks and `device_remove`, but
+the deferred provider only invalidated readiness on the later `UNBOUND`
+notification. A pending worker could therefore still switch UTMI during HCD
+removal. Isolated commit `76f2974e28704c5e7dc69f7d9635a2f6852340e1` on
+`debug/a733-utmi-offline-unbind-20261016` invalidates readiness at both events,
+under the existing mutex, without adding register writes or changing timing.
+
+An identical actual-C ASan/UBSan harness fails against the sealed trial
+driver and passes with this change: 640 new pre/post-remove cases,
+plus the existing 56 ownership/probe cases, 64 lifetimes and 120 binding
+orders. Provenance and logs are in
+`artifacts/logs/a733-offline-unbind-audit-20261017.json`.
+The arm64 driver object builds, strict C-file checkpatch passes, and local
+patch checkpatch passes with `--no-signoff`; this remains an unsigned lab
+patch, not an upstream submission. **No replacement Image/DTB/modules bundle
+was built or hardware-tested.** The sealed deferred trial bundle's hashes
+were rechecked unchanged; its hardware results do not transfer to this fix.
+
+The separate five-patch offline export is
+`artifacts/experiments/a733-utmi-handoff-offline-stack-20261017/`.
+Replay from `fc24338c61f5e1c9e15a4c6fbb717e7ec796c44a` exactly matches tree
+`50a051a1905a94f072d6420c53f1269ee09f3e63`. The original four-patch hardware
+trial export remains intact. This safety fix does not establish the cause of
+the automatic-enumeration failure; the explicit 32-bit selector diagnostic
+is still unrun.
+
 ## Limits
 
 Only the tested high-speed direct-port sequence and read traffic are established.

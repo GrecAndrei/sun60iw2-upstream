@@ -1,10 +1,10 @@
-From 974744ed3656957e66b98cc0a1bf641b253201f9 Mon Sep 17 00:00:00 2001
+From 1042cca7d6539b16982748393f2960b2ad5f895f Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 12 Nov 2026 21:57:47 +0200
+Date: Thu, 12 Nov 2026 23:09:19 +0200
 Subject: [PATCH 03/19] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration 80b54d80424e01140e8c03a1377355c6d1fba3ad.
+Reconstructed boot split of integration 2f1d5c327df052e04c13f9dccad243732dc8c32a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -18,8 +18,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.h          |    3 +-
  .../sunxi-ng/clk-a733-combo0-control-lab.c    |  222 ++
  .../clk/sunxi-ng/clk-a733-serdes-ref-lab.c    |   79 +
- .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  591 ++++
- 10 files changed, 3886 insertions(+), 9 deletions(-)
+ .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  608 +++++
+ 10 files changed, 3903 insertions(+), 9 deletions(-)
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733.c
@@ -3488,10 +3488,10 @@ index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f6135674c4cca59
+index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da512577340096da56
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
-@@ -0,0 +1,591 @@
+@@ -0,0 +1,608 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Laboratory USB bus prerequisite, not a complete SerDes/PHY driver.
@@ -3551,6 +3551,7 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +	bool enable_gates;
 +	bool release_usb2;
 +	bool select_usb2_pipe;
++	bool select_usb3_pipe;
 +	bool select_usb3_utmi;
 +	bool restore_failed;
 +};
@@ -3558,8 +3559,15 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +static u32 a733_usb_bus_owned_mask(struct a733_usb_bus *bus)
 +{
 +	return A733_USB_BUS_MASK | (bus->release_usb2 ? A733_USB2_RELEASE : 0) |
-+		(bus->select_usb2_pipe ? A733_USB2_PIPE_SELECT : 0) |
++		((bus->select_usb2_pipe || bus->select_usb3_pipe) ?
++		 A733_USB2_PIPE_SELECT : 0) |
 +		(bus->select_usb3_utmi ? A733_USB3_UTMI_SELECT : 0);
++}
++
++static u32 a733_usb_bus_enabled_value(struct a733_usb_bus *bus)
++{
++	return a733_usb_bus_owned_mask(bus) &
++		~(bus->select_usb3_pipe ? A733_USB2_PIPE_SELECT : 0);
 +}
 +
 +static int a733_usb_bus_restore(struct a733_usb_bus *bus)
@@ -3614,9 +3622,11 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +	value = readl(bus->base + A733_USB_BUS_CTRL);
 +	bus->saved = value & a733_usb_bus_owned_mask(bus);
 +	if (bus->enable_gates) {
-+		/* Route the CCF-owned U2-only PIPE source in this lab variant. */
++		/* The native PMA PIPE and synthetic USB2-only PIPE are exclusive. */
 +		if (bus->select_usb2_pipe)
 +			value |= A733_USB2_PIPE_SELECT;
++		if (bus->select_usb3_pipe)
++			value &= ~A733_USB2_PIPE_SELECT;
 +		if (bus->select_usb3_utmi)
 +			value |= A733_USB3_UTMI_SELECT;
 +		writel(value | A733_USB_BUS_MASK, bus->base + A733_USB_BUS_CTRL);
@@ -3628,7 +3638,8 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +	}
 +	value = readl(bus->base + A733_USB_BUS_CTRL);
 +	if (bus->enable_gates &&
-+	    (value & a733_usb_bus_owned_mask(bus)) != a733_usb_bus_owned_mask(bus)) {
++	    (value & a733_usb_bus_owned_mask(bus)) !=
++	    a733_usb_bus_enabled_value(bus)) {
 +		ret = -EIO;
 +		cleanup = a733_usb_bus_restore(bus);
 +		if (cleanup) {
@@ -3731,12 +3742,13 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +static int a733_usb_bus_switch_utmi(struct a733_usb_bus *bus)
 +{
 +	u32 mask = a733_usb_bus_owned_mask(bus);
++	u32 expected = a733_usb_bus_enabled_value(bus);
 +	u32 value = readl(bus->base + A733_USB_BUS_CTRL);
 +	u32 observed;
 +
-+	if ((value & mask) != mask) {
++	if ((value & mask) != expected) {
 +		/* A repeated bind must not manufacture another clock transition. */
-+		if ((value & mask) == (mask & ~A733_USB3_UTMI_SELECT))
++		if ((value & mask) == (expected & ~A733_USB3_UTMI_SELECT))
 +			return NOTIFY_DONE;
 +		bus->restore_failed = true;
 +		dev_err(bus->dev, "UTMI handoff ownership mismatch: %08x\n", value);
@@ -3744,7 +3756,7 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +	}
 +	writel(value & ~A733_USB3_UTMI_SELECT, bus->base + A733_USB_BUS_CTRL);
 +	observed = readl(bus->base + A733_USB_BUS_CTRL);
-+	if ((observed & mask) != (mask & ~A733_USB3_UTMI_SELECT)) {
++	if ((observed & mask) != (expected & ~A733_USB3_UTMI_SELECT)) {
 +		/* Preserve other fields while returning the previous UTMI source. */
 +		writel(observed | A733_USB3_UTMI_SELECT, bus->base + A733_USB_BUS_CTRL);
 +		bus->restore_failed = true;
@@ -3765,7 +3777,7 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +{
 +	u32 before = readl(bus->base + A733_USB_BUS_CTRL);
 +	u32 mask = a733_usb_bus_owned_mask(bus);
-+	u32 expected = mask & ~A733_USB3_UTMI_SELECT;
++	u32 expected = a733_usb_bus_enabled_value(bus) & ~A733_USB3_UTMI_SELECT;
 +	u32 value, observed;
 +	int i;
 +
@@ -3976,16 +3988,21 @@ index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f613567
 +		of_property_read_bool(dev->of_node, "allwinner,release-usb2-reset");
 +	bus->select_usb2_pipe =
 +		of_property_read_bool(dev->of_node, "allwinner,select-usb2-pipe");
++	bus->select_usb3_pipe =
++		of_property_read_bool(dev->of_node, "allwinner,select-usb3-pipe");
++	if (bus->select_usb2_pipe && bus->select_usb3_pipe)
++		return dev_err_probe(dev, -EINVAL, "PIPE sources are mutually exclusive\n");
 +	bus->select_usb3_utmi =
 +		of_property_read_bool(dev->of_node, "allwinner,select-usb3-utmi");
-+	if ((bus->release_usb2 || bus->select_usb2_pipe || bus->select_usb3_utmi) &&
-+	    !bus->enable_gates)
++	if ((bus->release_usb2 || bus->select_usb2_pipe ||
++	     bus->select_usb3_pipe || bus->select_usb3_utmi) && !bus->enable_gates)
 +		return dev_err_probe(dev, -EINVAL, "USB release/selectors require bus gates\n");
 +	if (of_property_read_bool(dev->of_node, "allwinner,utmi-handoff-controller")) {
-+		if (!bus->select_usb3_utmi || !bus->select_usb2_pipe ||
++		if (!bus->select_usb3_utmi ||
++		    !(bus->select_usb2_pipe || bus->select_usb3_pipe) ||
 +		    !bus->release_usb2)
 +			return dev_err_probe(dev, -EINVAL,
-+					     "UTMI handoff requires both selectors and release\n");
++					     "UTMI handoff requires a PIPE source and release\n");
 +		bus->handoff_node = of_parse_phandle(dev->of_node,
 +						     "allwinner,utmi-handoff-controller", 0);
 +		if (!bus->handoff_node)

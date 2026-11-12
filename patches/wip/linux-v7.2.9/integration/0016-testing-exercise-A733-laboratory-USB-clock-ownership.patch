@@ -1,20 +1,22 @@
-From 804eeee19d4e15205f6342cdb12c48aa4a5c6a8c Mon Sep 17 00:00:00 2001
+From b279613a9fb1e19decffaae7c2912b48db2962cd Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 12 Nov 2026 21:57:47 +0200
+Date: Thu, 12 Nov 2026 23:09:19 +0200
 Subject: [PATCH 16/19] testing: exercise A733 laboratory USB clock ownership
  and handoff
 
-Reconstructed integration split of integration 80b54d80424e01140e8c03a1377355c6d1fba3ad.
+Reconstructed integration split of integration 2f1d5c327df052e04c13f9dccad243732dc8c32a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  tools/testing/a733-combo0-control-lab-test.py | 155 +++++++++
  tools/testing/a733-combo0-probe-lab-test.py   | 110 ++++++
- tools/testing/a733-utmi-handoff-test.py       | 315 ++++++++++++++++++
- 3 files changed, 580 insertions(+)
+ tools/testing/a733-usb3-phy-test.py           | 133 +++++++
+ tools/testing/a733-utmi-handoff-test.py       | 326 ++++++++++++++++++
+ 4 files changed, 724 insertions(+)
  create mode 100755 tools/testing/a733-combo0-control-lab-test.py
  create mode 100755 tools/testing/a733-combo0-probe-lab-test.py
+ create mode 100755 tools/testing/a733-usb3-phy-test.py
  create mode 100755 tools/testing/a733-utmi-handoff-test.py
 
 diff --git a/tools/testing/a733-combo0-control-lab-test.py b/tools/testing/a733-combo0-control-lab-test.py
@@ -294,12 +296,151 @@ index 0000000000000000000000000000000000000000..cbecd6392833b0e07df2fbba449e9bc0
 +                        '-O1', '-fsanitize=address,undefined', '-fno-pie', '-no-pie',
 +                        str(tmp / 'test.c'), '-o', str(tmp / 'test')], check=True)
 +        subprocess.run([str(tmp / 'test')], check=True)
+diff --git a/tools/testing/a733-usb3-phy-test.py b/tools/testing/a733-usb3-phy-test.py
+new file mode 100755
+index 0000000000000000000000000000000000000000..ba351853ca6a5d03894fdd786542e70c2d4e56aa
+--- /dev/null
++++ b/tools/testing/a733-usb3-phy-test.py
+@@ -0,0 +1,133 @@
++#!/usr/bin/env python3
++"""Run the actual exclusive-PHY C through partial writes and cleanup failures."""
++from pathlib import Path
++import re
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[2]
++source = root / 'drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c'
++shim = r'''
++#include <assert.h>
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++#include <errno.h>
++typedef uint32_t u32;
++typedef uint16_t u16;
++#define __iomem
++#define BIT(n) (1U << (n))
++#define GENMASK(h,l) ((~0U << (l)) & (~0U >> (31-(h))))
++#define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
++struct device {};
++struct clk { unsigned long rate; };
++struct clk_bulk_data { const char *id; struct clk *clk; };
++struct phy { void *data; };
++enum phy_mode { PHY_MODE_USB_HOST, PHY_MODE_USB_DEVICE };
++static void *phy_get_drvdata(struct phy *p) { return p->data; }
++static unsigned votes, writes, fail_at;
++static bool timeout_ready, stuck_ready;
++static u32 words[5];
++static u16 pma[0x10000];
++static int clk_bulk_prepare_enable(unsigned n, struct clk_bulk_data *c) { assert(!votes); votes++; return 0; }
++static void clk_bulk_disable_unprepare(unsigned n, struct clk_bulk_data *c) { assert(votes==1); votes--; }
++static unsigned long clk_get_rate(struct clk *c) { return c->rate; }
++#define dev_err(...) ((void)0)
++#define dev_notice(...) ((void)0)
++static void usleep_range(unsigned lo, unsigned hi) { assert(votes==1 && hi>=lo); }
++static u32 readl(void *p) {
++ assert(votes==1);
++ if (p==&words[3]) return stuck_ready || (!timeout_ready && (words[0]&BIT(0)) && (words[2]&BIT(0))) ? BIT(0) : 0;
++ return *(u32 *)p;
++}
++static void writel(u32 v, void *p) { assert(votes==1); *(u32 *)p=v; }
++static u16 readw(void *p) { assert(votes==1); return *(u16 *)p; }
++static void writew(u16 v, void *p) {
++ assert(votes==1); writes++;
++ *(u16 *)p=v;
++ if (writes==fail_at) *(u16 *)p ^= 1;
++}
++#define readl_poll_timeout(addr, val, condition, delay, bound) ({ \
++ int result=-ETIMEDOUT; \
++ for (unsigned poll=0; poll<=(bound)/(delay); poll++) { \
++  (val)=readl(addr); if (condition) {result=0;break;} \
++ } result; })
++'''
++wrapper = r'''
++static struct clk reference = { .rate=24000000 };
++static struct a733_combo0_usb3 setup(void) {
++ struct a733_combo0_usb3 d={};
++ votes=writes=fail_at=0; timeout_ready=stuck_ready=false; reference.rate=24000000;
++ words[0]=BIT(27)|BIT(12); words[1]=BIT(26)|3;
++ words[2]=BIT(28); words[3]=0; words[4]=BIT(20);
++ for (unsigned i=0; i<ARRAY_SIZE(pma); i++) pma[i]=(u16)(i*17+29);
++ for (unsigned i=0; i<5; i++) d.reg[i]=&words[i];
++ d.reg[A733_PMA]=pma; d.clocks[1].clk=&reference;
++ return d;
++}
++static u16 original[ARRAY_SIZE(pma)];
++static void restored(void) {
++ assert(!votes);
++ assert(words[0]==(BIT(27)|BIT(12)) && words[1]==(BIT(26)|3));
++ assert(words[2]==BIT(28) && words[4]==BIT(20));
++ assert(!memcmp(original,pma,sizeof(pma)));
++}
++int main(void) {
++ struct a733_combo0_usb3 d;
++ struct phy phy={.data=&d};
++ unsigned cases=0;
++ for (unsigned fail=0; fail<=ARRAY_SIZE(a733_usb3_profile); fail++) {
++  d=setup(); memcpy(original,pma,sizeof(pma)); fail_at=fail;
++  int ret=a733_usb3_init(&phy);
++  if (fail) assert(ret==-EIO && !d.poisoned);
++  else {
++   assert(ret==0 && d.initialized && votes==1);
++   assert(a733_usb3_set_mode(&phy,PHY_MODE_USB_HOST,0)==0);
++   assert(a733_usb3_set_mode(&phy,PHY_MODE_USB_DEVICE,0)==-EINVAL);
++   assert(a733_usb3_exit(&phy)==0);
++   assert(a733_usb3_exit(&phy)==0);
++  }
++  restored(); cases++;
++ }
++ d=setup(); memcpy(original,pma,sizeof(pma));
++ assert(a733_usb3_init(&phy)==0);
++ /* Live power-input bits can change without a control ownership change. */
++ for (unsigned offset=0x82; offset<=0x8e; offset+=0xc) {
++  pma[offset/2] ^= BIT(10)|BIT(8);
++  original[offset/2] ^= BIT(10)|BIT(8);
++ }
++ assert(a733_usb3_exit(&phy)==0); restored(); cases++;
++ d=setup(); memcpy(original,pma,sizeof(pma)); timeout_ready=true;
++ assert(a733_usb3_init(&phy)==-ETIMEDOUT); restored(); cases++;
++ for (unsigned guard=0; guard<4; guard++) {
++  d=setup();
++  if (guard==0) words[0]|=BIT(0);
++  if (guard==1) words[2]|=BIT(0);
++  if (guard==2) stuck_ready=true;
++  if (guard==3) reference.rate=26000000;
++  u32 saved[5]; memcpy(saved,words,sizeof(words));
++  assert(a733_usb3_init(&phy)==(guard==3?-EINVAL:-EBUSY));
++  assert(!votes && !writes && !memcmp(saved,words,sizeof(words))); cases++;
++ }
++ for (unsigned fault=0; fault<2; fault++) {
++  d=setup(); assert(a733_usb3_init(&phy)==0);
++  if (fault) fail_at=writes+2; else stuck_ready=true;
++  assert(a733_usb3_exit(&phy)==-EIO && d.poisoned && votes==1);
++  unsigned before=writes;
++  assert(a733_usb3_init(&phy)==-EIO && a733_usb3_exit(&phy)==-EIO);
++  assert(writes==before && votes==1); cases++;
++ }
++ printf("PASS %u actual-C USB3 PHY cases: all PMA partial writes, timeout, cold guards, restoration and poisoned retries\n",cases);
++}
++'''
++with tempfile.TemporaryDirectory(prefix='a733-usb3-phy-') as temp:
++    work = Path(temp)
++    code = re.sub(r'^#include <.*>\n', '', source.read_text(), flags=re.M)
++    code = code[:code.index('static const struct phy_ops')]
++    (work / 'test.c').write_text(shim + code + wrapper)
++    subprocess.run(['gcc', '-std=gnu11', '-g', '-O1', '-fsanitize=address,undefined',
++                    '-fno-omit-frame-pointer', '-fno-pie', '-no-pie',
++                    '-I' + str(source.parent), str(work / 'test.c'),
++                    '-o', str(work / 'test')], check=True)
++    subprocess.run([str(work / 'test')], check=True)
 diff --git a/tools/testing/a733-utmi-handoff-test.py b/tools/testing/a733-utmi-handoff-test.py
 new file mode 100755
-index 0000000000000000000000000000000000000000..643d9382b362e900e45eb423fe755d77567c1e4b
+index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077e89563c8
 --- /dev/null
 +++ b/tools/testing/a733-utmi-handoff-test.py
-@@ -0,0 +1,315 @@
+@@ -0,0 +1,326 @@
 +#!/usr/bin/env python3
 +"""Execute the lab provider C, including bound-child handoff and cleanup faults."""
 +from pathlib import Path
@@ -309,7 +450,7 @@ index 0000000000000000000000000000000000000000..643d9382b362e900e45eb423fe755d77
 +import tempfile
 +
 +source = Path(__file__).resolve().parents[2]
-+tests = (Path(sys.argv[1]) if len(sys.argv) > 1 else source.parents[2] /
++tests = (Path(sys.argv[1]) if len(sys.argv) > 1 else source.parents[1] /
 +         'projects/sun60iw2-upstream/scripts/tests/a733-serdes')
 +shim = (tests / 'kernel-shim.h').read_text()
 +shim = shim.replace('struct device {\n', '''struct device_driver { const char *name; };
@@ -397,16 +538,21 @@ index 0000000000000000000000000000000000000000..643d9382b362e900e45eb423fe755d77
 + child.driver_data = &hcd;
 + active_xhci = &child; active_root = &root.dev;
 + unsigned extra = 0;
++ for (unsigned pipe = 0; pipe < 2; pipe++)
 + for (unsigned b = 0; b < 32; b++) for (unsigned r = 0; r < 2; r++) {
 +  u32 initial = 0x80402000 | ((b&1)?BIT(16):0) | ((b&2)?BIT(17):0) |
 +                ((b&4)?BIT(4):0) | ((b&8)?BIT(20):0) | ((b&16)?BIT(21):0);
 +  struct a733_usb_bus bus = setup(initial, r, true, NONE);
-+  bus.release_usb2 = bus.select_usb2_pipe = bus.select_usb3_utmi = true;
++  bus.release_usb2 = bus.select_usb3_utmi = true;
++  bus.select_usb2_pipe = !pipe;
++  bus.select_usb3_pipe = pipe;
 +  bus.handoff_node = &target;
 +  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
 +  assert(mock.reads == 0 && mock.writes == 0);
 +  assert(a733_usb_bus_prepare(&bus.hw) == 0);
-+  assert(mock.reg == (initial | a733_usb_bus_owned_mask(&bus)));
++  u32 selected = (initial & ~a733_usb_bus_owned_mask(&bus)) |
++                 a733_usb_bus_enabled_value(&bus);
++  assert(mock.reg == selected);
 +  unsigned reads = mock.reads, writes = mock.writes;
 +  assert(a733_usb_bus_handoff(&bus.handoff_notifier, 99, &child) == NOTIFY_DONE);
 +  parent.of_node = &other;
@@ -418,7 +564,13 @@ index 0000000000000000000000000000000000000000..643d9382b362e900e45eb423fe755d77
 +  assert(mock.reads == reads && mock.writes == writes);
 +  mock.reg ^= BIT(25);
 +  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_OK);
-+  assert(mock.reg == (((initial | a733_usb_bus_owned_mask(&bus)) ^ BIT(25)) & ~BIT(21)));
++  assert(mock.reg == ((selected ^ BIT(25)) & ~BIT(21)));
++  child.locked = root.dev.locked = true;
++  child.votes = root.dev.votes = 1;
++  assert(a733_usb_bus_reset_usb2(&bus) == 0);
++  assert(mock.reg == ((selected ^ BIT(25)) & ~BIT(21)));
++  child.locked = root.dev.locked = false;
++  child.votes = root.dev.votes = 0;
 +  assert(bus.prepared && mock.rail_votes == 1 && mock.access_votes == 1);
 +  writes = mock.writes;
 +  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);

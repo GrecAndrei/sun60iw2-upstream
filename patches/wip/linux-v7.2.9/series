@@ -11,7 +11,7 @@ boot/0010-dma-sun6i-add-A733-controller-support.patch
 boot/0011-clocksource-sun4i-guard-an-unset-event-handler.patch
 boot/0012-nvmem-sunxi-add-A733-SID-support.patch
 boot/0013-thermal-sun8i-add-A733-sensors-and-calibrated-readin.patch
-boot/0014-usb-add-experimental-A733-DWC3-USB2-PHY-and-shared-b.patch
+boot/0014-usb-add-experimental-A733-USB-PHYs-and-shared-bus-wr.patch
 boot/0015-arm64-dts-add-A733-Orange-Pi-4-Pro-board-and-OPP-dec.patch
 integration/0016-testing-exercise-A733-laboratory-USB-clock-ownership.patch
 aic8800/0017-wifi-add-separate-AIC8800-SDIO-integration-draft.patch

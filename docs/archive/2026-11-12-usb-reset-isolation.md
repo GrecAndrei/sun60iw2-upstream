@@ -131,6 +131,84 @@ USBDEVFS_RESET of the verified `1a86:55d3`, serial `5958005183` adapter only.
 OMP console input/output uses `write/read proc://a733-uart`, not competing
 readers or repeated parsing of a raw capture.
 
-The next discriminating comparison is a separately guarded reset-only pulse
-without the UTMI cycle, preserving the same exact bundle and first-intervention
-conditions. Today's result is not evidence that such a sequence will work.
+## Follow-up: reset-only sequence, no additional UTMI cycle
+
+A second fresh guarded boot of the same sealed bundle tested the four-store
+sequence with UTMI forcing disabled. Trial boot ID:
+`aa3a07cb-17ff-4c22-91d8-621ec837ee87`. The same target identity, recovery guard,
+promotion suppression, module hashes/vermagics, legacy-host restoration and
+native-root PM conditions were checked. Automatic handoff again completed,
+this time at uptime 50.072312, without enumerating the native stick. Initial
+USB2 PORTSC was again `000002a0`. This boot's first and only manual cycle was:
+
+```text
+EXPLICIT_PRECLEAR mask=00000010 before=00130010
+writes=00130000,00130010,00130000,00130010 ret=0
+```
+
+Only reset-release bit 4 changed. UTMI bit 21 remained clear and bus gates
+16/17 and PIPE bit 20 remained set throughout. The four-store order and nominal
+20 ms delay between the second and third stores were retained from the prior
+trial. This means two short reset assertions separated by about 20 ms with
+reset released, not one reset held asserted for 20 ms. The exact single-pulse
+requirement and minimum timing remain untested.
+
+The stick `090c:1000` enumerated on the same native xHCI path at 480 Mbit/s.
+Two unmounted, software-read-only, direct 64 MiB reads took 4.179 and 4.155
+seconds (15.316 and 15.405 MiB/s); both matched the digest recorded above.
+No new kernel messages appeared during these reads. Enumeration retained the
+same xHCI slot-default-state diagnostic noted in the previous trial.
+
+**Conclusion:** an additional manual UTMI cycle was unnecessary for this
+successful intervention. The bundle's earlier automatic UTMI handoff was still
+present; this is not evidence that all UTMI handling can be removed. A late
+reset-only sequence is sufficient in this observed boot, not yet a proven
+automatic startup fix or a repeated-boot reliability result. No kernel source
+was changed and nothing was promoted.
+
+### Diagnostic variation and evidence pins
+
+The lab C diagnostic gained compile-time `A733_UTMI_FORCE_MASK`, defaulting to
+the previous UTMI bit and accepting only that bit or zero. This cohort compiled
+with both `-DA733_PRECLEAR_MASK=0x10` and `-DA733_UTMI_FORCE_MASK=0`; the other
+flags and target/MMIO guards were unchanged. The actual-C RAM-only regression
+harness passed 125 preservation/restoration cases for each forcing mode,
+250 total, under AddressSanitizer/UndefinedBehaviorSanitizer. AArch64
+disassembly again showed the word store and barriers recorded above.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Diagnostic source | `cf62a60987b0dab4206c56be3a4bd87e3b9aa1fbc624a3dd79af15662ae864da` |
+| Regression harness | `fa836e51974c4c33e776d3269f94e2a897c4fbfa99138e22a3030d0ccfe910c3` |
+| Reset-only binary | `0d67b82a1e1ac371a35875fdd13a663e8a54d9ce55be8fb3d954c972ee7755a6` |
+| Payload manifest | `7ace3592c791b13b50c41905afabff611789d83e0f1b326bae5e57005649ad67` |
+| Observe/cycle coordinator | `4502668ac31611b771b365f908cd2e509165b3fab1f8d881927e42cff86a830a` |
+| UART snapshot | `eb9ffb97de4b8515436fff1f15636ca5f4dc9a271ecd1808f2b6fb519921d738` |
+| Evidence hash manifest | `9c22f9dc9eff84f0b0d27fa029e2e2a3253f8f32c97ea4dbce4ad93913811f4d` |
+
+Local helpers and frozen source/harness copies are in
+`artifacts/tmp/a733-reset-no-utmi-helpers-20261112/`; the diagnostic executable
+is `artifacts/tmp/a733-usb-reset-no-utmi-20261112`. The separate remote helper
+namespace is `/root/a733-usb-reset-no-utmi-20261112`. Payload and coordinator
+hashes matched before use. Logs have prefix
+`artifacts/logs/a733-reset-no-utmi-` and suffix `-20261112.log`: `preflight`,
+`stage`, `native-probe`, `first-cycle`, `read-test`, `kernel-filtered`,
+`recovery`, `rollback-verified`, `normal-preflight`,
+`normal-recovery-verified`, and `uart-snapshot`. The completed state journal
+has the same prefix and suffix `state-20261112.json`; the hash manifest is
+`artifacts/logs/a733-reset-no-utmi-evidence-20261112.sha256`.
+
+Controlled teardown completed with restored clock fields, zero functional
+votes and all four legacy HCDs restored. Guarded rollback boot
+`732f3a76-e530-4570-b30b-6e487b7a6021` passed the baseline recovery verifier.
+Final normal boot `0d37d532-d888-4588-9240-225780c3d862` passed both resume
+preflight and recovery verification: host0 release and payload hashes unchanged,
+13 matching module hashes/full vermagics, no OTA argument or pending state,
+cleared raw guard, all four legacy HCDs, no bound native DWC3, watchdog active,
+and preserved 7.1.3 hashes intact. Final temperatures were about 46–49.5 C.
+Persistent interactive UART remains available.
+
+The next integration question is where to perform the reset sequence under
+kernel ownership after the existing handoff, without racing xHCI enumeration
+or disturbing connected devices. This manual experiment does not establish
+that inserting it at an arbitrary probe point is safe.

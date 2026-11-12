@@ -1,28 +1,34 @@
-From 07b61932408c36ea2ad91b92530682cddda85c8c Mon Sep 17 00:00:00 2001
+From 974744ed3656957e66b98cc0a1bf641b253201f9 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 11 Oct 2026 16:42:07 +0300
-Subject: [PATCH 03/18] clk: sunxi-ng: add A733 controllers and RTC clock
+Date: Thu, 12 Nov 2026 21:57:47 +0200
+Subject: [PATCH 03/19] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration f70a37722736a3ad0025aad3f365cb4e10cfce68.
+Reconstructed boot split of integration 80b54d80424e01140e8c03a1377355c6d1fba3ad.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/clk/sunxi-ng/Kconfig                  |   10 +
- drivers/clk/sunxi-ng/Makefile                 |    5 +
+ drivers/clk/sunxi-ng/Kconfig                  |   48 +
+ drivers/clk/sunxi-ng/Makefile                 |   10 +
  drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  208 ++
  drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c      |  277 ++
- drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 2367 +++++++++++++++++
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 2368 +++++++++++++++++
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.c          |   89 +-
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.h          |    3 +-
- 7 files changed, 2950 insertions(+), 9 deletions(-)
+ .../sunxi-ng/clk-a733-combo0-control-lab.c    |  222 ++
+ .../clk/sunxi-ng/clk-a733-serdes-ref-lab.c    |   79 +
+ .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  591 ++++
+ 10 files changed, 3886 insertions(+), 9 deletions(-)
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+ create mode 100644 drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c
+ create mode 100644 drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
+ create mode 100644 drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
 
 diff --git a/drivers/clk/sunxi-ng/Kconfig b/drivers/clk/sunxi-ng/Kconfig
-index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..cffa83056934ad107cac4f73783d37c927808d79 100644
+index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..28d7b1d23e89085f6b928a133dbf6052f21445cb 100644
 --- a/drivers/clk/sunxi-ng/Kconfig
 +++ b/drivers/clk/sunxi-ng/Kconfig
 @@ -67,6 +67,16 @@ config SUN55I_A523_R_CCU
@@ -42,11 +48,68 @@ index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..cffa83056934ad107cac4f73783d37c9
  config SUN4I_A10_CCU
  	tristate "Support for the Allwinner A10/A20 CCU"
  	default ARCH_SUNXI
+@@ -128,6 +138,44 @@ config SUN9I_A80_CCU
+ 	default ARCH_SUNXI
+ 	depends on MACH_SUN9I || COMPILE_TEST
+ 
++config SUN60I_A733_COMBO0_CONTROL_LAB
++	bool "Offline A733 combo0 control-field ownership prototype"
++	depends on ARM64 && OF
++	help
++	  Tests saved-field ownership of three shipped combo0 clock-control
++	  words. Platform probe defaults to observation-only preparation and
++	  aborts before child population. No PMA/lane initialization or suspend
++	  support. Default off; not maintained hardware support.
++
++config SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL
++	bool "Enable guarded A733 combo0 control-field write trial"
++	depends on SUN60I_A733_COMBO0_CONTROL_LAB
++	help
++	  Allows the isolated lab provider to change only the three tested
++	  clock-control masks and restore the saved fields on release. No
++	  PMA/lane tables, oscillator changes or reset bypass. Default off.
++	  Requires a guarded trial boot with matching modules and rollback.
++
++config SUN60I_A733_SERDES_REF_LAB
++	bool "Experimental A733 SerDes0 RTC reference gate"
++	depends on ARM64 && OF
++	help
++	  Isolated bit-4 clock gate in the RTC output-control word. Requires
++	  exclusive ownership of that word; does not register a calendar RTC,
++	  change oscillator selection or implement PMA/lane initialization.
++	  Default off; use only with an isolated guarded trial device tree.
++
++config SUN60I_A733_SERDES_USB_BUS_LAB
++	bool "Experimental A733 SerDes USB bus prerequisite"
++	depends on ARM64 && OF && REGULATOR && USB=y && PM
++	help
++	  Laboratory paired USB bus gate provider with explicit regulator,
++	  reset and register-access clock ownership. The ordered native handoff
++	  serializes USB2 reset with root-hub enumeration and requires USB core
++	  built in. No SuperSpeed lane or PMA initialization, DP/PCIe coexistence
++	  or system suspend support. Default off; use only with an isolated
++	  guarded trial device tree.
++
+ config SUN8I_R_CCU
+ 	tristate "Support for Allwinner SoCs' PRCM CCUs"
+ 	default ARCH_SUNXI
 diff --git a/drivers/clk/sunxi-ng/Makefile b/drivers/clk/sunxi-ng/Makefile
-index a1c4087d72417321e431d67e81289508b312448c..9da47aab55c36921f35a1791f95e967dde4e6c7e 100644
+index a1c4087d72417321e431d67e81289508b312448c..83a5ce16dc1da23dae88720ab89c40e2bcb4c29b 100644
 --- a/drivers/clk/sunxi-ng/Makefile
 +++ b/drivers/clk/sunxi-ng/Makefile
-@@ -36,6 +36,8 @@ obj-$(CONFIG_SUN50I_H616_CCU)	+= sun50i-h616-ccu.o
+@@ -23,6 +23,11 @@ sunxi-ccu-y			+= ccu_nkmp.o
+ sunxi-ccu-y			+= ccu_nm.o
+ sunxi-ccu-y			+= ccu_mp.o
+ 
++# Laboratory prerequisite, separate from the maintained CCU implementation.
++obj-$(CONFIG_SUN60I_A733_COMBO0_CONTROL_LAB) += clk-a733-combo0-control-lab.o
++obj-$(CONFIG_SUN60I_A733_SERDES_REF_LAB) += clk-a733-serdes-ref-lab.o
++obj-$(CONFIG_SUN60I_A733_SERDES_USB_BUS_LAB) += clk-a733-serdes-usb-bus.o
++
+ # SoC support
+ obj-$(CONFIG_SUNIV_F1C100S_CCU)	+= suniv-f1c100s-ccu.o
+ obj-$(CONFIG_SUN20I_D1_CCU)	+= sun20i-d1-ccu.o
+@@ -36,6 +41,8 @@ obj-$(CONFIG_SUN50I_H616_CCU)	+= sun50i-h616-ccu.o
  obj-$(CONFIG_SUN55I_A523_CCU)	+= sun55i-a523-ccu.o
  obj-$(CONFIG_SUN55I_A523_MCU_CCU)	+= sun55i-a523-mcu-ccu.o
  obj-$(CONFIG_SUN55I_A523_R_CCU)	+= sun55i-a523-r-ccu.o
@@ -55,7 +118,7 @@ index a1c4087d72417321e431d67e81289508b312448c..9da47aab55c36921f35a1791f95e967d
  obj-$(CONFIG_SUN4I_A10_CCU)	+= sun4i-a10-ccu.o
  obj-$(CONFIG_SUN5I_CCU)		+= sun5i-ccu.o
  obj-$(CONFIG_SUN6I_A31_CCU)	+= sun6i-a31-ccu.o
-@@ -64,6 +66,9 @@ sun50i-h616-ccu-y		+= ccu-sun50i-h616.o
+@@ -64,6 +71,9 @@ sun50i-h616-ccu-y		+= ccu-sun50i-h616.o
  sun55i-a523-ccu-y		+= ccu-sun55i-a523.o
  sun55i-a523-mcu-ccu-y		+= ccu-sun55i-a523-mcu.o
  sun55i-a523-r-ccu-y		+= ccu-sun55i-a523-r.o
@@ -564,10 +627,10 @@ index 0000000000000000000000000000000000000000..48db9417cbfab836951435606f968bc3
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..676a158a307bc3b3878aa132396f857cfabee3e6
+index 0000000000000000000000000000000000000000..c9dc82a712dd392fa2345799aed8b62971fde4bf
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
-@@ -0,0 +1,2367 @@
+@@ -0,0 +1,2368 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * GENERATED FILE - DO NOT EDIT MANUALLY
@@ -1808,7 +1871,8 @@ index 0000000000000000000000000000000000000000..676a158a307bc3b3878aa132396f857c
 +};
 +static SUNXI_CCU_MUX_DATA(usb01_ref_clk, "usb01-ref", usb01_ref_parents, 0x1340, 24, 3, 0);
 +
-+static SUNXI_CCU_MUX_DATA(usb2_u2_ref_clk, "usb2-u2-ref", usb01_ref_parents, 0x1348, 24, 3, 0);
++static SUNXI_CCU_MUX_DATA_WITH_GATE(usb2_u2_ref_clk, "usb2-u2-ref", usb01_ref_parents,
++				    0x1348, 24, 3, BIT(31), 0);
 +
 +static const struct clk_parent_data usb2_suspend_parents[] = {
 +	{ .fw_name = "losc" },
@@ -3109,3 +3173,913 @@ index 9ae821fc2599aeb3e0401ec93f78846ca47077ee..4f4f4cb00f1de7a632ead7d86b4d8374
 +#define CLK_NUMBER		(CLK_HOSC_SERDES1 + 1)
  
  #endif /* _CCU_SUN6I_RTC_H */
+diff --git a/drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c b/drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f63005a61f86c034a1df9ee807ca049da76560da
+--- /dev/null
++++ b/drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c
+@@ -0,0 +1,222 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Offline prototype: three shipped combo0 clock-control fields, not a PHY. */
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm.h>
++#include <linux/slab.h>
++
++#define A733_COMBO0_FIELDS 3
++
++struct a733_combo0_control {
++	struct clk_hw hw;
++	struct device *dev;
++	struct clk_bulk_data prerequisites[3];
++	void __iomem *word[A733_COMBO0_FIELDS];
++	u32 saved[A733_COMBO0_FIELDS];
++	bool prepared;
++	bool restore_failed;
++	bool observe_only;
++	bool require_cold;
++};
++
++static const u32 a733_combo0_masks[A733_COMBO0_FIELDS] = {
++	0x01100001, 0x0000000f, 0x0000000f,
++};
++
++static const u32 a733_combo0_enabled[A733_COMBO0_FIELDS] = {
++	0x01100001, 0, 0,
++};
++
++/* Snapshot/restore only these fields; never apply the vendor disable recipe. */
++static int a733_combo0_restore(struct a733_combo0_control *ctl)
++{
++	u32 value;
++	int i, ret = 0;
++
++	for (i = A733_COMBO0_FIELDS - 1; i >= 0; i--) {
++		value = readl(ctl->word[i]);
++		value = (value & ~a733_combo0_masks[i]) | ctl->saved[i];
++		writel(value, ctl->word[i]);
++		value = readl(ctl->word[i]);
++		if ((value & a733_combo0_masks[i]) != ctl->saved[i])
++			ret = -EIO;
++	}
++
++	return ret;
++}
++
++static int a733_combo0_prepare(struct clk_hw *hw)
++{
++	struct a733_combo0_control *ctl;
++	u32 value;
++	int i, ret;
++
++	ctl = container_of(hw, struct a733_combo0_control, hw);
++	if (ctl->restore_failed)
++		return -EIO;
++
++	ret = clk_bulk_prepare_enable(ARRAY_SIZE(ctl->prerequisites),
++				      ctl->prerequisites);
++	if (ret)
++		return ret;
++
++	/* Save every field before the first write, including partial failures. */
++	for (i = 0; i < A733_COMBO0_FIELDS; i++)
++		ctl->saved[i] = readl(ctl->word[i]) & a733_combo0_masks[i];
++
++	/* Observation is the default; a separate lab build enables write trials. */
++	if (ctl->observe_only) {
++		for (i = 0; i < A733_COMBO0_FIELDS; i++)
++			dev_info(ctl->dev, "A733_COMBO0_OBSERVE word=%d value=%08x mask=%08x\n",
++				 i, readl(ctl->word[i]), a733_combo0_masks[i]);
++		clk_bulk_disable_unprepare(ARRAY_SIZE(ctl->prerequisites),
++					   ctl->prerequisites);
++		return -ECANCELED;
++	}
++
++	/* The guarded board trial must match the preceding read-only capture. */
++	if (ctl->require_cold && (ctl->saved[0] ||
++				  ctl->saved[1] != a733_combo0_masks[1] ||
++				  ctl->saved[2] != a733_combo0_masks[2])) {
++		ret = -EBUSY;
++		goto disable;
++	}
++
++	for (i = 0; i < A733_COMBO0_FIELDS; i++) {
++		value = readl(ctl->word[i]);
++		value = (value & ~a733_combo0_masks[i]) | a733_combo0_enabled[i];
++		writel(value, ctl->word[i]);
++		value = readl(ctl->word[i]);
++		if ((value & a733_combo0_masks[i]) != a733_combo0_enabled[i]) {
++			ret = -EIO;
++			goto restore;
++		}
++	}
++
++	ctl->prepared = true;
++	dev_notice(ctl->dev, "A733_COMBO0_CONTROL prepared=%08x,%08x,%08x\n",
++		   readl(ctl->word[0]), readl(ctl->word[1]), readl(ctl->word[2]));
++	return 0;
++
++restore:
++	if (a733_combo0_restore(ctl)) {
++		ctl->restore_failed = true;
++		dev_err(ctl->dev, "control restoration failed; reset recovery required\n");
++	}
++disable:
++	clk_bulk_disable_unprepare(ARRAY_SIZE(ctl->prerequisites),
++				   ctl->prerequisites);
++	return ret;
++}
++
++static void a733_combo0_unprepare(struct clk_hw *hw)
++{
++	struct a733_combo0_control *ctl;
++
++	ctl = container_of(hw, struct a733_combo0_control, hw);
++	if (a733_combo0_restore(ctl)) {
++		ctl->restore_failed = true;
++		dev_err(ctl->dev, "control restoration failed; reset recovery required\n");
++	} else {
++		dev_notice(ctl->dev, "A733_COMBO0_CONTROL restored=%08x,%08x,%08x\n",
++			   readl(ctl->word[0]), readl(ctl->word[1]), readl(ctl->word[2]));
++	}
++	ctl->prepared = false;
++	clk_bulk_disable_unprepare(ARRAY_SIZE(ctl->prerequisites),
++				   ctl->prerequisites);
++}
++
++static int a733_combo0_is_prepared(struct clk_hw *hw)
++{
++	struct a733_combo0_control *ctl;
++
++	ctl = container_of(hw, struct a733_combo0_control, hw);
++	return ctl->prepared;
++}
++
++static const struct clk_ops a733_combo0_ops = {
++	.prepare = a733_combo0_prepare,
++	.unprepare = a733_combo0_unprepare,
++	.is_prepared = a733_combo0_is_prepared,
++};
++
++static int a733_combo0_probe(struct platform_device *pdev)
++{
++	struct clk_init_data init = {
++		.name = "a733-combo0-control-lab",
++		.ops = &a733_combo0_ops,
++	};
++	struct device *dev = &pdev->dev;
++	struct a733_combo0_control *ctl;
++	struct resource *res;
++	void __iomem *shared;
++	int ret;
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res || res->start != 0x06c01004 || resource_size(res) != 4)
++		return -EINVAL;
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 1);
++	if (!res || res->start != 0x06c06100 || resource_size(res) != 8)
++		return -EINVAL;
++
++	ctl = devm_kzalloc(dev, sizeof(*ctl), GFP_KERNEL);
++	if (!ctl)
++		return -ENOMEM;
++	ctl->dev = dev;
++	ctl->observe_only = !IS_ENABLED(CONFIG_SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL);
++	ctl->require_cold = true;
++	ctl->prerequisites[0].id = "access";
++	ctl->prerequisites[1].id = "config";
++	ctl->prerequisites[2].id = "ref";
++	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(ctl->prerequisites),
++				ctl->prerequisites);
++	if (ret)
++		return dev_err_probe(dev, ret, "missing control prerequisites\n");
++
++	/* Claim only the exact words, not neighboring PHY/PMA resources. */
++	ctl->word[0] = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(ctl->word[0]))
++		return PTR_ERR(ctl->word[0]);
++	shared = devm_platform_ioremap_resource(pdev, 1);
++	if (IS_ERR(shared))
++		return PTR_ERR(shared);
++	ctl->word[1] = shared;
++	ctl->word[2] = shared + 4;
++	ctl->hw.init = &init;
++	ret = devm_clk_hw_register(dev, &ctl->hw);
++	if (ret)
++		return ret;
++
++	return devm_of_clk_add_hw_provider(dev, of_clk_hw_simple_get, &ctl->hw);
++}
++
++static int a733_combo0_suspend(struct device *dev)
++{
++	return -EBUSY;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(a733_combo0_pm, a733_combo0_suspend, NULL);
++
++static const struct of_device_id a733_combo0_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-combo0-control-lab" },
++	{}
++};
++MODULE_DEVICE_TABLE(of, a733_combo0_match);
++
++static struct platform_driver a733_combo0_driver = {
++	.probe = a733_combo0_probe,
++	.driver = {
++		.name = "a733-combo0-control-lab",
++		.of_match_table = a733_combo0_match,
++		.pm = pm_sleep_ptr(&a733_combo0_pm),
++		.suppress_bind_attrs = true,
++	},
++};
++module_platform_driver(a733_combo0_driver);
++
++MODULE_DESCRIPTION("Offline A733 combo0 clock-control ownership prototype");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c b/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9ce17021b
+--- /dev/null
++++ b/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
+@@ -0,0 +1,79 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Isolated RTC output gate; not a complete RTC or SerDes driver. */
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm.h>
++#include <linux/spinlock.h>
++
++static DEFINE_SPINLOCK(a733_serdes_ref_lock);
++static const struct clk_parent_data a733_serdes_ref_parent = {
++	.fw_name = "hosc",
++};
++
++static int a733_serdes_ref_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct resource *res;
++	struct clk_hw *hw;
++	struct clk *hosc;
++	void __iomem *base;
++
++	/* This lab provider owns only the shipped RTC word's SerDes0 gate. */
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res || res->start != 0x0709016c || resource_size(res) != sizeof(u32))
++		return dev_err_probe(dev, -EINVAL, "invalid RTC output gate word\n");
++
++	hosc = devm_clk_get(dev, "hosc");
++	if (IS_ERR(hosc))
++		return dev_err_probe(dev, PTR_ERR(hosc), "missing reference parent\n");
++	if (clk_get_rate(hosc) != 24000000)
++		return dev_err_probe(dev, -EINVAL, "reference parent must report 24 MHz\n");
++
++	/* Resource claiming must fail if a real RTC driver owns this word. */
++	base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(base))
++		return PTR_ERR(base);
++	if (readl(base) & BIT(4))
++		return dev_err_probe(dev, -EBUSY, "inherited reference gate is active\n");
++
++	hw = devm_clk_hw_register_gate_parent_data(dev, "hosc-serdes0-lab",
++						   &a733_serdes_ref_parent,
++						   0, base, 4, 0,
++						   &a733_serdes_ref_lock);
++	if (IS_ERR(hw))
++		return PTR_ERR(hw);
++
++	return devm_of_clk_add_hw_provider(dev, of_clk_hw_simple_get, hw);
++}
++
++static int a733_serdes_ref_suspend(struct device *dev)
++{
++	/* No retention or RTC coexistence contract is established by this lab. */
++	return -EBUSY;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(a733_serdes_ref_pm, a733_serdes_ref_suspend, NULL);
++
++static const struct of_device_id a733_serdes_ref_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-serdes-ref-lab" },
++	{}
++};
++MODULE_DEVICE_TABLE(of, a733_serdes_ref_match);
++
++static struct platform_driver a733_serdes_ref_driver = {
++	.probe = a733_serdes_ref_probe,
++	.driver = {
++		.name = "a733-serdes-ref-lab",
++		.of_match_table = a733_serdes_ref_match,
++		.pm = pm_sleep_ptr(&a733_serdes_ref_pm),
++		.suppress_bind_attrs = true,
++	},
++};
++module_platform_driver(a733_serdes_ref_driver);
++
++MODULE_DESCRIPTION("Isolated A733 SerDes0 RTC reference gate laboratory provider");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..21f550ffcbec9c0ed37f7cd66f6135674c4cca59
+--- /dev/null
++++ b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
+@@ -0,0 +1,591 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Laboratory USB bus prerequisite, not a complete SerDes/PHY driver.
++ * Own resource-0 offset-8 bus bits 16/17, optional release bit 4 and
++ * optional USB2-only PIPE / USB3-only UTMI selectors bits 20/21.
++ * DP, PCIe, suspend and lane/PMA initialization are deliberately unsupported.
++ * No MMIO occurs until a clock consumer prepares this provider.
++ */
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/jiffies.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/notifier.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm.h>
++#include <linux/pm_runtime.h>
++#include <linux/regulator/consumer.h>
++#include <linux/reset.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/usb.h>
++#include <linux/usb/hcd.h>
++#include <linux/workqueue.h>
++
++#define A733_USB_BUS_CTRL	0x8
++#define A733_USB_BUS_MASK	(BIT(16) | BIT(17))
++#define A733_USB2_RELEASE	BIT(4)
++#define A733_USB2_PIPE_SELECT	BIT(20)
++#define A733_USB3_UTMI_SELECT	BIT(21)
++
++struct a733_usb_bus {
++	struct clk_hw hw;
++	struct device *dev;
++	struct device_node *handoff_node;
++	struct device_node *handoff_hosts[4];
++	unsigned int num_handoff_hosts;
++	u32 hosts_bound;
++	bool xhci_bound;
++	struct device *xhci_dev;
++	bool handoff_complete;
++	struct notifier_block handoff_notifier;
++	struct delayed_work handoff_work;
++	/* Serialize CCF prepare/unprepare with the platform-bus notifier. */
++	struct mutex lock;
++	void __iomem *base;
++	struct regulator *supply;
++	struct reset_control *reset;
++	struct clk_bulk_data access_clks[2];
++	int num_access_clks;
++	u32 saved;
++	bool reset_changed;
++	bool prepared;
++	bool enable_gates;
++	bool release_usb2;
++	bool select_usb2_pipe;
++	bool select_usb3_utmi;
++	bool restore_failed;
++};
++
++static u32 a733_usb_bus_owned_mask(struct a733_usb_bus *bus)
++{
++	return A733_USB_BUS_MASK | (bus->release_usb2 ? A733_USB2_RELEASE : 0) |
++		(bus->select_usb2_pipe ? A733_USB2_PIPE_SELECT : 0) |
++		(bus->select_usb3_utmi ? A733_USB3_UTMI_SELECT : 0);
++}
++
++static int a733_usb_bus_restore(struct a733_usb_bus *bus)
++{
++	u32 value = readl(bus->base + A733_USB_BUS_CTRL);
++	u32 mask = a733_usb_bus_owned_mask(bus);
++
++	writel((value & ~mask) | bus->saved, bus->base + A733_USB_BUS_CTRL);
++	value = readl(bus->base + A733_USB_BUS_CTRL);
++	return (value & mask) == bus->saved ? 0 : -EIO;
++}
++
++static int a733_usb_bus_prepare_locked(struct clk_hw *hw)
++{
++	struct a733_usb_bus *bus = container_of(hw, struct a733_usb_bus, hw);
++	u32 value;
++	int ret, status, cleanup;
++
++	if (bus->restore_failed)
++		return dev_err_probe(bus->dev, -EIO,
++				     "prior cleanup failed; reset recovery required\n");
++
++	/* Do not silently use a dummy rail or change a shared rail's voltage. */
++	ret = regulator_get_voltage(bus->supply);
++	if (ret != 1800000)
++		return dev_err_probe(bus->dev, ret < 0 ? ret : -EINVAL,
++				     "SerDes rail must already be 1.8 V\n");
++
++	ret = regulator_enable(bus->supply);
++	if (ret)
++		return ret;
++	ret = clk_bulk_prepare_enable(bus->num_access_clks, bus->access_clks);
++	if (ret)
++		goto disable_supply;
++
++	status = reset_control_status(bus->reset);
++	if (status < 0) {
++		ret = status;
++		goto disable_access;
++	}
++	bus->reset_changed = status != 0;
++	if (bus->reset_changed) {
++		ret = reset_control_deassert(bus->reset);
++		if (ret) {
++			/* A failed write does not establish the resulting reset state. */
++			bus->restore_failed = true;
++			dev_err(bus->dev, "SerDes reset release failed: %d\n", ret);
++			goto disable_access;
++		}
++	}
++
++	value = readl(bus->base + A733_USB_BUS_CTRL);
++	bus->saved = value & a733_usb_bus_owned_mask(bus);
++	if (bus->enable_gates) {
++		/* Route the CCF-owned U2-only PIPE source in this lab variant. */
++		if (bus->select_usb2_pipe)
++			value |= A733_USB2_PIPE_SELECT;
++		if (bus->select_usb3_utmi)
++			value |= A733_USB3_UTMI_SELECT;
++		writel(value | A733_USB_BUS_MASK, bus->base + A733_USB_BUS_CTRL);
++		value = readl(bus->base + A733_USB_BUS_CTRL);
++		/* Shipped combo_usb2_clk_set releases bit 4 after the bus gates. */
++		if (bus->release_usb2 &&
++		    (value & A733_USB_BUS_MASK) == A733_USB_BUS_MASK)
++			writel(value | A733_USB2_RELEASE, bus->base + A733_USB_BUS_CTRL);
++	}
++	value = readl(bus->base + A733_USB_BUS_CTRL);
++	if (bus->enable_gates &&
++	    (value & a733_usb_bus_owned_mask(bus)) != a733_usb_bus_owned_mask(bus)) {
++		ret = -EIO;
++		cleanup = a733_usb_bus_restore(bus);
++		if (cleanup) {
++			bus->restore_failed = true;
++			dev_err(bus->dev, "failed to restore SerDes USB gates: %d\n", cleanup);
++		}
++		if (bus->reset_changed) {
++			cleanup = reset_control_assert(bus->reset);
++			if (cleanup) {
++				bus->restore_failed = true;
++				dev_err(bus->dev,
++					"failed to restore SerDes reset: %d\n", cleanup);
++			}
++		}
++		goto disable_access;
++	}
++	bus->prepared = true;
++	bus->handoff_complete = false;
++	dev_info(bus->dev,
++		 "USB bus prepared: prior=%08x observed=%08x reset-released=%u gates-trial=%u\n",
++		 bus->saved, value, bus->reset_changed, bus->enable_gates);
++	return 0;
++
++disable_access:
++	clk_bulk_disable_unprepare(bus->num_access_clks, bus->access_clks);
++disable_supply:
++	cleanup = regulator_disable(bus->supply);
++	if (cleanup) {
++		bus->restore_failed = true;
++		dev_err(bus->dev, "failed to release SerDes rail vote: %d\n", cleanup);
++	}
++	return ret;
++}
++
++static void a733_usb_bus_unprepare_locked(struct clk_hw *hw)
++{
++	struct a733_usb_bus *bus = container_of(hw, struct a733_usb_bus, hw);
++	int ret;
++
++	if (bus->enable_gates) {
++		ret = a733_usb_bus_restore(bus);
++		if (ret) {
++			bus->restore_failed = true;
++			dev_err(bus->dev, "failed to restore SerDes USB gates: %d\n", ret);
++		}
++	}
++	if (bus->reset_changed) {
++		ret = reset_control_assert(bus->reset);
++		if (ret) {
++			bus->restore_failed = true;
++			dev_err(bus->dev, "failed to restore SerDes reset: %d\n", ret);
++		}
++	}
++	bus->prepared = false;
++	bus->xhci_bound = false;
++	clk_bulk_disable_unprepare(bus->num_access_clks, bus->access_clks);
++	ret = regulator_disable(bus->supply);
++	if (ret) {
++		bus->restore_failed = true;
++		dev_err(bus->dev, "failed to release SerDes rail vote: %d\n", ret);
++	}
++}
++
++static int a733_usb_bus_prepare(struct clk_hw *hw)
++{
++	struct a733_usb_bus *bus = container_of(hw, struct a733_usb_bus, hw);
++	int ret;
++
++	mutex_lock(&bus->lock);
++	ret = a733_usb_bus_prepare_locked(hw);
++	mutex_unlock(&bus->lock);
++	return ret;
++}
++
++static void a733_usb_bus_unprepare(struct clk_hw *hw)
++{
++	struct a733_usb_bus *bus = container_of(hw, struct a733_usb_bus, hw);
++
++	cancel_delayed_work_sync(&bus->handoff_work);
++	mutex_lock(&bus->lock);
++	a733_usb_bus_unprepare_locked(hw);
++	mutex_unlock(&bus->lock);
++}
++
++/*
++ * Lab-only sequencing hook: a bound xHCI has completed its native CMD_RESET.
++ * Both alternate clocks allowed that reset in this cohort, but leaving bit
++ * 21 set prevented USB2 attachment. Return UTMI to the real PHY only after
++ * the named legacy hosts have rebound and completed their shared PHY setup.
++ * Keep the clock votes and PIPE selection; restore inherited fields on exit.
++ * This is not a stable binding or a validated suspend/reset-resume contract.
++ */
++static bool a733_usb_bus_handoff_ready(struct a733_usb_bus *bus)
++{
++	return bus->prepared && !bus->restore_failed && !bus->handoff_complete &&
++		bus->xhci_bound && bus->hosts_bound == BIT(bus->num_handoff_hosts) - 1;
++}
++
++/* Caller holds the state lock and has verified all prerequisites remain held. */
++static int a733_usb_bus_switch_utmi(struct a733_usb_bus *bus)
++{
++	u32 mask = a733_usb_bus_owned_mask(bus);
++	u32 value = readl(bus->base + A733_USB_BUS_CTRL);
++	u32 observed;
++
++	if ((value & mask) != mask) {
++		/* A repeated bind must not manufacture another clock transition. */
++		if ((value & mask) == (mask & ~A733_USB3_UTMI_SELECT))
++			return NOTIFY_DONE;
++		bus->restore_failed = true;
++		dev_err(bus->dev, "UTMI handoff ownership mismatch: %08x\n", value);
++		return NOTIFY_BAD;
++	}
++	writel(value & ~A733_USB3_UTMI_SELECT, bus->base + A733_USB_BUS_CTRL);
++	observed = readl(bus->base + A733_USB_BUS_CTRL);
++	if ((observed & mask) != (mask & ~A733_USB3_UTMI_SELECT)) {
++		/* Preserve other fields while returning the previous UTMI source. */
++		writel(observed | A733_USB3_UTMI_SELECT, bus->base + A733_USB_BUS_CTRL);
++		bus->restore_failed = true;
++		dev_err(bus->dev, "UTMI handoff readback failed: %08x\n", observed);
++		return NOTIFY_BAD;
++	}
++	dev_info(bus->dev, "A733_UTMI_HANDOFF after-native-xhci-bind hosts=%x %08x -> %08x\n",
++		 bus->hosts_bound, value, observed);
++	return NOTIFY_OK;
++}
++
++/*
++ * Reproduce the two short reset assertions verified on the guarded board.
++ * The 20 ms interval is between assertions, with reset released. Preserve
++ * every other field, including the just-restored PHY UTMI source.
++ */
++static int a733_usb_bus_reset_usb2(struct a733_usb_bus *bus)
++{
++	u32 before = readl(bus->base + A733_USB_BUS_CTRL);
++	u32 mask = a733_usb_bus_owned_mask(bus);
++	u32 expected = mask & ~A733_USB3_UTMI_SELECT;
++	u32 value, observed;
++	int i;
++
++	if ((before & mask) != expected)
++		goto failed;
++
++	for (i = 0; i < 4; i++) {
++		value = readl(bus->base + A733_USB_BUS_CTRL);
++		if ((value & mask) != expected)
++			goto restore;
++		value &= ~A733_USB2_RELEASE;
++		if (i & 1)
++			value |= A733_USB2_RELEASE;
++		writel(value, bus->base + A733_USB_BUS_CTRL);
++		observed = readl(bus->base + A733_USB_BUS_CTRL);
++		expected = (expected & ~A733_USB2_RELEASE) |
++			   (value & A733_USB2_RELEASE);
++		if ((observed & mask) != expected)
++			goto restore;
++		if (i == 1)
++			msleep(20);
++	}
++	dev_info(bus->dev, "A733_USB2_RESET kernel-owned pulses=2 interval-ms=20 %08x -> %08x\n",
++		 before, observed);
++	return 0;
++
++restore:
++	/* Restore only reset release, never overwrite another field on failure. */
++	value = readl(bus->base + A733_USB_BUS_CTRL);
++	writel((value & ~A733_USB2_RELEASE) | (before & A733_USB2_RELEASE),
++	       bus->base + A733_USB_BUS_CTRL);
++	observed = readl(bus->base + A733_USB_BUS_CTRL);
++	if ((observed ^ before) & A733_USB2_RELEASE)
++		dev_err(bus->dev, "USB2 reset release restoration failed: %08x\n",
++			observed);
++failed:
++	bus->restore_failed = true;
++	dev_err(bus->dev, "USB2 reset sequence failed; reset recovery required\n");
++	return -EIO;
++}
++
++static void a733_usb_bus_handoff_work(struct work_struct *work)
++{
++	struct a733_usb_bus *bus =
++		container_of(work, struct a733_usb_bus, handoff_work.work);
++	struct usb_device *root, *child;
++	struct usb_hcd *hcd;
++	struct device *xhci;
++	int port;
++
++	mutex_lock(&bus->lock);
++	if (!a733_usb_bus_handoff_ready(bus))
++		goto unlock;
++	xhci = bus->xhci_dev;
++	/*
++	 * Driver removal and hub events can enter CCF with these device locks
++	 * held. Never wait for either lock from this CCF-owned worker: unprepare
++	 * synchronously drains it while holding the CCF prepare lock.
++	 */
++	if (!xhci || !device_trylock(xhci))
++		goto busy;
++	hcd = dev_get_drvdata(xhci);
++	if (!hcd || !hcd->self.root_hub)
++		goto unlock_xhci;
++	root = hcd->self.root_hub;
++	if (root->speed != USB_SPEED_HIGH || !usb_trylock_device(root))
++		goto unlock_xhci;
++	/* Pin active devices without resuming them or entering CCF callbacks. */
++	if (pm_runtime_get_if_active(xhci) <= 0)
++		goto unlock_root;
++	if (pm_runtime_get_if_active(&root->dev) <= 0)
++		goto put_xhci;
++	if (root->state != USB_STATE_CONFIGURED)
++		goto put_root;
++	usb_hub_for_each_child(root, port, child) {
++		dev_err(bus->dev, "native USB child already present; refusing handoff/reset\n");
++		goto put_root;
++	}
++	/*
++	 * hub_event() holds this root-hub lock while enumerating. Keep it across
++	 * handoff and both reset pulses so enumeration cannot race the interval.
++	 */
++	if (a733_usb_bus_switch_utmi(bus) == NOTIFY_OK &&
++	    !a733_usb_bus_reset_usb2(bus))
++		bus->handoff_complete = true;
++put_root:
++	pm_runtime_put(&root->dev);
++put_xhci:
++	pm_runtime_put(xhci);
++unlock_root:
++	usb_unlock_device(root);
++unlock_xhci:
++	device_unlock(xhci);
++	goto unlock;
++busy:
++	dev_err(bus->dev, "native USB device lock busy; no handoff/reset performed\n");
++unlock:
++	mutex_unlock(&bus->lock);
++}
++
++static int a733_usb_bus_handoff(struct notifier_block *nb,
++				unsigned long action, void *data)
++{
++	struct a733_usb_bus *bus =
++		container_of(nb, struct a733_usb_bus, handoff_notifier);
++	struct device *dev = data;
++	unsigned int i;
++	bool relevant = false;
++	bool unbinding = action == BUS_NOTIFY_UNBIND_DRIVER ||
++			 action == BUS_NOTIFY_UNBOUND_DRIVER;
++	int ret = NOTIFY_DONE;
++
++	if (action != BUS_NOTIFY_BOUND_DRIVER && !unbinding)
++		return NOTIFY_DONE;
++
++	mutex_lock(&bus->lock);
++	/* Invalidate readiness before PM callbacks and driver removal begin. */
++	if (dev->parent && dev->parent->of_node == bus->handoff_node &&
++	    (unbinding ||
++	     (dev->driver && !strcmp(dev->driver->name, "xhci-hcd")))) {
++		bus->xhci_bound = action == BUS_NOTIFY_BOUND_DRIVER;
++		if (bus->xhci_bound && !bus->xhci_dev)
++			bus->xhci_dev = get_device(dev);
++		else if (unbinding && bus->xhci_dev == dev) {
++			put_device(bus->xhci_dev);
++			bus->xhci_dev = NULL;
++		}
++		relevant = true;
++	}
++	for (i = 0; i < bus->num_handoff_hosts; i++) {
++		if (dev->of_node != bus->handoff_hosts[i])
++			continue;
++		if (unbinding)
++			bus->hosts_bound &= ~BIT(i);
++		else if (dev->driver &&
++			 (!strcmp(dev->driver->name, "ehci-platform") ||
++			  !strcmp(dev->driver->name, "ohci-platform")))
++			bus->hosts_bound |= BIT(i);
++		relevant = true;
++	}
++	if (relevant && action == BUS_NOTIFY_BOUND_DRIVER &&
++	    a733_usb_bus_handoff_ready(bus)) {
++		if (bus->num_handoff_hosts) {
++			/* Experimental settling interval, not a specified PHY timing. */
++			mod_delayed_work(system_dfl_wq, &bus->handoff_work,
++					 msecs_to_jiffies(100));
++		} else {
++			ret = a733_usb_bus_switch_utmi(bus);
++		}
++	}
++	mutex_unlock(&bus->lock);
++	return ret;
++}
++
++static void a733_usb_bus_unregister_handoff(void *data)
++{
++	struct a733_usb_bus *bus = data;
++
++	bus_unregister_notifier(&platform_bus_type, &bus->handoff_notifier);
++	cancel_delayed_work_sync(&bus->handoff_work);
++	put_device(bus->xhci_dev);
++	bus->xhci_dev = NULL;
++}
++
++static void a733_usb_bus_put_handoff_node(void *data)
++{
++	of_node_put(data);
++}
++
++static int a733_usb_bus_is_prepared(struct clk_hw *hw)
++{
++	struct a733_usb_bus *bus = container_of(hw, struct a733_usb_bus, hw);
++
++	return bus->prepared;
++}
++
++/* This paired bus prerequisite makes no assertion about either bus's rate. */
++static const struct clk_ops a733_usb_bus_ops = {
++	.prepare = a733_usb_bus_prepare,
++	.unprepare = a733_usb_bus_unprepare,
++	.is_prepared = a733_usb_bus_is_prepared,
++};
++
++static int a733_usb_bus_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct clk_init_data init = {};
++	struct a733_usb_bus *bus;
++	struct resource *res;
++	int ret, i;
++
++	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!res || resource_size(res) < A733_USB_BUS_CTRL + sizeof(u32))
++		return dev_err_probe(dev, -EINVAL, "invalid SerDes control window\n");
++
++	if (!of_find_property(dev->of_node, "serdes1v8-supply", NULL))
++		return dev_err_probe(dev, -EINVAL, "explicit SerDes rail required\n");
++
++	bus = devm_kzalloc(dev, sizeof(*bus), GFP_KERNEL);
++	if (!bus)
++		return -ENOMEM;
++	bus->dev = dev;
++	mutex_init(&bus->lock);
++	INIT_DELAYED_WORK(&bus->handoff_work, a733_usb_bus_handoff_work);
++	bus->enable_gates =
++		of_property_read_bool(dev->of_node, "allwinner,enable-usb-bus-gates");
++	bus->release_usb2 =
++		of_property_read_bool(dev->of_node, "allwinner,release-usb2-reset");
++	bus->select_usb2_pipe =
++		of_property_read_bool(dev->of_node, "allwinner,select-usb2-pipe");
++	bus->select_usb3_utmi =
++		of_property_read_bool(dev->of_node, "allwinner,select-usb3-utmi");
++	if ((bus->release_usb2 || bus->select_usb2_pipe || bus->select_usb3_utmi) &&
++	    !bus->enable_gates)
++		return dev_err_probe(dev, -EINVAL, "USB release/selectors require bus gates\n");
++	if (of_property_read_bool(dev->of_node, "allwinner,utmi-handoff-controller")) {
++		if (!bus->select_usb3_utmi || !bus->select_usb2_pipe ||
++		    !bus->release_usb2)
++			return dev_err_probe(dev, -EINVAL,
++					     "UTMI handoff requires both selectors and release\n");
++		bus->handoff_node = of_parse_phandle(dev->of_node,
++						     "allwinner,utmi-handoff-controller", 0);
++		if (!bus->handoff_node)
++			return dev_err_probe(dev, -EINVAL, "invalid UTMI handoff controller\n");
++		ret = devm_add_action_or_reset(dev, a733_usb_bus_put_handoff_node,
++					       bus->handoff_node);
++		if (ret)
++			return ret;
++		/* This builtin provider observes the guarded helper's HCD rebinds. */
++		if (of_property_read_bool(dev->of_node,
++					  "allwinner,utmi-handoff-after-hosts")) {
++			ret = of_count_phandle_with_args(dev->of_node,
++							 "allwinner,utmi-handoff-after-hosts",
++							 NULL);
++			if (ret != ARRAY_SIZE(bus->handoff_hosts))
++				return dev_err_probe(dev, -EINVAL, "four handoff hosts required\n");
++			bus->num_handoff_hosts = ret;
++			for (i = 0; i < bus->num_handoff_hosts; i++) {
++				bus->handoff_hosts[i] =
++					of_parse_phandle(dev->of_node,
++							 "allwinner,utmi-handoff-after-hosts", i);
++				if (!bus->handoff_hosts[i])
++					return -EINVAL;
++				ret = devm_add_action_or_reset(dev,
++							       a733_usb_bus_put_handoff_node,
++							       bus->handoff_hosts[i]);
++				if (ret)
++					return ret;
++			}
++		}
++	} else if (of_property_read_bool(dev->of_node,
++					 "allwinner,utmi-handoff-after-hosts")) {
++		return dev_err_probe(dev, -EINVAL, "handoff hosts require a controller\n");
++	}
++	bus->base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(bus->base))
++		return PTR_ERR(bus->base);
++	bus->supply = devm_regulator_get(dev, "serdes1v8");
++	if (IS_ERR(bus->supply))
++		return dev_err_probe(dev, PTR_ERR(bus->supply), "missing SerDes rail\n");
++	bus->reset = devm_reset_control_get_exclusive(dev, NULL);
++	if (IS_ERR(bus->reset))
++		return dev_err_probe(dev, PTR_ERR(bus->reset), "missing SerDes reset\n");
++	bus->num_access_clks = ARRAY_SIZE(bus->access_clks);
++	bus->access_clks[0].id = "ahb";
++	bus->access_clks[1].id = "mbus";
++	ret = devm_clk_bulk_get(dev, bus->num_access_clks, bus->access_clks);
++	if (ret)
++		return dev_err_probe(dev, ret,
++				     "explicit AHB and MBUS access clocks required\n");
++
++	init.name = devm_kasprintf(dev, GFP_KERNEL, "%s-usb-bus", dev_name(dev));
++	if (!init.name)
++		return -ENOMEM;
++	init.ops = &a733_usb_bus_ops;
++	bus->hw.init = &init;
++	ret = devm_clk_hw_register(dev, &bus->hw);
++	if (ret)
++		return ret;
++	if (bus->handoff_node) {
++		bus->handoff_notifier.notifier_call = a733_usb_bus_handoff;
++		ret = bus_register_notifier(&platform_bus_type, &bus->handoff_notifier);
++		if (ret)
++			return ret;
++		ret = devm_add_action_or_reset(dev, a733_usb_bus_unregister_handoff, bus);
++		if (ret)
++			return ret;
++	}
++	return devm_of_clk_add_hw_provider(dev, of_clk_hw_simple_get, &bus->hw);
++}
++
++static const struct of_device_id a733_usb_bus_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-serdes-usb-bus-lab" },
++	{}
++};
++MODULE_DEVICE_TABLE(of, a733_usb_bus_match);
++
++static int a733_usb_bus_suspend(struct device *dev)
++{
++	/* Retention and shared DP/PCIe state are not validated by this lab driver. */
++	return -EBUSY;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(a733_usb_bus_pm, a733_usb_bus_suspend, NULL);
++
++static struct platform_driver a733_usb_bus_driver = {
++	.probe = a733_usb_bus_probe,
++	.driver = {
++		.name = "a733-serdes-usb-bus-lab",
++		.of_match_table = a733_usb_bus_match,
++		.suppress_bind_attrs = true,
++		.pm = pm_sleep_ptr(&a733_usb_bus_pm),
++	},
++};
++module_platform_driver(a733_usb_bus_driver);
++MODULE_DESCRIPTION("A733 laboratory SerDes USB bus prerequisite");
++MODULE_LICENSE("GPL");

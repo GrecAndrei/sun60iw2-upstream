@@ -1,18 +1,21 @@
-From ed581c5c71d1e990b4a6a16110ab17daa5a690fd Mon Sep 17 00:00:00 2001
+From 2a3eabdb7e24948eb539a7c3e6a61a90a794b3da Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 11 Oct 2026 16:42:07 +0300
-Subject: [PATCH 01/18] dt-bindings: describe A733 clock reset RTC watchdog and
+Date: Thu, 12 Nov 2026 21:57:47 +0200
+Subject: [PATCH 01/19] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration f70a37722736a3ad0025aad3f365cb4e10cfce68.
+Reconstructed boot split of integration 80b54d80424e01140e8c03a1377355c6d1fba3ad.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  .../clock/allwinner,sun60i-a733-ccu.yaml      | 107 +++++++
+ ...winner,sun60i-a733-combo0-control-lab.yaml |  58 ++++
+ .../allwinner,sun60i-a733-serdes-ref-lab.yaml |  44 +++
+ ...winner,sun60i-a733-serdes-usb-bus-lab.yaml | 125 ++++++++
  .../allwinner,sun60i-a733-dwc3-usb2-phy.yaml  |  76 +++++
  .../bindings/rtc/allwinner,sun6i-a31-rtc.yaml |   1 +
- .../usb/allwinner,sun60i-a733-dwc3.yaml       |  54 ++++
+ .../usb/allwinner,sun60i-a733-dwc3.yaml       |  68 ++++
  .../devicetree/bindings/usb/generic-ohci.yaml |   5 +-
  .../watchdog/allwinner,sun4i-a10-wdt.yaml     |   3 +
  include/dt-bindings/clock/sun60i-a733-ccu.h   | 290 ++++++++++++++++++
@@ -22,8 +25,11 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 13 files changed, 762 insertions(+), 1 deletion(-)
+ 16 files changed, 1003 insertions(+), 1 deletion(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
+ create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml
+ create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml
+ create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-usb-bus-lab.yaml
  create mode 100644 Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml
  create mode 100644 Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
  create mode 100644 include/dt-bindings/clock/sun60i-a733-ccu.h
@@ -146,6 +152,251 @@ index 0000000000000000000000000000000000000000..5a831b5c4029abce1df43b7975494b34
 +    };
 +
 +...
+diff --git a/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..677fa82c0b7cafddf13002e45cb761bdbf628caf
+--- /dev/null
++++ b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml
+@@ -0,0 +1,58 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/clock/allwinner,sun60i-a733-combo0-control-lab.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Offline Allwinner A733 combo0 control-field ownership prototype
++
++maintainers:
++  - GrecAndrei <alex092lap@duck.com>
++
++description: |
++  Offline laboratory prototype for three fields touched by the shipped
++  combo0 USB clock helper. The first resource is exactly the four-byte word
++  at 0x06c01004; the second is exactly eight bytes at 0x06c06100. Neighboring
++  PHY, PMA and lane tables are not mapped. The access prerequisite supplies
++  the existing SerDes regulator, access-clock and reset ownership contract.
++  Configuration and reference clocks are acquired separately. Fields are
++  restored to saved values, not to the shipped disable recipe. Electrical
++  gate semantics, readiness and shared DP/PCIe coexistence are unvalidated.
++  Platform probe forces observation-only preparation, which logs the three
++  words after acquiring prerequisites, releases them and returns ECANCELED.
++  There is no DT property that enables writes; the saved-field write path is
++  exercised only by offline tests. It is not a complete PHY driver.
++
++properties:
++  compatible:
++    const: allwinner,sun60i-a733-combo0-control-lab
++
++  reg:
++    items:
++      - description: Combo0 clock-control word at 0x06c01004, size 4
++      - description: Parent clock-control words at 0x06c06100, size 8
++
++  clocks:
++    items:
++      - description: Existing paired SerDes USB bus access prerequisite
++      - description: SerDes configuration clock
++      - description: SerDes0 reference clock
++
++  clock-names:
++    items:
++      - const: access
++      - const: config
++      - const: ref
++
++  "#clock-cells":
++    const: 0
++
++required:
++  - compatible
++  - reg
++  - clocks
++  - clock-names
++  - "#clock-cells"
++
++additionalProperties: false
++...
+diff --git a/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..a5914b5c303999d95f857a8bec241b10b23d90ac
+--- /dev/null
++++ b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml
+@@ -0,0 +1,44 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Isolated Allwinner A733 RTC SerDes0 reference gate laboratory provider
++
++maintainers:
++  - GrecAndrei <alex092lap@duck.com>
++
++description: |
++  Laboratory gate for RTC offset 0x16c bit 4 only. It is not a calendar RTC
++  driver and must not coexist with another owner of the RTC control word.
++  The shipped Image gate object identifies the field. Its frequency is
++  inherited from the board oscillator; no oscillator control, selection,
++  calibration, calendar, PMA or lane registers are programmed here.
++
++properties:
++  compatible:
++    const: allwinner,sun60i-a733-serdes-ref-lab
++
++  reg:
++    maxItems: 1
++
++  clocks:
++    maxItems: 1
++
++  clock-names:
++    items:
++      - const: hosc
++
++  "#clock-cells":
++    const: 0
++
++required:
++  - compatible
++  - reg
++  - clocks
++  - clock-names
++  - "#clock-cells"
++
++additionalProperties: false
++...
+diff --git a/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-usb-bus-lab.yaml b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-usb-bus-lab.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..36f709553f5e91a83db31a584bc5f761749b88c6
+--- /dev/null
++++ b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-usb-bus-lab.yaml
+@@ -0,0 +1,125 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/clock/allwinner,sun60i-a733-serdes-usb-bus-lab.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Allwinner A733 SerDes USB bus prerequisite laboratory
++
++maintainers:
++  - GrecAndrei <alex092lap@duck.com>
++
++description: |
++  Isolated laboratory interface, not a proposed stable upstream binding.
++  The paired prerequisite exposes no frequency and does not initialize
++  PMA, lanes, DP or PCIe. Register-access clocks, the exclusive SerDes reset
++  and the shared 1.8 V supply are owned during CCF preparation. The consumer
++  must prepare this prerequisite before accessing DWC3 identification.
++  The supply voltage is verified, never changed. Simultaneous providers
++  sharing SerDes reset and system suspend are unsupported.
++
++properties:
++  compatible:
++    const: allwinner,sun60i-a733-serdes-usb-bus-lab
++
++  reg:
++    maxItems: 1
++
++  "#clock-cells":
++    const: 0
++
++  clocks:
++    items:
++      - description: SerDes register-access AHB gate
++      - description: SerDes MBUS gate
++
++  clock-names:
++    items:
++      - const: ahb
++      - const: mbus
++
++  resets:
++    maxItems: 1
++
++  serdes1v8-supply:
++    description: Shared SerDes analog supply, inherited voltage must be 1.8 V
++
++  allwinner,enable-usb-bus-gates:
++    type: boolean
++    description: |
++      Enable resource offset 8 bits 16 and 17 after taking prerequisite
++      dependencies. If absent, leave gate bits unchanged for the comparison
++      control. Neither variant may clear inherited gates to manufacture a
++      gate-off state.
++
++  allwinner,release-usb2-reset:
++    type: boolean
++    description: |
++      Laboratory functional trial only. After both bus gates read enabled,
++      set resource offset 8 bit 4 as in the shipped USB PHY init helper.
++      Save and restore this field with the bus fields. This is not a PMA
++      reference-clock or SuperSpeed sequence and requires bus-gate enabling.
++
++  allwinner,select-usb2-pipe:
++    type: boolean
++    description: |
++      High-speed-only alternate-clock experiment. Set resource offset 8
++      bit 20 and restore its inherited value on release. The wrapper must
++      independently hold CLK_USB2_U2_PIPE. No PMA or lane writes are added.
++
++  allwinner,select-usb3-utmi:
++    type: boolean
++    description: |
++      Alternate-clock experiment paired with the USB2-only PIPE trial.
++      Set resource offset 8 bit 21 and restore it on release. The wrapper
++      independently holds CLK_USB2_U3_UTMI. SuperSpeed remains disabled.
++
++  allwinner,utmi-handoff-controller:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description: |
++      Laboratory DWC3 controller whose xHCI child binding triggers a return
++      from the alternate UTMI source to the real USB2 PHY clock. Native xHCI
++      reset runs with both alternate clocks selected. Keep PIPE selected and
++      all prerequisite clock votes held after handing UTMI back. Not a stable
++      upstream interface; suspend and reset-resume remain unsupported.
++
++  allwinner,utmi-handoff-after-hosts:
++    $ref: /schemas/types.yaml#/definitions/phandle-array
++    minItems: 4
++    maxItems: 4
++    items:
++      maxItems: 1
++    description: |
++      Guarded-helper ordering experiment. Observe the four legacy EHCI/OHCI
++      hosts unbind and rebind, and hand off only once all are bound after
++      successful native xHCI binding. A delayed worker applies an experimental
++      nominal 100 ms post-bind settling interval and rechecks readiness.
++      With an active, childless native USB2 root hub it returns UTMI to the
++      PHY and applies two short USB2 reset assertions separated by 20 ms with
++      reset released. The root-hub device lock excludes enumeration across
++      this sequence. Gates and PIPE selection remain held; an existing USB
++      child prevents both handoff and reset. These are experimentally observed
++      intervals, not specified hardware timings. This builtin lab provider
++      must observe these events; it is not a hot-load or suspend interface.
++
++dependencies:
++  allwinner,utmi-handoff-after-hosts: ["allwinner,utmi-handoff-controller"]
++  allwinner,utmi-handoff-controller:
++    - allwinner,select-usb3-utmi
++    - allwinner,select-usb2-pipe
++    - allwinner,release-usb2-reset
++  allwinner,release-usb2-reset: ["allwinner,enable-usb-bus-gates"]
++  allwinner,select-usb2-pipe: ["allwinner,enable-usb-bus-gates"]
++  allwinner,select-usb3-utmi: ["allwinner,enable-usb-bus-gates"]
++
++required:
++  - compatible
++  - reg
++  - "#clock-cells"
++  - clocks
++  - clock-names
++  - resets
++  - serdes1v8-supply
++
++additionalProperties: false
++...
 diff --git a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..914e0c8ee800cc4fbe170cb9181fd289faa98a65
@@ -242,10 +493,10 @@ index 9df5cdb6f63f2b8b9d8841c5acd6e9bbc351a9fb..197a6f67b180a2ec5556f12de56bf5b9
    reg:
 diff --git a/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml b/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7dddf1cf63990dcb4536b1f0c4cfe4c84b03fdc
+index 0000000000000000000000000000000000000000..5ada1bfe1c07b7169932e5b713d9b8b386dafb21
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,68 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -261,6 +512,12 @@ index 0000000000000000000000000000000000000000..f7dddf1cf63990dcb4536b1f0c4cfe4c
 +  The DWC3 controller shares system AHB and MSI-lite bus gates with the
 +  USB2 host subsystem. The simple wrapper owns these gates and the USB2
 +  controller reset. The child owns the controller clocks and PHYs.
++  This isolated laboratory revision can also own a SerDes USB bus
++  prerequisite clock, prepared before the child is populated. A separate
++  high-speed-only trial can additionally vote the existing SerDes configuration
++  and RTC reference clocks. An optional final observation prerequisite logs
++  three combo0 control words and intentionally cancels wrapper preparation
++  before child population. It does not implement PMA/lane sequencing.
 +
 +properties:
 +  compatible:
@@ -275,12 +532,20 @@ index 0000000000000000000000000000000000000000..f7dddf1cf63990dcb4536b1f0c4cfe4c
 +  ranges: true
 +
 +  clocks:
-+    maxItems: 2
++    minItems: 2
++    maxItems: 8
 +
 +  clock-names:
++    minItems: 2
 +    items:
 +      - const: system
 +      - const: msi
++      - const: serdes-usb-bus
++      - const: serdes-config
++      - const: serdes-ref
++      - const: combo0-observe
++      - const: usb2-only-pipe
++      - const: usb3-only-utmi
 +
 +  resets:
 +    maxItems: 1

@@ -13,6 +13,7 @@ boot/0012-nvmem-sunxi-add-A733-SID-support.patch
 boot/0013-thermal-sun8i-add-A733-sensors-and-calibrated-readin.patch
 boot/0014-usb-add-experimental-A733-DWC3-USB2-PHY-and-shared-b.patch
 boot/0015-arm64-dts-add-A733-Orange-Pi-4-Pro-board-and-OPP-dec.patch
-aic8800/0016-wifi-add-separate-AIC8800-SDIO-integration-draft.patch
-aic8800/0017-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch
-integration/0018-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch
+integration/0016-testing-exercise-A733-laboratory-USB-clock-ownership.patch
+aic8800/0017-wifi-add-separate-AIC8800-SDIO-integration-draft.patch
+aic8800/0018-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch
+integration/0019-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch

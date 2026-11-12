@@ -1,0 +1,617 @@
+From 804eeee19d4e15205f6342cdb12c48aa4a5c6a8c Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Thu, 12 Nov 2026 21:57:47 +0200
+Subject: [PATCH 16/19] testing: exercise A733 laboratory USB clock ownership
+ and handoff
+
+Reconstructed integration split of integration 80b54d80424e01140e8c03a1377355c6d1fba3ad.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ tools/testing/a733-combo0-control-lab-test.py | 155 +++++++++
+ tools/testing/a733-combo0-probe-lab-test.py   | 110 ++++++
+ tools/testing/a733-utmi-handoff-test.py       | 315 ++++++++++++++++++
+ 3 files changed, 580 insertions(+)
+ create mode 100755 tools/testing/a733-combo0-control-lab-test.py
+ create mode 100755 tools/testing/a733-combo0-probe-lab-test.py
+ create mode 100755 tools/testing/a733-utmi-handoff-test.py
+
+diff --git a/tools/testing/a733-combo0-control-lab-test.py b/tools/testing/a733-combo0-control-lab-test.py
+new file mode 100755
+index 0000000000000000000000000000000000000000..946c7808ed459a30bb1b8b73c4fcbe1b1f3a4eaf
+--- /dev/null
++++ b/tools/testing/a733-combo0-control-lab-test.py
+@@ -0,0 +1,155 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++"""Actual prototype callbacks with synthetic IO/prerequisite failure injection."""
++from pathlib import Path
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[2]
++source = root / 'drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c'
++text = source.read_text()
++callbacks = text[text.index('#define A733_COMBO0_FIELDS'):text.index('static const struct clk_ops')]
++shim = r'''
++#include <assert.h>
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <errno.h>
++typedef uint32_t u32;
++#define __iomem
++#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
++#define container_of(p,t,m) ((t *)((char *)(p) - offsetof(t,m)))
++struct clk_hw {int unused;};
++struct device {int unused;};
++struct clk_bulk_data {const char *id;};
++static u32 words[3];
++static unsigned reads, writes, drop1, drop2, prepares, disables, logs;
++static unsigned owners[3], baseline[3];
++static int failure;
++#define dev_err(d,...) ((void)(d), (void)++logs)
++#define dev_info(d,...) ((void)(d), (void)++logs)
++#define dev_notice(d,...) ((void)(d))
++static void access_check(void)
++{
++ for (int i=0;i<3;i++) assert(owners[i]>baseline[i]);
++}
++static u32 readl(void *p)
++{
++ access_check(); assert(p>= (void *)words && p<(void *)(words+3));
++ reads++; return *(u32 *)p;
++}
++static void writel(u32 value, void *p)
++{
++ access_check(); assert(p>= (void *)words && p<(void *)(words+3));
++ writes++; if(writes!=drop1 && writes!=drop2) *(u32 *)p=value;
++}
++static int clk_bulk_prepare_enable(unsigned n, struct clk_bulk_data *p)
++{
++ assert(n==3); (void)p; prepares++;
++ for(int i=0;i<3;i++) {
++  if(failure==i+1) {
++   while(i--) owners[i]--;
++   return -EPROTO;
++  }
++  owners[i]++;
++ }
++ return 0;
++}
++static void clk_bulk_disable_unprepare(unsigned n, struct clk_bulk_data *p)
++{
++ assert(n==3); (void)p; disables++;
++ for(int i=2;i>=0;i--) { assert(owners[i]>baseline[i]); owners[i]--; }
++}
++'''
++tests = r'''
++static struct a733_combo0_control ctl;
++static struct device dev;
++static unsigned cases;
++static u32 rng=733;
++static u32 random_word(void) {rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return rng;}
++static void reset(void)
++{
++ ctl=(struct a733_combo0_control){.dev=&dev};
++ for(int i=0;i<3;i++) {ctl.word[i]=&words[i];words[i]=0;baseline[i]=i;owners[i]=baseline[i];}
++ reads=writes=drop1=drop2=prepares=disables=logs=0;failure=0;
++}
++static void balanced(void)
++{
++ assert(!a733_combo0_is_prepared(&ctl.hw));
++ for(int i=0;i<3;i++)assert(owners[i]==baseline[i]);
++}
++int main(void)
++{
++ for(unsigned c=0;c<64;c++) {
++  reset();u32 initial[3];
++  for(int i=0;i<3;i++)initial[i]=words[i]=random_word();
++  assert(a733_combo0_prepare(&ctl.hw)==0);
++  assert(a733_combo0_is_prepared(&ctl.hw));
++  for(int i=0;i<3;i++) {
++   assert(words[i]==((initial[i]&~a733_combo0_masks[i])|a733_combo0_enabled[i]));
++   words[i]^=1U<<31; /* Unowned concurrent field change must survive. */
++  }
++  a733_combo0_unprepare(&ctl.hw);
++  for(int i=0;i<3;i++)assert(words[i]==(initial[i]^(1U<<31)));
++  assert(!ctl.restore_failed && prepares==1 && disables==1);balanced();cases++;
++ }
++ for(int dependency=1;dependency<=3;dependency++) {
++  reset();failure=dependency;
++  assert(a733_combo0_prepare(&ctl.hw)==-EPROTO);
++  assert(reads==0 && writes==0 && disables==0 && !ctl.restore_failed);
++  balanced();cases++;
++ }
++ for(unsigned rejected=1;rejected<=3;rejected++) {
++  reset();words[0]=0;words[1]=words[2]=0xf;drop1=rejected;
++  assert(a733_combo0_prepare(&ctl.hw)==-EIO);
++  assert(words[0]==0 && words[1]==0xf && words[2]==0xf);
++  assert(!ctl.restore_failed);balanced();
++  drop1=0;assert(a733_combo0_prepare(&ctl.hw)==0);
++  a733_combo0_unprepare(&ctl.hw);balanced();cases++;
++ }
++ reset();words[1]=words[2]=0xf;drop1=3;drop2=5;
++ assert(a733_combo0_prepare(&ctl.hw)==-EIO);
++ assert(ctl.restore_failed && logs==1);balanced();
++ unsigned before_reads=reads,before_writes=writes,before_prepares=prepares;
++ assert(a733_combo0_prepare(&ctl.hw)==-EIO);
++ assert(reads==before_reads && writes==before_writes && prepares==before_prepares);cases++;
++ reset();words[1]=words[2]=0xf;
++ assert(a733_combo0_prepare(&ctl.hw)==0);drop1=4;
++ a733_combo0_unprepare(&ctl.hw);
++ assert(ctl.restore_failed && logs==1);balanced();
++ before_reads=reads;before_writes=writes;before_prepares=prepares;
++ assert(a733_combo0_prepare(&ctl.hw)==-EIO);
++ assert(reads==before_reads && writes==before_writes && prepares==before_prepares);cases++;
++ for(int c=0;c<4;c++) {
++  reset();ctl.require_cold=true;words[1]=words[2]=0xf;
++  if(c==0)words[0]=1;
++  if(c==1)words[1]=0;
++  if(c==2)words[2]=0;
++  if(c<3) {
++   assert(a733_combo0_prepare(&ctl.hw)==-EBUSY);
++   assert(writes==0&&disables==1&&!ctl.restore_failed);balanced();
++  } else {
++   assert(a733_combo0_prepare(&ctl.hw)==0);
++   a733_combo0_unprepare(&ctl.hw);balanced();
++   assert(words[0]==0&&words[1]==0xf&&words[2]==0xf);
++  }
++  cases++;
++ }
++ reset();ctl.observe_only=true;ctl.require_cold=true;
++ words[0]=0x12345678;words[1]=0x87654321;words[2]=0xabcdef01;
++ assert(a733_combo0_prepare(&ctl.hw)==-ECANCELED);
++ assert(words[0]==0x12345678&&words[1]==0x87654321&&words[2]==0xabcdef01);
++ assert(writes==0&&logs==3&&prepares==1&&disables==1);
++ assert(!ctl.restore_failed);balanced();cases++;
++ printf("PASS %u actual-C combo0 saved-field, dependency, write-rejection, cleanup and observation cases\n",cases);
++ return 0;
++}
++'''
++with tempfile.TemporaryDirectory(prefix='a733-combo-control-') as directory:
++    tmp = Path(directory)
++    (tmp / 'test.c').write_text(shim + callbacks + tests)
++    subprocess.run(['gcc', '-std=gnu11', '-Wall', '-Wextra', '-Werror',
++                    '-O1', '-fsanitize=address,undefined', '-fno-pie', '-no-pie',
++                    str(tmp / 'test.c'), '-o', str(tmp / 'test')], check=True)
++    subprocess.run([str(tmp / 'test')], check=True)
+diff --git a/tools/testing/a733-combo0-probe-lab-test.py b/tools/testing/a733-combo0-probe-lab-test.py
+new file mode 100755
+index 0000000000000000000000000000000000000000..cbecd6392833b0e07df2fbba449e9bc0eb2be70e
+--- /dev/null
++++ b/tools/testing/a733-combo0-probe-lab-test.py
+@@ -0,0 +1,110 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++"""Actual probe C with host-only resource/registration mocks, no physical IO."""
++from pathlib import Path
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[2]
++s = (root / 'drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c').read_text()
++state = s[s.index('#define A733_COMBO0_FIELDS'):s.index('static const u32')]
++probe = s[s.index('static int a733_combo0_probe('):s.index('static int a733_combo0_suspend(')]
++shim = r'''
++#include <assert.h>
++#include <errno.h>
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++typedef uint32_t u32;
++#define __iomem
++#define IS_ENABLED(x) (!!(x))
++#define GFP_KERNEL 0
++#define IORESOURCE_MEM 0
++#define EPROBE_DEFER 517
++#define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
++#define IS_ERR(p) ((uintptr_t)(p)>=(uintptr_t)-4095)
++#define PTR_ERR(p) ((int)(intptr_t)(p))
++#define ERR_PTR(n) ((void *)(intptr_t)(n))
++#define dev_err_probe(d,e,...) ((void)(d),(e))
++struct clk_ops {int unused;};
++static const struct clk_ops a733_combo0_ops={0};
++struct clk_init_data {const char *name;const struct clk_ops *ops;};
++struct clk_hw {struct clk_init_data *init;};
++struct device {int unused;};
++struct platform_device {struct device dev;};
++struct clk_bulk_data {const char *id;};
++struct resource {unsigned long start,size;};
++static struct resource resources[2];
++static int missing, alloc_error, bulk_error, map_error[2], hw_error, provider_error;
++static unsigned allocations, gets, maps, registrations, exports;
++static void *allocated;
++static u32 words[3];
++static struct resource *platform_get_resource(struct platform_device *p,int kind,int index)
++{(void)p;assert(kind==0 && index>=0 && index<2);return missing==index?NULL:&resources[index];}
++static unsigned long resource_size(struct resource *r){return r->size;}
++static void *devm_kzalloc(struct device *d,size_t size,int gfp)
++{(void)d;assert(gfp==0);allocations++;return alloc_error?NULL:(allocated=calloc(1,size));}
++static int devm_clk_bulk_get(struct device *d,unsigned n,struct clk_bulk_data *p)
++{(void)d;assert(n==3);assert(!strcmp(p[0].id,"access")&&!strcmp(p[1].id,"config")&&!strcmp(p[2].id,"ref"));gets++;return bulk_error;}
++static void *devm_platform_ioremap_resource(struct platform_device *p,int index)
++{(void)p;assert(index>=0&&index<2);maps++;return map_error[index]?ERR_PTR(map_error[index]):&words[index];}
++static int devm_clk_hw_register(struct device *d,struct clk_hw *hw)
++{(void)d;assert(!strcmp(hw->init->name,"a733-combo0-control-lab"));assert(hw->init->ops==&a733_combo0_ops);registrations++;return hw_error;}
++static void *of_clk_hw_simple_get(void *a,void *b){(void)a;return b;}
++static int devm_of_clk_add_hw_provider(struct device *d,void *(*get)(void *,void *),struct clk_hw *hw)
++{(void)d;(void)hw;assert(get==of_clk_hw_simple_get);exports++;return provider_error;}
++'''
++tests = r'''
++int main(void)
++{
++ struct platform_device p={0};unsigned cases=0;
++ for(int c=0;c<13;c++) {
++  missing=-1;alloc_error=bulk_error=map_error[0]=map_error[1]=hw_error=provider_error=0;
++  allocations=gets=maps=registrations=exports=0;allocated=NULL;
++  resources[0]=(struct resource){0x06c01004,4};resources[1]=(struct resource){0x06c06100,8};
++  words[0]=0xdeadbeef;words[1]=0xcafebabe;words[2]=0x12345678;
++  int expected=0;
++  switch(c) {
++   case 1:missing=0;expected=-EINVAL;break;
++   case 2:resources[0].start--;expected=-EINVAL;break;
++   case 3:resources[0].size=8;expected=-EINVAL;break;
++   case 4:missing=1;expected=-EINVAL;break;
++   case 5:resources[1].start--;expected=-EINVAL;break;
++   case 6:resources[1].size=4;expected=-EINVAL;break;
++   case 7:alloc_error=1;expected=-ENOMEM;break;
++   case 8:bulk_error=-EPROBE_DEFER;expected=-EPROBE_DEFER;break;
++   case 9:map_error[0]=-EBUSY;expected=-EBUSY;break;
++   case 10:map_error[1]=-EBUSY;expected=-EBUSY;break;
++   case 11:hw_error=-ENOMEM;expected=-ENOMEM;break;
++   case 12:provider_error=-EIO;expected=-EIO;break;
++  }
++  assert(a733_combo0_probe(&p)==expected);
++  assert(words[0]==0xdeadbeef&&words[1]==0xcafebabe&&words[2]==0x12345678);
++  if(c>=1&&c<=6)assert(!allocations&&!gets&&!maps&&!registrations&&!exports);
++  if(c==7||c==8)assert(!maps&&!registrations&&!exports);
++  if(c==9)assert(maps==1&&!registrations&&!exports);
++  if(c==10)assert(maps==2&&!registrations&&!exports);
++  if(c==11)assert(registrations==1&&!exports);
++  if(c==0) {
++   struct a733_combo0_control *ctl=allocated;
++   assert(registrations==1&&exports==1&&ctl->require_cold);
++   assert(ctl->observe_only==!CONFIG_SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL);
++   assert(ctl->word[0]==&words[0]&&ctl->word[1]==&words[1]&&ctl->word[2]==&words[2]);
++  }
++  free(allocated);cases++;
++ }
++ printf("PASS %u actual-C resource/dependency/registration probe cases; no MMIO\n",cases);
++}
++'''
++with tempfile.TemporaryDirectory(prefix='a733-combo-probe-') as directory:
++    tmp = Path(directory)
++    (tmp / 'test.c').write_text(shim + state + probe + tests)
++    for enabled in (0, 1):
++        subprocess.run(['gcc', '-std=gnu11', '-Wall', '-Wextra', '-Werror',
++                        f'-DCONFIG_SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL={enabled}',
++                        '-O1', '-fsanitize=address,undefined', '-fno-pie', '-no-pie',
++                        str(tmp / 'test.c'), '-o', str(tmp / 'test')], check=True)
++        subprocess.run([str(tmp / 'test')], check=True)
+diff --git a/tools/testing/a733-utmi-handoff-test.py b/tools/testing/a733-utmi-handoff-test.py
+new file mode 100755
+index 0000000000000000000000000000000000000000..643d9382b362e900e45eb423fe755d77567c1e4b
+--- /dev/null
++++ b/tools/testing/a733-utmi-handoff-test.py
+@@ -0,0 +1,315 @@
++#!/usr/bin/env python3
++"""Execute the lab provider C, including bound-child handoff and cleanup faults."""
++from pathlib import Path
++import re
++import subprocess
++import sys
++import tempfile
++
++source = Path(__file__).resolve().parents[2]
++tests = (Path(sys.argv[1]) if len(sys.argv) > 1 else source.parents[2] /
++         'projects/sun60iw2-upstream/scripts/tests/a733-serdes')
++shim = (tests / 'kernel-shim.h').read_text()
++shim = shim.replace('struct device {\n', '''struct device_driver { const char *name; };
++struct device {
++ struct device *parent;
++ struct device_driver *driver;
++ void *driver_data;
++ bool locked, inactive;
++ int votes, refs;
++''')
++shim = shim.replace('NONE = 0,', 'NONE = 0,\n\tHANDOFF_READBACK = BIT(9),')
++shim = shim.replace('mock.reads++;', 'mock.reads++;\n\tif ((mock.fault & HANDOFF_READBACK) && mock.writes == 3)\n\t\treturn mock.reg | BIT(21);')
++shim = shim.replace('static struct {', 'static unsigned fail_write, fail_restore, sleep_count;\nstatic u32 trace[64];\nstatic struct {', 1)
++shim = shim.replace('mock.reads++;', 'mock.reads++;\n if (fail_write && mock.writes == fail_write) { fail_write = 0; return mock.reg ^ BIT(4); }')
++shim = shim.replace('mock.reads++;', 'mock.reads++;\n if (fail_restore && mock.writes == fail_restore) { fail_restore = 0; return mock.reg ^ BIT(4); }')
++shim = shim.replace('mock.reg = value;', 'assert(mock.writes < 64); trace[mock.writes] = value;\n mock.reg = value;')
++shim += '''
++struct work_struct { int unused; };
++struct delayed_work { struct work_struct work; bool pending; void (*fn)(struct work_struct *); };
++#define INIT_DELAYED_WORK(w, f) ((w)->fn = (f))
++static int system_dfl_wq;
++static unsigned msecs_to_jiffies(unsigned n) { return n; }
++static bool mod_delayed_work(int q, struct delayed_work *w, unsigned n) { assert(n == 100); w->pending = true; return true; }
++static bool cancel_delayed_work_sync(struct delayed_work *w) { w->pending = false; return true; }
++static void run_work(struct delayed_work *w) { assert(w->pending && w->fn); w->pending = false; w->fn(&w->work); }
++struct mutex { bool held; };
++static void mutex_init(struct mutex *m) { m->held = false; }
++static void mutex_lock(struct mutex *m) { assert(!m->held); m->held = true; }
++static void mutex_unlock(struct mutex *m) { assert(m->held); m->held = false; }
++struct usb_device {
++ struct device dev;
++ int speed, state;
++ struct usb_device *child;
++};
++struct usb_hcd { struct { struct usb_device *root_hub; } self; };
++#define USB_SPEED_HIGH 3
++#define USB_STATE_CONFIGURED 5
++#define usb_hub_for_each_child(r, p, c) for ((p)=1, (c)=(r)->child; (c); (c)=NULL)
++static struct device *get_device(struct device *d) { d->refs++; return d; }
++static void put_device(struct device *d) { assert(d->refs > 0); d->refs--; }
++static bool device_trylock(struct device *d) { if (d->locked) return false; d->locked=true; return true; }
++static void device_unlock(struct device *d) { assert(d->locked); d->locked=false; }
++static void *dev_get_drvdata(struct device *d) { return d->driver_data; }
++static bool usb_trylock_device(struct usb_device *d) { return device_trylock(&d->dev); }
++static void usb_unlock_device(struct usb_device *d) { device_unlock(&d->dev); }
++static int pm_runtime_get_if_active(struct device *d) { if (d->inactive) return 0; d->votes++; return 1; }
++static void pm_runtime_put(struct device *d) { assert(d->votes > 0); d->votes--; }
++static struct device *active_xhci, *active_root;
++static void msleep(unsigned n) {
++ assert(n == 20 && active_xhci->locked && active_root->locked);
++ assert(active_xhci->votes == 1 && active_root->votes == 1);
++ assert(mock.reg & BIT(4)); sleep_count++;
++}
++struct notifier_block {
++ int (*notifier_call)(struct notifier_block *, unsigned long, void *);
++};
++#define BUS_NOTIFY_BOUND_DRIVER 1
++#define BUS_NOTIFY_UNBOUND_DRIVER 2
++#define BUS_NOTIFY_UNBIND_DRIVER 3
++#define NOTIFY_DONE 0
++#define NOTIFY_OK 1
++#define NOTIFY_BAD 2
++static int platform_bus_type;
++static int bus_register_notifier(void *b, struct notifier_block *n) { return 0; }
++static int bus_unregister_notifier(void *b, struct notifier_block *n) { return 0; }
++static struct device_node *of_parse_phandle(struct device_node *n, const char *p, int i) { return NULL; }
++static int of_count_phandle_with_args(struct device_node *n, const char *p, const char *c) { return 4; }
++static void of_node_put(struct device_node *n) {}
++static int devm_add_action_or_reset(struct device *d, void (*f)(void *), void *p) { return 0; }
++'''
++wrapper = r'''
++#include "custom-shim.h"
++#define main original_main
++#include "ownership-c-test.c"
++#undef main
++int main(void)
++{
++ assert(original_main() == 0);
++ struct device_node target = {}, other = {};
++ struct device parent = { .of_node = &target };
++ struct device_driver driver = { .name = "xhci-hcd" };
++ struct device child = { .parent = &parent, .driver = &driver };
++ struct usb_device root = { .speed = USB_SPEED_HIGH, .state = USB_STATE_CONFIGURED };
++ struct usb_hcd hcd = { .self.root_hub = &root };
++ child.driver_data = &hcd;
++ active_xhci = &child; active_root = &root.dev;
++ unsigned extra = 0;
++ for (unsigned b = 0; b < 32; b++) for (unsigned r = 0; r < 2; r++) {
++  u32 initial = 0x80402000 | ((b&1)?BIT(16):0) | ((b&2)?BIT(17):0) |
++                ((b&4)?BIT(4):0) | ((b&8)?BIT(20):0) | ((b&16)?BIT(21):0);
++  struct a733_usb_bus bus = setup(initial, r, true, NONE);
++  bus.release_usb2 = bus.select_usb2_pipe = bus.select_usb3_utmi = true;
++  bus.handoff_node = &target;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
++  assert(mock.reads == 0 && mock.writes == 0);
++  assert(a733_usb_bus_prepare(&bus.hw) == 0);
++  assert(mock.reg == (initial | a733_usb_bus_owned_mask(&bus)));
++  unsigned reads = mock.reads, writes = mock.writes;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, 99, &child) == NOTIFY_DONE);
++  parent.of_node = &other;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
++  parent.of_node = &target;
++  driver.name = "wrong-driver";
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
++  driver.name = "xhci-hcd";
++  assert(mock.reads == reads && mock.writes == writes);
++  mock.reg ^= BIT(25);
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_OK);
++  assert(mock.reg == (((initial | a733_usb_bus_owned_mask(&bus)) ^ BIT(25)) & ~BIT(21)));
++  assert(bus.prepared && mock.rail_votes == 1 && mock.access_votes == 1);
++  writes = mock.writes;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
++  assert(mock.writes == writes);
++  a733_usb_bus_unprepare(&bus.hw);
++  assert(mock.reg == (initial ^ BIT(25)) && mock.reset == r);
++  assert(!bus.prepared && !bus.restore_failed && !bus.lock.held);
++  assert(mock.rail_votes == 0 && mock.access_votes == 0);
++  reads = mock.reads; writes = mock.writes;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
++  assert(mock.reads == reads && mock.writes == writes);
++  extra++;
++ }
++ for (unsigned fault = 0; fault < 2; fault++) {
++  struct a733_usb_bus bus = setup(0, true, true, NONE);
++  bus.release_usb2 = bus.select_usb2_pipe = bus.select_usb3_utmi = true;
++  bus.handoff_node = &target;
++  assert(a733_usb_bus_prepare(&bus.hw) == 0);
++  if (fault) mock.fault = HANDOFF_READBACK;
++  else mock.reg &= ~BIT(16);
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_BAD);
++  assert(bus.restore_failed && !bus.lock.held);
++  assert(mock.reg & BIT(21));
++  mock.fault = NONE;
++  a733_usb_bus_unprepare(&bus.hw);
++  assert(mock.reg == 0 && mock.rail_votes == 0 && mock.access_votes == 0 && mock.reset);
++  unsigned reads = mock.reads, writes = mock.writes;
++  assert(a733_usb_bus_prepare(&bus.hw) == -EIO);
++  assert(mock.reads == reads && mock.writes == writes);
++ }
++ unsigned ordered = 0;
++ for (unsigned a=0; a<4; a++) for (unsigned b=0; b<4; b++)
++ for (unsigned c=0; c<4; c++) for (unsigned d=0; d<4; d++) {
++  if (a==b || a==c || a==d || b==c || b==d || c==d) continue;
++  for (unsigned at=0; at<5; at++) {
++   struct device_node nodes[4] = {};
++   struct device_driver legacy = { .name = "ehci-platform" };
++   struct device hosts[4] = {};
++   struct a733_usb_bus bus = setup(0, true, true, NONE);
++   bus.release_usb2 = bus.select_usb2_pipe = bus.select_usb3_utmi = true;
++   bus.handoff_node = &target; bus.num_handoff_hosts = 4;
++   INIT_DELAYED_WORK(&bus.handoff_work, a733_usb_bus_handoff_work);
++   for (unsigned i=0; i<4; i++) {
++    bus.handoff_hosts[i] = &nodes[i];
++    hosts[i].of_node = &nodes[i]; hosts[i].driver = &legacy;
++    assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &hosts[i]) == NOTIFY_DONE);
++   }
++   assert(bus.hosts_bound == 15 && !mock.reads && !mock.writes);
++   for (unsigned i=0; i<4; i++)
++    assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_UNBOUND_DRIVER, &hosts[i]) == NOTIFY_DONE);
++   assert(bus.hosts_bound == 0);
++   assert(a733_usb_bus_prepare(&bus.hw) == 0);
++   unsigned before = mock.writes, order[4] = {a,b,c,d}, next=0;
++   for (unsigned pos=0; pos<5; pos++) {
++    struct device *event = pos==at ? &child : &hosts[order[next++]];
++    int result = a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, event);
++    assert(result == NOTIFY_DONE);
++    assert(mock.writes == before);
++    assert(bus.handoff_work.pending == (pos==4));
++   }
++   assert((mock.reg & BIT(21)) && bus.hosts_bound == 15 && bus.xhci_bound);
++   /* Losing readiness before the worker runs must prevent all MMIO. */
++   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_UNBOUND_DRIVER, &hosts[0]) == NOTIFY_DONE);
++   unsigned reads = mock.reads;
++   run_work(&bus.handoff_work);
++   assert(mock.writes == before && mock.reads == reads && (mock.reg & BIT(21)));
++   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &hosts[0]) == NOTIFY_DONE);
++   run_work(&bus.handoff_work);
++   assert(mock.writes == before+5 && !(mock.reg & BIT(21)));
++   assert(bus.handoff_complete && !bus.lock.held);
++   assert(!child.locked && !root.dev.locked && !child.votes && !root.dev.votes);
++   for (unsigned j=0; j<4; j++)
++    assert(trace[before+1+j] == ((trace[before] & ~BIT(4)) | ((j&1)?BIT(4):0)));
++   unsigned writes = mock.writes;
++   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_UNBOUND_DRIVER, &hosts[0]) == NOTIFY_DONE);
++   assert(bus.hosts_bound == 14 && mock.writes == writes);
++   legacy.name = "wrong-driver";
++   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &hosts[0]) == NOTIFY_DONE);
++   assert(bus.hosts_bound == 14 && mock.writes == writes);
++   legacy.name = "ohci-platform";
++   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &hosts[0]) == NOTIFY_DONE);
++   assert(bus.hosts_bound == 15 && mock.writes == writes);
++   a733_usb_bus_unprepare(&bus.hw);
++   assert(mock.reg == 0 && !bus.xhci_bound && !bus.prepared && !bus.handoff_work.pending);
++   assert(!mock.rail_votes && !mock.access_votes && mock.reset);
++   ordered++;
++  }
++ }
++ unsigned removing = 0;
++ for (unsigned bits=0; bits<32; bits++) for (unsigned reset=0; reset<2; reset++)
++ for (unsigned which=0; which<5; which++) for (unsigned late=0; late<2; late++) {
++  u32 initial = 0x80402000 | ((bits&1)?BIT(16):0) | ((bits&2)?BIT(17):0) |
++                ((bits&4)?BIT(4):0) | ((bits&8)?BIT(20):0) | ((bits&16)?BIT(21):0);
++  struct device_node nodes[4] = {};
++  struct device_driver legacy = { .name = "ehci-platform" };
++  struct device_driver wrong = { .name = "wrong-driver" };
++  struct device hosts[4] = {};
++  struct a733_usb_bus bus = setup(initial, reset, true, NONE);
++  bus.release_usb2 = bus.select_usb2_pipe = bus.select_usb3_utmi = true;
++  bus.handoff_node = &target; bus.num_handoff_hosts = 4;
++  INIT_DELAYED_WORK(&bus.handoff_work, a733_usb_bus_handoff_work);
++  assert(a733_usb_bus_prepare(&bus.hw) == 0);
++  for (unsigned i=0; i<4; i++) {
++   bus.handoff_hosts[i] = &nodes[i];
++   hosts[i].of_node = &nodes[i]; hosts[i].driver = &legacy;
++   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &hosts[i]) == NOTIFY_DONE);
++  }
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
++  assert(bus.handoff_work.pending && a733_usb_bus_handoff_ready(&bus));
++  struct device *removed = which==4 ? &child : &hosts[which];
++  struct device_driver *original_driver = removed->driver;
++  unsigned reads = mock.reads, writes = mock.writes;
++  mock.reg ^= BIT(25); /* An unrelated owner must survive removal and restore. */
++  /* dd.c issues UNBIND before PM callbacks and device_remove, UNBOUND after. */
++  if (late) removed->driver = NULL;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier,
++         late ? BUS_NOTIFY_UNBOUND_DRIVER : BUS_NOTIFY_UNBIND_DRIVER, removed) == NOTIFY_DONE);
++  assert(!a733_usb_bus_handoff_ready(&bus) && bus.prepared);
++  /* Model a queued worker running inside the driver's remove callback. */
++  run_work(&bus.handoff_work);
++  assert(mock.reads == reads && mock.writes == writes && (mock.reg & BIT(21)));
++  removed->driver = NULL;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_UNBOUND_DRIVER, removed) == NOTIFY_DONE);
++  removed->driver = &wrong;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, removed) == NOTIFY_DONE);
++  assert(!bus.handoff_work.pending && !a733_usb_bus_handoff_ready(&bus));
++  removed->driver = original_driver;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, removed) == NOTIFY_DONE);
++  assert(bus.handoff_work.pending);
++  run_work(&bus.handoff_work);
++  assert(mock.writes == writes+5 && !(mock.reg & BIT(21)));
++  writes = mock.writes;
++  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_UNBIND_DRIVER, removed) == NOTIFY_DONE);
++  assert(!a733_usb_bus_handoff_ready(&bus) && mock.writes == writes);
++  a733_usb_bus_unprepare(&bus.hw);
++  assert(mock.reg == (initial ^ BIT(25)) && mock.reset == reset);
++  assert(!mock.rail_votes && !mock.access_votes && !bus.handoff_work.pending);
++  removing++;
++ }
++ /* Busy/inactive/nonempty roots must be left untouched; failures poison retry. */
++ for (unsigned scenario=0; scenario<12; scenario++) {
++  struct a733_usb_bus bus = setup(BIT(25), true, true, NONE);
++  bus.release_usb2 = bus.select_usb2_pipe = bus.select_usb3_utmi = true;
++  bus.handoff_node = &target; bus.num_handoff_hosts = 4;
++  bus.hosts_bound = 15; bus.xhci_bound = true; bus.xhci_dev = &child;
++  INIT_DELAYED_WORK(&bus.handoff_work, a733_usb_bus_handoff_work);
++  assert(a733_usb_bus_prepare(&bus.hw) == 0);
++  bus.xhci_bound = true;
++  unsigned before = mock.writes, sleeps = sleep_count;
++  if (scenario==0) child.locked = true;
++  if (scenario==1) root.dev.locked = true;
++  if (scenario==2) child.inactive = true;
++  if (scenario==3) root.dev.inactive = true;
++  if (scenario==4) root.child = &root;
++  if (scenario==5) root.state = 0;
++  if (scenario>=7) fail_write = before+2+(scenario-7);
++  if (scenario==11) { fail_write = before+2; fail_restore = before+3; }
++  bus.handoff_work.pending = true;
++  run_work(&bus.handoff_work);
++  assert(!bus.lock.held && !child.votes && !root.dev.votes);
++  if (scenario<6) {
++   assert(mock.writes == before && sleep_count == sleeps);
++   assert(!bus.handoff_complete && !bus.restore_failed);
++  } else if (scenario==6) {
++   assert(bus.handoff_complete && sleep_count == sleeps+1);
++   assert(mock.writes == before+5);
++  } else {
++   assert(bus.restore_failed && !bus.handoff_complete && (mock.reg & BIT(4)));
++   assert(mock.warnings == (scenario==11 ? 2 : 1));
++   unsigned writes = mock.writes;
++   bus.handoff_work.pending = true; run_work(&bus.handoff_work);
++   assert(mock.writes == writes && !bus.lock.held);
++  }
++  child.locked = root.dev.locked = child.inactive = root.dev.inactive = false;
++  root.child = NULL; root.state = USB_STATE_CONFIGURED;
++  a733_usb_bus_unprepare(&bus.hw);
++  assert(mock.reg == BIT(25) && !mock.rail_votes && !mock.access_votes);
++ }
++ puts("PASS active empty-root exclusion, locked pulse timing, four reset readback failures and failed restoration");
++ printf("PASS %u pre-remove/post-remove readiness windows and safe rebinds\n", removing);
++ printf("PASS %u automatic handoff/restore lifetimes plus filtering, idempotence and poisoned-retry checks\n", extra);
++ printf("PASS %u legacy/xHCI binding orders, no handoff before all five controllers are bound\n", ordered);
++ return 0;
++}
++'''
++with tempfile.TemporaryDirectory(prefix='a733-handoff-') as tmp:
++    work = Path(tmp)
++    (work / 'custom-shim.h').write_text(shim)
++    (work / 'driver.h').write_text(re.sub(r'^#include <.*>\n', '', (source / 'drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c').read_text(), flags=re.M))
++    (work / 'handoff-test.c').write_text(wrapper)
++    subprocess.run(['gcc', '-std=gnu11', '-g', '-O1', '-fsanitize=address,undefined',
++                    '-fno-omit-frame-pointer', '-fno-pie', '-no-pie',
++                    '-DA733_STRICT_PROBE', '-DA733_HARDENED',
++                    '-DA733_DRIVER_SOURCE="' + str(work / 'driver.h') + '"',
++                    '-I' + str(tests), str(work / 'handoff-test.c'), '-o', str(work / 'test')], check=True)
++    subprocess.run([str(work / 'test')], check=True)

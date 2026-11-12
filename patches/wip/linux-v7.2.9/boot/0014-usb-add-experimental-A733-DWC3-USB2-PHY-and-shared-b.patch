@@ -1,10 +1,10 @@
-From 6b0a16894fe0b4f86c7ccdd0df659c8cf42092cb Mon Sep 17 00:00:00 2001
+From d2e9a477c5128e8911448c0c76a9eb5addcff100 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 11 Oct 2026 16:42:07 +0300
-Subject: [PATCH 14/18] usb: add experimental A733 DWC3 USB2 PHY and shared-bus
+Date: Thu, 12 Nov 2026 21:57:47 +0200
+Subject: [PATCH 14/19] usb: add experimental A733 DWC3 USB2 PHY and shared-bus
  wrapper
 
-Reconstructed boot split of integration f70a37722736a3ad0025aad3f365cb4e10cfce68.
+Reconstructed boot split of integration 80b54d80424e01140e8c03a1377355c6d1fba3ad.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -14,8 +14,9 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/phy/allwinner/Makefile                |   2 +
  drivers/phy/allwinner/Makefile.a733           |   2 +
  .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 162 ++++++++++++++++++
+ drivers/usb/dwc3/core.c                       |  23 +++
  drivers/usb/dwc3/dwc3-of-simple.c             |   1 +
- 6 files changed, 182 insertions(+)
+ 7 files changed, 205 insertions(+)
  create mode 100644 drivers/phy/allwinner/Kconfig.a733
  create mode 100644 drivers/phy/allwinner/Makefile.a733
  create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
@@ -235,6 +236,40 @@ index 0000000000000000000000000000000000000000..6a9d050705a1adc0301ddcf470b95757
 +
 +MODULE_DESCRIPTION("Experimental Allwinner A733 DWC3 USB2 PHY");
 +MODULE_LICENSE("GPL");
+diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
+index ceb49f2f8004188ca30008ae5b7596226485052d..f8d040a83f6c919eb01258ecf1d3dd9005fe85a1 100644
+--- a/drivers/usb/dwc3/core.c
++++ b/drivers/usb/dwc3/core.c
+@@ -332,6 +332,29 @@ int dwc3_core_soft_reset(struct dwc3 *dwc)
+ 	if (dwc->current_dr_role == DWC3_GCTL_PRTCAP_HOST)
+ 		return 0;
+ 
++	/* Opt-in A733 USB2 fixture: reset the PHYs before the host-only path. */
++	if (IS_ENABLED(CONFIG_SUN60I_A733_SERDES_USB_BUS_LAB) &&
++	    dwc->dr_mode == USB_DR_MODE_HOST &&
++	    dwc->maximum_speed == USB_SPEED_HIGH && dwc->dev->of_node &&
++	    of_device_is_compatible(dwc->dev->of_node->parent,
++				    "allwinner,sun60i-a733-dwc3")) {
++		reg = dwc3_readl(dwc, DWC3_GUSB3PIPECTL(0));
++		dwc3_writel(dwc, DWC3_GUSB3PIPECTL(0),
++			    reg | DWC3_GUSB3PIPECTL_PHYSOFTRST);
++		reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(0));
++		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(0),
++			    reg | DWC3_GUSB2PHYCFG_PHYSOFTRST);
++		usleep_range(1000, 2000);
++		reg = dwc3_readl(dwc, DWC3_GUSB3PIPECTL(0));
++		dwc3_writel(dwc, DWC3_GUSB3PIPECTL(0),
++			    reg & ~DWC3_GUSB3PIPECTL_PHYSOFTRST);
++		reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(0));
++		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(0),
++			    reg & ~DWC3_GUSB2PHYCFG_PHYSOFTRST);
++		msleep(50);
++		return 0;
++	}
++
+ 	reg = dwc3_readl(dwc, DWC3_DCTL);
+ 	reg |= DWC3_DCTL_CSFTRST;
+ 	reg &= ~DWC3_DCTL_RUN_STOP;
 diff --git a/drivers/usb/dwc3/dwc3-of-simple.c b/drivers/usb/dwc3/dwc3-of-simple.c
 index c116143335d9f97086c7cfdc3b26b738858fdc27..c1a490b997380d1dd4bfab10ab65614cdea98a28 100644
 --- a/drivers/usb/dwc3/dwc3-of-simple.c

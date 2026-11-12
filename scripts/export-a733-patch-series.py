@@ -36,8 +36,10 @@ GROUPS = [
     ("boot", "nvmem: sunxi: add A733 SID support", ["drivers/nvmem/"]),
     ("boot", "thermal: sun8i: add A733 sensors and calibrated readiness handling", ["drivers/thermal/"]),
     ("boot", "usb: add experimental A733 DWC3 USB2 PHY and shared-bus wrapper", [
-        "drivers/phy/allwinner/", "drivers/usb/dwc3/dwc3-of-simple.c"]),
+        "drivers/phy/allwinner/", "drivers/usb/dwc3/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
+    ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [
+        "tools/testing/a733-"]),
     ("aic8800", "wifi: add separate AIC8800 SDIO integration draft", ["drivers/net/wireless/"]),
     ("aic8800", "bluetooth: add separate AIC8800 serdev integration draft", ["drivers/bluetooth/"]),
     ("integration", "arm64: configs: add A733 development boot and Wi-Fi configurations", ["arch/arm64/configs/"]),

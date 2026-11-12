@@ -127,6 +127,49 @@ change frequency. Do not stress the CPUs or switch governors until two valid
 cpufreq policies, calibrated plausible temperatures, and regulator readings have
 been captured. Static checks do not establish safe DVFS transitions or power-off.
 
+### Opt-in native USB2 kernel fixture
+
+The integration kernel contains `sun60i-a733-orangepi-4-pro-usb2-trial.dts`.
+The normal board DTS remains unchanged. Enable the four default-off options
+`SUN60I_A733_SERDES_USB_BUS_LAB`, `SUN60I_A733_SERDES_REF_LAB`,
+`SUN60I_A733_COMBO0_CONTROL_LAB` and
+`SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL` only in a guarded trial build;
+USB core and runtime PM must be built in. Use the trial DTB, not the normal
+board DTB, with the exact Image and all matching modules.
+
+The startup transaction requires native xHCI bound, all four named legacy
+hosts rebound after their shared-PHY setup, and an active USB2 root hub with
+no enumerated children. The guarded coordinator keeps that root awake before
+the final legacy bind. The provider does not resume a suspended root or wait
+for busy device locks: either case safely skips the transaction. This is not
+an unattended-boot or suspend/resume contract.
+
+Under nonblocking xHCI/root-hub device locks, the kernel hands UTMI back to
+the real PHY, then asserts/releases USB2 reset twice with 20 ms **released**
+between assertions. Enumeration is excluded across the complete transaction.
+Only the reset-release field changes during the pulses; readback errors latch
+failure, restore that field and verify its restoration. There is no userspace
+MMIO reset helper in the integration. A physically attached but not enumerated
+device is the intended startup target; already-enumerated children are refused.
+
+Run the actual-C ownership harness from the integration tree with the maintained
+shim directory as its argument:
+
+```bash
+python3 tools/testing/a733-utmi-handoff-test.py \
+  ../../projects/sun60iw2-upstream/scripts/tests/a733-serdes
+python3 tools/testing/a733-combo0-control-lab-test.py
+python3 tools/testing/a733-combo0-probe-lab-test.py
+```
+
+Retain UART and the normal/rollback boot set throughout. Quiesce the four
+legacy hosts before removing the native wrapper, verify restored fields and
+zero functional clock votes, restore the hosts, then reboot through rollback
+and normal health verification. SuperSpeed/PMA initialization, DP/PCIe
+coexistence, suspend, hot replacement and repeated-boot reliability remain
+outside this fixture's validated scope. Exact results are in the
+[reset-isolation record](../archive/2026-11-12-usb-reset-isolation.md).
+
 ### Development watchdog tests
 
 With the exact watchdog-enabled Image/DTB and matching modules validated, use

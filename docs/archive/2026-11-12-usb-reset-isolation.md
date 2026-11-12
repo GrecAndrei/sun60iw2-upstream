@@ -212,3 +212,165 @@ The next integration question is where to perform the reset sequence under
 kernel ownership after the existing handoff, without racing xHCI enumeration
 or disturbing connected devices. This manual experiment does not establish
 that inserting it at an arbitrary probe point is safe.
+
+## Kernel-owned reset and maintained integration
+
+The first automatic kernel trial used the experimental tree at `b339575a3`
+plus the subsequently committed changes `8a1f12a71` (reset-only diagnostic)
+and `ac65da93a` (kernel-owned reset). Its sealed, intentionally dirty release
+was `7.2.9-a733-reset-owned-20261112-00043-gb339575a3f3d-dirty`;
+full vermagic adds `SMP preempt mod_unload aarch64`. Bundle:
+`artifacts/builds/a733-reset-owned-20261112/`.
+
+| Payload | SHA-256 |
+| --- | --- |
+| Image | `df76426a34998a00af46a11e0b5f2699277d67aa621df67a72e323107cd48635` |
+| Ordered trial DTB | `72f8fbf4e19d36a7fadb6d6f2f85484e9449e9e515ec27f355d81fed7eb75803` |
+| Build metadata | `b2e25f41bfc6912fce88e5e2dd532e438a7d8bb475c5a000ada952886015e0d4` |
+
+Boot `95a70aa0-4b0d-4a44-923c-22c540a29224` completed the automatic handoff
+at 103.693668 s and kernel reset at 103.725626 s, followed by native xHCI
+enumeration at 103.985617 s. The guarded coordinator kept the native USB2
+root awake before the last legacy bind, but performed **no register writes**.
+No separate userspace pulse or UTMI cycle ran. The same `090c:1000` stick
+enumerated at 480 Mbit/s.
+
+| Direct read | Bytes | Seconds | MiB/s |
+| --- | ---: | ---: | ---: |
+| 1 | 67108864 | 4.169 | 15.350 |
+| 2 | 67108864 | 4.299 | 14.888 |
+
+Both read digests matched
+`06065c51d75c3bbaed9ae8f96cd199f6e11f1af22d2f2bdb52c0a74460df7d64`;
+there were no new kernel messages during reads. The known xHCI slot-default-state
+diagnostic remained during enumeration. All 19 modules passed full-vermagic
+and copied-hash verification.
+
+Two coordinator/package issues were repaired before completing this trial:
+the module package initially inserted an extra `kernel/` directory not present
+in the installer's ordered paths, and the read verifier initially waited for
+the USB product node but not the asynchronously appearing SCSI disk. Neither
+failure required changing the running kernel or rerunning the reset sequence.
+The final verifier waits for the native block node before checking its identity,
+unmounted/no-swap state and software read-only status.
+
+Controlled teardown restored the clock fields and zeroed functional votes;
+all four legacy hosts were restored. Rollback boot
+`514c8f93-9d36-4744-9979-a6d70769bcb7` passed the recovery verifier.
+Subsequent normal boot `9d935d69-078c-4eb8-8df5-be1a80783ed2` passed resume
+preflight with unchanged normal, rollback and preserved 7.1.3 payload hashes.
+Logs use `artifacts/logs/a733-reset-owned-*-20261112.log`; helpers are in
+`artifacts/tmp/a733-reset-owned-helpers-20261112/`.
+
+### Source boundary and lifecycle contract
+
+The maintained kernel integration is separate from the 33-commit experimental
+history. Commit `c5ca62431` imports only the required clock providers/bindings,
+the generated USB2 reference gate, opt-in host PHY-reset path, one flattened
+`sun60i-a733-orangepi-4-pro-usb2-trial.dts`, and actual-C regression harnesses.
+The normal board DTS is unchanged. It does not import experimental xHCI/core
+register snapshots, the eight historical trial variants, or userspace MMIO tools.
+Commit `80b54d80424e01140e8c03a1377355c6d1fba3ad` additionally verifies
+reset-release restoration after an injected readback failure.
+
+The worker takes nonblocking xHCI and USB2 root-hub device locks, requires an
+active configured root with no enumerated children, and pins active runtime-PM
+usage without resume callbacks. The root lock excludes hub-event enumeration
+across UTMI handoff and both pulses. Trylocks avoid waiting for removal paths
+that may hold device locks while entering CCF; unprepare drains work before
+taking the provider mutex. Successful handoff is once per prepare; errors latch
+failure and refuse retry. Missing readiness, inactive PM or busy device locks
+skip safely. A physically attached but not yet enumerated device is intended;
+already-enumerated children are not reset.
+
+Read-only lifecycle review found no root-lock/CCF deadlock blocker. It identified
+active-root PM, immediate post-handoff timing and restoration readback as risks:
+the guarded coordinator supplies the active-root prerequisite; the automatic
+trial above directly tests immediate sequencing; the maintained follow-up
+verifies and reports reset-release restoration failure. There is no claim of
+unattended startup, repeated-boot reliability, hot replacement, suspend/resume,
+SuperSpeed/PMA initialization or DP/PCIe coexistence.
+
+Host verification passed: 56 ownership/probe cases, 64 handoff/restore lifetimes,
+120 binding orders, 640 pre/post-remove windows, busy/inactive/nonempty-root
+exclusion, exact pulse trace and locked 20 ms released interval, all four reset
+readback failures and failed restoration, under ASan/UBSan. Combo0 tests passed
+77 ownership cases and 13 probe cases in each write-mode configuration.
+Image/modules/DTBs built successfully from the maintained kernel.
+
+### Maintained-tree guarded hardware proof
+
+The second guarded trial used the exact maintained tip
+`80b54d80424e01140e8c03a1377355c6d1fba3ad`, sealed under
+`artifacts/builds/a733-usb2-integrated-r2-20261112/`:
+
+- Release: `7.2.9-a733-usb2-integrated-20261112-00012-g80b54d80424e`.
+- Image SHA-256: `bb840e33e9a2a1392afabdccc2269ef38e0533f3ac4c076309ef3458749fa55f`.
+- Trial DTB SHA-256: `72f8fbf4e19d36a7fadb6d6f2f85484e9449e9e515ec27f355d81fed7eb75803`.
+- Build-set metadata SHA-256: `173cf49c5134cde7a1a594d0ff50e7cc5b31e9cc7e9149e430fc3b8839bf8dc1`.
+- Boot ID: `d5a36f75-c359-4bc0-bfe8-70201ac7f54b`.
+
+The snapshot checker validated embedded configuration and all 19 matching
+modules, including full vermagic. The trial DTB is byte-identical to the
+ordered experimental fixture; the source is now one standalone opt-in DTS.
+The installer receives that trial DTB under its canonical payload filename;
+this does not modify the normal board DTS.
+
+UART recorded automatic UTMI handoff at 103.438440 s, the kernel-owned reset
+sequence at 103.470428 s, and native xHCI high-speed enumeration at 103.730411 s.
+No userspace MMIO writes were used. The same `090c:1000` storage device
+enumerated at 480 Mb/s under native xHCI. Two unmounted, software-read-only
+64 MiB direct reads passed:
+
+| Attempt | Seconds | MiB/s | SHA-256 |
+| --- | --- | --- | --- |
+| 1 | 4.268 | 14.997 | `06065c51d75c3bbaed9ae8f96cd199f6e11f1af22d2f2bdb52c0a74460df7d64` |
+| 2 | 4.169 | 15.350 | `06065c51d75c3bbaed9ae8f96cd199f6e11f1af22d2f2bdb52c0a74460df7d64` |
+
+There were no new kernel messages during the reads. The existing xHCI
+“Can't reset device (slot ID 1) in default state” message still occurred during
+initial enumeration; successful reads do not establish that this is harmless
+for other devices or repeated boots.
+
+The 19-patch maintained WIP export replays from signed `v7.2.9` base
+`5fce161649b4d779d1b76d9fcd52dc77779774b8` to this exact tip and tree
+`325ed81717da3a0aa5f9b41c542969c4e2906336`.
+`check-a733-patch-series.py` passed exact-tree verification; an inherited
+blank-at-EOF warning remains. This is not an active submission series.
+Repository layout and all 55 factory checks passed.
+
+Trial logs:
+
+- `artifacts/logs/a733-usb2-integrated-stage-20261112.log`
+- `artifacts/logs/a733-usb2-integrated-functional-20261112.log`
+- `artifacts/logs/a733-usb2-integrated-series-check-20261112.log`
+
+Teardown verified zero prepare/enable votes for all five functional clocks,
+restored all four legacy HCDs, and rebooted without promotion. The next-reset
+guard returned to the preserved host0 rollback payload on boot
+`697bec6e-30d3-4db0-a5a1-9bcbc723c45c`. Recovery checks passed the designated
+root UUID, preserved payload/module hashes, full vermagic for 13 baseline
+modules, cleared pending/raw guard state, and active 16 s hardware watchdog
+with PID1's 15 s servicing policy. Temperatures were 48.1–49.4 °C.
+Recovery evidence:
+
+- `artifacts/logs/a733-usb2-integrated-recovery-20261112.log`
+- `artifacts/logs/a733-usb2-integrated-rollback-verified-20261112.log`
+
+A subsequent normal reboot passed both baseline preflight and recovery checks
+on boot `a8fa3dfc-fd7e-4579-8c2f-f192d0ff874f`, without trial or rollback
+command-line flags. Normal/rollback Image and DTB hashes, the preserved 7.1.3
+pair, and all 13 baseline modules remain intact. Temperatures were
+48.4–50.2 °C. Nothing was promoted. Evidence:
+`artifacts/logs/a733-usb2-integrated-normal-verified-20261112.log`.
+
+The persistent interactive `a733-uart` reader remains running. Its continuous
+capture was frozen through normal recovery as
+`artifacts/logs/a733-usb2-integrated-uart-through-normal-20261112.{log,raw}`;
+the live files remain under `artifacts/logs/uart/`. Both automatic trial state
+journals were copied from the board. Logs, state journals and frozen UART
+captures are indexed by
+`artifacts/logs/a733-usb2-integrated-evidence-20261112.sha256`
+(manifest SHA-256
+`3d7d0b7e7b86aab8f407af6364a8ad14f3c01f46cbe5e94b8ec8aea20bd5c40e`).
+Maintained export checkpoint: source-project commit `743fdfd`.

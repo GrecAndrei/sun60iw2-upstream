@@ -339,5 +339,50 @@ fixed-host USB3 profile the normal DT. A clean ARM64 build with
 `sun60iw2_defconfig` reproduced the trial DTB byte-for-byte and verified
 the built-in native USB/SerDes stack and modular legacy hosts. The
 separately built USB2-only fixture still reports `maximum-speed =
-"high-speed"`. This changes the kernel build default, not the board's
-installed boot payloads or preserved 7.1.3 bundle.
+"high-speed"`. At that point only the build default changed; the
+installed boot payloads and preserved 7.1.3 bundle were unchanged.
+
+### Default deployment — 2026-11-19
+
+Before staging the default build, the `auto2` cold trial was reset into
+the retained USB2 boot set (`54b7c641-02f0-4c71-9cdb-4bc7dc6fb706`);
+the following normal boot was `6737f8cc-fbb5-4c6d-ba0d-93c4622de110`.
+The retained Image and DTB, all 13 recovery modules and their full
+vermagic, and the cleared guard were verified on the designated SD card.
+The preserved 7.1.3 Image, DTB and Wi-Fi modules matched their known
+hashes. UART capture stayed attached throughout.
+
+The default bundle, `artifacts/builds/a733-usb3-default-20261119/`, was
+built from a clean checkout of `11a1a6836c64218cc221777ab78dcd779ff22679`
+with `sun60iw2_defconfig` and AArch64 GCC 16.2.0 (`Image dtbs modules`).
+Its release is `7.2.9-a733-usb3-default-20261119-00017-g11a1a6836c64`;
+the full vermagic appends `SMP preempt mod_unload aarch64`. The final DTB
+is byte-identical to the `auto2` trial DTB.
+
+| Payload | SHA256 |
+| --- | --- |
+| Image | `9ab6e3c69fb49f176871e78f30f81471296238a917f96f47d277e24343a41e22` |
+| DTB | `cf275a54001c7a28a974fa008c14205e9fc3469fcdfc8b0b79e44b755d40997b` |
+| Build metadata | `32c0910943f3f99fb95c92cf2f1e6d7cd89475a9616d72c5e2bf272bee573c1c` |
+| Bundle manifest | `aabd37ba0fa30f9491eb207403f7fa1167c2e0c6ef84e64947b58ca99df13487` |
+
+The guarded default boot (`8a5de43a-5387-4f5a-a685-0b7bacf0f97f`) reached
+the serial login and SSH. The board verified all 13 modules and their
+full vermagic. Kingston `0951:1666` enumerated through native xHCI at
+5000 Mbit/s; two unmounted direct reads of 64 MiB took 0.472 s and
+0.506 s and matched the earlier digest with no new kernel messages.
+Host1's USB2 hub `1a40:0101` enumerated at 480 Mbit/s. All four legacy
+controllers bound, the UTMI handoff ran at 35.145 s with `hosts=f`, and
+two reset pulses completed at 35.181 s. The watchdog remained active.
+
+After explicit promotion, normal boot `2052d252-f1b0-4b97-b0f0-22053ceb8b60`
+reached serial login and SSH with no OTA boot arguments. Both installed DTB
+copies, the Image and all 13 modules matched the sealed build. The pending
+file was absent and the raw guard marker was clear. Kingston and the USB2 hub
+again linked at 5000 and 480 Mbit/s, respectively, with the handoff, reset and
+watchdog active. The former USB2 boot set and modules remain available for
+recovery; the preserved 7.1.3 Image, DTB and Wi-Fi pair were hash-verified
+without booting 7.1.3 again.
+
+UART and SSH captures: `artifacts/logs/a733-usb3-default-20261119-evidence.sha256`
+(manifest SHA256 `c0229dac16b1a46879a32097c17e614165875b0370ac76770579476fa37e8890`).

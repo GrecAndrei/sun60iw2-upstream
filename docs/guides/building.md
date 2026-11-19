@@ -53,8 +53,8 @@ so they do not silently rebuild modules with a different release.
 The normal DTB and `sun60iw2_defconfig` enable fixed-host USB3 Gen1, with
 native xHCI built in and the legacy host modules still loaded by the
 watchdog-gated service. The separately buildable `-usb2-trial.dtb` omits
-SuperSpeed. See the [guarded USB3 evidence](../archive/2026-11-12-combo0-superspeed-trial.md)
-for the exact validated bundle; a rebuild does not inherit that evidence.
+SuperSpeed. The sealed [default deployment](../archive/2026-11-12-combo0-superspeed-trial.md#default-deployment--2026-11-19)
+is the board's normal boot set. A rebuild does not inherit its hardware evidence.
 
 A future clean-tree patch baseline must be regenerated and tested
 as a complete sequence before these instructions may describe it as active.

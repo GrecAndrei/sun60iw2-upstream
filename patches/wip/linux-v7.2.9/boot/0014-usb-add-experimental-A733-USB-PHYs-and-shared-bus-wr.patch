@@ -1,10 +1,10 @@
-From 38934e36c4c6bd3b9e9849776c8f2109e434872b Mon Sep 17 00:00:00 2001
+From a20c919b94e4f8b7ac915bed7e128d9607ace6ea Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 19 Nov 2026 21:21:40 +0200
+Date: Thu, 19 Nov 2026 21:38:44 +0200
 Subject: [PATCH 14/19] usb: add experimental A733 USB PHYs and shared-bus
  wrapper
 
-Reconstructed boot split of integration ab1d4803be5dd7ea53e0ca452c5e45fde6eb1a35.
+Reconstructed boot split of integration 11a1a6836c64218cc221777ab78dcd779ff22679.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -37,7 +37,7 @@ index fb584518b2d0fd9ff7ceeced3f7e6ccd20c57914..c3bc0b3d0d0882d83a065b6234338758
 +source "drivers/phy/allwinner/Kconfig.a733"
 diff --git a/drivers/phy/allwinner/Kconfig.a733 b/drivers/phy/allwinner/Kconfig.a733
 new file mode 100644
-index 0000000000000000000000000000000000000000..582c6a899cbd84b78554fc36d55a159744621b3c
+index 0000000000000000000000000000000000000000..69231042ae1a0238af889c57a3c5d2868dc7d340
 --- /dev/null
 +++ b/drivers/phy/allwinner/Kconfig.a733
 @@ -0,0 +1,26 @@
@@ -63,10 +63,10 @@ index 0000000000000000000000000000000000000000..582c6a899cbd84b78554fc36d55a1597
 +	select GENERIC_PHY
 +	help
 +	  Build the fixed-host combo0 SuperSpeed laboratory PHY reconstructed
-+	  from the shipped Orange Pi 4 Pro image. Requires the separate USB3
-+	  trial DT, exclusive PMA/lane ownership and a 24 MHz reference.
++	  from the shipped Orange Pi 4 Pro image. Requires the board's fixed
++	  USB3 device tree, exclusive PMA/lane ownership and a 24 MHz reference.
 +	  DisplayPort, PCIe coexistence and suspend are not supported.
-+	  Leave disabled on normal boot sets.
++	  Enabled by the Orange Pi 4 Pro development defconfig.
 diff --git a/drivers/phy/allwinner/Makefile b/drivers/phy/allwinner/Makefile
 index bd74901a12551e798ab2e2717d5711ba27cb6d22..c5c964df6ab8e620540e580d7c84d0be9aa1b687 100644
 --- a/drivers/phy/allwinner/Makefile

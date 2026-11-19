@@ -1,15 +1,15 @@
-From a00263ad3719109518dc298ae713f8d5e268a907 Mon Sep 17 00:00:00 2001
+From db880bfe80697c480b902e2dc786d0bf49595561 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 19 Nov 2026 21:21:40 +0200
+Date: Thu, 19 Nov 2026 21:38:44 +0200
 Subject: [PATCH 03/19] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration ab1d4803be5dd7ea53e0ca452c5e45fde6eb1a35.
+Reconstructed boot split of integration 11a1a6836c64218cc221777ab78dcd779ff22679.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/clk/sunxi-ng/Kconfig                  |   48 +
+ drivers/clk/sunxi-ng/Kconfig                  |   50 +
  drivers/clk/sunxi-ng/Makefile                 |   10 +
  drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  208 ++
  drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c      |  277 ++
@@ -19,7 +19,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../sunxi-ng/clk-a733-combo0-control-lab.c    |  222 ++
  .../clk/sunxi-ng/clk-a733-serdes-ref-lab.c    |   79 +
  .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  650 +++++
- 10 files changed, 3945 insertions(+), 9 deletions(-)
+ 10 files changed, 3947 insertions(+), 9 deletions(-)
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733.c
@@ -28,7 +28,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  create mode 100644 drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
 
 diff --git a/drivers/clk/sunxi-ng/Kconfig b/drivers/clk/sunxi-ng/Kconfig
-index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..28d7b1d23e89085f6b928a133dbf6052f21445cb 100644
+index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..d0e05516e20fd44d664c3ce6eddc083b68945222 100644
 --- a/drivers/clk/sunxi-ng/Kconfig
 +++ b/drivers/clk/sunxi-ng/Kconfig
 @@ -67,6 +67,16 @@ config SUN55I_A523_R_CCU
@@ -48,7 +48,7 @@ index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..28d7b1d23e89085f6b928a133dbf6052
  config SUN4I_A10_CCU
  	tristate "Support for the Allwinner A10/A20 CCU"
  	default ARCH_SUNXI
-@@ -128,6 +138,44 @@ config SUN9I_A80_CCU
+@@ -128,6 +138,46 @@ config SUN9I_A80_CCU
  	default ARCH_SUNXI
  	depends on MACH_SUN9I || COMPILE_TEST
  
@@ -68,7 +68,8 @@ index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..28d7b1d23e89085f6b928a133dbf6052
 +	  Allows the isolated lab provider to change only the three tested
 +	  clock-control masks and restore the saved fields on release. No
 +	  PMA/lane tables, oscillator changes or reset bypass. Default off.
-+	  Requires a guarded trial boot with matching modules and rollback.
++	  Enabled for the fixed-host Orange Pi 4 Pro development boot.
++	  Deploy only with matching modules and a verified rollback path.
 +
 +config SUN60I_A733_SERDES_REF_LAB
 +	bool "Experimental A733 SerDes0 RTC reference gate"
@@ -77,7 +78,8 @@ index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..28d7b1d23e89085f6b928a133dbf6052
 +	  Isolated bit-4 clock gate in the RTC output-control word. Requires
 +	  exclusive ownership of that word; does not register a calendar RTC,
 +	  change oscillator selection or implement PMA/lane initialization.
-+	  Default off; use only with an isolated guarded trial device tree.
++	  Default off; the Orange Pi 4 Pro development config enables it
++	  for the board's fixed USB device tree.
 +
 +config SUN60I_A733_SERDES_USB_BUS_LAB
 +	bool "Experimental A733 SerDes USB bus prerequisite"
@@ -87,8 +89,8 @@ index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..28d7b1d23e89085f6b928a133dbf6052
 +	  reset and register-access clock ownership. The ordered native handoff
 +	  serializes USB2 reset with root-hub enumeration and requires USB core
 +	  built in. No SuperSpeed lane or PMA initialization, DP/PCIe coexistence
-+	  or system suspend support. Default off; use only with an isolated
-+	  guarded trial device tree.
++	  or system suspend support. Default off; enabled for the fixed-host
++	  Orange Pi 4 Pro development boot.
 +
  config SUN8I_R_CCU
  	tristate "Support for Allwinner SoCs' PRCM CCUs"

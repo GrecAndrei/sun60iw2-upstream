@@ -1,26 +1,26 @@
-From c086a855fdad06be11357253c1e81544ca3499e7 Mon Sep 17 00:00:00 2001
+From 77c7ecb938f18d37cd8f5a47938f2198adb96749 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 19 Nov 2026 21:21:40 +0200
+Date: Thu, 19 Nov 2026 21:38:44 +0200
 Subject: [PATCH 19/19] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration ab1d4803be5dd7ea53e0ca452c5e45fde6eb1a35.
+Reconstructed integration split of integration 11a1a6836c64218cc221777ab78dcd779ff22679.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 149 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 158 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++++
- 2 files changed, 198 insertions(+)
+ 2 files changed, 207 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..6b2e7e5b8e723dba6d725eec35b860466536485d
+index 0000000000000000000000000000000000000000..7cbc5b23ba7b83162e7e248e8985b61d9c8414c6
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,158 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -135,11 +135,20 @@ index 0000000000000000000000000000000000000000..6b2e7e5b8e723dba6d725eec35b86046
 +CONFIG_EXTCON=y
 +CONFIG_INPUT_EVDEV=y
 +CONFIG_PHY_SUN4I_USB=m
++CONFIG_PHY_SUN60I_A733_COMBO0_USB3_LAB=y
++CONFIG_PHY_SUN60I_A733_DWC3_USB2=y
 +CONFIG_SCSI=y
++CONFIG_SUN55I_PCK600=y
++CONFIG_SUN60I_A733_COMBO0_CONTROL_LAB=y
++CONFIG_SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL=y
++CONFIG_SUN60I_A733_SERDES_REF_LAB=y
++CONFIG_SUN60I_A733_SERDES_USB_BUS_LAB=y
 +CONFIG_USB=y
 +CONFIG_USB_COMMON=y
-+CONFIG_USB_DWC3=m
++CONFIG_USB_DWC3=y
++CONFIG_USB_DWC3_GENERIC_PLAT=y
 +CONFIG_USB_DWC3_HOST=y
++CONFIG_USB_DWC3_OF_SIMPLE=y
 +CONFIG_USB_EHCI_HCD=y
 +CONFIG_USB_EHCI_HCD_PLATFORM=m
 +CONFIG_USB_EHCI_ROOT_HUB_TT=y
@@ -148,8 +157,8 @@ index 0000000000000000000000000000000000000000..6b2e7e5b8e723dba6d725eec35b86046
 +CONFIG_USB_OHCI_HCD_PLATFORM=m
 +CONFIG_USB_STORAGE=m
 +CONFIG_USB_SUPPORT=y
-+CONFIG_USB_XHCI_HCD=m
-+CONFIG_USB_XHCI_PLATFORM=m
++CONFIG_USB_XHCI_HCD=y
++CONFIG_USB_XHCI_PLATFORM=y
 +
 +# FILESYSTEMS
 +CONFIG_DEVTMPFS=y

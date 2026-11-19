@@ -10,7 +10,7 @@ DT scaffolding alone.
 - Conservative OPP tables:
   `arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi`
 - Board supplies and `cpu-supply`:
-  `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
+  `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
   (DCDC5 little, DCDC3 big)
 - Integration `.config` must have at least:
   `CONFIG_THERMAL`, `CONFIG_THERMAL_OF`, `CONFIG_THERMAL_GOV_STEP_WISE`,

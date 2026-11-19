@@ -14,10 +14,10 @@ if [[ ! -d "$LINUX_ROOT/drivers" || ! -f "$LINUX_ROOT/Makefile" || ! -f "$LINUX_
   exit 1
 fi
 
-cp "$ROOT_DIR/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts" \
-  "$LINUX_ROOT/arch/arm64/boot/dts/allwinner/"
-cp "$ROOT_DIR/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi" \
-  "$LINUX_ROOT/arch/arm64/boot/dts/allwinner/"
+SRC_DTS="$ROOT_DIR/arch/arm64/boot/dts/allwinner"
+DST_DTS="$LINUX_ROOT/arch/arm64/boot/dts/allwinner"
+cp "$SRC_DTS"/sun60i-a733-orangepi-4-pro*.dts{,i} \
+  "$SRC_DTS"/sun60i-a733{,-cpu-opp}.dtsi "$DST_DTS/"
 rsync -a "$ROOT_DIR/include/dt-bindings/" "$LINUX_ROOT/include/dt-bindings/"
 
 make -C "$LINUX_ROOT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \

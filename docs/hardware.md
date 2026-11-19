@@ -101,10 +101,10 @@ log, and `artifacts/logs/uart/a733-uart-20261008T192044.011228Z.log` (RX byte
 fragments must be decoded before searching across serial chunk boundaries).
 See the linked hardware trial for exact payload hashes and bounded tests.
 
-The next low-scope checkpoint is to resolve and test the existing USB host
-configuration, not assume a new USB port is needed. Before selecting Ethernet
-as the next larger feature, verify that its declared controller/PHY actually
-matches the shipped board. HDMI/display is a larger subsequent workstream.
+The [sealed default deployment](archive/2026-11-12-combo0-superspeed-trial.md#default-deployment--2026-11-19)
+supersedes the older USB evidence above: the upper blue Type-A port reached
+5 Gbit/s and passed read-only storage I/O. Before enabling Ethernet, verify
+the controller and PHY wiring against the shipped board.
 
 ## Trees
 

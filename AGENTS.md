@@ -31,12 +31,13 @@ repository or describe them as integrated support.
 
 ### Patch-series boundary
 
-There is no active reproducible Linux patch series. The historical Linux v7.0
+There is no active upstream Linux patch series. The historical Linux v7.0
 artifacts are isolated under `patches/archive/linux-v7.0/`; `0001-*` has
 malformed hunk counts. Standalone drafts and the maintained candidate live
-under `patches/wip/`. The 16-patch `linux-v7.2.9/` export has exact-tree clean
-replay coverage, but is not an active/hardware-validated series. Use its export
-and check scripts; preserve the separate AIC8800 drafts. `scripts/apply-patches.sh` intentionally
+under `patches/wip/`. The `linux-v7.2.9/` export reconstructs the exact
+integration source tree; consult its manifest for the pinned revisions and
+patch count. Use its export and check scripts and preserve the separate AIC8800
+drafts. `scripts/apply-patches.sh` intentionally
 refuses the old implicit application behavior.
 
 The current migration/integration target is `../../kernels/a733-v7.2.9/` on

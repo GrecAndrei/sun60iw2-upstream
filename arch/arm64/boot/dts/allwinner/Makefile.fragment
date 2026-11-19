@@ -4,3 +4,4 @@
 # Add these lines to the existing Makefile:
 
 dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro.dtb
+dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-usb2-trial.dtb

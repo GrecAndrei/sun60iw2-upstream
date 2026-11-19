@@ -11,3 +11,16 @@ config PHY_SUN60I_A733_DWC3_USB2
 	  disappear while the existing USB0/USB1 hosts remain active.
 	  No PHY register initialization occurs until a consumer calls init.
 	  Leave disabled until a guarded trial and matching DT binding exist.
+
+config PHY_SUN60I_A733_COMBO0_USB3_LAB
+	bool "Guarded Allwinner A733 combo0 USB3 PHY trial"
+	depends on ARCH_SUNXI || COMPILE_TEST
+	depends on HAS_IOMEM && OF
+	depends on SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL
+	select GENERIC_PHY
+	help
+	  Build the fixed-host combo0 SuperSpeed laboratory PHY reconstructed
+	  from the shipped Orange Pi 4 Pro image. Requires the board's fixed
+	  USB3 device tree, exclusive PMA/lane ownership and a 24 MHz reference.
+	  DisplayPort, PCIe coexistence and suspend are not supported.
+	  Enabled by the Orange Pi 4 Pro development defconfig.

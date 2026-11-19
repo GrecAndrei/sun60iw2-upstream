@@ -50,7 +50,9 @@ Read [`docs/README.md`](docs/README.md) for the documentation contract and
 - Treat `../../kernels/a733-debug/` as a separate experimental worktree, not a
   patch source.
 - Treat `patches/archive/` and `patches/wip/` as non-active material. Do not
-  present a boot baseline until a complete clean-tree series is reproducible.
+  use the source mirrors as a kernel overlay. See the
+  [clean integration build](docs/guides/building.md#reconstruct-the-729-integration-baseline)
+  for exact-tree reconstruction from the WIP export.
 - Build and flash legacy A733 U-Boot through the checked procedure in
   [`docs/guides/bootloader.md`](docs/guides/bootloader.md); never overwrite
   the whole SD device with a sparse merged image.

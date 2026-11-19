@@ -144,6 +144,8 @@ def source_integration_sync(integration_tree: Path) -> dict[str, object]:
         source = ROOT / relative
         if not source.is_file():
             continue
+        if relative.startswith("configs/") and not relative.endswith("_defconfig"):
+            continue  # Userspace installation files are not kernel inputs.
         if relative == "arch/arm64/Kconfig.platforms.fragment":
             target = integration_tree / "arch/arm64/Kconfig.platforms"
             integrated = target.exists() and contains(target, "config ARCH_SUNXI")
@@ -261,7 +263,7 @@ def render_snapshot() -> str:
 
     integration_tree = TREES["integration"]
     debug_tree = TREES["debug"]
-    source_board = ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts"
+    source_board = ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi"
     source_soc = ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi"
     source_opp = ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi"
     integration_board = (
@@ -365,9 +367,9 @@ def render_snapshot() -> str:
         ),
         (
             "R-PIO PL supply declared",
-            contains(source_board, "vcc-pl-supply"),
-            contains(integration_board, "vcc-pl-supply"),
-            contains(debug_board, "vcc-pl-supply"),
+            contains(source_board, "vcc-pl-supply ="),
+            contains(integration_board, "vcc-pl-supply ="),
+            contains(debug_board, "vcc-pl-supply ="),
         ),
     ]
 
@@ -483,6 +485,8 @@ def render_snapshot() -> str:
         [
             "",
             "## Source/integration synchronization",
+            "",
+            "Userspace installation files under `configs/` are not kernel inputs.",
             "",
             f"- Exact file matches: {len(sync['match'])}",
             f"- Integrated fragment checks: {len(sync['fragment'])}",

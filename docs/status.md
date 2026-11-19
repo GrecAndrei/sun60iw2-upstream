@@ -34,20 +34,12 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 ## Source/integration synchronization
 
-- Exact file matches: 40
+Userspace installation files under `configs/` are not kernel inputs.
+
+- Exact file matches: 49
 - Integrated fragment checks: 2
-- Different files: 4
-- Missing integration files: 4
-- Different source/integration files:
-  - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
-  - `drivers/mmc/host/sunxi-mmc.c`
-  - `drivers/phy/allwinner/Kconfig.a733`
-  - `drivers/phy/allwinner/Makefile.a733`
-- Missing or unapplied files/fragments:
-  - `configs/a733-serial-getty-autologin.conf -> arch/arm64/configs/a733-serial-getty-autologin.conf`
-  - `configs/a733-systemd-watchdog.conf -> arch/arm64/configs/a733-systemd-watchdog.conf`
-  - `configs/a733-usb-host-modprobe.conf -> arch/arm64/configs/a733-usb-host-modprobe.conf`
-  - `configs/a733-usb-host.service -> arch/arm64/configs/a733-usb-host.service`
+- Different files: 0
+- Missing integration files: 0
 
 ## Defconfig capabilities
 
@@ -83,7 +75,7 @@ The active `.config` is local build state. Reproducible integration depends on t
 | `THS nvmem calibration reference` | yes | yes | no |
 | `CPU thermal policy (70/90 passive)` | yes | yes | no |
 | `R-TWI0 enabled` | yes | yes | yes |
-| `R-PIO PL supply declared` | yes | yes | yes |
+| `R-PIO PL supply declared` | no | no | yes |
 
 These rows describe DTS text only. They do not establish driver availability, electrical behavior, or hardware success. Subsystem guides record validated runtime steps.
 

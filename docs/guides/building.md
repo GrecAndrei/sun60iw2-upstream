@@ -8,28 +8,43 @@ python3 scripts/check-repository-layout.py
 python3 scripts/validate-factory.py
 ```
 
-## Current integration build
+## Reconstruct the 7.2.9 integration baseline
 
-There is no active reproducible patch series. `scripts/apply-patches.sh`
-intentionally refuses the historical implicit series; use `--list` only to
-inspect the archived/WIP inventory. The current integration reference is the
-Linux v7.2.9 migration tree. Hardware results apply only to exact sealed
-bundles, not a moving checkout or the latest WIP export. An earlier 16-patch
-export passed clean replay/build and guarded board boot/recovery tests;
-see [the exact hardware evidence](../archive/2026-10-08-linux-7.2.9-hardware-trial.md).
-The default-off [combo0 SuperSpeed trial](../archive/2026-11-12-combo0-superspeed-trial.md)
-proved a 5 Gbit/s link and read-only storage I/O on the upper blue Type-A
-port. The normal boot does not enable this fixture.
-Consult the current export manifest for patch count, base and exact tip.
-Retain the proven 7.1.3 tree and hashed Image/DTB/module bundles for guarded
-rollback. Rebuilds are new candidates, not automatically hardware-validated:
+Use the [maintained WIP export](../../patches/wip/linux-v7.2.9/manifest.json),
+not the loose source mirrors or `scripts/apply-patches.sh`. The complete
+export reconstructs the integration tree; it is not an active upstream
+submission. The manifest pins the base commit, integration tip, final tree,
+patch order, and SHA-256 of every patch.
 
-Install the repository-owned defconfigs before configuring the integration
-checkout; its copies may lag source changes:
+From the source project, with a full Linux Git checkout containing the signed
+`v7.2.9` tag, a configured Git committer identity, and an
+`aarch64-linux-gnu-` toolchain:
 
 ```bash
-install -m 0644 configs/sun60iw2*_defconfig \
-  ../../kernels/a733-v7.2.9/arch/arm64/configs/
+kernel=../../kernels/a733-v7.2.9  # Or a separate Linux checkout with the tag
+git -C "$kernel" verify-tag v7.2.9  # Use the trusted stable release keyring
+python3 scripts/check-a733-patch-series.py --kernel "$kernel" --build
+```
+
+The checker verifies patch hashes, applies all patches in a fresh detached
+worktree at the pinned base, and requires the exact final Git tree before
+building. It builds `sun60iw2_defconfig`, Image, DTBs, modules, and the
+AIC8800 skeleton, then checks build metadata including module vermagic.
+The input worktree is left untouched. The replay, build outputs, and
+`patch-series-validation.json` are retained under workspace
+`artifacts/patch-series/`. Omit `--build` for source-only verification.
+
+This reconstructs source and configuration, not the hardware-tested binary
+hashes. The [sealed normal-boot deployment](../archive/2026-11-12-combo0-superspeed-trial.md#default-deployment--2026-11-19)
+has the exact hashes and USB3 evidence. Retain the proven 7.1.3 boot bundle
+for rollback; do not substitute a build from the replay without a guarded trial.
+
+## Build the integration checkout for development
+
+Use the committed kernel defconfig; export any committed integration changes
+and validate the resulting replay before relying on them as a baseline:
+
+```bash
 # Record this value with the build; dirty revisions alone are not unique.
 trial_version=-a733-trial-$(date -u +%Y%m%dT%H%M%S)
 make -C ../../kernels/a733-v7.2.9 \
@@ -55,9 +70,6 @@ native xHCI built in and the legacy host modules still loaded by the
 watchdog-gated service. The separately buildable `-usb2-trial.dtb` omits
 SuperSpeed. The sealed [default deployment](../archive/2026-11-12-combo0-superspeed-trial.md#default-deployment--2026-11-19)
 is the board's normal boot set. A rebuild does not inherit its hardware evidence.
-
-A future clean-tree patch baseline must be regenerated and tested
-as a complete sequence before these instructions may describe it as active.
 
 The AIC8800 driver remains separate from any future boot-baseline patches. See
 [`../aic8800.md`](../aic8800.md) before exporting it to a Linux tree.

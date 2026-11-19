@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/dts-v1/;
+
+/* Guarded USB2-only fixture; no SuperSpeed, PMA, coexistence or suspend. */
+#include "sun60i-a733-orangepi-4-pro-common.dtsi"
+#include "sun60i-a733-orangepi-4-pro-usb.dtsi"

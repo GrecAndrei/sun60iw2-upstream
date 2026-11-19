@@ -301,7 +301,7 @@ class IntegrationDefaultsTests(unittest.TestCase):
         self.assertIn("{ .index = 1, .div = 2 }", ccu)
 
     def test_usb_boot_is_watchdog_gated_and_host0_has_verified_vbus(self):
-        board = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts").read_text()
+        board = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi").read_text()
         self.assertIn("usb0_vbus-supply = <&reg_usb30_vbus>", board)
         self.assertIn("gpios = <&pio 1 7 GPIO_ACTIVE_LOW>", board)
         service = (ROOT / "configs/a733-usb-host.service").read_text()

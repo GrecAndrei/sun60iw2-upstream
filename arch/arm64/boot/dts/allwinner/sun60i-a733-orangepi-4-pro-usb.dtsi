@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Shared USB fabric and USB2-only PIPE settings. */
+
+&pmu0 {
+	regulators {
+		reg_serdes_cldo5: cldo5 {
+			regulator-name = "axp8191-cldo5";
+			/* Preserve inherited voltage; the provider verifies 1.8 V. */
+			regulator-boot-on;
+			regulator-always-on;
+		};
+	};
+};
+
+&{/soc} {
+	serdes_usb_bus_lab: clock-controller@6c00000 {
+		compatible = "allwinner,sun60i-a733-serdes-usb-bus-lab";
+		reg = <0x06c00000 0x400>;
+		#clock-cells = <0>;
+		clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>;
+		clock-names = "ahb", "mbus";
+		resets = <&ccu RST_BUS_SERDES>;
+		serdes1v8-supply = <&reg_serdes_cldo5>;
+		allwinner,enable-usb-bus-gates;
+		allwinner,release-usb2-reset;
+		allwinner,select-usb2-pipe;
+		allwinner,select-usb3-utmi;
+		allwinner,utmi-handoff-controller = <&dwc3>;
+		allwinner,utmi-handoff-after-hosts = <&ehci0>, <&ohci0>, <&ehci1>, <&ohci1>;
+	};
+
+	serdes_ref_lab: clock-controller@709016c {
+		compatible = "allwinner,sun60i-a733-serdes-ref-lab";
+		reg = <0x0709016c 4>;
+		clocks = <&osc24M>;
+		clock-names = "hosc";
+		#clock-cells = <0>;
+	};
+
+	combo0_observe_lab: clock-controller@6c01004 {
+		compatible = "allwinner,sun60i-a733-combo0-control-lab";
+		reg = <0x06c01004 4>, <0x06c06100 8>;
+		clocks = <&serdes_usb_bus_lab>, <&ccu CLK_SERDES_PHY>, <&serdes_ref_lab>;
+		clock-names = "access", "config", "ref";
+		#clock-cells = <0>;
+	};
+};
+
+&usb3 {
+	status = "okay";
+	clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>,
+		 <&serdes_usb_bus_lab>, <&ccu CLK_SERDES_PHY>, <&serdes_ref_lab>,
+		 <&combo0_observe_lab>, <&ccu CLK_USB2_U2_PIPE>, <&ccu CLK_USB2_U3_UTMI>;
+	clock-names = "system", "msi", "serdes-usb-bus", "serdes-config",
+		      "serdes-ref", "combo0-observe", "usb2-only-pipe", "usb3-only-utmi";
+	assigned-clocks = <&ccu CLK_SERDES_PHY>, <&ccu CLK_USB2_U2_PIPE>,
+			  <&ccu CLK_USB2_U3_UTMI>;
+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>,
+				 <&ccu CLK_PLL_PERIPH0_480M>, <&ccu CLK_PLL_PERIPH0_300M>;
+	assigned-clock-rates = <100000000>, <120000000>, <60000000>;
+};
+
+&pck600 {
+	status = "okay";
+};
+
+&dwc3_usb2_phy {
+	status = "okay";
+};

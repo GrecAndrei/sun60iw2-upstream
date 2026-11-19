@@ -266,7 +266,7 @@ def render_snapshot() -> str:
     source_opp = ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi"
     integration_board = (
         integration_tree
-        / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts"
+        / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi"
     )
     integration_soc = (
         integration_tree / "arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi"

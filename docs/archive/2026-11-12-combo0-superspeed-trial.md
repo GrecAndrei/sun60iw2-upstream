@@ -2,12 +2,12 @@
 
 ## Scope and safety boundary
 
-Linux 7.2.9 integration, not a release migration. The normal board DTS remains
-unchanged. `sun60i-a733-orangepi-4-pro-usb3-trial.dts` is an exclusive,
-fixed-host, Gen1 fixture; DP/PCIe coexistence, Type-C switching and suspend are
-unsupported. `CONFIG_PHY_SUN60I_A733_COMBO0_USB3_LAB` defaults off.
-Neither a compiled PHY nor a SuperSpeed root hub proves a peripheral link.
-No trial below is promoted.
+Linux 7.2.9 integration, not a release migration. The original
+`sun60i-a733-orangepi-4-pro-usb3-trial.dts` targets fixed-host Gen1 only.
+The tested configuration later became the normal integration-kernel DT;
+the board's installed known-good boot payload was not replaced. DP/PCIe
+coexistence, Type-C switching and system suspend are unsupported. A compiled
+PHY or SuperSpeed root hub does not prove a peripheral link.
 
 The designated root UUID is `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`.
 Normal and rollback boot payloads, full matching module vermagic, PID1's
@@ -308,8 +308,7 @@ both with SHA256
 and no new kernel messages. The watchdog remained active and the
 known-good normal Image was unchanged. Evidence:
 `artifacts/logs/a733-usb3-auto2-evidence-20261119.sha256` and the UART
-capture above. Cold boot remains unverified on this Image; do not enable the
-normal DT on warm-boot evidence alone.
+capture above.
 
 The Kingston disconnected at 93.576 s and re-enumerated on `2-1` at
 5000 Mbit/s at 110.580 s. After reconnection, two more unmounted read-only
@@ -323,3 +322,22 @@ at 214.215 s, also at 480 Mbit/s. Two read-only 8 MiB reads on each path
 matched SHA256
 `e6ac84fad83c8c367ead393916fcf9dab55d8e8b28c6172f0621b6307970de36`.
 Host1's hub stayed enumerated at 480 Mbit/s throughout.
+
+### Guarded cold boot and default DT
+
+The same `auto2` Image and DTB were restaged from verified normal boot
+`2682cc5b-6b7e-4f37-9876-c391082d23b8`. UART recorded `reboot: Power down`
+after the filesystems were unmounted. The next Linux boot used the guard
+trial (`2f0b4fd8-d8d4-46a6-9587-444b2ae15009`): PHY ready at 11.188 s,
+Kingston at 5000 Mbit/s at 12.021 s, UTMI handoff at 36.112 s and two reset
+pulses complete at 36.144 s. All four legacy controllers bound and the
+host1 hub was still at 480 Mbit/s. Two direct read-only 64 MiB reads
+matched the warm-boot digest without new kernel messages.
+
+Integration commit `11a1a6836c64218cc221777ab78dcd779ff22679` makes that
+fixed-host USB3 profile the normal DT. A clean ARM64 build with
+`sun60iw2_defconfig` reproduced the trial DTB byte-for-byte and verified
+the built-in native USB/SerDes stack and modular legacy hosts. The
+separately built USB2-only fixture still reports `maximum-speed =
+"high-speed"`. This changes the kernel build default, not the board's
+installed boot payloads or preserved 7.1.3 bundle.

@@ -308,10 +308,18 @@ both with SHA256
 and no new kernel messages. The watchdog remained active and the
 known-good normal Image was unchanged. Evidence:
 `artifacts/logs/a733-usb3-auto2-evidence-20261119.sha256` and the UART
-capture above. Warm startup alone does not qualify the normal DT:
-USB2 at both socket paths and a cold boot remain unverified on this Image.
+capture above. Cold boot remains unverified on this Image; do not enable the
+normal DT on warm-boot evidence alone.
 
 The Kingston disconnected at 93.576 s and re-enumerated on `2-1` at
 5000 Mbit/s at 110.580 s. After reconnection, two more unmounted read-only
 64 MiB direct reads matched the boot-time digest with no new kernel messages
 (`artifacts/logs/a733-usb3-auto2-hotplug-storage-20261119.log`).
+
+The USB2-only `090c:1000` stick enumerated at 480 Mbit/s on upper blue
+through legacy EHCI (`4101000.usb`, `5-1`) at 174.423 s. Moved to the
+lower socket, it enumerated through native xHCI (`6a00000.usb`, `1-1`)
+at 214.215 s, also at 480 Mbit/s. Two read-only 8 MiB reads on each path
+matched SHA256
+`e6ac84fad83c8c367ead393916fcf9dab55d8e8b28c6172f0621b6307970de36`.
+Host1's hub stayed enumerated at 480 Mbit/s throughout.

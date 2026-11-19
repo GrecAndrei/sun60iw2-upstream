@@ -1,10 +1,10 @@
-From 1042cca7d6539b16982748393f2960b2ad5f895f Mon Sep 17 00:00:00 2001
+From a00263ad3719109518dc298ae713f8d5e268a907 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 12 Nov 2026 23:09:19 +0200
+Date: Thu, 19 Nov 2026 21:21:40 +0200
 Subject: [PATCH 03/19] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration 2f1d5c327df052e04c13f9dccad243732dc8c32a.
+Reconstructed boot split of integration ab1d4803be5dd7ea53e0ca452c5e45fde6eb1a35.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -18,8 +18,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.h          |    3 +-
  .../sunxi-ng/clk-a733-combo0-control-lab.c    |  222 ++
  .../clk/sunxi-ng/clk-a733-serdes-ref-lab.c    |   79 +
- .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  608 +++++
- 10 files changed, 3903 insertions(+), 9 deletions(-)
+ .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  650 +++++
+ 10 files changed, 3945 insertions(+), 9 deletions(-)
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733.c
@@ -3488,10 +3488,10 @@ index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da512577340096da56
+index 0000000000000000000000000000000000000000..e1f6206329936d9411ed5b83fc26d76002121629
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
-@@ -0,0 +1,608 @@
+@@ -0,0 +1,650 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Laboratory USB bus prerequisite, not a complete SerDes/PHY driver.
@@ -3535,6 +3535,7 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +	u32 hosts_bound;
 +	bool xhci_bound;
 +	struct device *xhci_dev;
++	struct device *handoff_root;
 +	bool handoff_complete;
 +	struct notifier_block handoff_notifier;
 +	struct delayed_work handoff_work;
@@ -3674,6 +3675,16 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +	return ret;
 +}
 +
++static void a733_usb_bus_put_handoff_root(struct a733_usb_bus *bus)
++{
++	if (!bus->handoff_root)
++		return;
++
++	pm_runtime_put(bus->handoff_root);
++	put_device(bus->handoff_root);
++	bus->handoff_root = NULL;
++}
++
 +static void a733_usb_bus_unprepare_locked(struct clk_hw *hw)
 +{
 +	struct a733_usb_bus *bus = container_of(hw, struct a733_usb_bus, hw);
@@ -3720,6 +3731,7 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +
 +	cancel_delayed_work_sync(&bus->handoff_work);
 +	mutex_lock(&bus->lock);
++	a733_usb_bus_put_handoff_root(bus);
 +	a733_usb_bus_unprepare_locked(hw);
 +	mutex_unlock(&bus->lock);
 +}
@@ -3848,8 +3860,13 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +	/* Pin active devices without resuming them or entering CCF callbacks. */
 +	if (pm_runtime_get_if_active(xhci) <= 0)
 +		goto unlock_root;
-+	if (pm_runtime_get_if_active(&root->dev) <= 0)
++	if (bus->handoff_root != &root->dev ||
++	    pm_runtime_get_if_active(&root->dev) <= 0) {
++		dev_err(bus->dev, "native USB2 root hub inactive; no handoff/reset performed\n");
 +		goto put_xhci;
++	}
++	/* Transfer the queued vote to the active reference under the root lock. */
++	a733_usb_bus_put_handoff_root(bus);
 +	if (root->state != USB_STATE_CONFIGURED)
 +		goto put_root;
 +	usb_hub_for_each_child(root, port, child) {
@@ -3875,7 +3892,33 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +busy:
 +	dev_err(bus->dev, "native USB device lock busy; no handoff/reset performed\n");
 +unlock:
++	a733_usb_bus_put_handoff_root(bus);
 +	mutex_unlock(&bus->lock);
++}
++
++static void a733_usb_bus_queue_handoff(struct a733_usb_bus *bus)
++{
++	struct usb_device *root;
++	struct usb_hcd *hcd;
++
++	/* UNBIND clears xhci_dev under bus->lock before driver removal. */
++	hcd = dev_get_drvdata(bus->xhci_dev);
++	root = hcd ? hcd->self.root_hub : NULL;
++
++	if (!root || root->speed != USB_SPEED_HIGH)
++		return;
++
++	if (!bus->handoff_root) {
++		bus->handoff_root = get_device(&root->dev);
++		pm_runtime_get_noresume(bus->handoff_root);
++		/*
++		 * Resume asynchronously, outside the USB device and CCF locks.
++		 * Keep the root awake through settling and the reset pulses.
++		 */
++		pm_request_resume(bus->handoff_root);
++	}
++	/* Experimental settling interval, not a specified PHY timing. */
++	mod_delayed_work(system_dfl_wq, &bus->handoff_work, msecs_to_jiffies(100));
 +}
 +
 +static int a733_usb_bus_handoff(struct notifier_block *nb,
@@ -3902,6 +3945,7 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +		if (bus->xhci_bound && !bus->xhci_dev)
 +			bus->xhci_dev = get_device(dev);
 +		else if (unbinding && bus->xhci_dev == dev) {
++			a733_usb_bus_put_handoff_root(bus);
 +			put_device(bus->xhci_dev);
 +			bus->xhci_dev = NULL;
 +		}
@@ -3920,13 +3964,10 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +	}
 +	if (relevant && action == BUS_NOTIFY_BOUND_DRIVER &&
 +	    a733_usb_bus_handoff_ready(bus)) {
-+		if (bus->num_handoff_hosts) {
-+			/* Experimental settling interval, not a specified PHY timing. */
-+			mod_delayed_work(system_dfl_wq, &bus->handoff_work,
-+					 msecs_to_jiffies(100));
-+		} else {
++		if (bus->num_handoff_hosts)
++			a733_usb_bus_queue_handoff(bus);
++		else
 +			ret = a733_usb_bus_switch_utmi(bus);
-+		}
 +	}
 +	mutex_unlock(&bus->lock);
 +	return ret;
@@ -3938,6 +3979,7 @@ index 0000000000000000000000000000000000000000..585f1b16fe09c08eb9fef0da51257734
 +
 +	bus_unregister_notifier(&platform_bus_type, &bus->handoff_notifier);
 +	cancel_delayed_work_sync(&bus->handoff_work);
++	a733_usb_bus_put_handoff_root(bus);
 +	put_device(bus->xhci_dev);
 +	bus->xhci_dev = NULL;
 +}

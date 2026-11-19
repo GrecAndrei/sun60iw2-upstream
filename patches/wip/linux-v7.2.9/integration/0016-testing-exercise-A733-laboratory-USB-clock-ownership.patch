@@ -1,19 +1,19 @@
-From b279613a9fb1e19decffaae7c2912b48db2962cd Mon Sep 17 00:00:00 2001
+From def9b0316f721d87cd87bdf1cf5e0e345dda444e Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 12 Nov 2026 23:09:19 +0200
+Date: Thu, 19 Nov 2026 21:21:40 +0200
 Subject: [PATCH 16/19] testing: exercise A733 laboratory USB clock ownership
  and handoff
 
-Reconstructed integration split of integration 2f1d5c327df052e04c13f9dccad243732dc8c32a.
+Reconstructed integration split of integration ab1d4803be5dd7ea53e0ca452c5e45fde6eb1a35.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- tools/testing/a733-combo0-control-lab-test.py | 155 +++++++++
+ tools/testing/a733-combo0-control-lab-test.py | 155 ++++++++
  tools/testing/a733-combo0-probe-lab-test.py   | 110 ++++++
  tools/testing/a733-usb3-phy-test.py           | 133 +++++++
- tools/testing/a733-utmi-handoff-test.py       | 326 ++++++++++++++++++
- 4 files changed, 724 insertions(+)
+ tools/testing/a733-utmi-handoff-test.py       | 356 ++++++++++++++++++
+ 4 files changed, 754 insertions(+)
  create mode 100755 tools/testing/a733-combo0-control-lab-test.py
  create mode 100755 tools/testing/a733-combo0-probe-lab-test.py
  create mode 100755 tools/testing/a733-usb3-phy-test.py
@@ -437,10 +437,10 @@ index 0000000000000000000000000000000000000000..ba351853ca6a5d03894fdd786542e70c
 +    subprocess.run([str(work / 'test')], check=True)
 diff --git a/tools/testing/a733-utmi-handoff-test.py b/tools/testing/a733-utmi-handoff-test.py
 new file mode 100755
-index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077e89563c8
+index 0000000000000000000000000000000000000000..544a4d707a3dbde63eb88251259f774c39b09111
 --- /dev/null
 +++ b/tools/testing/a733-utmi-handoff-test.py
-@@ -0,0 +1,326 @@
+@@ -0,0 +1,356 @@
 +#!/usr/bin/env python3
 +"""Execute the lab provider C, including bound-child handoff and cleanup faults."""
 +from pathlib import Path
@@ -458,7 +458,7 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 + struct device *parent;
 + struct device_driver *driver;
 + void *driver_data;
-+ bool locked, inactive;
++ bool locked, inactive, resume_requested;
 + int votes, refs;
 +''')
 +shim = shim.replace('NONE = 0,', 'NONE = 0,\n\tHANDOFF_READBACK = BIT(9),')
@@ -497,6 +497,12 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 +static bool usb_trylock_device(struct usb_device *d) { return device_trylock(&d->dev); }
 +static void usb_unlock_device(struct usb_device *d) { device_unlock(&d->dev); }
 +static int pm_runtime_get_if_active(struct device *d) { if (d->inactive) return 0; d->votes++; return 1; }
++static void pm_runtime_get_noresume(struct device *d) { d->votes++; }
++static int pm_request_resume(struct device *d) { assert(d->votes == 1); d->resume_requested = true; return 0; }
++static void complete_resume(struct device *d) {
++ assert(d->resume_requested && d->votes == 1);
++ d->resume_requested = d->inactive = false;
++}
 +static void pm_runtime_put(struct device *d) { assert(d->votes > 0); d->votes--; }
 +static struct device *active_xhci, *active_root;
 +static void msleep(unsigned n) {
@@ -624,6 +630,8 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 +   assert(bus.hosts_bound == 0);
 +   assert(a733_usb_bus_prepare(&bus.hw) == 0);
 +   unsigned before = mock.writes, order[4] = {a,b,c,d}, next=0;
++   root.dev.inactive = true;
++   root.dev.resume_requested = false;
 +   for (unsigned pos=0; pos<5; pos++) {
 +    struct device *event = pos==at ? &child : &hosts[order[next++]];
 +    int result = a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, event);
@@ -631,13 +639,17 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 +    assert(mock.writes == before);
 +    assert(bus.handoff_work.pending == (pos==4));
 +   }
++   assert(root.dev.inactive && root.dev.resume_requested && root.dev.votes == 1);
 +   assert((mock.reg & BIT(21)) && bus.hosts_bound == 15 && bus.xhci_bound);
 +   /* Losing readiness before the worker runs must prevent all MMIO. */
 +   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_UNBOUND_DRIVER, &hosts[0]) == NOTIFY_DONE);
 +   unsigned reads = mock.reads;
 +   run_work(&bus.handoff_work);
 +   assert(mock.writes == before && mock.reads == reads && (mock.reg & BIT(21)));
++   assert(!root.dev.votes && !root.dev.refs);
++   root.dev.resume_requested = false;
 +   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &hosts[0]) == NOTIFY_DONE);
++   complete_resume(&root.dev);
 +   run_work(&bus.handoff_work);
 +   assert(mock.writes == before+5 && !(mock.reg & BIT(21)));
 +   assert(bus.handoff_complete && !bus.lock.held);
@@ -679,6 +691,7 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 +   assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &hosts[i]) == NOTIFY_DONE);
 +  }
 +  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_BOUND_DRIVER, &child) == NOTIFY_DONE);
++  assert(root.dev.votes == 1 && root.dev.refs == 1);
 +  assert(bus.handoff_work.pending && a733_usb_bus_handoff_ready(&bus));
 +  struct device *removed = which==4 ? &child : &hosts[which];
 +  struct device_driver *original_driver = removed->driver;
@@ -691,6 +704,7 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 +  assert(!a733_usb_bus_handoff_ready(&bus) && bus.prepared);
 +  /* Model a queued worker running inside the driver's remove callback. */
 +  run_work(&bus.handoff_work);
++  assert(!root.dev.votes && !root.dev.refs);
 +  assert(mock.reads == reads && mock.writes == writes && (mock.reg & BIT(21)));
 +  removed->driver = NULL;
 +  assert(a733_usb_bus_handoff(&bus.handoff_notifier, BUS_NOTIFY_UNBOUND_DRIVER, removed) == NOTIFY_DONE);
@@ -728,9 +742,9 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 +  if (scenario==5) root.state = 0;
 +  if (scenario>=7) fail_write = before+2+(scenario-7);
 +  if (scenario==11) { fail_write = before+2; fail_restore = before+3; }
-+  bus.handoff_work.pending = true;
++  a733_usb_bus_queue_handoff(&bus);
 +  run_work(&bus.handoff_work);
-+  assert(!bus.lock.held && !child.votes && !root.dev.votes);
++  assert(!bus.lock.held && !child.votes && !root.dev.votes && !root.dev.refs);
 +  if (scenario<6) {
 +   assert(mock.writes == before && sleep_count == sleeps);
 +   assert(!bus.handoff_complete && !bus.restore_failed);
@@ -753,6 +767,22 @@ index 0000000000000000000000000000000000000000..288b6150a7789213e0a8be4ad63ce077
 + printf("PASS %u pre-remove/post-remove readiness windows and safe rebinds\n", removing);
 + printf("PASS %u automatic handoff/restore lifetimes plus filtering, idempotence and poisoned-retry checks\n", extra);
 + printf("PASS %u legacy/xHCI binding orders, no handoff before all five controllers are bound\n", ordered);
++ /* CCF unprepare must drain queued handoff and release the root even if
++  * the asynchronous resume has not completed.
++  */
++ struct a733_usb_bus bus = setup(0, true, true, NONE);
++ bus.release_usb2 = bus.select_usb3_utmi = true;
++ bus.num_handoff_hosts = 4;
++ assert(a733_usb_bus_prepare(&bus.hw) == 0);
++ bus.xhci_dev = &child;
++ INIT_DELAYED_WORK(&bus.handoff_work, a733_usb_bus_handoff_work);
++ root.dev.inactive = true;
++ a733_usb_bus_queue_handoff(&bus);
++ assert(root.dev.votes == 1 && root.dev.refs == 1);
++ a733_usb_bus_unprepare(&bus.hw);
++ assert(!root.dev.votes && !root.dev.refs && !bus.handoff_work.pending);
++ assert(!mock.reg && !mock.rail_votes && !mock.access_votes);
++ puts("PASS suspended root resume and vote release on lost readiness, unbind and unprepare");
 + return 0;
 +}
 +'''

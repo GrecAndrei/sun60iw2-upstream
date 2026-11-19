@@ -243,3 +243,75 @@ with no OTA command-line flags and the legacy USB host service active. The
 board was left on the known-good normal boot with UART capture running.
 Evidence: `artifacts/logs/a733-usb3-r3-normal-verified-20261119.log`.
 Log checksums: `artifacts/logs/a733-usb3-r3-evidence-20261119.sha256`.
+
+## Unattended warm boot — 2026-11-19
+
+The `a733-usb3-auto1-20261119` bundle used integration
+`2f1d5c327df052e04c13f9dccad243732dc8c32a` and the same trial DTB. It built
+`USB_XHCI_HCD`, `USB_XHCI_PLATFORM`, `USB_DWC3`, `USB_DWC3_OF_SIMPLE`,
+`USB_DWC3_GENERIC_PLAT`, and `SUN55I_PCK600` into the Image. Legacy hosts
+remained modules loaded by the watchdog-gated host service. All 13 matching
+modules and their full vermagic were verified before reboot. No coordinator,
+manual bind, USB power-policy override, or userspace register access was used.
+
+| Payload | SHA256 |
+| --- | --- |
+| Image | `05ecde4be5fec61cdd5222b078eca47b5c5b1c56bfbcb2e798a2fbfcbc54e434` |
+| Trial DTB | `cf275a54001c7a28a974fa008c14205e9fc3469fcdfc8b0b79e44b755d40997b` |
+| Build metadata | `19a6a156f2c5d956a5fa563cb22ce4cf135dd4cdc5a369b07b673bca8935cbe5` |
+
+Boot ID `89a6c3dd-fa21-4955-b7c9-e6be5dfca50b`: the PHY reached `00000111`
+at 11.18 s, xHCI registered both root buses before PID 1, and the Kingston
+enumerated at 5000 Mbit/s. The four legacy controllers bound and host1's
+`1a40:0101` hub enumerated at 480 Mbit/s. Two unmounted read-only 64 MiB
+direct reads matched the trial 3 digest with no new kernel messages.
+
+The ordered UTMI handoff and USB2 reset markers were absent; the native
+USB2 root was runtime-suspended when inspected. The previous CCF worker
+would only use a root already active by the time the legacy hosts bound,
+so SuperSpeed I/O alone was insufficient to pass the trial. Integration
+`ab1d4803be5dd7ea53e0ca452c5e45fde6eb1a35` requests asynchronous runtime
+resume with a temporary vote for the pending handoff and still refuses
+MMIO unless the required devices are active and the USB2 root is empty.
+
+Rollback (`c4f604f9-623e-4c4b-a3b0-684f9c9d37bc`) and subsequent normal boot
+(`3eb12cc2-0e39-408d-ae6e-a24203d5c3cf`) passed the known-good payload,
+13 module hashes/full vermagic, guard state and watchdog checks. The normal
+boot and preserved 7.1.3 fallback were not changed. UART and evidence hashes:
+`artifacts/logs/uart/a733-uart-20261119T185225.601668636Z.{log,raw}` and
+`artifacts/logs/a733-usb3-auto1-evidence-20261119.sha256`.
+
+### Runtime-PM fix: guarded warm boot
+
+`a733-usb3-auto2-20261119` used integration
+`ab1d4803be5dd7ea53e0ca452c5e45fde6eb1a35`, the same built-in config
+options and trial DTB, and a verified matching 13-module set.
+
+| Payload | SHA256 |
+| --- | --- |
+| Image | `5adb90edca0081e7945e04690d14f36a79c89a547e916cbc00f1c603862cc77e` |
+| Trial DTB | `cf275a54001c7a28a974fa008c14205e9fc3469fcdfc8b0b79e44b755d40997b` |
+| Build metadata | `932fec673a0865ec6585a1b46e598aec7edc6af7e6bac29405a83c89130776b8` |
+
+Boot ID `22136317-f46c-4f60-8dc4-ba127e7d3733`: PHY ready (`00000111`)
+at 11.181 s, xHCI registered both roots at 11.276–11.330 s, and the
+Kingston linked at 5000 Mbit/s at 12.009 s. The kernel switched the UTMI
+mux with all four legacy controllers bound at 37.357 s
+(`00230010 -> 00030010`, `hosts=f`) and completed two reset pulses at
+37.389 s. The host1 hub linked at 480 Mbit/s. After the handoff the
+native USB2 root autosuspended again. No coordinator, manual binding,
+or userspace USB power-policy override was used.
+
+Two unmounted read-only 64 MiB direct reads took 0.457 s and 0.509 s,
+both with SHA256
+`2142c2b01b40202d8c4e4f1be41bc2f93844622bedd743ca46e54a7d8df20aab`
+and no new kernel messages. The watchdog remained active and the
+known-good normal Image was unchanged. Evidence:
+`artifacts/logs/a733-usb3-auto2-evidence-20261119.sha256` and the UART
+capture above. Warm startup alone does not qualify the normal DT:
+USB2 at both socket paths and a cold boot remain unverified on this Image.
+
+The Kingston disconnected at 93.576 s and re-enumerated on `2-1` at
+5000 Mbit/s at 110.580 s. After reconnection, two more unmounted read-only
+64 MiB direct reads matched the boot-time digest with no new kernel messages
+(`artifacts/logs/a733-usb3-auto2-hotplug-storage-20261119.log`).

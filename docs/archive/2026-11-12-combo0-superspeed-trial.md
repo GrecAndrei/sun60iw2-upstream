@@ -202,3 +202,44 @@ UART reader still running. The trial was not promoted; the verified normal
 boot payloads remain installed for the next power-on.
 Poweroff request log:
 `artifacts/logs/a733-usb3-r3-closeout-poweroff-20261112.log`.
+
+## Trial 3 functional run — 2026-11-19
+
+The identical sealed trial 3 bundle was checksum-verified and restaged without
+promotion. Boot ID: `4b09bcda-ca6a-4c53-bc04-417fda71adc8`.
+The kernel-owned sequence reached `A733_USB3_PHY ready status=00000111`;
+DWC3 and its xHCI child bound both native root buses. The four legacy USB2
+hosts and the 480-Mbit/s `1a40:0101` hub were restored. The ordered UTMI
+handoff changed `00230010` to `00030010`, followed by two kernel-owned USB2
+reset pulses. Six root buses were present.
+
+A Kingston DataTraveler 3.0 (`0951:1666`) on the upper blue Type-A port
+enumerated at **5000 Mbit/s** on the native `6a00000.usb` xHCI child
+(`usb2/2-1`). With the disk and partitions unmounted and read-only, two
+64 MiB direct reads took 0.503 s and 0.476 s (127 and 134 MiB/s), both with
+SHA256 `2142c2b01b40202d8c4e4f1be41bc2f93844622bedd743ca46e54a7d8df20aab`.
+The reads produced no new kernel messages. No media writes were performed.
+
+This proves a Gen1 peripheral link and read I/O on this exact Image/DTB, not
+Gen2 (the root hub's advertised 10000 Mbit/s is not a peripheral link),
+writes, DP/PCIe coexistence, suspend, or enablement in the normal boot.
+
+Evidence: `artifacts/logs/a733-usb3-r3-{preflight,stage,probe,storage}-20261119.log`
+and `artifacts/logs/uart/a733-uart-20261119T185225.601668636Z.{log,raw}`.
+
+Recovery quiesced the four legacy hosts before native-wrapper removal.
+UART reported `A733_USB3_PHY restored cold state` and control restoration
+`00000000,0000000f,0000000f`; the five monitored functional clock enable and
+prepare counts returned to zero. All four legacy hosts were rebound before
+the guarded rollback reboot.
+
+Rollback boot ID `ccf42a65-850e-43dd-89f1-d71b394f2a97` passed the known-good
+Image/DTB and fallback checks, 13 module hashes and full vermagic, cleared OTA
+state, and the runtime watchdog before rebooting to normal.
+Evidence: `artifacts/logs/a733-usb3-r3-{recover,rollback-verified}-20261119.log`.
+
+Normal boot ID `b0922b55-5e96-483c-b094-3ef54439ac6d` passed the same checks
+with no OTA command-line flags and the legacy USB host service active. The
+board was left on the known-good normal boot with UART capture running.
+Evidence: `artifacts/logs/a733-usb3-r3-normal-verified-20261119.log`.
+Log checksums: `artifacts/logs/a733-usb3-r3-evidence-20261119.sha256`.

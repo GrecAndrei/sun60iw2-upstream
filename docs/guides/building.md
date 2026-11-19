@@ -17,7 +17,9 @@ Linux v7.2.9 migration tree. Hardware results apply only to exact sealed
 bundles, not a moving checkout or the latest WIP export. An earlier 16-patch
 export passed clean replay/build and guarded board boot/recovery tests;
 see [the exact hardware evidence](../archive/2026-10-08-linux-7.2.9-hardware-trial.md).
-Later USB2 and disabled USB3 drafts have separate evidence in the archive.
+The default-off [combo0 SuperSpeed trial](../archive/2026-11-12-combo0-superspeed-trial.md)
+proved a 5 Gbit/s link and read-only storage I/O on the upper blue Type-A
+port. The normal boot does not enable this fixture.
 Consult the current export manifest for patch count, base and exact tip.
 Retain the proven 7.1.3 tree and hashed Image/DTB/module bundles for guarded
 rollback. Rebuilds are new candidates, not automatically hardware-validated:

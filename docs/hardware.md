@@ -105,10 +105,14 @@ The [sealed default deployment](archive/2026-11-12-combo0-superspeed-trial.md#de
 supersedes the older USB evidence above: the upper blue Type-A port reached
 5 Gbit/s and passed read-only storage I/O. The GMAC0
 [transmit-clock record](archive/2026-11-22-gmac0-transmit-clock.md#board-validation--2026-11-22)
-records the guarded 1 Gbit/s Ethernet hardware validation (unattended auto-probe,
-125 MHz PHY CLKOUT, RGMII delays, SHA256/TCP transfers with zero CRC errors,
-and clean rollback); the clean Ethernet build has not yet been promoted over
-the USB3 default boot set.
+and the [2026-11-22 platform, Bluetooth, DVFS, and promotion record](archive/2026-11-22-a733-platform-bt-dvfs-promotion.md)
+record the subsequent hardware validation and guarded promotion of
+`7.2.9-a733-bt-20261122-00022-gc386d48f2465` (1 Gbit/s + 10/100 Mbit/s + no-link
++ DHCPv4 Ethernet, Bluetooth 5.4 over UART1 with hardware AFCE and live BLE scan,
+A733 `sun50i-cpufreq-nvmem` `vf0400` DVFS + cooling throttle, fixed THS
+calibration, `HYM8563` RTC persistence, read-only `XM25QU128C` SPI0 NOR flash,
+`PB6` heartbeat LED, persistent `wlan0`/`end0` MACs, and USB2+USB3 coexistence,
+with rollback and 7.1.3 fallbacks preserved).
 
 ## Trees
 

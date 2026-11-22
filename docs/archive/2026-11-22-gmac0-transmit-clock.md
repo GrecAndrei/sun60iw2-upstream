@@ -282,3 +282,7 @@ restored to `7.2.9-a733-usb3-default` after each trial):
 - GMAC1 stays disabled (unused on Orange Pi 4 Pro).
 - The clean build was validated as a guarded trial only and was not promoted;
   the board remains on the sealed `7.2.9-a733-usb3-default` normal boot set.
+- Follow-up validation (no-link DMA reset, 100/10 Mbit/s fallback, live DHCPv4,
+  persistent `end0` MAC `b6:6f:62:f1:d9:88`, `gmac1` DT cleanup, and guarded
+  promotion of the integrated `a733-bt-20261122` bundle) is recorded in
+  [`2026-11-22-a733-platform-bt-dvfs-promotion.md`](2026-11-22-a733-platform-bt-dvfs-promotion.md).

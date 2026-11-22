@@ -26,6 +26,7 @@ GROUPS = [
         "drivers/clk/sunxi-ng/"]),
     ("boot", "pinctrl: sunxi: add A733 controllers and TYPE_4 layout", ["drivers/pinctrl/sunxi/"]),
     ("boot", "i2c: add A733 sunxi controller support", ["drivers/i2c/busses/"]),
+    ("boot", "serial: 8250_dw: add A733 256-byte FIFO and AFCE support", ["drivers/tty/serial/"]),
     ("boot", "mfd: axp20x: add AXP8191 and sleepable power-off preparation", [
         "drivers/mfd/", "include/linux/mfd/axp20x.h"]),
     ("boot", "regulator: axp20x: add AXP8191 rails", ["drivers/regulator/"]),
@@ -34,6 +35,7 @@ GROUPS = [
     ("boot", "dma: sun6i: add A733 controller support", ["drivers/dma/"]),
     ("boot", "clocksource: sun4i: guard an unset event handler", ["drivers/clocksource/"]),
     ("boot", "nvmem: sunxi: add A733 SID support", ["drivers/nvmem/"]),
+    ("boot", "cpufreq: sun50i: add A733 speed-bin nvmem support", ["drivers/cpufreq/"]),
     ("boot", "thermal: sun8i: add A733 sensors and calibrated readiness handling", ["drivers/thermal/"]),
     ("boot", "usb: add experimental A733 USB PHYs and shared-bus wrapper", [
         "drivers/phy/allwinner/", "drivers/usb/dwc3/"]),

@@ -3,6 +3,7 @@
 // Generated from: generators/templates/aic8800/
 
 #include <linux/completion.h>
+#include <linux/delay.h>
 #include <linux/etherdevice.h>
 #include <linux/firmware.h>
 #include <linux/ieee80211.h>
@@ -564,8 +565,9 @@ static int aic8800_mem_write(struct aic8800_protocol *protocol, u32 address,
 			       NULL, 0);
 }
 
-static int aic8800_write_firmware(struct aic8800_protocol *protocol,
-				  const struct firmware *firmware)
+static int aic8800_write_blob(struct aic8800_protocol *protocol,
+			      u32 base_address,
+			      const struct firmware *firmware)
 {
 	struct {
 		__le32 address;
@@ -583,7 +585,7 @@ static int aic8800_write_firmware(struct aic8800_protocol *protocol,
 		size_t count = min_t(size_t, AIC_FW_BLOCK,
 				     firmware->size - offset);
 
-		request->address = cpu_to_le32(AIC_FW_ADDR + offset);
+		request->address = cpu_to_le32(base_address + offset);
 		request->size = cpu_to_le32(count);
 		memcpy(request->data, firmware->data + offset, count);
 		if (count < AIC_FW_BLOCK)
@@ -598,6 +600,125 @@ static int aic8800_write_firmware(struct aic8800_protocol *protocol,
 
 	kfree(request);
 	return ret;
+}
+
+static int aic8800_write_firmware(struct aic8800_protocol *protocol,
+				  const struct firmware *firmware)
+{
+	return aic8800_write_blob(protocol, AIC_FW_ADDR, firmware);
+}
+
+/*
+ * Load AIC8800D80 Bluetooth ADID, patch blob, and patch table over SDIO
+ * before starting the Wi-Fi application (matches shipped aic8800_bsp.ko
+ * aicbt_init_0 / aicbt_patch_table_load). Best-effort so missing BT
+ * blobs do not block Wi-Fi bring-up.
+ */
+static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
+{
+	static const u8 pt_tag[13] = "AICBT_PT_TAG";
+	static const u32 mode_vals[9] = {
+		0, 0, 0, 5, 2, 1500000, 1, 0, 0x6f2f
+	};
+	struct device *dev = protocol->core->dev;
+	const struct firmware *pt_fw = NULL;
+	const struct firmware *adid_fw = NULL;
+	const struct firmware *patch_fw = NULL;
+	u32 adid_addr = 0x00201940;
+	u32 patch_addr = 0x0020b43c;
+	size_t off;
+	int ret;
+
+	ret = request_firmware(&pt_fw, "aic8800d80/fw_patch_table_8800d80_u02.bin", dev);
+	if (ret) {
+		dev_dbg(dev, "BT patch table unavailable (%d), skipping BT init\n", ret);
+		return;
+	}
+	if (pt_fw->size < 16 || memcmp(pt_fw->data, pt_tag, sizeof(pt_tag))) {
+		dev_warn(dev, "invalid BT patch table header\n");
+		goto out;
+	}
+
+	/* First pass: extract ADID/patch load addresses from AICBT_PINF_T (type 0). */
+	for (off = 16; off + 24 <= pt_fw->size; ) {
+		u32 sec_type = get_unaligned_le32(pt_fw->data + off + 16);
+		u32 sec_len = get_unaligned_le32(pt_fw->data + off + 20);
+		size_t data_bytes = (size_t)sec_len * 8;
+
+		if (data_bytes > pt_fw->size - (off + 24)) {
+			dev_warn(dev, "truncated BT patch table section\n");
+			goto out;
+		}
+		if (sec_type == 0 && sec_len >= 2) {
+			adid_addr = get_unaligned_le32(pt_fw->data + off + 24 + 4);
+			patch_addr = get_unaligned_le32(pt_fw->data + off + 24 + 12);
+		}
+		off += 24 + data_bytes;
+	}
+
+	ret = request_firmware(&adid_fw, "aic8800d80/fw_adid_8800d80_u02.bin", dev);
+	if (ret) {
+		dev_warn(dev, "BT ADID firmware load failed (%d)\n", ret);
+		goto out;
+	}
+	ret = request_firmware(&patch_fw, "aic8800d80/fw_patch_8800d80_u02.bin", dev);
+	if (ret) {
+		dev_warn(dev, "BT patch firmware load failed (%d)\n", ret);
+		goto out;
+	}
+
+	ret = aic8800_write_blob(protocol, adid_addr, adid_fw);
+	if (ret) {
+		dev_warn(dev, "BT ADID upload to %#x failed (%d)\n", adid_addr, ret);
+		goto out;
+	}
+	ret = aic8800_write_blob(protocol, patch_addr, patch_fw);
+	if (ret) {
+		dev_warn(dev, "BT patch upload to %#x failed (%d)\n", patch_addr, ret);
+		goto out;
+	}
+
+	/* Second pass: apply all patch-table register/RAM writes. */
+	for (off = 16; off + 24 <= pt_fw->size; ) {
+		u32 sec_type = get_unaligned_le32(pt_fw->data + off + 16);
+		u32 sec_len = get_unaligned_le32(pt_fw->data + off + 20);
+		size_t data_bytes = (size_t)sec_len * 8;
+		const u8 *p = pt_fw->data + off + 24;
+		u32 idx;
+
+		if (data_bytes > pt_fw->size - (off + 24))
+			break;
+
+		if (sec_type == 6) {
+			dev_info(dev, "BT patch version: %.*s\n",
+				 (int)strnlen(p, data_bytes), p);
+		} else {
+			for (idx = 0; idx < sec_len; idx++) {
+				u32 addr = get_unaligned_le32(p + idx * 8);
+				u32 val = get_unaligned_le32(p + idx * 8 + 4);
+
+				if (sec_type == 3 && idx < ARRAY_SIZE(mode_vals))
+					val = mode_vals[idx];
+				ret = aic8800_mem_write(protocol, addr, val);
+				if (ret) {
+					dev_warn(dev, "BT patch write %#x failed (%d)\n",
+						 addr, ret);
+					goto out;
+				}
+			}
+			if (sec_type == 4)
+				usleep_range(2000, 3000);
+		}
+		off += 24 + data_bytes;
+	}
+
+	dev_info(dev, "BT firmware loaded (adid=%#x patch=%#x uart=1500000)\n",
+		 adid_addr, patch_addr);
+
+out:
+	release_firmware(patch_fw);
+	release_firmware(adid_fw);
+	release_firmware(pt_fw);
 }
 
 static int aic8800_configure_firmware_patch(struct aic8800_protocol *protocol)
@@ -718,6 +839,7 @@ int aic8800_protocol_boot(struct aic8800_core *core)
 	ret = aic8800_core_request_firmware(core);
 	if (ret)
 		return ret;
+	aic8800_protocol_boot_bt(protocol);
 	ret = aic8800_write_firmware(protocol, core->fw_data);
 	if (ret)
 		goto release;

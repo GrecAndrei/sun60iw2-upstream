@@ -219,6 +219,12 @@ static bool of_property_read_bool(struct device_node *n, const char *s)
 	(void)s;
 	return false;
 }
+static bool of_property_present(const struct device_node *n, const char *s)
+{
+	(void)n;
+	(void)s;
+	return false;
+}
 static void *devm_kzalloc(struct device *d, size_t n, int flags)
 {
 	(void)d;

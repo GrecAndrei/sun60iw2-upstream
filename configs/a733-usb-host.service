@@ -2,7 +2,8 @@
 Description=Controlled A733 USB2 host initialization
 Wants=network-online.target
 After=network-online.target
-ConditionPathExists=/lib/modules/%v/drivers/usb/host/ehci-platform.ko
+ConditionPathExists=|/lib/modules/%v/drivers/usb/host/ehci-platform.ko
+ConditionPathExists=|/lib/modules/%v/kernel/drivers/usb/host/ehci-platform.ko
 ConditionKernelCommandLine=!a733.ota_rollback=1
 
 [Service]

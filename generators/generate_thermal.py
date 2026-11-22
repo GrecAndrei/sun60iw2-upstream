@@ -91,7 +91,7 @@ static int {name}_ths_calibrate(struct ths_device *tmdev,
 \t\tsensor_temp = {name}_calc_temp(tmdev, i, sensor_reg);
 
 \t\tcdata = CALIBRATE_DEFAULT -
-\t\t\t((sensor_temp - ft_temp * 100) / {cal["scale_divisor"]});
+\t\t\t((ft_temp * 100 - sensor_temp) / {cal["scale_divisor"]});
 \t\tif (cdata & ~TEMP_CALIB_MASK) {{
 \t\t\tdev_err(dev, \"sensor%d calibration is out of range\\n\", i);
 \t\t\treturn -ERANGE;

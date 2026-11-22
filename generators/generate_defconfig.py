@@ -41,7 +41,7 @@ DEFCONFIG_SPEC = {
         "CONFIG_CPU_FREQ_GOV_SCHEDUTIL": "y",
         "CONFIG_CPUFREQ_DT": "y",
         "CONFIG_CPUFREQ_DT_PLATDEV": "y",
-        "CONFIG_ARM_SUN50I_CPUFREQ_NVMEM": "y",
+        "CONFIG_ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM": "y",
     },
     "thermal": {
         "CONFIG_THERMAL": "y",
@@ -54,6 +54,8 @@ DEFCONFIG_SPEC = {
     },
     "userspace": {
         "CONFIG_CGROUPS": "y",
+        "CONFIG_CGROUP_BPF": "y",
+        "CONFIG_BPF_SYSCALL": "y",
         "CONFIG_FHANDLE": "y",
         "CONFIG_BINFMT_ELF": "y",
         "CONFIG_BINFMT_SCRIPT": "y",
@@ -65,6 +67,8 @@ DEFCONFIG_SPEC = {
         "CONFIG_SERIAL_8250_RUNTIME_UARTS": "8",
         "CONFIG_SERIAL_8250_DW": "y",
         "CONFIG_SERIAL_OF_PLATFORM": "y",
+        "CONFIG_SERIAL_DEV_BUS": "y",
+        "CONFIG_SERIAL_DEV_CTRL_TTYPORT": "y",
     },
     "clocks": {
         "CONFIG_COMMON_CLK": "y",
@@ -98,10 +102,35 @@ DEFCONFIG_SPEC = {
     },
     "i2c_pmic": {
         "CONFIG_I2C": "y",
+        "CONFIG_I2C_CHARDEV": "y",
         "CONFIG_I2C_SUNXI": "y",
         "CONFIG_MFD_AXP20X": "y",
         "CONFIG_MFD_AXP20X_I2C": "y",
         "CONFIG_REGULATOR_AXP20X": "y",
+    },
+    "rtc_leds": {
+        "CONFIG_RTC_CLASS": "y",
+        "CONFIG_RTC_HCTOSYS": "y",
+        "CONFIG_RTC_DRV_HYM8563": "y",
+        "CONFIG_NEW_LEDS": "y",
+        "CONFIG_LEDS_CLASS": "y",
+        "CONFIG_LEDS_GPIO": "y",
+        "CONFIG_LEDS_TRIGGERS": "y",
+        "CONFIG_LEDS_TRIGGER_HEARTBEAT": "y",
+    },
+    "spi_mtd": {
+        "CONFIG_SPI": "y",
+        "CONFIG_SPI_MASTER": "y",
+        "CONFIG_SPI_MEM": "y",
+        "CONFIG_SPI_SUN6I": "m",
+        "CONFIG_MTD": "m",
+        "CONFIG_MTD_SPI_NOR": "m",
+    },
+    "bluetooth": {
+        "CONFIG_BT": "m",
+        "CONFIG_BT_BREDR": "y",
+        "CONFIG_BT_LE": "y",
+        "CONFIG_BT_HCI_AIC8800": "m",
     },
     "watchdog": {
         "CONFIG_WATCHDOG": "y",
@@ -166,6 +195,7 @@ DEFCONFIG_SPEC = {
         "CONFIG_USB_DWC3_HOST": "y",
     },
     "filesystems": {
+        "CONFIG_AUTOFS_FS": "y",
         "CONFIG_EXT4_FS": "y",
         "CONFIG_VFAT_FS": "y",
         "CONFIG_TMPFS": "y",

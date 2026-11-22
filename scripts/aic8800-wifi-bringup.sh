@@ -54,6 +54,26 @@ while [ "$i" -lt 30 ]; do
 			/usr/local/sbin/a733-sdio-clock.sh ||
 				klog "WARNING: clock override skipped; retaining kernel/firmware timing"
 		fi
+		# Assign a persistent locally-administered MAC derived from the
+		# SoC SID chipid when the driver had to fall back to a random MAC.
+		if [ "$(cat /sys/class/net/wlan0/addr_assign_type 2>/dev/null || echo 0)" = "1" ] &&
+		   [ -r /sys/bus/nvmem/devices/sunxi-sid0/nvmem ] &&
+		   command -v sha256sum >/dev/null 2>&1; then
+			sid_hash=$( (head -c 16 /sys/bus/nvmem/devices/sunxi-sid0/nvmem; printf 'a733-wlan0') | sha256sum | cut -d' ' -f1 )
+			if [ "${#sid_hash}" -ge 12 ]; then
+				b0=$(printf '%02x' $(( (0x${sid_hash%"${sid_hash#??}"} & 0xfe) | 0x02 )))
+				rest=${sid_hash#??}
+				b1=${rest%"${rest#??}"}; rest=${rest#??}
+				b2=${rest%"${rest#??}"}; rest=${rest#??}
+				b3=${rest%"${rest#??}"}; rest=${rest#??}
+				b4=${rest%"${rest#??}"}; rest=${rest#??}
+				b5=${rest%"${rest#??}"}
+				mac="$b0:$b1:$b2:$b3:$b4:$b5"
+				if ip link set dev wlan0 address "$mac" 2>/dev/null; then
+					klog "assigned persistent SID MAC $mac"
+				fi
+			fi
+		fi
 		ip link set wlan0 up 2>/dev/null || true
 		klog "wlan0 UP"
 		ip -br link show wlan0 2>/dev/null || true

@@ -266,7 +266,7 @@ static int sun60i_a733_ths_calibrate(struct ths_device *tmdev,
 		sensor_temp = sun60i_a733_calc_temp(tmdev, i, sensor_reg);
 
 		cdata = CALIBRATE_DEFAULT -
-			((sensor_temp - ft_temp * 100) / SUN60I_A733_SCALE_BELOW);
+			((ft_temp * 100 - sensor_temp) / SUN60I_A733_SCALE_BELOW);
 		if (cdata & ~TEMP_CALIB_MASK) {
 			dev_err(dev, "sensor%d calibration is out of range\n", i);
 			return -ERANGE;

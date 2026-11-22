@@ -90,9 +90,12 @@ struct device { int unused; };
 struct chip { int sensor_num; };
 struct ths_device { struct device *dev; struct chip *chip; void *regmap; };
 static int calls, failure;
+static uint32_t cal_regs[3];
 #define dev_err(dev, ...) ((void)(dev))
 static int regmap_update_bits(void *map, int reg, int mask, int val)
-{ (void)map; (void)reg; (void)mask; (void)val; calls++; return failure; }
+{ (void)map; calls++; if (failure) return failure;
+  cal_regs[reg / 4] = (cal_regs[reg / 4] & ~(uint32_t)mask) | ((uint32_t)val & (uint32_t)mask);
+  return 0; }
 '''
         main = '''int main(void) {
 struct chip chip = { .sensor_num = 5 };
@@ -106,6 +109,17 @@ assert(sun60i_a733_ths_calibrate(&tmdev, good, 11) == -EINVAL);
 assert(calls == 0);
 assert(sun60i_a733_ths_calibrate(&tmdev, good, 12) == 0);
 assert(calls == 5);
+/* Verify exact calibration register values matching shipped vmlinux sun60iw2_ths_calibrate:
+ * board SID 0x44..0x4f = 0x4c9530fc, 0x89529539, 0x00000494 -> cdata 0x7e4,0x7dd,0x7e4,0x7e3,0x7d9.
+ */
+cal_regs[0] = cal_regs[1] = cal_regs[2] = 0;
+u16 board_efuse[6] = { 0x30fc, 0x4c95, 0x9539, 0x8952, 0x0494, 0x0000 };
+assert(sun60i_a733_ths_calibrate(&tmdev, board_efuse, 12) == 0);
+assert((cal_regs[0] & 0xfff) == 0x7e4);
+assert(((cal_regs[0] >> 16) & 0xfff) == 0x7dd);
+assert((cal_regs[1] & 0xfff) == 0x7e4);
+assert(((cal_regs[1] >> 16) & 0xfff) == 0x7e3);
+assert((cal_regs[2] & 0xfff) == 0x7d9);
 calls = 0; failure = -EIO;
 assert(sun60i_a733_ths_calibrate(&tmdev, good, 12) == -EIO);
 assert(calls == 1);
@@ -306,7 +320,8 @@ class IntegrationDefaultsTests(unittest.TestCase):
         self.assertIn("gpios = <&pio 1 7 GPIO_ACTIVE_LOW>", board)
         service = (ROOT / "configs/a733-usb-host.service").read_text()
         self.assertIn("After=network-online.target", service)
-        self.assertIn("ConditionPathExists=/lib/modules/%v/drivers/usb/host/ehci-platform.ko", service)
+        self.assertIn("ConditionPathExists=|/lib/modules/%v/drivers/usb/host/ehci-platform.ko", service)
+        self.assertIn("ConditionPathExists=|/lib/modules/%v/kernel/drivers/usb/host/ehci-platform.ko", service)
         script = (ROOT / "scripts/a733-usb-host.sh").read_text()
         self.assertLess(script.index("/sys/class/watchdog/watchdog0/state"), script.index('modprobe "$module"'))
         self.assertIn("RuntimeWatchdogUSec --value", script)
@@ -363,10 +378,10 @@ class IntegrationDefaultsTests(unittest.TestCase):
         spec.loader.exec_module(module)
         usb = module.DEFCONFIG_SPEC["usb"]
         for key in ("CONFIG_USB_EHCI_HCD_PLATFORM", "CONFIG_USB_OHCI_HCD_PLATFORM",
-                    "CONFIG_USB_XHCI_HCD", "CONFIG_USB_XHCI_PLATFORM", "CONFIG_USB_DWC3",
                     "CONFIG_PHY_SUN4I_USB", "CONFIG_USB_STORAGE", "CONFIG_BLK_DEV_SD"):
             self.assertEqual(usb[key], "m", key)
-        for key in ("CONFIG_EXTCON", "CONFIG_SCSI", "CONFIG_USB_HID", "CONFIG_INPUT_EVDEV"):
+        for key in ("CONFIG_EXTCON", "CONFIG_SCSI", "CONFIG_USB_HID", "CONFIG_INPUT_EVDEV",
+                    "CONFIG_USB_XHCI_HCD", "CONFIG_USB_XHCI_PLATFORM", "CONFIG_USB_DWC3"):
             self.assertEqual(usb[key], "y", key)
 
     def test_installers_default_to_migration_tree(self):

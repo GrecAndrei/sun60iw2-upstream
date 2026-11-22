@@ -294,6 +294,24 @@
 				drive-strength = <40>;
 				bias-pull-up;
 			};
+
+			/omit-if-no-ref/
+			spi0_pins: spi0-pins {
+				pins = "PC2", "PC3", "PC4", "PC12";
+				allwinner,pinmux = <5>;
+				function = "spi0";
+				drive-strength = <20>;
+				bias-pull-up;
+			};
+
+			/omit-if-no-ref/
+			twi7_pins: twi7-pins {
+				pins = "PJ22", "PJ23";
+				allwinner,pinmux = <6>;
+				function = "twi7";
+				drive-strength = <10>;
+				bias-pull-up;
+			};
 		};
 
 		r_pio: pinctrl@7025000 {
@@ -348,6 +366,10 @@
 			ths_calibration: thermal-sensor-calibration@44 {
 				reg = <0x44 0xc>;
 			};
+
+			cpu_speed_grade: cpu-speed-grade@4c {
+				reg = <0x4c 0x4>;
+			};
 		};
 
 		ths: thermal-sensor@2522000 {
@@ -384,7 +406,8 @@
 		};
 
 		uart1: serial@2501000 {
-			compatible = "snps,dw-apb-uart";
+			compatible = "allwinner,sun60i-a733-uart",
+				     "snps,dw-apb-uart";
 			reg = <0x2501000 0x400>;
 			interrupts = <GIC_SPI 3 IRQ_TYPE_LEVEL_HIGH>;
 			reg-shift = <2>;
@@ -410,8 +433,47 @@
 			status = "disabled";
 		};
 
+		s_twi2: i2c@7085000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "allwinner,sun55i-a523-i2c",
+				     "allwinner,sun8i-v536-i2c",
+				     "allwinner,sun6i-a31-i2c";
+			reg = <0x07085000 0x400>;
+			interrupts = <GIC_SPI 205 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&r_ccu CLK_BUS_R_I2C2>;
+			resets = <&r_ccu RST_BUS_R_I2C2>;
+			status = "disabled";
+		};
+
+		twi7: i2c@2517000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "allwinner,sun55i-a523-i2c",
+				     "allwinner,sun8i-v536-i2c",
+				     "allwinner,sun6i-a31-i2c";
+			reg = <0x02517000 0x400>;
+			interrupts = <GIC_SPI 18 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_I2C7>;
+			resets = <&ccu RST_BUS_I2C7>;
+			status = "disabled";
+		};
+
+		spi0: spi@2540000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "allwinner,sun55i-a523-spi";
+			reg = <0x02540000 0x1000>;
+			interrupts = <GIC_SPI 24 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_SPI0>, <&ccu CLK_SPI0>;
+			clock-names = "ahb", "mod";
+			resets = <&ccu RST_BUS_SPI0>;
+			status = "disabled";
+		};
+
 		uart2: serial@2502000 {
-			compatible = "snps,dw-apb-uart";
+			compatible = "allwinner,sun60i-a733-uart",
+				     "snps,dw-apb-uart";
 			reg = <0x2502000 0x400>;
 			interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL_HIGH>;
 			reg-shift = <2>;
@@ -425,7 +487,8 @@
 		};
 
 		uart3: serial@2503000 {
-			compatible = "snps,dw-apb-uart";
+			compatible = "allwinner,sun60i-a733-uart",
+				     "snps,dw-apb-uart";
 			reg = <0x2503000 0x400>;
 			interrupts = <GIC_SPI 5 IRQ_TYPE_LEVEL_HIGH>;
 			reg-shift = <2>;
@@ -439,7 +502,8 @@
 		};
 
 		uart4: serial@2504000 {
-			compatible = "snps,dw-apb-uart";
+			compatible = "allwinner,sun60i-a733-uart",
+				     "snps,dw-apb-uart";
 			reg = <0x2504000 0x400>;
 			interrupts = <GIC_SPI 6 IRQ_TYPE_LEVEL_HIGH>;
 			reg-shift = <2>;
@@ -453,7 +517,8 @@
 		};
 
 		uart5: serial@2505000 {
-			compatible = "snps,dw-apb-uart";
+			compatible = "allwinner,sun60i-a733-uart",
+				     "snps,dw-apb-uart";
 			reg = <0x2505000 0x400>;
 			interrupts = <GIC_SPI 7 IRQ_TYPE_LEVEL_HIGH>;
 			reg-shift = <2>;
@@ -467,7 +532,8 @@
 		};
 
 		uart6: serial@2506000 {
-			compatible = "snps,dw-apb-uart";
+			compatible = "allwinner,sun60i-a733-uart",
+				     "snps,dw-apb-uart";
 			reg = <0x2506000 0x400>;
 			interrupts = <GIC_SPI 8 IRQ_TYPE_LEVEL_HIGH>;
 			reg-shift = <2>;
@@ -705,34 +771,23 @@
 		};
 
 		gmac1: ethernet@4510000 {
-			compatible = "allwinner,sun60i-a733-gmac200", "snps,dwmac-4.20a";
+			compatible = "allwinner,sun60i-a733-gmac210", "snps,dwmac-5.20";
 			reg = <0x04510000 0x8000>, <0x04518000 0x1000>;
 			interrupts = <GIC_SPI 175 IRQ_TYPE_LEVEL_HIGH>;
 			interrupt-names = "macirq";
 			clocks = <&ccu CLK_BUS_GMAC1>, <&ccu CLK_MBUS_GMAC1>,
 				 <&ccu CLK_GMAC1_PHY>, <&ccu CLK_GMAC_PTP>;
-			clock-names = "stmmaceth", "pclk", "phy25m", "ptp_ref";
+			clock-names = "stmmaceth", "pclk", "phy", "ptp_ref";
+			assigned-clocks = <&ccu CLK_GMAC1_PHY>;
+			assigned-clock-rates = <25000000>;
 			resets = <&ccu RST_BUS_GMAC1_AXI>, <&ccu RST_BUS_GMAC1>;
 			reset-names = "stmmaceth", "ahb";
-			pinctrl-names = "default";
-			pinctrl-0 = <&gmac1_pins>;
-			phy-mode = "rgmii";
-			aw,soc-phy25m;
-			tx-delay = <3>;
-			rx-delay = <4>;
-			phy-handle = <&gmac1_phy0>;
 			status = "disabled";
 
 			mdio1: mdio {
 				compatible = "snps,dwmac-mdio";
 				#address-cells = <1>;
 				#size-cells = <0>;
-
-				gmac1_phy0: ethernet-phy@1 {
-					compatible = "ethernet-phy-ieee802.3-c22";
-					reg = <1>;
-					max-speed = <1000>;
-				};
 			};
 		};
 	};

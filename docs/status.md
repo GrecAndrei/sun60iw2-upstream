@@ -12,7 +12,7 @@ Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](ar
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-boot-recovery`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `11a1a6836`; 0 working-tree change(s) |
+| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `7b9c308e5`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `detached` at `028ef9c96`; 18 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | `detached` at `ad299312e`; 20 working-tree change(s) |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |
@@ -36,7 +36,7 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 49
+- Exact file matches: 50
 - Integrated fragment checks: 2
 - Different files: 0
 - Missing integration files: 0
@@ -54,8 +54,8 @@ The active `.config` is local build state. Reproducible integration depends on t
 
 ## Integration build artifacts (`a733-v7.2.9`)
 
-- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: 12,251,648 bytes; modified 2026-11-19T21:22+02:00
-- `kernels/a733-v7.2.9/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 22,926 bytes; modified 2026-11-12T21:58+02:00
+- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: 12,714,496 bytes; modified 2026-11-22T21:14+02:00
+- `kernels/a733-v7.2.9/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 23,483 bytes; modified 2026-11-22T21:06+02:00
 
 ## Debug build artifacts (experimental)
 

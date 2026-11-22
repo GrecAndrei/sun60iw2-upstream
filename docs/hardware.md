@@ -112,7 +112,15 @@ record the subsequent hardware validation and guarded promotion of
 A733 `sun50i-cpufreq-nvmem` `vf0400` DVFS + cooling throttle, fixed THS
 calibration, `HYM8563` RTC persistence, read-only `XM25QU128C` SPI0 NOR flash,
 `PB6` heartbeat LED, persistent `wlan0`/`end0` MACs, and USB2+USB3 coexistence,
-with rollback and 7.1.3 fallbacks preserved).
+with rollback and 7.1.3 fallbacks preserved). The
+[2026-11-22 XuanTie E902 RISC-V remoteproc, msgbox, and LED trigger promotion record](archive/2026-11-22-a733-e902-riscv-remoteproc-promotion.md)
+records the subsequent guarded promotion of
+`7.2.9-a733-e902-v2-20261122-00024-ga476c017e705` (XuanTie E902 RV32EMC
+remoteproc + dual-bank `sun60i-msgbox` + SRAM A2 VirtIO RPMsg `/dev/ttyRPMSG0`
+at 18,494 msgs/s / 54.1 µs avg RTT, 10/10 start/stop cycles, hardware WDT0
+reboot priority without `scp.fex`, standard upstream LED triggers, and
+upstream-ABI root CLI/Python wrappers `a733-riscv`/`a733-led`, with
+`a733-bt-20261122` rollback and 7.1.3 fallback preserved).
 
 ## Trees
 

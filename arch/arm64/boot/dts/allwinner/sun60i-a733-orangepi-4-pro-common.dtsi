@@ -38,14 +38,6 @@
 		regulator-always-on;
 	};
 
-	reg_vcc3v3_eth: regulator-vcc3v3-eth {
-		compatible = "regulator-fixed";
-		regulator-name = "vcc3v3-eth";
-		regulator-min-microvolt = <3300000>;
-		regulator-max-microvolt = <3300000>;
-		regulator-always-on;
-	};
-
 	reg_usb_host_vbus: regulator-usb-host-vbus {
 		compatible = "regulator-fixed";
 		regulator-name = "usb-host-vbus";
@@ -179,12 +171,27 @@
 		 */
 		regulators {
 			/*
-			 * Do not declare dcdc1 here. Modern regulator OF sets
-			 * apply_uV whenever min/max are present; a failed
-			 * get_voltage (-ENXIO) then aborts the entire AXP
-			 * regulator probe and BLDO5/CLDO1 never appear.
-			 * Undeclared rails keep the bootloader voltage.
+			 * Keep dcdc1 without voltage constraints so regulator OF
+			 * does not set apply_uV; this rail feeds both DC1SW
+			 * switches and preserves the bootloader voltage.
 			 */
+			reg_dcdc1: dcdc1 {
+				regulator-name = "axp8191-dcdc1";
+				regulator-always-on;
+			};
+
+			reg_dc1sw1: dc1sw1 {
+				regulator-name = "axp8191-dc1sw1";
+				swin-supply = <&reg_dcdc1>;
+				regulator-always-on;
+			};
+
+			reg_dc1sw2: dc1sw2 {
+				regulator-name = "axp8191-dc1sw2";
+				swin-supply = <&reg_dcdc1>;
+				/* Also feeds the SD card; keep always-on. */
+				regulator-always-on;
+			};
 
 			/* Big-cluster CPU rail (A76). */
 			reg_dcdc3: dcdc3 {
@@ -314,16 +321,38 @@
 	};
 };
 
-/* Ethernet abandoned for now — gmac0 probe hangs boot
- * See docs/status.md and .tmp/ethernet-plan.md
 &gmac0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&rgmii0_pins>;
+	phy-mode = "rgmii-id";
+	phy-handle = <&gmac0_phy0>;
+	allwinner,rgmii-clk-ext;
+	tx-internal-delay-ps = <1200>;
+	rx-internal-delay-ps = <1000>;
+	mac-supply = <&reg_dc1sw2>;
+	phy-supply = <&reg_dc1sw1>;
 	status = "okay";
 };
 
-&gmac0_phy0 {
-	phy-supply = <&reg_vcc3v3_eth>;
+&mdio0 {
+	gmac0_phy0: ethernet-phy@1 {
+		compatible = "ethernet-phy-ieee802.3-c22";
+		reg = <1>;
+		max-speed = <1000>;
+		/*
+		 * YT8531C CLKOUT feeds RGMII0-CLKIN (PH3) as the MAC external
+		 * 125 MHz transmit clock. Keep the PLL enabled and auto-sleep
+		 * disabled so DMA reset completes before link-up, and match
+		 * the board's strapped RX/TX delays (0xa001=0x8120,
+		 * 0xa003=0x00f1).
+		 */
+		motorcomm,clk-out-frequency-hz = <125000000>;
+		motorcomm,keep-pll-enabled;
+		motorcomm,auto-sleep-disabled;
+		rx-internal-delay-ps = <1900>;
+		tx-internal-delay-ps = <150>;
+	};
 };
- */
 
 /* Direct DWC3 USB2 socket: draft stays disabled until a guarded PHY trial. */
 &dwc3_usb2_phy {

@@ -115,13 +115,6 @@
 		clock-output-names = "ext-32k";
 	};
 
-	gmac_phy25m: gmac-phy25m-clk {
-		#clock-cells = <0>;
-		compatible = "fixed-clock";
-		clock-frequency = <25000000>;
-		clock-output-names = "gmac-phy25m";
-	};
-
 	psci {
 		compatible = "arm,psci-1.0";
 		method = "smc";
@@ -287,8 +280,8 @@
 				pins = "PH0", "PH1", "PH2", "PH3", "PH4", "PH5", "PH6", "PH7",
 				       "PH8", "PH9", "PH10", "PH11", "PH12", "PH13", "PH14", "PH15";
 				allwinner,pinmux = <5>;
-				function = "gmac0";
-				drive-strength = <40>;
+				function = "rgmii0";
+				drive-strength = <20>;
 				bias-pull-up;
 			};
 
@@ -696,29 +689,18 @@
 			interrupts = <GIC_SPI 172 IRQ_TYPE_LEVEL_HIGH>;
 			interrupt-names = "macirq";
 			clocks = <&ccu CLK_BUS_GMAC0>, <&ccu CLK_MBUS_GMAC0>,
-				 <&gmac_phy25m>, <&ccu CLK_GMAC_PTP>;
-			clock-names = "stmmaceth", "pclk", "phy25m", "ptp_ref";
+				 <&ccu CLK_GMAC0_PHY>, <&ccu CLK_GMAC_PTP>;
+			clock-names = "stmmaceth", "pclk", "phy", "ptp_ref";
+			assigned-clocks = <&ccu CLK_GMAC0_PHY>;
+			assigned-clock-rates = <25000000>;
 			resets = <&ccu RST_BUS_GMAC0_AXI>, <&ccu RST_BUS_GMAC0>;
 			reset-names = "stmmaceth", "ahb";
-			pinctrl-names = "default";
-			pinctrl-0 = <&rgmii0_pins>;
-			phy-mode = "rgmii";
-			aw,soc-phy25m;
-			tx-delay = <12>;
-			rx-delay = <10>;
-			phy-handle = <&gmac0_phy0>;
 			status = "disabled";
 
 			mdio0: mdio {
 				compatible = "snps,dwmac-mdio";
 				#address-cells = <1>;
 				#size-cells = <0>;
-
-				gmac0_phy0: ethernet-phy@1 {
-					compatible = "ethernet-phy-ieee802.3-c22";
-					reg = <1>;
-					max-speed = <1000>;
-				};
 			};
 		};
 

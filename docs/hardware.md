@@ -104,7 +104,9 @@ See the linked hardware trial for exact payload hashes and bounded tests.
 The [sealed default deployment](archive/2026-11-12-combo0-superspeed-trial.md#default-deployment--2026-11-19)
 supersedes the older USB evidence above: the upper blue Type-A port reached
 5 Gbit/s and passed read-only storage I/O. Before enabling Ethernet, verify
-the controller and PHY wiring against the shipped board.
+the controller and PHY wiring against the shipped board. The GMAC0
+[transmit-clock analysis](archive/2026-11-22-gmac0-transmit-clock.md)
+records the guarded DMA-reset failures and unbooted PHY CLKOUT candidates.
 
 ## Trees
 

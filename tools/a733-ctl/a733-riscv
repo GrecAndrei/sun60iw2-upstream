@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Root CLI for the Allwinner A733 XuanTie E902 RISC-V core (standard remoteproc + rpmsg-tty)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+for candidate in (Path(__file__).resolve().parent, Path("/usr/local/lib/a733")):
+    if (candidate / "a733_ctl.py").exists() and str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
+
+from a733_ctl import RiscvCore  # noqa: E402
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="a733-riscv",
+        description="Control and talk to the A733 XuanTie E902 RISC-V core via Linux remoteproc/RPMsg.",
+    )
+    parser.add_argument("--json", action="store_true", help="Emit JSON output where applicable")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Show remoteproc0, RPMsg TTY, and mailbox IRQ state")
+
+    p_start = sub.add_parser("start", help="Start the E902 core (optional firmware name)")
+    p_start.add_argument("firmware", nargs="?", help="Firmware filename under /lib/firmware")
+
+    sub.add_parser("stop", help="Stop (hold in reset) the E902 core")
+
+    p_restart = sub.add_parser("restart", help="Restart the E902 core (optional firmware name)")
+    p_restart.add_argument("firmware", nargs="?", help="Firmware filename under /lib/firmware")
+
+    sub.add_parser("trace", help="Print the E902 debugfs trace0 log buffer")
+
+    p_send = sub.add_parser("send", help="Send a command over /dev/ttyRPMSG0 and print the reply")
+    p_send.add_argument("message", nargs="+", help="Command text (e.g. info, ping, mul 123 456)")
+    p_send.add_argument("--timeout", type=float, default=2.0)
+
+    p_bench = sub.add_parser("bench", help="Run round-trip RPMsg ping benchmark")
+    p_bench.add_argument("count", nargs="?", type=int, default=1000)
+
+    sub.add_parser("shell", help="Interactive prompt over /dev/ttyRPMSG0")
+
+    args = parser.parse_args()
+    core = RiscvCore()
+
+    if args.cmd == "status":
+        st = core.status()
+        if args.json:
+            print(json.dumps(st, indent=2))
+        else:
+            for k, v in st.items():
+                print(f"{k}: {v}")
+        return 0
+
+    if args.cmd == "start":
+        ready = core.start(fw_name=args.firmware)
+        st = core.status()
+        if args.json:
+            print(json.dumps(st, indent=2))
+        else:
+            print(f"remoteproc0: {st['state']} (firmware={st['firmware']}, tty_ready={ready})")
+        return 0
+
+    if args.cmd == "stop":
+        core.stop()
+        if args.json:
+            print(json.dumps(core.status(), indent=2))
+        else:
+            print(f"remoteproc0: {core.state}")
+        return 0
+
+    if args.cmd == "restart":
+        ready = core.restart(fw_name=args.firmware)
+        st = core.status()
+        if args.json:
+            print(json.dumps(st, indent=2))
+        else:
+            print(f"remoteproc0: {st['state']} (firmware={st['firmware']}, tty_ready={ready})")
+        return 0
+
+    if args.cmd == "trace":
+        sys.stdout.write(core.trace())
+        return 0
+
+    if args.cmd == "send":
+        reply, rtt_us = core.send(" ".join(args.message), timeout_s=args.timeout)
+        if args.json:
+            print(json.dumps({"reply": reply, "rtt_us": round(rtt_us, 1)}))
+        else:
+            print(reply)
+        return 0
+
+    if args.cmd == "bench":
+        res = core.benchmark(count=args.count)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(
+                f"{res['received']}/{res['sent']} round-trips in {res['elapsed_ms']} ms "
+                f"(avg {res['avg_us']} us, min {res['min_us']} us, max {res['max_us']} us, "
+                f"{res['msgs_per_sec']} msgs/s)"
+            )
+        return 0 if res["received"] == res["sent"] else 1
+
+    if args.cmd == "shell":
+        print("A733 E902 RPMsg shell (Ctrl-D or 'quit' to exit; try 'help', 'info', 'ping'):")
+        while True:
+            try:
+                line = input("e902> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return 0
+            if not line:
+                continue
+            if line in ("quit", "exit"):
+                return 0
+            reply, rtt_us = core.send(line)
+            print(f"{reply}  [{rtt_us:.0f} us]")
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

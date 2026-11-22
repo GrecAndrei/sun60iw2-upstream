@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Root CLI for the Orange Pi 4 Pro green status LED (standard Linux LED class)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+for candidate in (Path(__file__).resolve().parent, Path("/usr/local/lib/a733")):
+    if (candidate / "a733_ctl.py").exists() and str(candidate) not in sys.path:
+        sys.path.insert(0, str(candidate))
+
+from a733_ctl import StatusLed  # noqa: E402
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="a733-led",
+        description="Control the Orange Pi 4 Pro green status LED via /sys/class/leds/green:status.",
+    )
+    parser.add_argument("--led", default="green:status", help="LED class name (default: green:status)")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("status", help="Show brightness, active trigger, and trigger options")
+    sub.add_parser("triggers", help="List available kernel LED triggers")
+    sub.add_parser("on", help="Turn LED steady ON (trigger=none)")
+    sub.add_parser("off", help="Turn LED steady OFF (trigger=none)")
+
+    p_hb = sub.add_parser("heartbeat", help="Set Linux CPU-load heartbeat trigger")
+    p_hb.add_argument("--invert", action="store_true", help="Invert heartbeat polarity")
+
+    p_blink = sub.add_parser("blink", help="Set Linux timer trigger with on/off ms")
+    p_blink.add_argument("on_ms", type=int, nargs="?", default=500)
+    p_blink.add_argument("off_ms", type=int, nargs="?", default=500)
+
+    p_one = sub.add_parser("oneshot", help="Emit a single pulse via Linux oneshot trigger")
+    p_one.add_argument("on_ms", type=int, nargs="?", default=100)
+    p_one.add_argument("off_ms", type=int, nargs="?", default=100)
+
+    p_net = sub.add_parser("netdev", help="Blink LED on network interface link/TX/RX")
+    p_net.add_argument("iface", help="Network interface (e.g. wlan0, end0)")
+    p_net.add_argument("--no-link", action="store_true")
+    p_net.add_argument("--no-tx", action="store_true")
+    p_net.add_argument("--no-rx", action="store_true")
+
+    p_cpu = sub.add_parser("cpu", help="Blink LED on CPU activity (all or specific core 0-7)")
+    p_cpu.add_argument("core", nargs="?", type=int)
+
+    sub.add_parser("activity", help="Blink LED on Linux system activity")
+
+    p_trig = sub.add_parser("trigger", help="Set any available Linux LED trigger by name")
+    p_trig.add_argument("name")
+
+    args = parser.parse_args()
+    led = StatusLed(name=args.led)
+
+    if args.cmd == "status":
+        st = led.status()
+        if args.json:
+            print(json.dumps(st, indent=2))
+        else:
+            for k, v in st.items():
+                if k == "available_triggers":
+                    print(f"{k}: {' '.join(v)}")
+                else:
+                    print(f"{k}: {v}")
+        return 0
+
+    if args.cmd == "triggers":
+        active, triggers = led.available_triggers()
+        if args.json:
+            print(json.dumps({"active": active, "triggers": triggers}, indent=2))
+        else:
+            print(" ".join(f"[{t}]" if t == active else t for t in triggers))
+        return 0
+
+    if args.cmd == "on":
+        led.on()
+    elif args.cmd == "off":
+        led.off()
+    elif args.cmd == "heartbeat":
+        led.heartbeat(invert=args.invert)
+    elif args.cmd == "blink":
+        led.blink(args.on_ms, args.off_ms)
+    elif args.cmd == "oneshot":
+        led.oneshot(args.on_ms, args.off_ms)
+    elif args.cmd == "netdev":
+        led.netdev(
+            args.iface,
+            link=not args.no_link,
+            tx=not args.no_tx,
+            rx=not args.no_rx,
+        )
+    elif args.cmd == "cpu":
+        led.set_trigger("cpu" if args.core is None else f"cpu{args.core}")
+    elif args.cmd == "activity":
+        led.set_trigger("activity")
+    elif args.cmd == "trigger":
+        led.set_trigger(args.name)
+
+    st = led.status()
+    if args.json:
+        print(json.dumps(st, indent=2))
+    else:
+        print(f"{st['led']}: trigger={st['trigger']} brightness={st['brightness']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

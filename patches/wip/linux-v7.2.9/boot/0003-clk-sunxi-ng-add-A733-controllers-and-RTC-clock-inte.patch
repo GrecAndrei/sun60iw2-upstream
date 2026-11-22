@@ -1,10 +1,10 @@
-From d4c382b06693e5bc269cc8fccc1bfd44356765cb Mon Sep 17 00:00:00 2001
+From c656a292d19e6558993893bc2c16b11137630342 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 21:06:07 +0200
-Subject: [PATCH 03/20] clk: sunxi-ng: add A733 controllers and RTC clock
+Date: Sun, 22 Nov 2026 22:30:43 +0200
+Subject: [PATCH 03/22] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
+Reconstructed boot split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -3490,7 +3490,7 @@ index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..e1f6206329936d9411ed5b83fc26d76002121629
+index 0000000000000000000000000000000000000000..7bbc1898b198feefb501d7ee01bf1e1a997f3da7
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
 @@ -0,0 +1,650 @@
@@ -4041,7 +4041,7 @@ index 0000000000000000000000000000000000000000..e1f6206329936d9411ed5b83fc26d760
 +	if ((bus->release_usb2 || bus->select_usb2_pipe ||
 +	     bus->select_usb3_pipe || bus->select_usb3_utmi) && !bus->enable_gates)
 +		return dev_err_probe(dev, -EINVAL, "USB release/selectors require bus gates\n");
-+	if (of_property_read_bool(dev->of_node, "allwinner,utmi-handoff-controller")) {
++	if (of_property_present(dev->of_node, "allwinner,utmi-handoff-controller")) {
 +		if (!bus->select_usb3_utmi ||
 +		    !(bus->select_usb2_pipe || bus->select_usb3_pipe) ||
 +		    !bus->release_usb2)
@@ -4056,8 +4056,8 @@ index 0000000000000000000000000000000000000000..e1f6206329936d9411ed5b83fc26d760
 +		if (ret)
 +			return ret;
 +		/* This builtin provider observes the guarded helper's HCD rebinds. */
-+		if (of_property_read_bool(dev->of_node,
-+					  "allwinner,utmi-handoff-after-hosts")) {
++		if (of_property_present(dev->of_node,
++					"allwinner,utmi-handoff-after-hosts")) {
 +			ret = of_count_phandle_with_args(dev->of_node,
 +							 "allwinner,utmi-handoff-after-hosts",
 +							 NULL);
@@ -4077,8 +4077,8 @@ index 0000000000000000000000000000000000000000..e1f6206329936d9411ed5b83fc26d760
 +					return ret;
 +			}
 +		}
-+	} else if (of_property_read_bool(dev->of_node,
-+					 "allwinner,utmi-handoff-after-hosts")) {
++	} else if (of_property_present(dev->of_node,
++				       "allwinner,utmi-handoff-after-hosts")) {
 +		return dev_err_probe(dev, -EINVAL, "handoff hosts require a controller\n");
 +	}
 +	bus->base = devm_platform_ioremap_resource(pdev, 0);

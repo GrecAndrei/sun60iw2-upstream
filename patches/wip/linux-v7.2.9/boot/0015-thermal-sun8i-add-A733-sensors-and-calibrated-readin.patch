@@ -1,10 +1,10 @@
-From 00e1527d81b2c65d24c9778f01c65bedbd787477 Mon Sep 17 00:00:00 2001
+From 48db5f3d4c5268b09aeb9ebc29b85ce8fd4fd7e7 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 21:06:07 +0200
-Subject: [PATCH 13/20] thermal: sun8i: add A733 sensors and calibrated
+Date: Sun, 22 Nov 2026 22:30:43 +0200
+Subject: [PATCH 15/22] thermal: sun8i: add A733 sensors and calibrated
  readiness handling
 
-Reconstructed boot split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
+Reconstructed boot split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -13,7 +13,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  1 file changed, 129 insertions(+), 9 deletions(-)
 
 diff --git a/drivers/thermal/sun8i_thermal.c b/drivers/thermal/sun8i_thermal.c
-index 22674790629a7b549d1ce618998ff51f6553613e..494e839d820099b6d20e9f722671ebd33593509a 100644
+index 22674790629a7b549d1ce618998ff51f6553613e..c04ebb716173b6085ad3f2d54b5524d0a86e5d1d 100644
 --- a/drivers/thermal/sun8i_thermal.c
 +++ b/drivers/thermal/sun8i_thermal.c
 @@ -25,7 +25,7 @@
@@ -103,7 +103,7 @@ index 22674790629a7b549d1ce618998ff51f6553613e..494e839d820099b6d20e9f722671ebd3
 +		sensor_temp = sun60i_a733_calc_temp(tmdev, i, sensor_reg);
 +
 +		cdata = CALIBRATE_DEFAULT -
-+			((sensor_temp - ft_temp * 100) / SUN60I_A733_SCALE_BELOW);
++			((ft_temp * 100 - sensor_temp) / SUN60I_A733_SCALE_BELOW);
 +		if (cdata & ~TEMP_CALIB_MASK) {
 +			dev_err(dev, "sensor%d calibration is out of range\n", i);
 +			return -ERANGE;

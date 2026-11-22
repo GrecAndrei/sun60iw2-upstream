@@ -1,0 +1,101 @@
+From ce83f9441b092161e517e0b350f18fd8d9caac50 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sun, 22 Nov 2026 22:30:43 +0200
+Subject: [PATCH 14/22] cpufreq: sun50i: add A733 speed-bin nvmem support
+
+Reconstructed boot split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/cpufreq/cpufreq-dt-platdev.c   |  1 +
+ drivers/cpufreq/sun50i-cpufreq-nvmem.c | 43 ++++++++++++++++++++++++++
+ 2 files changed, 44 insertions(+)
+
+diff --git a/drivers/cpufreq/cpufreq-dt-platdev.c b/drivers/cpufreq/cpufreq-dt-platdev.c
+index ff1204c666b197e51636d2362cc2dab5549c4d1c..7c0647aaa27cef275c924858032677b96f5194ae 100644
+--- a/drivers/cpufreq/cpufreq-dt-platdev.c
++++ b/drivers/cpufreq/cpufreq-dt-platdev.c
+@@ -112,6 +112,7 @@ static const struct of_device_id blocklist[] __initconst = {
+ 	{ .compatible = "allwinner,sun50i-h616", },
+ 	{ .compatible = "allwinner,sun50i-h618", },
+ 	{ .compatible = "allwinner,sun50i-h700", },
++	{ .compatible = "allwinner,sun60i-a733", },
+ 
+ 	{ .compatible = "apple,arm-platform", },
+ 
+diff --git a/drivers/cpufreq/sun50i-cpufreq-nvmem.c b/drivers/cpufreq/sun50i-cpufreq-nvmem.c
+index 9261d148a16537697031a5eb9b8a27e29b43eb75..18c102e9343d519d858cd789e7f8dea3e9cc04bb 100644
+--- a/drivers/cpufreq/sun50i-cpufreq-nvmem.c
++++ b/drivers/cpufreq/sun50i-cpufreq-nvmem.c
+@@ -124,6 +124,41 @@ static u32 sun50i_h616_efuse_xlate(u32 speedbin)
+ 	return value;
+ }
+ 
++static u32 sun60i_a733_efuse_xlate(u32 speedbin)
++{
++	u32 dvfs = (speedbin >> 16) & 0xff;
++
++	if (!dvfs)
++		dvfs = (speedbin >> 8) & 0xff;
++
++	switch (dvfs) {
++	case 0x01:
++		return 0; /* vf0100 */
++	case 0x02:
++		return 1; /* vf0200 */
++	case 0x03:
++		return 2; /* vf0300 */
++	case 0x04:
++		return 3; /* vf0400 */
++	case 0x05:
++		return 4; /* vf0500 */
++	case 0x06:
++		return 5; /* vf0600 */
++	case 0x07:
++		return 6; /* vf0700 */
++	case 0x08:
++		return 7; /* vf0800 */
++	case 0x14:
++		return 8; /* vf0401 */
++	case 0x15:
++		return 9; /* vf0501 */
++	default:
++		pr_warn("unknown A733 speed bin 0x%x, using slowest bin 0\n",
++			dvfs);
++		return 0;
++	}
++}
++
+ static struct sunxi_cpufreq_data sun50i_h6_cpufreq_data = {
+ 	.efuse_xlate = sun50i_h6_efuse_xlate,
+ };
+@@ -136,6 +171,10 @@ static struct sunxi_cpufreq_data sun50i_h616_cpufreq_data = {
+ 	.efuse_xlate = sun50i_h616_efuse_xlate,
+ };
+ 
++static struct sunxi_cpufreq_data sun60i_a733_cpufreq_data = {
++	.efuse_xlate = sun60i_a733_efuse_xlate,
++};
++
+ static const struct of_device_id cpu_opp_match_list[] = {
+ 	{ .compatible = "allwinner,sun50i-h6-operating-points",
+ 	  .data = &sun50i_h6_cpufreq_data,
+@@ -146,6 +185,9 @@ static const struct of_device_id cpu_opp_match_list[] = {
+ 	{ .compatible = "allwinner,sun50i-h616-operating-points",
+ 	  .data = &sun50i_h616_cpufreq_data,
+ 	},
++	{ .compatible = "allwinner,sun60i-a733-operating-points",
++	  .data = &sun60i_a733_cpufreq_data,
++	},
+ 	{}
+ };
+ 
+@@ -327,6 +369,7 @@ static const struct of_device_id sun50i_cpufreq_match_list[] = {
+ 	{ .compatible = "allwinner,sun50i-h616" },
+ 	{ .compatible = "allwinner,sun50i-h618" },
+ 	{ .compatible = "allwinner,sun50i-h700" },
++	{ .compatible = "allwinner,sun60i-a733" },
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, sun50i_cpufreq_match_list);

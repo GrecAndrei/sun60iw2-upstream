@@ -1,26 +1,26 @@
-From 88036669bc922621cf356798ae7082d13cfbf9a7 Mon Sep 17 00:00:00 2001
+From d25d74795b654773f21853c760bf8010c6e1995c Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 21:06:07 +0200
-Subject: [PATCH 20/20] arm64: configs: add A733 development boot and Wi-Fi
+Date: Sun, 22 Nov 2026 22:30:43 +0200
+Subject: [PATCH 22/22] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
+Reconstructed integration split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 165 ++++++++++++++++++
- arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++++
- 2 files changed, 214 insertions(+)
+ arch/arm64/configs/sun60iw2_defconfig         | 195 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_minimal_defconfig |  49 +++++
+ 2 files changed, 244 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5bab2551c78c5a1778c0e404ac2c5dba9ee422e
+index 0000000000000000000000000000000000000000..70e74c18fa2a420e49375b0ce1b86e0735adab0b
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,165 @@
+@@ -0,0 +1,195 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -34,8 +34,8 @@ index 0000000000000000000000000000000000000000..b5bab2551c78c5a1778c0e404ac2c5db
 +CONFIG_ARM64_VA_BITS_39=y
 +
 +# CPU
++CONFIG_ARM_ALLWINNER_SUN50I_CPUFREQ_NVMEM=y
 +CONFIG_ARM_PSCI=y
-+CONFIG_ARM_SUN50I_CPUFREQ_NVMEM=y
 +CONFIG_CPUFREQ_DT=y
 +CONFIG_CPUFREQ_DT_PLATDEV=y
 +CONFIG_CPU_FREQ=y
@@ -61,7 +61,9 @@ index 0000000000000000000000000000000000000000..b5bab2551c78c5a1778c0e404ac2c5db
 +# USERSPACE
 +CONFIG_BINFMT_ELF=y
 +CONFIG_BINFMT_SCRIPT=y
++CONFIG_BPF_SYSCALL=y
 +CONFIG_CGROUPS=y
++CONFIG_CGROUP_BPF=y
 +CONFIG_FHANDLE=y
 +
 +# SERIAL
@@ -70,6 +72,8 @@ index 0000000000000000000000000000000000000000..b5bab2551c78c5a1778c0e404ac2c5db
 +CONFIG_SERIAL_8250_DW=y
 +CONFIG_SERIAL_8250_NR_UARTS=8
 +CONFIG_SERIAL_8250_RUNTIME_UARTS=8
++CONFIG_SERIAL_DEV_BUS=y
++CONFIG_SERIAL_DEV_CTRL_TTYPORT=y
 +CONFIG_SERIAL_OF_PLATFORM=y
 +
 +# CLOCKS
@@ -104,10 +108,35 @@ index 0000000000000000000000000000000000000000..b5bab2551c78c5a1778c0e404ac2c5db
 +
 +# I2C_PMIC
 +CONFIG_I2C=y
++CONFIG_I2C_CHARDEV=y
 +CONFIG_I2C_SUNXI=y
 +CONFIG_MFD_AXP20X=y
 +CONFIG_MFD_AXP20X_I2C=y
 +CONFIG_REGULATOR_AXP20X=y
++
++# RTC_LEDS
++CONFIG_LEDS_CLASS=y
++CONFIG_LEDS_GPIO=y
++CONFIG_LEDS_TRIGGERS=y
++CONFIG_LEDS_TRIGGER_HEARTBEAT=y
++CONFIG_NEW_LEDS=y
++CONFIG_RTC_CLASS=y
++CONFIG_RTC_DRV_HYM8563=y
++CONFIG_RTC_HCTOSYS=y
++
++# SPI_MTD
++CONFIG_MTD=m
++CONFIG_MTD_SPI_NOR=m
++CONFIG_SPI=y
++CONFIG_SPI_MASTER=y
++CONFIG_SPI_MEM=y
++CONFIG_SPI_SUN6I=m
++
++# BLUETOOTH
++CONFIG_BT=m
++CONFIG_BT_BREDR=y
++CONFIG_BT_HCI_AIC8800=m
++CONFIG_BT_LE=y
 +
 +# WATCHDOG
 +CONFIG_SUNXI_WATCHDOG=y
@@ -168,6 +197,7 @@ index 0000000000000000000000000000000000000000..b5bab2551c78c5a1778c0e404ac2c5db
 +CONFIG_USB_XHCI_PLATFORM=y
 +
 +# FILESYSTEMS
++CONFIG_AUTOFS_FS=y
 +CONFIG_DEVTMPFS=y
 +CONFIG_DEVTMPFS_MOUNT=y
 +CONFIG_EXT4_FS=y

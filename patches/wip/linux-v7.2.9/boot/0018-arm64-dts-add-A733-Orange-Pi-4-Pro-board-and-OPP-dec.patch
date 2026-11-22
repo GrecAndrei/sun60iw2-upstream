@@ -1,22 +1,22 @@
-From 7ebebaa74962f10727005109412e51302c32ea85 Mon Sep 17 00:00:00 2001
+From 6f8498164116b7ed10ccb32114d9310d0898f742 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 21:06:07 +0200
-Subject: [PATCH 16/20] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Sun, 22 Nov 2026 22:30:43 +0200
+Subject: [PATCH 18/22] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
+Reconstructed boot split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |   2 +
- .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 220 +++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    | 384 ++++++++
+ .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 315 ++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    | 443 +++++++++
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |  69 ++
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |   6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 856 ++++++++++++++++++
- 7 files changed, 1578 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 911 ++++++++++++++++++
+ 7 files changed, 1787 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
@@ -36,195 +36,290 @@ index 53e6b701e7d3ad59d69ce00120868598138636c3..977d22d38c7ad4e733e4fe387489df1b
 +dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-usb2-trial.dtb
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..b012241aa9bfd1a2ed8133e22bd3b30dedc0dab0
+index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e718a8a8599
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
-@@ -0,0 +1,220 @@
+@@ -0,0 +1,315 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +/*
-+ * Allwinner A733 CPU OPP tables.
-+ *
-+ * Frequencies come from the vendor VF table. Voltages are the maximum
-+ * non-zero bin entry for each OPP so DVFS is safe without sun50i-cpufreq-nvmem
-+ * speed-bin selection (A733 is not wired into that driver yet).
++ * Allwinner A733 CPU OPP tables (from shipped vendor DTB VF tables).
++ * Speed bin index mapping (sun50i-cpufreq-nvmem, SID 0x4c dvfs_bak ?: dvfs_ori):
++ *   speed0: vf0100 (0x01, slowest / safe fallback)
++ *   speed1: vf0200 (0x02)  speed2: vf0300 (0x03)  speed3: vf0400 (0x04)
++ *   speed4: vf0500 (0x05)  speed5: vf0600 (0x06)  speed6: vf0700 (0x07)
++ *   speed7: vf0800 (0x08)  speed8: vf0401 (0x14)  speed9: vf0501 (0x15)
 + */
 +
 +/ {
 +	cluster0_opp_table: opp-table-cluster0 {
-+		compatible = "operating-points-v2";
++		compatible = "allwinner,sun60i-a733-operating-points";
++		nvmem-cells = <&cpu_speed_grade>;
 +		opp-shared;
 +
 +		opp-408000000 {
 +			opp-hz = /bits/ 64 <408000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
-+		};
-+
-+		opp-720000000 {
-+			opp-hz = /bits/ 64 <720000000>;
-+			opp-microvolt = <800000>;
-+			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-792000000 {
 +			opp-hz = /bits/ 64 <792000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1008000000 {
 +			opp-hz = /bits/ 64 <1008000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1104000000 {
 +			opp-hz = /bits/ 64 <1104000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x001>;
 +		};
 +
 +		opp-1200000000 {
 +			opp-hz = /bits/ 64 <1200000000>;
-+			opp-microvolt = <850000>;
++			opp-microvolt-speed0 = <850000>;
++			opp-microvolt-speed1 = <800000>;
++			opp-microvolt-speed2 = <800000>;
++			opp-microvolt-speed3 = <800000>;
++			opp-microvolt-speed4 = <800000>;
++			opp-microvolt-speed5 = <800000>;
++			opp-microvolt-speed6 = <800000>;
++			opp-microvolt-speed7 = <800000>;
++			opp-microvolt-speed8 = <800000>;
++			opp-microvolt-speed9 = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1296000000 {
 +			opp-hz = /bits/ 64 <1296000000>;
-+			opp-microvolt = <900000>;
++			opp-microvolt-speed0 = <900000>;
++			opp-microvolt-speed1 = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x003>;
 +		};
 +
 +		opp-1392000000 {
 +			opp-hz = /bits/ 64 <1392000000>;
-+			opp-microvolt = <950000>;
++			opp-microvolt-speed0 = <950000>;
++			opp-microvolt-speed1 = <850000>;
++			opp-microvolt-speed2 = <860000>;
++			opp-microvolt-speed3 = <840000>;
++			opp-microvolt-speed4 = <800000>;
++			opp-microvolt-speed5 = <840000>;
++			opp-microvolt-speed6 = <800000>;
++			opp-microvolt-speed7 = <860000>;
++			opp-microvolt-speed8 = <800000>;
++			opp-microvolt-speed9 = <800000>;
 +			clock-latency-ns = <244144>;
-+		};
-+
-+		opp-1416000000 {
-+			opp-hz = /bits/ 64 <1416000000>;
-+			opp-microvolt = <800000>;
-+			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1512000000 {
 +			opp-hz = /bits/ 64 <1512000000>;
-+			opp-microvolt = <1000000>;
++			opp-microvolt-speed0 = <1000000>;
++			opp-microvolt-speed1 = <900000>;
++			opp-microvolt-speed3 = <880000>;
++			opp-microvolt-speed4 = <820000>;
++			opp-microvolt-speed6 = <820000>;
++			opp-microvolt-speed7 = <900000>;
++			opp-microvolt-speed8 = <820000>;
++			opp-microvolt-speed9 = <820000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3db>;
 +		};
 +
 +		opp-1608000000 {
 +			opp-hz = /bits/ 64 <1608000000>;
-+			opp-microvolt = <1050000>;
++			opp-microvolt-speed0 = <1050000>;
++			opp-microvolt-speed1 = <950000>;
++			opp-microvolt-speed3 = <920000>;
++			opp-microvolt-speed4 = <860000>;
++			opp-microvolt-speed6 = <860000>;
++			opp-microvolt-speed7 = <950000>;
++			opp-microvolt-speed8 = <860000>;
++			opp-microvolt-speed9 = <840000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3db>;
 +		};
 +
 +		opp-1704000000 {
 +			opp-hz = /bits/ 64 <1704000000>;
-+			opp-microvolt = <1000000>;
++			opp-microvolt-speed1 = <1000000>;
++			opp-microvolt-speed3 = <960000>;
++			opp-microvolt-speed4 = <900000>;
++			opp-microvolt-speed8 = <900000>;
++			opp-microvolt-speed9 = <860000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x31a>;
 +		};
 +
 +		opp-1800000000 {
 +			opp-hz = /bits/ 64 <1800000000>;
-+			opp-microvolt = <1050000>;
++			opp-microvolt-speed1 = <1050000>;
++			opp-microvolt-speed3 = <1000000>;
++			opp-microvolt-speed4 = <950000>;
++			opp-microvolt-speed8 = <950000>;
++			opp-microvolt-speed9 = <900000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x31a>;
 +		};
 +	};
 +
 +	cluster1_opp_table: opp-table-cluster1 {
-+		compatible = "operating-points-v2";
++		compatible = "allwinner,sun60i-a733-operating-points";
++		nvmem-cells = <&cpu_speed_grade>;
 +		opp-shared;
 +
 +		opp-408000000 {
 +			opp-hz = /bits/ 64 <408000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
-+		};
-+
-+		opp-720000000 {
-+			opp-hz = /bits/ 64 <720000000>;
-+			opp-microvolt = <800000>;
-+			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-792000000 {
 +			opp-hz = /bits/ 64 <792000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1008000000 {
 +			opp-hz = /bits/ 64 <1008000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1200000000 {
 +			opp-hz = /bits/ 64 <1200000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1296000000 {
 +			opp-hz = /bits/ 64 <1296000000>;
 +			opp-microvolt = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x001>;
 +		};
 +
 +		opp-1392000000 {
 +			opp-hz = /bits/ 64 <1392000000>;
-+			opp-microvolt = <850000>;
++			opp-microvolt-speed0 = <850000>;
++			opp-microvolt-speed1 = <800000>;
++			opp-microvolt-speed2 = <820000>;
++			opp-microvolt-speed3 = <800000>;
++			opp-microvolt-speed4 = <800000>;
++			opp-microvolt-speed5 = <800000>;
++			opp-microvolt-speed6 = <800000>;
++			opp-microvolt-speed7 = <820000>;
++			opp-microvolt-speed8 = <800000>;
++			opp-microvolt-speed9 = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1512000000 {
 +			opp-hz = /bits/ 64 <1512000000>;
-+			opp-microvolt = <900000>;
++			opp-microvolt-speed0 = <900000>;
++			opp-microvolt-speed1 = <800000>;
++			opp-microvolt-speed2 = <860000>;
++			opp-microvolt-speed3 = <820000>;
++			opp-microvolt-speed4 = <800000>;
++			opp-microvolt-speed5 = <800000>;
++			opp-microvolt-speed6 = <800000>;
++			opp-microvolt-speed7 = <860000>;
++			opp-microvolt-speed8 = <800000>;
++			opp-microvolt-speed9 = <800000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1608000000 {
 +			opp-hz = /bits/ 64 <1608000000>;
-+			opp-microvolt = <950000>;
++			opp-microvolt-speed0 = <950000>;
++			opp-microvolt-speed1 = <850000>;
++			opp-microvolt-speed2 = <900000>;
++			opp-microvolt-speed3 = <840000>;
++			opp-microvolt-speed4 = <820000>;
++			opp-microvolt-speed5 = <850000>;
++			opp-microvolt-speed6 = <820000>;
++			opp-microvolt-speed7 = <900000>;
++			opp-microvolt-speed8 = <820000>;
++			opp-microvolt-speed9 = <820000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3ff>;
 +		};
 +
 +		opp-1704000000 {
 +			opp-hz = /bits/ 64 <1704000000>;
-+			opp-microvolt = <1000000>;
++			opp-microvolt-speed0 = <1000000>;
++			opp-microvolt-speed1 = <900000>;
++			opp-microvolt-speed3 = <870000>;
++			opp-microvolt-speed4 = <850000>;
++			opp-microvolt-speed6 = <850000>;
++			opp-microvolt-speed7 = <950000>;
++			opp-microvolt-speed8 = <850000>;
++			opp-microvolt-speed9 = <840000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3db>;
 +		};
 +
 +		opp-1800000000 {
 +			opp-hz = /bits/ 64 <1800000000>;
-+			opp-microvolt = <1050000>;
++			opp-microvolt-speed0 = <1050000>;
++			opp-microvolt-speed1 = <950000>;
++			opp-microvolt-speed3 = <920000>;
++			opp-microvolt-speed4 = <900000>;
++			opp-microvolt-speed6 = <900000>;
++			opp-microvolt-speed7 = <1000000>;
++			opp-microvolt-speed8 = <900000>;
++			opp-microvolt-speed9 = <870000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x3db>;
 +		};
 +
 +		opp-1896000000 {
 +			opp-hz = /bits/ 64 <1896000000>;
-+			opp-microvolt = <1000000>;
++			opp-microvolt-speed1 = <1000000>;
++			opp-microvolt-speed3 = <970000>;
++			opp-microvolt-speed4 = <940000>;
++			opp-microvolt-speed8 = <940000>;
++			opp-microvolt-speed9 = <900000>;
 +			clock-latency-ns = <244144>;
-+		};
-+
-+		opp-1920000000 {
-+			opp-hz = /bits/ 64 <1920000000>;
-+			opp-microvolt = <1000000>;
-+			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x31a>;
 +		};
 +
 +		opp-1944000000 {
 +			opp-hz = /bits/ 64 <1944000000>;
-+			opp-microvolt = <1000000>;
++			opp-microvolt-speed3 = <1000000>;
++			opp-microvolt-speed4 = <970000>;
++			opp-microvolt-speed8 = <970000>;
++			opp-microvolt-speed9 = <930000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x318>;
 +		};
 +
 +		opp-1992000000 {
 +			opp-hz = /bits/ 64 <1992000000>;
-+			opp-microvolt = <1050000>;
++			opp-microvolt-speed3 = <1050000>;
++			opp-microvolt-speed4 = <1000000>;
++			opp-microvolt-speed8 = <1000000>;
++			opp-microvolt-speed9 = <960000>;
 +			clock-latency-ns = <244144>;
++			opp-supported-hw = <0x318>;
 +		};
 +	};
 +};
@@ -262,13 +357,14 @@ index 0000000000000000000000000000000000000000..b012241aa9bfd1a2ed8133e22bd3b30d
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..fdb77d372e8c72d94211cd80aa119c43d856ac31
+index 0000000000000000000000000000000000000000..37a775302fc24d984edad47a07ac2c1fa631e1be
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,443 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/leds/common.h>
 +#include "sun60i-a733.dtsi"
 +#include "sun60i-a733-cpu-opp.dtsi"
 +
@@ -324,6 +420,17 @@ index 0000000000000000000000000000000000000000..fdb77d372e8c72d94211cd80aa119c43
 +		gpios = <&pio 1 7 GPIO_ACTIVE_LOW>;
 +	};
 +
++	leds {
++		compatible = "gpio-leds";
++
++		led-0 {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_GREEN>;
++			gpios = <&pio 1 6 GPIO_ACTIVE_HIGH>; /* PB6 */
++			linux,default-trigger = "heartbeat";
++		};
++	};
++
 +	/*
 +	 * Vendor: enable BLDO5/CLDO1 -> 10 ms -> assert WL_REG_ON (PM1 high) ->
 +	 * 50 ms -> sunxi_mmc_rescan. Mainline equivalent is mmc-pwrseq-simple:
@@ -354,8 +461,8 @@ index 0000000000000000000000000000000000000000..fdb77d372e8c72d94211cd80aa119c43
 +	vcc-pg-supply = <&reg_bldo5>;
 +
 +	uart1_pins: uart1-pins {
-+		pins = "PK20", "PK21", "PK22", "PK23";
-+		allwinner,pinmux = <8>;
++		pins = "PG6", "PG7", "PG8", "PG9";
++		allwinner,pinmux = <2>;
 +		function = "uart1";
 +		drive-strength = <10>;
 +		bias-pull-up;
@@ -385,6 +492,21 @@ index 0000000000000000000000000000000000000000..fdb77d372e8c72d94211cd80aa119c43
 +		pins = "PL0", "PL1";
 +		function = "io_disabled";
 +		allwinner,pinmux = <7>;
++		drive-strength = <10>;
++	};
++
++	s_twi2_pins_default: s-twi2-default-pins {
++		pins = "PL10", "PL11";
++		function = "s_twi2";
++		allwinner,pinmux = <3>;
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	s_twi2_pins_sleep: s-twi2-sleep-pins {
++		pins = "PL10", "PL11";
++		function = "io_disabled";
++		allwinner,pinmux = <15>;
 +		drive-strength = <10>;
 +	};
 +};
@@ -509,6 +631,33 @@ index 0000000000000000000000000000000000000000..fdb77d372e8c72d94211cd80aa119c43
 +	};
 +};
 +
++&s_twi2 {
++	status = "okay";
++	pinctrl-0 = <&s_twi2_pins_default>;
++	pinctrl-1 = <&s_twi2_pins_sleep>;
++	pinctrl-names = "default", "sleep";
++	clock-frequency = <400000>;
++
++	rtc_hym8563: rtc@51 {
++		compatible = "haoyu,hym8563";
++		reg = <0x51>;
++		#clock-cells = <0>;
++		clock-output-names = "xin32k";
++	};
++};
++
++&spi0 {
++	status = "okay";
++	pinctrl-0 = <&spi0_pins>;
++	pinctrl-names = "default";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <50000000>;
++	};
++};
++
 +&cpu0 {
 +	cpu-supply = <&reg_dcdc5>;
 +};
@@ -582,10 +731,15 @@ index 0000000000000000000000000000000000000000..fdb77d372e8c72d94211cd80aa119c43
 +	pinctrl-0 = <&uart1_pins>;
 +	pinctrl-names = "default";
 +	uart-has-rtscts;
++	/* Match vendor fake_tx/fake_rx: keep UART1 in PIO mode (8250 DMA hangs). */
++	/delete-property/ dmas;
++	/delete-property/ dma-names;
 +
 +	bluetooth {
 +		compatible = "aicsemi,aic8800d80-bt", "aicsemi,aic8800-bt";
 +		max-speed = <1500000>;
++		reset-gpios = <&r_pio 1 2 GPIO_ACTIVE_LOW>;
++		device-wakeup-gpios = <&r_pio 1 3 GPIO_ACTIVE_HIGH>;
 +	};
 +};
 +
@@ -786,10 +940,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864db0a7697
+index 0000000000000000000000000000000000000000..bcb567883a160787535b1b215f5bccf7df8b6a2e
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,856 @@
+@@ -0,0 +1,911 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1086,6 +1240,24 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +				drive-strength = <40>;
 +				bias-pull-up;
 +			};
++
++			/omit-if-no-ref/
++			spi0_pins: spi0-pins {
++				pins = "PC2", "PC3", "PC4", "PC12";
++				allwinner,pinmux = <5>;
++				function = "spi0";
++				drive-strength = <20>;
++				bias-pull-up;
++			};
++
++			/omit-if-no-ref/
++			twi7_pins: twi7-pins {
++				pins = "PJ22", "PJ23";
++				allwinner,pinmux = <6>;
++				function = "twi7";
++				drive-strength = <10>;
++				bias-pull-up;
++			};
 +		};
 +
 +		r_pio: pinctrl@7025000 {
@@ -1140,6 +1312,10 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +			ths_calibration: thermal-sensor-calibration@44 {
 +				reg = <0x44 0xc>;
 +			};
++
++			cpu_speed_grade: cpu-speed-grade@4c {
++				reg = <0x4c 0x4>;
++			};
 +		};
 +
 +		ths: thermal-sensor@2522000 {
@@ -1176,7 +1352,8 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +		};
 +
 +		uart1: serial@2501000 {
-+			compatible = "snps,dw-apb-uart";
++			compatible = "allwinner,sun60i-a733-uart",
++				     "snps,dw-apb-uart";
 +			reg = <0x2501000 0x400>;
 +			interrupts = <GIC_SPI 3 IRQ_TYPE_LEVEL_HIGH>;
 +			reg-shift = <2>;
@@ -1202,8 +1379,47 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +			status = "disabled";
 +		};
 +
++		s_twi2: i2c@7085000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "allwinner,sun55i-a523-i2c",
++				     "allwinner,sun8i-v536-i2c",
++				     "allwinner,sun6i-a31-i2c";
++			reg = <0x07085000 0x400>;
++			interrupts = <GIC_SPI 205 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&r_ccu CLK_BUS_R_I2C2>;
++			resets = <&r_ccu RST_BUS_R_I2C2>;
++			status = "disabled";
++		};
++
++		twi7: i2c@2517000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "allwinner,sun55i-a523-i2c",
++				     "allwinner,sun8i-v536-i2c",
++				     "allwinner,sun6i-a31-i2c";
++			reg = <0x02517000 0x400>;
++			interrupts = <GIC_SPI 18 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_I2C7>;
++			resets = <&ccu RST_BUS_I2C7>;
++			status = "disabled";
++		};
++
++		spi0: spi@2540000 {
++			#address-cells = <1>;
++			#size-cells = <0>;
++			compatible = "allwinner,sun55i-a523-spi";
++			reg = <0x02540000 0x1000>;
++			interrupts = <GIC_SPI 24 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_SPI0>, <&ccu CLK_SPI0>;
++			clock-names = "ahb", "mod";
++			resets = <&ccu RST_BUS_SPI0>;
++			status = "disabled";
++		};
++
 +		uart2: serial@2502000 {
-+			compatible = "snps,dw-apb-uart";
++			compatible = "allwinner,sun60i-a733-uart",
++				     "snps,dw-apb-uart";
 +			reg = <0x2502000 0x400>;
 +			interrupts = <GIC_SPI 4 IRQ_TYPE_LEVEL_HIGH>;
 +			reg-shift = <2>;
@@ -1217,7 +1433,8 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +		};
 +
 +		uart3: serial@2503000 {
-+			compatible = "snps,dw-apb-uart";
++			compatible = "allwinner,sun60i-a733-uart",
++				     "snps,dw-apb-uart";
 +			reg = <0x2503000 0x400>;
 +			interrupts = <GIC_SPI 5 IRQ_TYPE_LEVEL_HIGH>;
 +			reg-shift = <2>;
@@ -1231,7 +1448,8 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +		};
 +
 +		uart4: serial@2504000 {
-+			compatible = "snps,dw-apb-uart";
++			compatible = "allwinner,sun60i-a733-uart",
++				     "snps,dw-apb-uart";
 +			reg = <0x2504000 0x400>;
 +			interrupts = <GIC_SPI 6 IRQ_TYPE_LEVEL_HIGH>;
 +			reg-shift = <2>;
@@ -1245,7 +1463,8 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +		};
 +
 +		uart5: serial@2505000 {
-+			compatible = "snps,dw-apb-uart";
++			compatible = "allwinner,sun60i-a733-uart",
++				     "snps,dw-apb-uart";
 +			reg = <0x2505000 0x400>;
 +			interrupts = <GIC_SPI 7 IRQ_TYPE_LEVEL_HIGH>;
 +			reg-shift = <2>;
@@ -1259,7 +1478,8 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +		};
 +
 +		uart6: serial@2506000 {
-+			compatible = "snps,dw-apb-uart";
++			compatible = "allwinner,sun60i-a733-uart",
++				     "snps,dw-apb-uart";
 +			reg = <0x2506000 0x400>;
 +			interrupts = <GIC_SPI 8 IRQ_TYPE_LEVEL_HIGH>;
 +			reg-shift = <2>;
@@ -1497,34 +1717,23 @@ index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864
 +		};
 +
 +		gmac1: ethernet@4510000 {
-+			compatible = "allwinner,sun60i-a733-gmac200", "snps,dwmac-4.20a";
++			compatible = "allwinner,sun60i-a733-gmac210", "snps,dwmac-5.20";
 +			reg = <0x04510000 0x8000>, <0x04518000 0x1000>;
 +			interrupts = <GIC_SPI 175 IRQ_TYPE_LEVEL_HIGH>;
 +			interrupt-names = "macirq";
 +			clocks = <&ccu CLK_BUS_GMAC1>, <&ccu CLK_MBUS_GMAC1>,
 +				 <&ccu CLK_GMAC1_PHY>, <&ccu CLK_GMAC_PTP>;
-+			clock-names = "stmmaceth", "pclk", "phy25m", "ptp_ref";
++			clock-names = "stmmaceth", "pclk", "phy", "ptp_ref";
++			assigned-clocks = <&ccu CLK_GMAC1_PHY>;
++			assigned-clock-rates = <25000000>;
 +			resets = <&ccu RST_BUS_GMAC1_AXI>, <&ccu RST_BUS_GMAC1>;
 +			reset-names = "stmmaceth", "ahb";
-+			pinctrl-names = "default";
-+			pinctrl-0 = <&gmac1_pins>;
-+			phy-mode = "rgmii";
-+			aw,soc-phy25m;
-+			tx-delay = <3>;
-+			rx-delay = <4>;
-+			phy-handle = <&gmac1_phy0>;
 +			status = "disabled";
 +
 +			mdio1: mdio {
 +				compatible = "snps,dwmac-mdio";
 +				#address-cells = <1>;
 +				#size-cells = <0>;
-+
-+				gmac1_phy0: ethernet-phy@1 {
-+					compatible = "ethernet-phy-ieee802.3-c22";
-+					reg = <1>;
-+					max-speed = <1000>;
-+				};
 +			};
 +		};
 +	};

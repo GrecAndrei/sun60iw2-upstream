@@ -1,10 +1,10 @@
-From e8b6688acfccdd076c8f51d771896d9673c57c39 Mon Sep 17 00:00:00 2001
+From dce3c1e125538ca56c06f8aaf9fdb762655282cd Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 21:06:07 +0200
-Subject: [PATCH 01/20] dt-bindings: describe A733 clock reset RTC watchdog and
+Date: Sun, 22 Nov 2026 22:30:43 +0200
+Subject: [PATCH 01/22] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
+Reconstructed boot split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -14,9 +14,11 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../allwinner,sun60i-a733-serdes-ref-lab.yaml |  44 +++
  ...winner,sun60i-a733-serdes-usb-bus-lab.yaml | 147 +++++++++
  .../net/allwinner,sun60i-a733-gmac210.yaml    | 148 +++++++++
+ .../allwinner,sun50i-h6-operating-points.yaml |   1 +
  ...inner,sun60i-a733-combo0-usb3-phy-lab.yaml |  67 ++++
  .../allwinner,sun60i-a733-dwc3-usb2-phy.yaml  |  76 +++++
  .../bindings/rtc/allwinner,sun6i-a31-rtc.yaml |   1 +
+ .../bindings/serial/snps-dw-apb-uart.yaml     |   1 +
  .../usb/allwinner,sun60i-a733-dwc3.yaml       |  68 ++++
  .../devicetree/bindings/usb/generic-ohci.yaml |   5 +-
  .../watchdog/allwinner,sun4i-a10-wdt.yaml     |   3 +
@@ -27,7 +29,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 18 files changed, 1241 insertions(+), 1 deletion(-)
+ 20 files changed, 1243 insertions(+), 1 deletion(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml
@@ -578,6 +580,18 @@ index 0000000000000000000000000000000000000000..47aef7275aeb895549cc302ac40fac23
 +            };
 +        };
 +    };
+diff --git a/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml b/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml
+index 75ab552f6ecd6000d75407ae737c8302f884adaf..84d71862fdb061369752f0ed1494b8dc9c63e190 100644
+--- a/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml
++++ b/Documentation/devicetree/bindings/opp/allwinner,sun50i-h6-operating-points.yaml
+@@ -25,6 +25,7 @@ properties:
+       - allwinner,sun50i-a100-operating-points
+       - allwinner,sun50i-h6-operating-points
+       - allwinner,sun50i-h616-operating-points
++      - allwinner,sun60i-a733-operating-points
+ 
+   nvmem-cells:
+     description: |
 diff --git a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-combo0-usb3-phy-lab.yaml b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-combo0-usb3-phy-lab.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..80b6692a5bfca7f364c7e2eeb4143c4a66ea59bf
@@ -745,6 +759,18 @@ index 9df5cdb6f63f2b8b9d8841c5acd6e9bbc351a9fb..197a6f67b180a2ec5556f12de56bf5b9
            - const: allwinner,sun50i-r329-rtc
  
    reg:
+diff --git a/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml b/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml
+index 49f51b00287952801c98b4cbc4303303e335a46e..aae80735552ad8533b748caff1a3ae908927b9b0 100644
+--- a/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml
++++ b/Documentation/devicetree/bindings/serial/snps-dw-apb-uart.yaml
+@@ -51,6 +51,7 @@ properties:
+           - const: renesas,rzn1-uart
+       - items:
+           - enum:
++              - allwinner,sun60i-a733-uart
+               - anlogic,dr1v90-uart
+               - brcm,bcm11351-dw-apb-uart
+               - brcm,bcm21664-dw-apb-uart
 diff --git a/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml b/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..5ada1bfe1c07b7169932e5b713d9b8b386dafb21

@@ -1,22 +1,22 @@
-From 6f8498164116b7ed10ccb32114d9310d0898f742 Mon Sep 17 00:00:00 2001
+From 9b6047853528092be557c2b6a2074c5977c85a09 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 22:30:43 +0200
-Subject: [PATCH 18/22] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Sun, 22 Nov 2026 23:50:08 +0200
+Subject: [PATCH 21/25] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
+Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |   2 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 315 ++++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    | 443 +++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    | 451 +++++++++
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |  69 ++
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |   6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 911 ++++++++++++++++++
- 7 files changed, 1787 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 943 ++++++++++++++++++
+ 7 files changed, 1827 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
@@ -357,10 +357,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..37a775302fc24d984edad47a07ac2c1fa631e1be
+index 0000000000000000000000000000000000000000..c1bb5579a0138988f20da6cc660a5cb1f1d31127
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,451 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -804,6 +804,14 @@ index 0000000000000000000000000000000000000000..37a775302fc24d984edad47a07ac2c1f
 +&ohci1 {
 +	status = "okay";
 +};
++
++&msgbox {
++	status = "okay";
++};
++
++&rproc_e902 {
++	status = "okay";
++};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
 new file mode 100644
 index 0000000000000000000000000000000000000000..82ec4c05cb514f5c17268789eda607d3d1262451
@@ -940,10 +948,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..bcb567883a160787535b1b215f5bccf7df8b6a2e
+index 0000000000000000000000000000000000000000..f04d166f2ce91c4b6e111b019248964c39e1f335
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,911 @@
+@@ -0,0 +1,943 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1624,6 +1632,38 @@ index 0000000000000000000000000000000000000000..bcb567883a160787535b1b215f5bccf7
 +			reg = <0x07060000 0xb000>;
 +			clocks = <&r_ccu CLK_BUS_R_PPU>;
 +			#power-domain-cells = <1>;
++			status = "disabled";
++		};
++
++		msgbox: mailbox@3004000 {
++			compatible = "allwinner,sun60i-a733-msgbox";
++			reg = <0x03004000 0x1000>, <0x07094000 0x1000>;
++			reg-names = "local", "remote";
++			interrupts = <GIC_SPI 0 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_MSGBOX0>,
++				 <&r_ccu CLK_BUS_R_MSGBOX>;
++			clock-names = "local", "remote";
++			resets = <&ccu RST_BUS_MSGBOX>,
++				 <&r_ccu RST_BUS_R_MSGBOX>;
++			reset-names = "local", "remote";
++			#mbox-cells = <1>;
++			status = "disabled";
++		};
++
++		rproc_e902: remoteproc@7032000 {
++			compatible = "allwinner,sun60i-a733-rproc";
++			reg = <0x07032000 0x400>,
++			      <0x07050008 0x4>,
++			      <0x00044000 0x30000>;
++			reg-names = "cfg", "core-reset", "sram";
++			clocks = <&r_ccu CLK_BUS_R_RISCV>,
++				 <&r_ccu CLK_BUS_R_RISCV_CFG>,
++				 <&r_ccu CLK_R_RISCV>;
++			clock-names = "core", "bus", "riscv";
++			resets = <&r_ccu RST_BUS_R_RISCV_CFG>;
++			reset-names = "cfg";
++			mboxes = <&msgbox 0>;
++			firmware-name = "a733-e902.elf";
 +			status = "disabled";
 +		};
 +

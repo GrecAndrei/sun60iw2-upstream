@@ -1,10 +1,10 @@
-From 98139f05abee47b4827ddffb1f561430b5aeca3a Mon Sep 17 00:00:00 2001
+From 95c826ff66ca831f99b6d14c2c6b1bfafb071cdf Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 22:30:43 +0200
-Subject: [PATCH 06/22] serial: 8250_dw: add A733 256-byte FIFO and AFCE
+Date: Sun, 22 Nov 2026 23:50:08 +0200
+Subject: [PATCH 06/25] serial: 8250_dw: add A733 256-byte FIFO and AFCE
  support
 
-Reconstructed boot split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
+Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

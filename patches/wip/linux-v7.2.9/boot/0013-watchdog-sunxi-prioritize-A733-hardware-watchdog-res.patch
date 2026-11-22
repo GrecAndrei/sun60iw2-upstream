@@ -1,0 +1,82 @@
+From 3c795ec04465c02b0010709576d1e9aa5bc65302 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sun, 22 Nov 2026 23:50:08 +0200
+Subject: [PATCH 13/25] watchdog: sunxi: prioritize A733 hardware watchdog
+ restart over PSCI
+
+Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/watchdog/sunxi_wdt.c | 24 +++++++++++++++++++++++-
+ 1 file changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/watchdog/sunxi_wdt.c b/drivers/watchdog/sunxi_wdt.c
+index 3db34524ed13bf88d720e46647c1a851fcea845d..a30b3bb9aa9cbe128b8ed3d30064140812f5c8d6 100644
+--- a/drivers/watchdog/sunxi_wdt.c
++++ b/drivers/watchdog/sunxi_wdt.c
+@@ -41,6 +41,7 @@ static unsigned int timeout;
+  * of Allwinner's watchdog hardware.
+  */
+ struct sunxi_wdt_reg {
++	u8 wdt_srst;
+ 	u8 wdt_ctrl;
+ 	u8 wdt_cfg;
+ 	u8 wdt_mode;
+@@ -48,6 +49,7 @@ struct sunxi_wdt_reg {
+ 	u8 wdt_reset_mask;
+ 	u8 wdt_reset_val;
+ 	u32 wdt_key_val;
++	u8 restart_priority;
+ };
+ 
+ struct sunxi_wdt_dev {
+@@ -94,6 +96,12 @@ static int sunxi_wdt_restart(struct watchdog_device *wdt_dev,
+ 	val |= regs->wdt_key_val;
+ 	writel(val, wdt_base + regs->wdt_cfg);
+ 
++	if (regs->wdt_srst) {
++		writel(regs->wdt_key_val | WDT_MODE_EN,
++		       wdt_base + regs->wdt_srst);
++		mdelay(100);
++	}
++
+ 	/* Set lowest timeout and enable watchdog */
+ 	val = readl(wdt_base + regs->wdt_mode);
+ 	val &= ~(WDT_TIMEOUT_MASK << regs->wdt_timeout_shift);
+@@ -278,11 +286,24 @@ static const struct sunxi_wdt_reg sun55i_wdt_reg = {
+ 	.wdt_key_val = 0x16aa0000,
+ };
+ 
++static const struct sunxi_wdt_reg sun60i_a733_wdt_reg = {
++	.wdt_srst = 0x08,
++	.wdt_ctrl = 0x0c,
++	.wdt_cfg = 0x10,
++	.wdt_mode = 0x14,
++	.wdt_timeout_shift = 4,
++	.wdt_reset_mask = 0x03,
++	.wdt_reset_val = 0x01,
++	.wdt_key_val = 0x16aa0000,
++	.restart_priority = 192,
++};
++
+ static const struct of_device_id sunxi_wdt_dt_ids[] = {
+ 	{ .compatible = "allwinner,sun4i-a10-wdt", .data = &sun4i_wdt_reg },
+ 	{ .compatible = "allwinner,sun6i-a31-wdt", .data = &sun6i_wdt_reg },
+ 	{ .compatible = "allwinner,sun20i-d1-wdt", .data = &sun20i_wdt_reg },
+ 	{ .compatible = "allwinner,sun55i-a523-wdt", .data = &sun55i_wdt_reg },
++	{ .compatible = "allwinner,sun60i-a733-wdt", .data = &sun60i_a733_wdt_reg },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_wdt_dt_ids);
+@@ -315,7 +336,8 @@ static int sunxi_wdt_probe(struct platform_device *pdev)
+ 
+ 	watchdog_init_timeout(&sunxi_wdt->wdt_dev, timeout, dev);
+ 	watchdog_set_nowayout(&sunxi_wdt->wdt_dev, nowayout);
+-	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev, 128);
++	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev,
++				      sunxi_wdt->wdt_regs->restart_priority ?: 128);
+ 
+ 	watchdog_set_drvdata(&sunxi_wdt->wdt_dev, sunxi_wdt);
+ 

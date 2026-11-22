@@ -1,26 +1,26 @@
-From d25d74795b654773f21853c760bf8010c6e1995c Mon Sep 17 00:00:00 2001
+From 7b433e3916177ffcf8eb169266d5e155dae2607f Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 22:30:43 +0200
-Subject: [PATCH 22/22] arm64: configs: add A733 development boot and Wi-Fi
+Date: Sun, 22 Nov 2026 23:50:08 +0200
+Subject: [PATCH 25/25] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration c386d48f2465fc1becbba47dd269e40689ae48a2.
+Reconstructed integration split of integration a476c017e70526441daf34f4446f6803d77286a8.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 195 ++++++++++++++++++
- arch/arm64/configs/sun60iw2_minimal_defconfig |  49 +++++
- 2 files changed, 244 insertions(+)
+ arch/arm64/configs/sun60iw2_defconfig         | 213 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++
+ 2 files changed, 262 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..70e74c18fa2a420e49375b0ce1b86e0735adab0b
+index 0000000000000000000000000000000000000000..96d85904e29ea2ba060a86522139d95c7303568d
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,213 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -118,7 +118,14 @@ index 0000000000000000000000000000000000000000..70e74c18fa2a420e49375b0ce1b86e07
 +CONFIG_LEDS_CLASS=y
 +CONFIG_LEDS_GPIO=y
 +CONFIG_LEDS_TRIGGERS=y
++CONFIG_LEDS_TRIGGER_ACTIVITY=y
++CONFIG_LEDS_TRIGGER_CPU=y
++CONFIG_LEDS_TRIGGER_DEFAULT_ON=y
 +CONFIG_LEDS_TRIGGER_HEARTBEAT=y
++CONFIG_LEDS_TRIGGER_NETDEV=y
++CONFIG_LEDS_TRIGGER_ONESHOT=y
++CONFIG_LEDS_TRIGGER_PANIC=y
++CONFIG_LEDS_TRIGGER_TIMER=y
 +CONFIG_NEW_LEDS=y
 +CONFIG_RTC_CLASS=y
 +CONFIG_RTC_DRV_HYM8563=y
@@ -137,6 +144,17 @@ index 0000000000000000000000000000000000000000..70e74c18fa2a420e49375b0ce1b86e07
 +CONFIG_BT_BREDR=y
 +CONFIG_BT_HCI_AIC8800=m
 +CONFIG_BT_LE=y
++
++# REMOTEPROC_MAILBOX
++CONFIG_MAILBOX=y
++CONFIG_REMOTEPROC=y
++CONFIG_REMOTEPROC_CDEV=y
++CONFIG_RPMSG_CHAR=m
++CONFIG_RPMSG_CTRL=m
++CONFIG_RPMSG_TTY=m
++CONFIG_RPMSG_VIRTIO=m
++CONFIG_SUN60I_E902_RPROC=m
++CONFIG_SUN60I_MSGBOX=m
 +
 +# WATCHDOG
 +CONFIG_SUNXI_WATCHDOG=y

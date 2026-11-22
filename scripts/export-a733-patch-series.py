@@ -34,9 +34,12 @@ GROUPS = [
     ("boot", "mmc: sunxi: add A733 clocks and SDIO bring-up handling", ["drivers/mmc/host/"]),
     ("boot", "dma: sun6i: add A733 controller support", ["drivers/dma/"]),
     ("boot", "clocksource: sun4i: guard an unset event handler", ["drivers/clocksource/"]),
+    ("boot", "watchdog: sunxi: prioritize A733 hardware watchdog restart over PSCI", ["drivers/watchdog/"]),
     ("boot", "nvmem: sunxi: add A733 SID support", ["drivers/nvmem/"]),
     ("boot", "cpufreq: sun50i: add A733 speed-bin nvmem support", ["drivers/cpufreq/"]),
     ("boot", "thermal: sun8i: add A733 sensors and calibrated readiness handling", ["drivers/thermal/"]),
+    ("boot", "mailbox: add Allwinner A733 dual-bank message box driver", ["drivers/mailbox/"]),
+    ("boot", "remoteproc: add Allwinner A733 XuanTie E902 RISC-V driver", ["drivers/remoteproc/"]),
     ("boot", "usb: add experimental A733 USB PHYs and shared-bus wrapper", [
         "drivers/phy/allwinner/", "drivers/usb/dwc3/"]),
     ("boot", "net: stmmac: add A733 GMAC210 glue support", ["drivers/net/ethernet/"]),

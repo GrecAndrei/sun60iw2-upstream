@@ -681,6 +681,38 @@
 			status = "disabled";
 		};
 
+		msgbox: mailbox@3004000 {
+			compatible = "allwinner,sun60i-a733-msgbox";
+			reg = <0x03004000 0x1000>, <0x07094000 0x1000>;
+			reg-names = "local", "remote";
+			interrupts = <GIC_SPI 0 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_MSGBOX0>,
+				 <&r_ccu CLK_BUS_R_MSGBOX>;
+			clock-names = "local", "remote";
+			resets = <&ccu RST_BUS_MSGBOX>,
+				 <&r_ccu RST_BUS_R_MSGBOX>;
+			reset-names = "local", "remote";
+			#mbox-cells = <1>;
+			status = "disabled";
+		};
+
+		rproc_e902: remoteproc@7032000 {
+			compatible = "allwinner,sun60i-a733-rproc";
+			reg = <0x07032000 0x400>,
+			      <0x07050008 0x4>,
+			      <0x00044000 0x30000>;
+			reg-names = "cfg", "core-reset", "sram";
+			clocks = <&r_ccu CLK_BUS_R_RISCV>,
+				 <&r_ccu CLK_BUS_R_RISCV_CFG>,
+				 <&r_ccu CLK_R_RISCV>;
+			clock-names = "core", "bus", "riscv";
+			resets = <&r_ccu RST_BUS_R_RISCV_CFG>;
+			reset-names = "cfg";
+			mboxes = <&msgbox 0>;
+			firmware-name = "a733-e902.elf";
+			status = "disabled";
+		};
+
 		usbphy: phy@4100400 {
 			compatible = "allwinner,sun20i-d1-usb-phy";
 			reg = <0x04100400 0x100>,

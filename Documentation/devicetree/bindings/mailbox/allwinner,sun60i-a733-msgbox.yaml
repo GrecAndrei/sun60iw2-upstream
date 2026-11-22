@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/mailbox/allwinner,sun60i-a733-msgbox.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Allwinner A733 Dual-Bank Message Box
+
+maintainers:
+  - Chen-Yu Tsai <wens@csie.org>
+  - Samuel Holland <samuel@sholland.org>
+
+description: |
+  The hardware message box on the Allwinner A733 (sun60iw2) consists of two
+  processor banks: the CPUX (ARM) bank and the CPUS (XuanTie E902 RISC-V) bank.
+  Each bank exposes 4 unidirectional 8-entry 32-bit FIFOs. Software receives
+  messages from its local bank and transmits messages by writing into the
+  remote processor's bank.
+
+properties:
+  compatible:
+    const: allwinner,sun60i-a733-msgbox
+
+  reg:
+    items:
+      - description: Local processor message box register bank (CPUX)
+      - description: Remote processor message box register bank (CPUS/E902)
+
+  reg-names:
+    items:
+      - const: local
+      - const: remote
+
+  clocks:
+    items:
+      - description: Local message box bus clock
+      - description: Remote message box bus clock
+
+  clock-names:
+    items:
+      - const: local
+      - const: remote
+
+  resets:
+    items:
+      - description: Local message box bus reset
+      - description: Remote message box bus reset
+
+  reset-names:
+    items:
+      - const: local
+      - const: remote
+
+  interrupts:
+    maxItems: 1
+    description: Local bank receive interrupt
+
+  '#mbox-cells':
+    const: 1
+    description: Channel index (0 to 3)
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - clocks
+  - clock-names
+  - resets
+  - reset-names
+  - interrupts
+  - '#mbox-cells'
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/sun60i-a733-ccu.h>
+    #include <dt-bindings/clock/sun60i-a733-r-ccu.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+    #include <dt-bindings/reset/sun60i-a733-ccu.h>
+    #include <dt-bindings/reset/sun60i-a733-r-ccu.h>
+
+    msgbox: mailbox@3004000 {
+        compatible = "allwinner,sun60i-a733-msgbox";
+        reg = <0x03004000 0x1000>, <0x07094000 0x1000>;
+        reg-names = "local", "remote";
+        interrupts = <GIC_SPI 0 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&ccu CLK_BUS_MSGBOX0>, <&r_ccu CLK_BUS_R_MSGBOX>;
+        clock-names = "local", "remote";
+        resets = <&ccu RST_BUS_MSGBOX>, <&r_ccu RST_BUS_R_MSGBOX>;
+        reset-names = "local", "remote";
+        #mbox-cells = <1>;
+    };
+
+...

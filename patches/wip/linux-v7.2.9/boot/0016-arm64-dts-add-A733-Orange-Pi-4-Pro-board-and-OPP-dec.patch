@@ -1,22 +1,22 @@
-From 0388df9a554e2682c46b59743eab5cb2526cd6dd Mon Sep 17 00:00:00 2001
+From 7ebebaa74962f10727005109412e51302c32ea85 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 19 Nov 2026 21:38:44 +0200
-Subject: [PATCH 15/19] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Sun, 22 Nov 2026 21:06:07 +0200
+Subject: [PATCH 16/20] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 11a1a6836c64218cc221777ab78dcd779ff22679.
+Reconstructed boot split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |   2 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 220 +++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    | 355 +++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    | 384 ++++++++
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |  69 ++
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |   6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 874 ++++++++++++++++++
- 7 files changed, 1567 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 856 ++++++++++++++++++
+ 7 files changed, 1578 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
@@ -262,10 +262,10 @@ index 0000000000000000000000000000000000000000..b012241aa9bfd1a2ed8133e22bd3b30d
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..0cf014f9689b95a489f57e155c7d7b960aea1647
+index 0000000000000000000000000000000000000000..fdb77d372e8c72d94211cd80aa119c43d856ac31
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,384 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -301,14 +301,6 @@ index 0000000000000000000000000000000000000000..0cf014f9689b95a489f57e155c7d7b96
 +	reg_vcc3v3_sd: regulator-vcc3v3-sd {
 +		compatible = "regulator-fixed";
 +		regulator-name = "vcc3v3-sd";
-+		regulator-min-microvolt = <3300000>;
-+		regulator-max-microvolt = <3300000>;
-+		regulator-always-on;
-+	};
-+
-+	reg_vcc3v3_eth: regulator-vcc3v3-eth {
-+		compatible = "regulator-fixed";
-+		regulator-name = "vcc3v3-eth";
 +		regulator-min-microvolt = <3300000>;
 +		regulator-max-microvolt = <3300000>;
 +		regulator-always-on;
@@ -447,12 +439,27 @@ index 0000000000000000000000000000000000000000..0cf014f9689b95a489f57e155c7d7b96
 +		 */
 +		regulators {
 +			/*
-+			 * Do not declare dcdc1 here. Modern regulator OF sets
-+			 * apply_uV whenever min/max are present; a failed
-+			 * get_voltage (-ENXIO) then aborts the entire AXP
-+			 * regulator probe and BLDO5/CLDO1 never appear.
-+			 * Undeclared rails keep the bootloader voltage.
++			 * Keep dcdc1 without voltage constraints so regulator OF
++			 * does not set apply_uV; this rail feeds both DC1SW
++			 * switches and preserves the bootloader voltage.
 +			 */
++			reg_dcdc1: dcdc1 {
++				regulator-name = "axp8191-dcdc1";
++				regulator-always-on;
++			};
++
++			reg_dc1sw1: dc1sw1 {
++				regulator-name = "axp8191-dc1sw1";
++				swin-supply = <&reg_dcdc1>;
++				regulator-always-on;
++			};
++
++			reg_dc1sw2: dc1sw2 {
++				regulator-name = "axp8191-dc1sw2";
++				swin-supply = <&reg_dcdc1>;
++				/* Also feeds the SD card; keep always-on. */
++				regulator-always-on;
++			};
 +
 +			/* Big-cluster CPU rail (A76). */
 +			reg_dcdc3: dcdc3 {
@@ -582,16 +589,38 @@ index 0000000000000000000000000000000000000000..0cf014f9689b95a489f57e155c7d7b96
 +	};
 +};
 +
-+/* Ethernet abandoned for now — gmac0 probe hangs boot
-+ * See docs/status.md and .tmp/ethernet-plan.md
 +&gmac0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&rgmii0_pins>;
++	phy-mode = "rgmii-id";
++	phy-handle = <&gmac0_phy0>;
++	allwinner,rgmii-clk-ext;
++	tx-internal-delay-ps = <1200>;
++	rx-internal-delay-ps = <1000>;
++	mac-supply = <&reg_dc1sw2>;
++	phy-supply = <&reg_dc1sw1>;
 +	status = "okay";
 +};
 +
-+&gmac0_phy0 {
-+	phy-supply = <&reg_vcc3v3_eth>;
++&mdio0 {
++	gmac0_phy0: ethernet-phy@1 {
++		compatible = "ethernet-phy-ieee802.3-c22";
++		reg = <1>;
++		max-speed = <1000>;
++		/*
++		 * YT8531C CLKOUT feeds RGMII0-CLKIN (PH3) as the MAC external
++		 * 125 MHz transmit clock. Keep the PLL enabled and auto-sleep
++		 * disabled so DMA reset completes before link-up, and match
++		 * the board's strapped RX/TX delays (0xa001=0x8120,
++		 * 0xa003=0x00f1).
++		 */
++		motorcomm,clk-out-frequency-hz = <125000000>;
++		motorcomm,keep-pll-enabled;
++		motorcomm,auto-sleep-disabled;
++		rx-internal-delay-ps = <1900>;
++		tx-internal-delay-ps = <150>;
++	};
 +};
-+ */
 +
 +/* Direct DWC3 USB2 socket: draft stays disabled until a guarded PHY trial. */
 +&dwc3_usb2_phy {
@@ -757,10 +786,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef587fa2e6f5018675e070044f995c8a91d6ea6c
+index 0000000000000000000000000000000000000000..5d0d6372e2da4f0e53e237f342684864db0a7697
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,874 @@
+@@ -0,0 +1,856 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -876,13 +905,6 @@ index 0000000000000000000000000000000000000000..ef587fa2e6f5018675e070044f995c8a
 +		compatible = "fixed-clock";
 +		clock-frequency = <32768>;
 +		clock-output-names = "ext-32k";
-+	};
-+
-+	gmac_phy25m: gmac-phy25m-clk {
-+		#clock-cells = <0>;
-+		compatible = "fixed-clock";
-+		clock-frequency = <25000000>;
-+		clock-output-names = "gmac-phy25m";
 +	};
 +
 +	psci {
@@ -1050,8 +1072,8 @@ index 0000000000000000000000000000000000000000..ef587fa2e6f5018675e070044f995c8a
 +				pins = "PH0", "PH1", "PH2", "PH3", "PH4", "PH5", "PH6", "PH7",
 +				       "PH8", "PH9", "PH10", "PH11", "PH12", "PH13", "PH14", "PH15";
 +				allwinner,pinmux = <5>;
-+				function = "gmac0";
-+				drive-strength = <40>;
++				function = "rgmii0";
++				drive-strength = <20>;
 +				bias-pull-up;
 +			};
 +
@@ -1459,29 +1481,18 @@ index 0000000000000000000000000000000000000000..ef587fa2e6f5018675e070044f995c8a
 +			interrupts = <GIC_SPI 172 IRQ_TYPE_LEVEL_HIGH>;
 +			interrupt-names = "macirq";
 +			clocks = <&ccu CLK_BUS_GMAC0>, <&ccu CLK_MBUS_GMAC0>,
-+				 <&gmac_phy25m>, <&ccu CLK_GMAC_PTP>;
-+			clock-names = "stmmaceth", "pclk", "phy25m", "ptp_ref";
++				 <&ccu CLK_GMAC0_PHY>, <&ccu CLK_GMAC_PTP>;
++			clock-names = "stmmaceth", "pclk", "phy", "ptp_ref";
++			assigned-clocks = <&ccu CLK_GMAC0_PHY>;
++			assigned-clock-rates = <25000000>;
 +			resets = <&ccu RST_BUS_GMAC0_AXI>, <&ccu RST_BUS_GMAC0>;
 +			reset-names = "stmmaceth", "ahb";
-+			pinctrl-names = "default";
-+			pinctrl-0 = <&rgmii0_pins>;
-+			phy-mode = "rgmii";
-+			aw,soc-phy25m;
-+			tx-delay = <12>;
-+			rx-delay = <10>;
-+			phy-handle = <&gmac0_phy0>;
 +			status = "disabled";
 +
 +			mdio0: mdio {
 +				compatible = "snps,dwmac-mdio";
 +				#address-cells = <1>;
 +				#size-cells = <0>;
-+
-+				gmac0_phy0: ethernet-phy@1 {
-+					compatible = "ethernet-phy-ieee802.3-c22";
-+					reg = <1>;
-+					max-speed = <1000>;
-+				};
 +			};
 +		};
 +

@@ -1,9 +1,9 @@
-From 469052a032db41cc9ec8aaa52c65e64573f0e4fd Mon Sep 17 00:00:00 2001
+From 2fa8495886b45436ee9619348c6cf642d51cc33f Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 19 Nov 2026 21:38:44 +0200
-Subject: [PATCH 04/19] pinctrl: sunxi: add A733 controllers and TYPE_4 layout
+Date: Sun, 22 Nov 2026 21:06:07 +0200
+Subject: [PATCH 04/20] pinctrl: sunxi: add A733 controllers and TYPE_4 layout
 
-Reconstructed boot split of integration 11a1a6836c64218cc221777ab78dcd779ff22679.
+Reconstructed boot split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

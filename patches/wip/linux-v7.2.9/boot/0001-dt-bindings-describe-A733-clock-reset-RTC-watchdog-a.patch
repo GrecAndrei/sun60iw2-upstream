@@ -1,10 +1,10 @@
-From f8612cab17c397095302327f8c02e54e5714ad9a Mon Sep 17 00:00:00 2001
+From e8b6688acfccdd076c8f51d771896d9673c57c39 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 19 Nov 2026 21:38:44 +0200
-Subject: [PATCH 01/19] dt-bindings: describe A733 clock reset RTC watchdog and
+Date: Sun, 22 Nov 2026 21:06:07 +0200
+Subject: [PATCH 01/20] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration 11a1a6836c64218cc221777ab78dcd779ff22679.
+Reconstructed boot split of integration 7b9c308e5deb95fb415f64f12bbe13d296f25520.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -13,6 +13,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  ...winner,sun60i-a733-combo0-control-lab.yaml |  59 ++++
  .../allwinner,sun60i-a733-serdes-ref-lab.yaml |  44 +++
  ...winner,sun60i-a733-serdes-usb-bus-lab.yaml | 147 +++++++++
+ .../net/allwinner,sun60i-a733-gmac210.yaml    | 148 +++++++++
  ...inner,sun60i-a733-combo0-usb3-phy-lab.yaml |  67 ++++
  .../allwinner,sun60i-a733-dwc3-usb2-phy.yaml  |  76 +++++
  .../bindings/rtc/allwinner,sun6i-a31-rtc.yaml |   1 +
@@ -26,11 +27,12 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 17 files changed, 1093 insertions(+), 1 deletion(-)
+ 18 files changed, 1241 insertions(+), 1 deletion(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-usb-bus-lab.yaml
+ create mode 100644 Documentation/devicetree/bindings/net/allwinner,sun60i-a733-gmac210.yaml
  create mode 100644 Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-combo0-usb3-phy-lab.yaml
  create mode 100644 Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml
  create mode 100644 Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
@@ -422,6 +424,160 @@ index 0000000000000000000000000000000000000000..f904207954806e65e71a97e0467d5a76
 +
 +additionalProperties: false
 +...
+diff --git a/Documentation/devicetree/bindings/net/allwinner,sun60i-a733-gmac210.yaml b/Documentation/devicetree/bindings/net/allwinner,sun60i-a733-gmac210.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..47aef7275aeb895549cc302ac40fac23b1bb75ec
+--- /dev/null
++++ b/Documentation/devicetree/bindings/net/allwinner,sun60i-a733-gmac210.yaml
+@@ -0,0 +1,148 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/net/allwinner,sun60i-a733-gmac210.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Allwinner A733 (sun60i) GMAC210 Ethernet controller
++
++maintainers:
++  - Chen-Yu Tsai <wens@csie.org>
++  - Maxime Ripard <mripard@kernel.org>
++
++select:
++  properties:
++    compatible:
++      contains:
++        const: allwinner,sun60i-a733-gmac210
++  required:
++    - compatible
++
++properties:
++  compatible:
++    items:
++      - const: allwinner,sun60i-a733-gmac210
++      - const: snps,dwmac-5.20
++
++  reg:
++    items:
++      - description: Synopsys DWMAC register block
++      - description: GMAC210 clock and RGMII delay configuration wrapper
++
++  interrupts:
++    maxItems: 1
++
++  interrupt-names:
++    const: macirq
++
++  clocks:
++    minItems: 2
++    items:
++      - description: GMAC bus/CSR clock
++      - description: GMAC MBUS peripheral clock
++      - description: Optional SoC 25 MHz PHY reference clock
++      - description: Optional PTP reference clock
++
++  clock-names:
++    minItems: 2
++    items:
++      - const: stmmaceth
++      - const: pclk
++      - const: phy
++      - const: ptp_ref
++
++  resets:
++    items:
++      - description: GMAC AXI reset
++      - description: GMAC AHB reset
++
++  reset-names:
++    items:
++      - const: stmmaceth
++      - const: ahb
++
++  allwinner,rgmii-clk-ext:
++    type: boolean
++    description:
++      Select an external 125 MHz RGMII transmit clock input (for example from
++      the Ethernet PHY CLKOUT pin) instead of the internal transmit clock.
++
++  tx-internal-delay-ps:
++    default: 0
++    minimum: 0
++    maximum: 3100
++    multipleOf: 100
++    description:
++      RGMII TX clock delay chain value in picoseconds (100 ps steps).
++
++  rx-internal-delay-ps:
++    default: 0
++    minimum: 0
++    maximum: 3100
++    multipleOf: 100
++    description:
++      RGMII RX clock delay chain value in picoseconds (100 ps steps).
++
++  mac-supply:
++    description: Regulator supplying the MAC I/O rail
++
++  phy-supply:
++    description: Regulator supplying the external Ethernet PHY
++
++required:
++  - compatible
++  - reg
++  - interrupts
++  - interrupt-names
++  - clocks
++  - clock-names
++  - resets
++  - reset-names
++  - phy-handle
++  - phy-mode
++
++allOf:
++  - $ref: snps,dwmac.yaml#
++
++unevaluatedProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/interrupt-controller/arm-gic.h>
++
++    ethernet@4500000 {
++        compatible = "allwinner,sun60i-a733-gmac210", "snps,dwmac-5.20";
++        reg = <0x04500000 0x8000>, <0x04508000 0x1000>;
++        interrupts = <GIC_SPI 172 IRQ_TYPE_LEVEL_HIGH>;
++        interrupt-names = "macirq";
++        clocks = <&ccu 228>, <&ccu 91>, <&ccu 227>, <&ccu 226>;
++        clock-names = "stmmaceth", "pclk", "phy", "ptp_ref";
++        resets = <&ccu 94>, <&ccu 93>;
++        reset-names = "stmmaceth", "ahb";
++        pinctrl-names = "default";
++        pinctrl-0 = <&rgmii0_pins>;
++        phy-mode = "rgmii-id";
++        phy-handle = <&gmac0_phy0>;
++        allwinner,rgmii-clk-ext;
++        tx-internal-delay-ps = <1200>;
++        rx-internal-delay-ps = <1000>;
++        mac-supply = <&reg_dc1sw2>;
++        phy-supply = <&reg_dc1sw1>;
++
++        mdio {
++            compatible = "snps,dwmac-mdio";
++            #address-cells = <1>;
++            #size-cells = <0>;
++
++            gmac0_phy0: ethernet-phy@1 {
++                compatible = "ethernet-phy-ieee802.3-c22";
++                reg = <1>;
++                max-speed = <1000>;
++                motorcomm,clk-out-frequency-hz = <125000000>;
++                motorcomm,keep-pll-enabled;
++                motorcomm,auto-sleep-disabled;
++                rx-internal-delay-ps = <1900>;
++                tx-internal-delay-ps = <150>;
++            };
++        };
++    };
 diff --git a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-combo0-usb3-phy-lab.yaml b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-combo0-usb3-phy-lab.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..80b6692a5bfca7f364c7e2eeb4143c4a66ea59bf

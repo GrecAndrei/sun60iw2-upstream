@@ -37,6 +37,7 @@ GROUPS = [
     ("boot", "thermal: sun8i: add A733 sensors and calibrated readiness handling", ["drivers/thermal/"]),
     ("boot", "usb: add experimental A733 USB PHYs and shared-bus wrapper", [
         "drivers/phy/allwinner/", "drivers/usb/dwc3/"]),
+    ("boot", "net: stmmac: add A733 GMAC210 glue support", ["drivers/net/ethernet/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [
         "tools/testing/a733-"]),

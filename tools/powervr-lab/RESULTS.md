@@ -339,3 +339,48 @@ mesh rebuild, or window-mode readback.
   The x86 workstation viewer and headless arm64 binary ship with the
   baked scene. Eleven manifest entries passed fresh-extract verification.
   `island-orbit.png` is an unretouched native llvmpipe readback.
+
+## BXM color arithmetic vs memory (offline, 2026-11-24)
+
+Sources `9f88f4d` and `4f5c09d`. Evidence in
+`artifacts/builds/a733-pvr-alu-NibVyn/`. The six-path lab adds an
+explicit tradeoff, not a change to the default or an A733 speed claim:
+
+- **Target compiler:** In the final AArch64 PowerVR build on the `.183`
+  fixture, `raster`/`raster-table` produced **315/252 fragment instruction
+  groups**; `export`/`export-table` produced **303/240 compute groups**.
+  All four used 15 temporary registers, zero scratch and zero spills
+  (`target-final/`). Clamped row/column reuse also reduced the direct
+  compute path from 231 to 225 groups. A floating-point color experiment
+  grew the code and was not shipped.
+- **Tradeoff:** The table variants upload **400,512 bytes instead of
+  1,024** before the same packed heights. The table stores 149 light
+  levels with normal, contour and coast colors. Exhausting *all*
+  **9,764,864** height / lowest neighbor / light combinations against
+  the independent `cpu.c` arithmetic found no difference, including
+  alpha (`verify-table.c`, `domain.log`). An intentionally wrong table
+  failed readback verification; a truncated table produced no output.
+- **Execution:** All six modes matched the scalar on nine test scenes.
+  The two new modes also produced the known 65x41 bytes on arm64 lavapipe
+  under QEMU. At 4K the interleaved x86 lavapipe raw-export medians were
+  **201.69 ms arithmetic vs 176.45 ms table**, and raw draw+readback
+  **224.68 vs 213.39 ms**, eight samples per path, two workers. At
+  769x461, table raster was **slower** (53.86 vs 48.77 ms). All outputs
+  were compared byte for byte with the pre-existing PPM; no validation
+  layers in the timing run. Samples overlap and the larger table changes
+  cache behavior. Neither compiler counts nor host timing pick an A733
+  winner. See `tones-4k.json`, `tones-poster.json`, `cases.log`.
+- **First usable hardware timing:** `render ... --sample` measures the
+  *existing* submit call and fence wait with the host monotonic clock;
+  no repeated submissions, GPU timestamps or DVFS changes. The staged
+  PowerVR queue sets `timestampValidBits = 0` (`pvr_physical_device.c`);
+  the two lavapipe controls reported 64. Checked the single-sample count,
+  exact interval sum, matching pixels and absence of samples in normal
+  mode. Board refusal and pipeline-only refusal still apply. Hardware
+  interpretation needs exact boot artifacts, UART, qualified rails and a
+  proven dispatch; a single noisy sample is not sustained performance.
+- **Final processing add-on:** `tidal-relief-tones-arm64.tar.zst`,
+  534,947 bytes, SHA-256
+  `6a65b90d38997ef5a887f389bd7aa13a61a571857f9d3b63efccec317bc2bc4c`.
+  Seventeen manifest entries passed fresh-extract verification. No boot
+  files, Mesa source changes or shim are part of the add-on.

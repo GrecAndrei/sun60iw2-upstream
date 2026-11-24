@@ -142,3 +142,102 @@ decode instructions, emulate or boot the firmware. Against the sealed file:
   Guest Image `7cf43ef2d110e9f98ed52698abecbb90289efb6506453dcbf935e56e3bf22bdb`
   is **not** the trial Image. Build, DTs and consoles are in
   `artifacts/builds/a733-pvr-kunit-cgtnYz/`.
+
+## Relief renderer and processing add-on (offline, 2026-11-24)
+
+The [renderer, CPU filter and replay procedure](relief/README.md) are
+separate from the original boot archive. Source checkpoint `50cd0ce`.
+The local evidence directory is `artifacts/builds/a733-pvr-relief-aFZIuj/`.
+No kernel, DT, firmware, Mesa source or power policy changed for this work.
+
+**Image correctness.** Host Mesa 26.2.5 lavapipe (LLVM 22.1.8) ran a
+compute dispatch, fragment draw, transfer and fence. The entire 769x461
+RGBA readback matched the independent scalar oracle; direct arithmetic
+before optimization and the final tiled renderer produced the same PPM.
+`tidal-relief.png` is a lossless preview from that **software Vulkan**
+frame, not a screenshot from an Orange Pi. Exact inputs and output:
+
+```text
+595681fe6699eea5b587f54d1d57bc2943a47240a5127c3fca4ed534ca152813  chain.pgm
+ac96b5569fa0719a433cfee19044931e21d3ec25c8b85c8fb228fae82d37283f  delivery.ppm
+3aae488bcf8d89cd7560eb258ec04b0acb016ed52f5addbffb49536027f0094a  tidal-relief.png
+```
+
+Both Vulkan kernels passed eight fixtures, including single-axis images,
+all height levels, a coastline on a tile boundary, unaligned packed words
+and partial workgroups on both axes. The regression rejected a corrupt
+alpha byte, wrong row order, truncated readback and malformed PGM. Changing
+an actual uploaded palette entry made the checked export report the first
+bad channel and leave **no output image**. The Khronos validation layer
+1.4.309 was loaded on the workstation with synchronization validation
+requested; no validation errors or hazards appeared (`delivery.log`,
+`delivery-cases.log`). This is not Vulkan conformance testing.
+
+**Processing without DRM.** The shipped static ARM64 CPU filter, executed
+under QEMU, matched the small fixtures, the packaged 65x41 PPM and the full
+769x461 print exactly. It exercised NEON interior lanes and scalar tails.
+The native host CPU filter also matched. These are pixel checks, **not
+measurements of Cortex-A55/A76 throughput**.
+
+**Shipped ARM64 Vulkan submit path.** Independently of the no-op BXM
+shim, the actual add-on `relief` executable and SPIR-V also ran under
+`qemu-aarch64` against **arm64 lavapipe**. Both variants submitted,
+drew and read back all 10,660 RGBA bytes of the bundled 65x41 input;
+both matched the expected PPM expanded with alpha 255. RGBA SHA-256:
+`aee5aa80e4e2e435a22b83813da98c7ef344cabd63526905e64b32394e6d464c`.
+The device was `llvmpipe (LLVM 19.1.7, 128 bits)`, vendor `0x10005`,
+not PowerVR. See `software-arm64-run/test.log` for the selected driver.
+
+The local oracle image `powervr-lab:a733-relief-lavapipe-arm64`
+(`sha256:df3ddfd16621167665ccd70dc0111a17f0b10dcfe9f35932ec674c127fb7fde6`)
+adds Debian `mesa-vulkan-drivers:arm64` `25.0.7-2+deb13u1` to the
+build image. `libvulkan1:arm64` is `1.4.309.0-1`. Replay with the
+add-on mounted read-only at `/pack`, an empty scratch `/out` and **no**
+GPU/shim or network. Inside that container:
+
+```bash
+cd /out
+# For this exact, manifest-verified single-image P5 only.
+tail -c $((65*41)) /pack/islands-small.pgm > heights.u8
+export HOME=/tmp LP_NUM_THREADS=1 MESA_SHADER_CACHE_DISABLE=true
+for mode in direct tiled; do
+    timeout 90 qemu-aarch64 -E VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json \
+        /lib/ld-linux-aarch64.so.1 --inhibit-cache --library-path /usr/lib/aarch64-linux-gnu \
+        /pack/relief --software /pack "$mode" 65 41 heights.u8 "$mode.rgba"
+    echo "aee5aa80e4e2e435a22b83813da98c7ef344cabd63526905e64b32394e6d464c  $mode.rgba" | sha256sum -c -
+done
+```
+
+**What changed for the BXM compiler.** Using the staged AArch64 Mesa ICD,
+the `.183` no-op DRM shim and `PCO_DEBUG_PRINT=cs,vs,fs,stats`, we created
+both the compute and graphics pipelines under QEMU without submitting.
+The `.796` control was rejected; without the shim there was no Vulkan
+device. The compiler, not a timer, reported:
+
+- Initial arithmetic fragment palette: **373 instruction groups**, 4,688
+  bytes of code, 33 temporaries, zero scratch. An attempted inline GLSL
+  constant table made it worse: 1,662 groups and 1,024 scratch bytes.
+- Shipped palette in a read-only GPU buffer: **135 instruction groups**,
+  1,768 bytes of code, 14 temporaries, zero scratch or spills. This is a
+  64% reduction in static fragment instruction groups for **this shader**;
+  it is not a frame-rate or power claim.
+- The final direct/tiled compute shaders use 236/248 groups respectively
+  (initially 228/299), with zero scratch or spills. The tiled variant has
+  fewer input fetches per complete workgroup but needs shared memory and
+  a barrier. Neither variant is designated fastest on hardware.
+
+Pre-change shaders are in `experiment/{color.frag,relief.comp}`, with
+first-pass stats in `bxm-before/`. The rejected table and its compiler logs
+are in `experiment/lut.frag` and `bxm-experiment/`. Final device selection,
+compile logs, per-stage statistics and no-device control: `bxm-delivery/`.
+`check-bxm.sh` reproduces the final pipeline check without a physical GPU.
+
+**Artifact.** `tidal-relief-arm64.tar.zst`, 335,142 bytes,
+SHA-256 `35aeed7718a6490ac603ddf30144ed2013ace3354232be5e869e38cef68de8c8`.
+All 12 payload entries passed SHA-256 verification after fresh extraction.
+Extract into a **new ordinary directory**, not over a system prefix.
+The add-on contains two executables, four SPIR-V modules, palette, Python
+front end, small input and expected PPM, documentation and attribution.
+It contains no ICD, shim, firmware, kernel, service, installer or boot
+files. Only its GPU path needs the matching trial Vulkan runtime. No
+switch to an enabled DT or timing experiment follows from these results.

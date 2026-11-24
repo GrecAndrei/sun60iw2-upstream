@@ -1,0 +1,7 @@
+#version 450
+// From CheezeCS/armbian-a733-gpu @ 6960be5081795368f697a8da772f76d71a5203ff
+// tools/vktest/shader.comp (MIT, see LICENSE.vktest).
+// v = v * 2 + 1, checked by vktest.c
+layout(local_size_x = 64) in;
+layout(std430, binding = 0) buffer Data { uint v[]; } data;
+void main() { data.v[gl_GlobalInvocationID.x] = data.v[gl_GlobalInvocationID.x] * 2u + 1u; }

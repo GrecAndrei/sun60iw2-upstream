@@ -10,6 +10,10 @@ The live, evidence-based state is generated at
 from historical notes, generated-artifact timestamps, or the presence of a
 local debug tree.
 
+For the Orange Pi 4 Pro GPU, start with the [PowerVR lab](tools/powervr-lab/README.md).
+Its kernel trial, graphics viewer and processing tools are separate deliverables;
+their offline checks do not qualify the GPU on hardware.
+
 ## Repository layout
 
 | Path | Ownership |

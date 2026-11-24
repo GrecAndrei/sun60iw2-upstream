@@ -13,6 +13,59 @@ the original archive, run `sha256sum -c ARCHIVE.sha256` in its directory.
 Extract to a **new scratch directory**, not a root filesystem. The seal
 step did this and checked every file and link.
 
+## Offline handoff
+
+This checkpoint targets the Orange Pi 4 Pro's BXM-4-64 MC1, BVNC
+`36.56.104.183`. The Linux DRM driver and Mesa Vulkan/Zink stack are open
+source; the matching firmware is binary-only. **No A733 GPU job has run
+in these tests.** Use `git show <commit>` on `wip/a733-powervr-offline` to
+inspect each step:
+
+- **Board trial:** `50c8089`, `1151270`, `1aaa027` cover the standalone 7.2.9
+  trial patch, shipped-image evidence and sealed disabled-GPU bundle.
+  `270a2e4` and `bd9f800` add the rollback guard, passive handoff checks and
+  QEMU probe controls. The guest tests exercise rejection paths, not power-up.
+- **Processing:** `50cd0ce` and `436666e` add pixel-checked relief, an ARM64
+  NEON fallback and fused export. The 4K export took 160 ms vs 320 ms for the
+  split tiled path on workstation lavapipe with identical pixels. `9f88f4d`
+  and `4f5c09d` add exact tone tables and bounded submission timing. The
+  table cuts BXM export shader groups from 303 to 240 but costs more memory;
+  it is not an unconditional default.
+- **Graphics:** `15218c1` and `90b358e` add persistent terrain, water-only mesh
+  simplification, baked sunlight and a reflected horizon. `dc5057b` adds ETC2
+  assets: 204 vs 936 KiB for three images in the BXM layout query, **not**
+  measured bandwidth. Color is lossy; the raw control remains available.
+- **Target compiler:** `009b837` captures software Zink draws and fixes the
+  skipped static terrain pipeline with one four-byte RGBA8 vertex attribute.
+  `6495c01` records two compiled graphics pipelines per tested profile, zero
+  spills and the skipped unused descriptor layout. Only software submitted a
+  draw; the BXM fixture compiled the pipelines. Sampled geometry is the default.
+
+**Pick a bundle.** Use `a733-pvr-offline-lab.tar.zst` for the disabled boot
+trial, `tidal-relief-tones-arm64.tar.zst` for processing, or
+`tidelight-replay.tar.zst` for the viewer (compact sampled, optional static
+and raw controls). `tidelight-dual.tar.zst` retains the earlier quality/lean
+offshore comparison. The [release manifest](releases-2026-11-24.sha256)
+locates all eight recorded bundles under the porting workspace. To check the
+outer archives from the porting source repository root:
+
+```sh
+manifest="$PWD/tools/powervr-lab/releases-2026-11-24.sha256"
+(cd ../../artifacts/builds && sha256sum --strict -c "$manifest")
+```
+
+Extract a chosen bundle into a new ordinary directory, not over a system
+prefix or boot partition. For example, from the extracted viewer directory
+run `sha256sum -c SHA256SUMS`, then `./terrain3d-x86_64 window assets water`.
+
+**First board gate:** retain rollback and UART, identify the exact disabled
+trial Image/DTB and collect GPU_TOP and GPU_CORE status, the regulator and
+clock handoff. An earlier boot requested GPU_CORE on but reported it off;
+policy alone is not evidence of power. If status or rail/rate is unqualified,
+leave the driver unloaded. Firmware boot, IRQs, checked dispatch, resume,
+sustained frame time and thermals still need board evidence. See the
+[passive collector](README.md#passive-handoff-capture) and the detailed tests below.
+
 ## Identities
 
 ```text

@@ -6,12 +6,17 @@ containers, no host installs. Personal test artifacts only — not for
 redistribution. All commands run from a shell at this repo root
 (`projects/sun60iw2-upstream`).
 
-See the [sealed set and observed results](RESULTS.md) for the exact
-binary hashes and the difference between simulated and hardware results.
+Start with the [offline handoff](RESULTS.md#offline-handoff) for source commits,
+release checksums, test boundaries and the first hardware gate. To reproduce a
+particular result:
 
-For a complete compute-to-draw workload, see [Tidal relief](relief/README.md).
-It accepts grayscale height maps and exports color prints using Vulkan or a
-standalone CPU filter. This userspace add-on is separate from the sealed boot set.
+- Kernel, firmware or compute probe: follow the build recipe here and the
+  [passive handoff procedure](#passive-handoff-capture) before any board probe.
+- Height-map processing: [Tidal Relief](relief/README.md) covers the six Vulkan
+  paths, pixel verification and standalone CPU/NEON filter.
+- Interactive graphics: [Tidelight](scene/README.md) covers the two-draw GLES
+  scene, texture and geometry controls, and software capture for BXM pipeline
+  replay. The x86-64 viewer has window mode; the ARM64 viewer is headless.
 
 ## Pinned inputs (network needed only on the first, cold run)
 

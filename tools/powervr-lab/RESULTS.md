@@ -426,3 +426,55 @@ the sky and reflected water. No per-frame shadow pass or geometry upload.
   `fc49b4e1e4a4c81b65f569990e8a840d45261abaeca890e8876becba4888bee6`.
   Both complete asset profiles, workstation viewer, headless ARM64 tool
   and instructions passed fresh-extract verification (20 manifest entries).
+
+## Tidelight texture storage and static geometry
+
+Source `dc5057b`; evidence `artifacts/builds/a733-pvr-rate-SlEdUj/`. The new
+release defaults to compressed color with the **original sampled geometry**.
+
+- **Footprint:** Logical texel/block payload, including all requested mip
+  levels of all three textures, drops from 808,270 to 196,701 bytes
+  (75.7%). `scene/image-layout.c` independently queried the packaged
+  AArch64 PowerVR `.183` ICD on the no-op fixture. Native Vulkan RGB8
+  optimal sampled cube images were unsupported. With an RGBA8 sky as the
+  raw Vulkan comparator, the driver reports **936 KiB vs 204 KiB** for
+  three unbound images, including alignment and the compact R8 mip chain.
+  No pixel jobs or image backing allocations in that query; this is not
+  a measurement of Zink residency or DRAM traffic (`layout.log`).
+- **Build:** Pinned Google EtcTool RGB8, numeric error, effort 100, one
+  job, full independently encoded mip chains. Hashes of `surface.etc2`
+  and `horizon.etc2` respectively start `4c190d45763d253c` and
+  `760885de360822f1`; lengths 43,704 and 65,616 bytes. A separate build
+  reproduced both bitstreams. Debian `etc1tool` 34.0.5-12 also produced
+  valid compatible blocks, but had higher full-frame error at all three
+  views and was not used for the release.
+- **Quality:** At yaw -44, 28 and 117, `compare_textures.py` reported
+  whole-frame RGB8 RMSE 2.129, 1.521, 1.897, respectively, versus raw.
+  Worst single channel errors 97, 51, 72; the color is **not lossless**.
+  A separate diagnostic storing filtered elevation, land/water blend and
+  foam mask as RGB8 matched every byte across the three workstation views
+  and the tested AArch64 Zink/lavapipe view. `material-comparison.png`
+  shows the same crop, raw / compact / absolute difference amplified 6x.
+- **Geometry:** Optional four-byte packed static vertices remove the
+  terrain vertex shader's texture lookup without increasing VBO size.
+  The 22,400-triangle mesh references 11,457 distinct vertex indices;
+  that is not a count of cache misses. At fixed compressed textures,
+  rounding each filter axis to eight bits (rather than retaining ideal
+  bilinear precision) kept native llvmpipe deviations to at most 1/255.
+  The AArch64 Zink/lavapipe result still differed on silhouettes (p99
+  maximum-channel error 9, worst 186 at -44). Static geometry therefore
+  remains an option, **not** the default. Incorrect packed coordinate
+  order, bad mip length and ambiguous raw+compressed inputs were rejected.
+- **Timing:** Eight alternating 24-frame software sessions after warmup.
+  Default compact vs raw: 3.64 vs 3.45 s medians (`timings.json`, loaded
+  workstation); separately static-compact vs raw: 747 vs 718 ms
+  (`ship-timing.json`). These include initialization, final readback and
+  output. They do not show a speed win or establish A733 frame rate.
+  A shader experiment skipping underwater sky evaluation matched the
+  images but had overlapping timings and was not included.
+- **Delivery:** `tidelight-atlas.tar.zst`, 529,821 bytes, SHA-256
+  `efd98d481eb8c53e2578df144ca9b46fcab1aafb2c358cd2edf30ec24cf66990`;
+  29 manifest entries verified after extraction. Default, static, and raw
+  assets included. AArch64 Zink/lavapipe rendered compressed sampled and
+  static paths; both linked on the `.183` no-op fixture without drawing.
+  No changes to Mesa, boot artifacts or the hardware qualification gate.

@@ -175,26 +175,52 @@ out:
 	return prog;
 }
 
-/* Shared uv grid: 129x129 u16 normalized coordinates, attrib 0. */
-static int make_uv_vbo(GLuint *vbo)
+/* Vertex buffer: u16 uv grid, or packed grid.xy + baked height. */
+static int make_uv_vbo(GLuint *vbo, const char *dir, int packed)
 {
-	GLushort *uv = malloc((size_t)GRID_DIM * GRID_DIM * 2 * sizeof(*uv));
+	char path[1024];
+	uint8_t *buf;
+	const size_t size = (size_t)GRID_DIM * GRID_DIM * 4;
 
-	if (!uv)
-		return fail("out of memory");
-	for (unsigned y = 0; y < GRID_DIM; y++)
-		for (unsigned x = 0; x < GRID_DIM; x++) {
-			uv[2 * (y * GRID_DIM + x) + 0] =
-				(GLushort)((x * 65535u + 64u) / 128u);
-			uv[2 * (y * GRID_DIM + x) + 1] =
-				(GLushort)((y * 65535u + 64u) / 128u);
+	if (packed) {
+		if (asset_path(path, sizeof(path), dir, "grid.xyhh"))
+			return fail("asset path too long");
+		buf = malloc(size);
+		if (!buf)
+			return fail("out of memory");
+		if (read_exact(path, size, buf)) {
+			free(buf);
+			return 1;
 		}
+		for (unsigned i = 0; i < GRID_DIM * GRID_DIM; i++) {
+			uint8_t *v = buf + i * 4;
+			uint16_t h;
+
+			if (v[0] != i % GRID_DIM || v[1] != i / GRID_DIM) {
+				free(buf);
+				return fail("grid.xyhh vertex order mismatch");
+			}
+			h = (uint16_t)(v[2] | ((uint16_t)v[3] << 8));
+			memcpy(v + 2, &h, sizeof(h));
+		}
+	} else {
+		GLushort *uv = malloc(size);
+
+		if (!uv)
+			return fail("out of memory");
+		for (unsigned y = 0; y < GRID_DIM; y++)
+			for (unsigned x = 0; x < GRID_DIM; x++) {
+				uv[2 * (y * GRID_DIM + x) + 0] =
+					(GLushort)((x * 65535u + 64u) / 128u);
+				uv[2 * (y * GRID_DIM + x) + 1] =
+					(GLushort)((y * 65535u + 64u) / 128u);
+			}
+		buf = (uint8_t *)uv;
+	}
 	glGenBuffers(1, vbo);
 	glBindBuffer(GL_ARRAY_BUFFER, *vbo);
-	glBufferData(GL_ARRAY_BUFFER,
-		     (GLsizeiptr)GRID_DIM * GRID_DIM * 2 * sizeof(*uv), uv,
-		     GL_STATIC_DRAW);
-	free(uv);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, buf, GL_STATIC_DRAW);
+	free(buf);
 	return 0;
 }
 
@@ -230,11 +256,89 @@ static int make_ibo(int grid, GLuint *ibo, GLsizei *count)
 	return 0;
 }
 
+/* Choose exactly one asset of a raw/compressed pair; path + flag out. */
+static int pick_asset(const char *dir, const char *raw, const char *etc2,
+		      char *out, size_t cap, int *compressed)
+{
+	char p1[1024], p2[1024];
+	struct stat s1, s2;
+	int have1 = 0, have2 = 0;
+
+	if (asset_path(p1, sizeof(p1), dir, raw) ||
+	    asset_path(p2, sizeof(p2), dir, etc2))
+		return fail("asset path too long");
+	errno = 0;
+	if (!lstat(p1, &s1)) {
+		errno = 0;
+		if (stat(p1, &s1) || !S_ISREG(s1.st_mode))
+			return fail("raw asset is not a usable regular file");
+		have1 = 1;
+	} else if (errno != ENOENT)
+		return fail("cannot lstat raw asset path");
+	errno = 0;
+	if (!lstat(p2, &s2)) {
+		errno = 0;
+		if (stat(p2, &s2) || !S_ISREG(s2.st_mode))
+			return fail("compressed asset is not a usable "
+				    "regular file");
+		have2 = 1;
+	} else if (errno != ENOENT)
+		return fail("cannot lstat compressed asset path");
+	if (have1 && have2)
+		return fail("both raw and compressed assets present; refuse");
+	if (!have1 && !have2)
+		return fail("missing required asset file");
+	*compressed = have2;
+	return asset_path(out, cap, dir, have1 ? raw : etc2) ? fail("asset path too long") : 0;
+}
+
+/* Upload one full level-major ETC2 chain into the bound texture. */
+static int put_etc2(GLenum target, const char *path, int side, int faces)
+{
+	size_t total = 0, offset = 0;
+	uint8_t *bytes;
+
+	for (int sz = side; sz >= 1; sz >>= 1) {
+		size_t b = ((size_t)sz + 3) / 4;
+		total += (size_t)faces * b * b * 8;
+	}
+	bytes = malloc(total);
+	if (!bytes)
+		return fail("out of memory");
+	if (read_exact(path, total, bytes)) {
+		free(bytes);
+		return 1;
+	}
+	for (int level = 0, sz = side; sz >= 1; sz >>= 1, level++) {
+		size_t b = ((size_t)sz + 3) / 4;
+		size_t block = b * b * 8;
+
+		for (int i = 0; i < faces; i++) {
+			GLenum t = target == GL_TEXTURE_CUBE_MAP
+					   ? (GLenum)(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i)
+					   : target;
+
+			glCompressedTexImage2D(t, level,
+					       GL_COMPRESSED_RGB8_ETC2, sz,
+					       sz, 0, (GLsizei)block,
+					       bytes + offset);
+			offset += block;
+		}
+	}
+	free(bytes);
+	return 0;
+}
+
 static GLuint upload_textures(const char *dir, GLuint tex[2])
 {
-	char path[1024];
-	uint8_t *buf = malloc(SURFACE_SIZE);
+	char path[1024], surf_path[1024];
+	int surf_etc2;
+	uint8_t *buf;
 
+	if (pick_asset(dir, "surface.rgba", "surface.etc2", surf_path,
+		       sizeof(surf_path), &surf_etc2))
+		return 0;
+	buf = malloc(surf_etc2 ? HEIGHT_SIZE : SURFACE_SIZE);
 	if (!buf) {
 		fail("out of memory");
 		return 0;
@@ -247,19 +351,18 @@ static GLuint upload_textures(const char *dir, GLuint tex[2])
 	glGenTextures(2, tex);
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D, tex[0]);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+			surf_etc2 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 256, 256, 0, GL_RED,
 		     GL_UNSIGNED_BYTE, buf);
+	if (surf_etc2)
+		glGenerateMipmap(GL_TEXTURE_2D);
+	fprintf(stderr, "texture unit 0: R8 height (%s)\n",
+		surf_etc2 ? "mipped" : "base");
 
-	if (asset_path(path, sizeof(path), dir, "surface.rgba") ||
-	    read_exact(path, SURFACE_SIZE, buf)) {
-		free(buf);
-		glDeleteTextures(2, tex);
-		return 0;
-	}
 	glActiveTexture(GL_TEXTURE1);
 	glBindTexture(GL_TEXTURE_2D, tex[1]);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
@@ -267,9 +370,24 @@ static GLuint upload_textures(const char *dir, GLuint tex[2])
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 256, 0, GL_RGBA,
-		     GL_UNSIGNED_BYTE, buf);
-	glGenerateMipmap(GL_TEXTURE_2D);
+	fprintf(stderr, "texture unit 1: %s surface\n",
+		surf_etc2 ? "ETC2" : "RGBA8");
+	if (surf_etc2) {
+		if (put_etc2(GL_TEXTURE_2D, surf_path, 256, 1)) {
+			free(buf);
+			glDeleteTextures(2, tex);
+			return 0;
+		}
+	} else {
+		if (read_exact(surf_path, SURFACE_SIZE, buf)) {
+			free(buf);
+			glDeleteTextures(2, tex);
+			return 0;
+		}
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 256, 0, GL_RGBA,
+			     GL_UNSIGNED_BYTE, buf);
+		glGenerateMipmap(GL_TEXTURE_2D);
+	}
 	free(buf);
 	return 1;
 }
@@ -277,30 +395,38 @@ static GLuint upload_textures(const char *dir, GLuint tex[2])
 /* Prefiltered scenery cubemap: six 128x128 RGB8 faces, texture unit 2. */
 static int upload_horizon(const char *dir)
 {
-	char path[1024];
-	uint8_t *raw = malloc(6 * 128 * 128 * 3);
+	char hp[1024];
+	int hz_etc2;
+	uint8_t *raw;
 	GLuint tex;
 
-	if (!raw)
-		return fail("out of memory");
-	if (asset_path(path, sizeof(path), dir, "horizon.rgb") ||
-	    read_exact(path, 6 * 128 * 128 * 3, raw)) {
-		free(raw);
+	if (pick_asset(dir, "horizon.rgb", "horizon.etc2", hp, sizeof(hp),
+		       &hz_etc2))
 		return 1;
-	}
 	glActiveTexture(GL_TEXTURE2);
 	glGenTextures(1, &tex);
 	glBindTexture(GL_TEXTURE_CUBE_MAP, tex);
-	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER,
-			GL_LINEAR_MIPMAP_LINEAR);
-	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER,
-			GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S,
 			GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T,
 			GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R,
 			GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER,
+			GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER,
+			GL_LINEAR);
+	fprintf(stderr, "texture unit 2: %s horizon\n",
+		hz_etc2 ? "ETC2" : "RGB8");
+	if (hz_etc2)
+		return put_etc2(GL_TEXTURE_CUBE_MAP, hp, 128, 6);
+	raw = malloc(6 * 128 * 128 * 3);
+	if (!raw)
+		return fail("out of memory");
+	if (read_exact(hp, 6 * 128 * 128 * 3, raw)) {
+		free(raw);
+		return 1;
+	}
 	for (int i = 0; i < 6; i++)
 		glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGB8,
 			     128, 128, 0, GL_RGB, GL_UNSIGNED_BYTE,
@@ -412,12 +538,24 @@ static int scene_init(struct scene *sc, const char *dir)
 	sc->sky_camera_loc = glGetUniformLocation(sc->sky, "camera");
 	glUseProgram(sc->sky);
 	glUniform1i(glGetUniformLocation(sc->sky, "horizonMap"), 2);
+	int packed = glGetAttribLocation(sc->terrain, "bakedHeight") == 1;
+
+	fprintf(stderr, "vertex input: %s\n",
+		packed ? "packed grid + baked height"
+		       : "u16 UV + sampled height");
 	glGenVertexArrays(1, &sc->vao);
 	glBindVertexArray(sc->vao);
-	if (make_uv_vbo(&sc->vbo))
+	if (make_uv_vbo(&sc->vbo, dir, packed))
 		return 1;
 	glEnableVertexAttribArray(0);
-	glVertexAttribPointer(0, 2, GL_UNSIGNED_SHORT, GL_TRUE, 4, NULL);
+	glVertexAttribPointer(0, 2,
+			      packed ? GL_UNSIGNED_BYTE : GL_UNSIGNED_SHORT,
+			      packed ? GL_FALSE : GL_TRUE, 4, NULL);
+	if (packed) {
+		glEnableVertexAttribArray(1);
+		glVertexAttribPointer(1, 1, GL_UNSIGNED_SHORT, GL_TRUE, 4,
+				      (const void *)(uintptr_t)2);
+	}
 	for (int i = 0; i < 3; i++)
 		if (make_ibo(grids[i], &sc->ibo[i], &sc->icount[i]))
 			return 1;

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from horizon import bake_horizon
+from pack_texture import encode_chain
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "relief"))
 from atlas import read_pgm
@@ -156,21 +157,60 @@ def adaptive_indices(heights):
     return out
 
 
+def packed_grid(heights):
+    """Bake an R8 bilinear sample into each four-byte static vertex."""
+    # An original UNORM16 UV addresses texel u16/257. Use eight
+    # fractional bits, rounding the signed delta to nearest-even after
+    # each axis. Do not assume all GPU samplers round identically.
+    axis = [divmod(round(((i * 65535 + 64) // 128) * 256 / 257), 256) for i in range(129)]
+    def lerp(a, b, f):
+        return a + round((b-a) * f / 256)
+    out = bytearray()
+    for y, (j, fy) in enumerate(axis):
+        top, bot = j * SIDE, min(j+1, SIDE-1) * SIDE
+        for x, (i, fx) in enumerate(axis):
+            right = min(i+1, SIDE-1)
+            t = lerp(heights[top+i], heights[top+right], fx)
+            b = lerp(heights[bot+i], heights[bot+right], fx)
+            out.extend(struct.pack("<BBH", x, y, lerp(t, b, fy)*257))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("new_assets", type=Path)
     parser.add_argument("--lean-offshore", action="store_true",
                         help="use cheaper open water beyond the terrain; leave land and near water unchanged")
+    parser.add_argument("--compress", choices=("surface", "horizon", "both"),
+                        help="encode the selected RGB mip chains; never compress elevation")
+    parser.add_argument("--codec", choices=("etc2", "etc1"), default="etc2",
+                        help="RGB8 encoder; etc1 is the compatible, lower quality baseline")
+    parser.add_argument("--encoder", help="path to host EtcTool (etc2) or etc1tool (etc1)")
+    parser.add_argument("--baked-grid", action="store_true",
+                        help="store static displacement in the same four-byte vertex record")
     args = parser.parse_args()
     w, h, source = read_pgm(args.input)
     heights = resample(source, w, h)
+    surface, horizon = material(heights), bake_horizon()
+    compact_surface = args.compress in ("surface", "both")
+    compact_horizon = args.compress in ("horizon", "both")
+    encoder = args.encoder or ("EtcTool" if args.codec == "etc2" else "etc1tool")
+    if compact_surface:
+        rgb = bytearray(SIDE**2 * 3)
+        for i in range(3):
+            rgb[i::3] = surface[i::4]
+        surface = encode_chain(bytes(rgb), SIDE, 1, encoder, args.codec)
+    if compact_horizon:
+        horizon = encode_chain(bytes(horizon), 128, 6, encoder, args.codec)
     out = args.new_assets
     out.mkdir()
     (out / "height.r8").write_bytes(heights)
-    (out / "surface.rgba").write_bytes(material(heights))
-    (out / "horizon.rgb").write_bytes(bake_horizon())
+    (out / ("surface.etc2" if compact_surface else "surface.rgba")).write_bytes(surface)
+    (out / ("horizon.etc2" if compact_horizon else "horizon.rgb")).write_bytes(horizon)
     (out / "water-lod.u16").write_bytes(adaptive_indices(heights))
+    if args.baked_grid:
+        (out / "grid.xyhh").write_bytes(packed_grid(heights))
     common = Path(__file__).with_name("ocean.glsl").read_text()
     for name in SHADERS:
         source = Path(__file__).with_name(name)
@@ -183,7 +223,13 @@ def main():
             if args.lean_offshore and name == "sky.frag":
                 version, body = text.split("\n", 1)
                 text = version + "\n#define LEAN_OFFSHORE 1\n" + body
+            if compact_surface and name == "terrain.frag":
+                version, body = text.split("\n", 1)
+                text = version + "\n#define SEPARATE_ELEVATION 1\n" + body
             (out / name).write_text(text)
+        elif args.baked_grid and name == "terrain.vert":
+            version, body = source.read_text().split("\n", 1)
+            (out / name).write_text(version + "\n#define BAKED_GRID 1\n" + body)
         else:
             shutil.copyfile(source, out / name)
     print(f"{w}x{h} -> 256x256 height and material maps; {out}")

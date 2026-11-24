@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: MIT
 precision highp float;
 uniform highp sampler2D surfaceMap;
+#ifdef SEPARATE_ELEVATION
+uniform highp sampler2D heightMap;
+#endif
 in vec3 world;
 in vec2 coord;
 out vec4 color;
@@ -10,7 +13,11 @@ out vec4 color;
 void main()
 {
     vec4 m = texture(surfaceMap,coord);
+#ifdef SEPARATE_ELEVATION
+    float h = texture(heightMap,coord).r * 255.0;
+#else
     float h = m.a * 255.0;
+#endif
     float aa = max(.45, fwidth(h));
     float waveAA = dot(fwidth(world.xz),vec2(39.,25.));
     vec3 delta = camera-world;

@@ -3,11 +3,28 @@ import struct
 import unittest
 from collections import Counter
 
-from bake import SIDE, adaptive_indices, material, resample, sunlight, taps
+from bake import SIDE, adaptive_indices, material, packed_grid, resample, sunlight, taps
 from horizon import direction, horizon_sample
 
 
 class BakeTests(unittest.TestCase):
+    def test_packed_vertex_samples(self):
+        field = bytes((x * x + 37*y + x*y) % 256 for y in range(SIDE) for x in range(SIDE))
+        grid = packed_grid(field)
+        self.assertEqual(len(grid), 129**2 * 4)
+        for i, (x, y, height) in enumerate(struct.iter_unpack("<BBH", grid)):
+            self.assertEqual((x, y), (i % 129, i // 129))
+            u, v = (int(c / 128 * 65535 + .5) / 65535 * 255 for c in (x, y))
+            a, b = int(u), int(v)
+            frac_x, frac_y = u-a, v-b
+            sample = sum(field[min(b+j,255)*256+min(a+k,255)] * wx * wy
+                         for j, wy in enumerate((1-frac_y, frac_y))
+                         for k, wx in enumerate((1-frac_x, frac_x)))
+            self.assertEqual(height % 257, 0)
+            # Two rounded lerps and up to half a weight LSB per axis.
+            self.assertLessEqual(abs(sample-height/257), 2)
+        self.assertEqual(packed_grid(bytes((113,))*SIDE**2)[2::4], bytes((113,))*129**2)
+
     def test_filter_footprint_and_identity(self):
         for size in (1, 17, 255, 256, 257, 4096):
             for footprint in taps(size):

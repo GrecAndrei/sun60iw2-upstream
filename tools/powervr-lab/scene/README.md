@@ -96,3 +96,49 @@ pipeline executed. `software` accepts llvmpipe only. See the companion
 [results](../RESULTS.md) and [passive handoff](../README.md#passive-handoff-capture)
 before any proposed hardware work. No clock or voltage setting is part
 of this viewer.
+
+## Compact profile
+
+`--compress both` lowers texture storage while retaining the original
+sampler for vertex displacement. For static maps, optionally add
+`--baked-grid` to replace that lookup. The AArch64 Zink/lavapipe control
+showed silhouette differences with the baked filter, so the compact
+delivery uses **sampled geometry by default** and provides the static
+variant separately. Neither optimization guarantees faster frames.
+Keep the original profile for lossless color.
+
+```bash
+python3 -B "$S/bake.py" "$OUT/islands.pgm" "$OUT/compact" \
+    --compress both --encoder /path/to/EtcTool
+"$OUT/native/terrain3d" window "$OUT/compact" water
+python3 -B "$S/compare_textures.py" "$OUT/native/terrain3d" \
+    "$OUT/assets" "$OUT/compact" "$OUT/compact-errors.json"
+```
+
+Only the baking workstation needs Pillow and the encoder. Tested with
+Google `etc2comp` at `39422c1aa2f4889d636db5790af1d0be6ff3a226`,
+target `EtcTool`, CMake Release (`-DCMAKE_POLICY_VERSION_MINIMUM=3.5`
+with CMake 4). The packer filters each uncompressed face to successive
+levels, encodes linear ETC2 RGB8, verifies each KTX header and level size,
+then stores only GPU blocks, level-major and cube-face-minor. `--codec
+etc1 --encoder /path/to/etc1tool` uses the ETC1-compatible subset of RGB8,
+at the same block size but generally lower fidelity. `--compress surface`
+and `--compress horizon` can be used independently.
+
+Compressed material RGB is lossy; the shoreline uses a separately
+filtered **R8** elevation, never an ETC color channel. The optional
+`grid.xyhh` array contains two byte grid coordinates and one normalized
+little-endian height per vertex. It takes the place of the original
+four-byte UV on the GPU, but adds a 66,564-byte asset to the bundle.
+Heights use a specified two-axis rounded bilinear filter at bake time;
+hardware texture units need not round the same way. Rebake after changing
+the source map. The displacement switch and texture compression switch
+are independent. Never mix shaders and data between profiles.
+
+`image-layout.c` is a separate Vulkan fixture diagnostic. Cross-compile
+with `aarch64-linux-gnu-gcc -std=c11 -O2 image-layout.c -lvulkan -o image-layout`
+and run with the same AArch64 loader, ICD and `.183` no-op shim environment
+as the relief pipeline check. It prints **unbound Vulkan image memory
+requirements** for the specified formats and mip chains. It neither
+allocates backing for those images nor submits commands. Its totals are
+not measurements of live GLES residency, bandwidth or frame rate.

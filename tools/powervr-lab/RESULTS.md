@@ -384,3 +384,45 @@ explicit tradeoff, not a change to the default or an A733 speed claim:
   `6a65b90d38997ef5a887f389bd7aa13a61a571857f9d3b63efccec317bc2bc4c`.
   Seventeen manifest entries passed fresh-extract verification. No boot
   files, Mesa source changes or shim are part of the add-on.
+
+## Tidelight: cast shadows and open water (offline, 2026-11-24)
+
+Source `90b358e`; artifacts `artifacts/builds/a733-pvr-light-mrMRjz/`.
+The terrain is still one indexed draw (22,400 triangles on this map).
+Screen-filling sea and sky are the second draw, at far depth. A low,
+fixed sun is baked with three diagonal horizon sweeps. A static 288 KiB
+cube-map base level supplies angular ridge heights and cloud opacity for
+the sky and reflected water. No per-frame shadow pass or geometry upload.
+
+- **See the change:** `before-after.png` compares the previous and new
+  release at the same yaw with their respective camera elevations. The
+  960x600 `tidelight.mp4` contains 144 rendered orbit frames over six
+  seconds of playback, not a capture of measured real-time performance.
+- **Controls:** The optimized and dense meshes differed by at most 1/255
+  per channel at the default view (`lod.json`). At yaw -44, both offshore
+  profiles matched at all 117,488 pixels distinguishable from the
+  background-only control. A 25-frame run matched a single draw at the
+  same final yaw and wave phase. With yaw fixed, changing only time
+  changed the water. Ridge-shadow direction, penumbra, tide level and
+  cube seams have independent bake tests.
+- **Cost, not a blanket speedup:** Native x86 llvmpipe, affinity 2,3,
+  two workers, same 24-frame orbit, one warmup then eight alternating
+  timed sessions per profile, including setup and final file output.
+  In `paired-session.json`, previous viewer 341 ms vs quality 628 ms.
+  In a separate paired run (`offshore-pair.json`), quality 800 ms vs
+  lean 656 ms (18% less time). Do not combine the medians across runs
+  or extrapolate either software result to the A733.
+- **Processing:** For a 4096x4096 8-bit input, two fresh processes per
+  implementation, median peak **total process** RSS dropped from 79.3
+  to 37.7 MiB (`filter.jsonl`). The streaming filter keeps only adjacent
+  vertical footprints rather than 4,096 rows of floating-point intermediates.
+  Output hashes matched; rebaking the shipping PGM also reproduced all
+  eight assets byte-for-byte after the streaming change.
+- **Target boundary:** Both profiles drew with the AArch64 executable,
+  staged Zink and ARM64 lavapipe under QEMU. On the BXM `.183` no-op
+  fixture both linked their ES programs without submitting work. No
+  presentation, frame rate, power or thermal claim on silicon follows.
+- **Bundle:** `tidelight-dual.tar.zst` (394,962 bytes), SHA-256
+  `fc49b4e1e4a4c81b65f569990e8a840d45261abaeca890e8876becba4888bee6`.
+  Both complete asset profiles, workstation viewer, headless ARM64 tool
+  and instructions passed fresh-extract verification (20 manifest entries).

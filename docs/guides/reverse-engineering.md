@@ -81,3 +81,8 @@ The reconstructed symbol map is
 and provenance note are under
 `../../artifacts/re/a733-ccu-console-handoff/`. Keep large extraction and
 disassembly outputs under `artifacts/`, not in the source repository.
+
+For GPU consumer sequencing, the [Orange Pi 4 Pro PowerVR trace and bench
+gates](../archive/2026-11-24-powervr-offline.md) use the separate, matched
+Armbian vendor 6.6 image. Do not treat its Services module or its DTB as
+part of the shipped Jammy 5.15 set.

@@ -3,7 +3,8 @@ import struct
 import unittest
 from collections import Counter
 
-from bake import SIDE, adaptive_indices, material, resample, taps
+from bake import SIDE, adaptive_indices, material, resample, sunlight, taps
+from horizon import direction, horizon_sample
 
 
 class BakeTests(unittest.TestCase):
@@ -17,7 +18,35 @@ class BakeTests(unittest.TestCase):
         self.assertEqual(resample(b"\x61", 1, 1), b"\x61" * SIDE**2)
 
     def test_flat_material(self):
-        self.assertEqual(material(b"\xbf" * SIDE**2), bytes((128, 128, 255, 191)) * SIDE**2)
+        land = material(b"\xbf" * SIDE**2)
+        self.assertEqual(land, land[:4] * SIDE**2)
+        self.assertEqual(land[3], 191)
+        self.assertEqual(material(bytes(SIDE**2)), bytes((10, 42, 59, 0)) * SIDE**2)
+
+    def test_shadow_direction_and_tide(self):
+        h = bytearray(SIDE**2)
+        h[90*SIDE+100] = 196
+        light = sunlight(h)
+        self.assertEqual(light[90*SIDE+100], 1)  # summit
+        self.assertEqual(light[89*SIDE+99], 1)  # sunward
+        self.assertEqual(light[91*SIDE+101], 0)  # lee
+        # A 100-height-unit rise casts to ~53..71 diagonal texels
+        # for the three elevations at the viewer's scale.
+        self.assertEqual(light[(90+48)*SIDE+100+48], 0)
+        self.assertAlmostEqual(light[(90+57)*SIDE+100+57], 1/3)
+        self.assertEqual(light[(90+74)*SIDE+100+74], 1)
+        h[90*SIDE+100] = 95
+        self.assertTrue(all(v == 1 for v in sunlight(h)))
+
+    def test_shared_cube_edges(self):
+        edges = Counter()
+        for face in range(6):
+            for a in (-.75, 0, .75):
+                for s, t in ((-1,a), (1,a), (a,-1), (a,1)):
+                    edges[direction(face, s, t)] += 1
+        self.assertEqual(set(edges.values()), {2})
+        for d in edges:
+            self.assertEqual(horizon_sample(*d), horizon_sample(*(c*8 for c in d)))
 
     def test_mesh_topology(self):
         # Ocean, land, and a single-texel island straddling patch boundaries.

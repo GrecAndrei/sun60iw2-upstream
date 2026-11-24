@@ -6,7 +6,7 @@
  *       Surfaceless ES3 link check on a 1x1 pbuffer. Requires the BXM .183
  *       shim fixture; compiles and links the sky and terrain programs only;
  *       never draws or reads pixels.
- *   terrain3d software ASSETS GRID NEW.ppm FRAMES ANGLE
+ *   terrain3d software ASSETS GRID NEW.ppm FRAMES ANGLE [START_SECONDS]
  *       Headless 960x600 surfaceless render on llvmpipe; one readback and
  *       a P6 dump after FRAMES frames.
  *   terrain3d window ASSETS GRID [FRAMES]   (SCENE_SDL build, x86_64 only)
@@ -274,6 +274,42 @@ static GLuint upload_textures(const char *dir, GLuint tex[2])
 	return 1;
 }
 
+/* Prefiltered scenery cubemap: six 128x128 RGB8 faces, texture unit 2. */
+static int upload_horizon(const char *dir)
+{
+	char path[1024];
+	uint8_t *raw = malloc(6 * 128 * 128 * 3);
+	GLuint tex;
+
+	if (!raw)
+		return fail("out of memory");
+	if (asset_path(path, sizeof(path), dir, "horizon.rgb") ||
+	    read_exact(path, 6 * 128 * 128 * 3, raw)) {
+		free(raw);
+		return 1;
+	}
+	glActiveTexture(GL_TEXTURE2);
+	glGenTextures(1, &tex);
+	glBindTexture(GL_TEXTURE_CUBE_MAP, tex);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER,
+			GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER,
+			GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S,
+			GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T,
+			GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R,
+			GL_CLAMP_TO_EDGE);
+	for (int i = 0; i < 6; i++)
+		glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, GL_RGB8,
+			     128, 128, 0, GL_RGB, GL_UNSIGNED_BYTE,
+			     raw + i * 128 * 128 * 3);
+	glGenerateMipmap(GL_TEXTURE_CUBE_MAP);
+	free(raw);
+	return 0;
+}
+
 /* Pre-baked compact index set: little-endian u16 triples, indices < 129^2. */
 static int load_water_ibo(const char *dir, GLuint *ibo, GLsizei *count)
 {
@@ -352,6 +388,7 @@ struct scene {
 	GLuint ibo[4];
 	GLsizei icount[4];
 	GLint view_loc, camera_loc;
+	GLint sky_view_loc, sky_camera_loc;
 };
 
 static int scene_init(struct scene *sc, const char *dir)
@@ -359,6 +396,8 @@ static int scene_init(struct scene *sc, const char *dir)
 	memset(sc, 0, sizeof(*sc));
 	sc->view_loc = -1;
 	sc->camera_loc = -1;
+	sc->sky_view_loc = -1;
+	sc->sky_camera_loc = -1;
 	sc->sky = make_program(dir, "sky.vert", "sky.frag");
 	sc->terrain = make_program(dir, "terrain.vert", "terrain.frag");
 	if (!sc->sky || !sc->terrain)
@@ -366,8 +405,13 @@ static int scene_init(struct scene *sc, const char *dir)
 	glUseProgram(sc->terrain);
 	glUniform1i(glGetUniformLocation(sc->terrain, "heightMap"), 0);
 	glUniform1i(glGetUniformLocation(sc->terrain, "surfaceMap"), 1);
+	glUniform1i(glGetUniformLocation(sc->terrain, "horizonMap"), 2);
 	sc->view_loc = glGetUniformLocation(sc->terrain, "view");
 	sc->camera_loc = glGetUniformLocation(sc->terrain, "camera");
+	sc->sky_view_loc = glGetUniformLocation(sc->sky, "view");
+	sc->sky_camera_loc = glGetUniformLocation(sc->sky, "camera");
+	glUseProgram(sc->sky);
+	glUniform1i(glGetUniformLocation(sc->sky, "horizonMap"), 2);
 	glGenVertexArrays(1, &sc->vao);
 	glBindVertexArray(sc->vao);
 	if (make_uv_vbo(&sc->vbo))
@@ -377,32 +421,28 @@ static int scene_init(struct scene *sc, const char *dir)
 	for (int i = 0; i < 3; i++)
 		if (make_ibo(grids[i], &sc->ibo[i], &sc->icount[i]))
 			return 1;
-	return load_water_ibo(dir, &sc->ibo[3], &sc->icount[3]);
+	if (load_water_ibo(dir, &sc->ibo[3], &sc->icount[3]))
+		return 1;
+	return upload_horizon(dir);
 }
 
-/* Camera state into cached terrain uniforms; cos/sin computed once. */
-static void set_camera(const struct scene *sc, double yr, double aspect)
+/* Uniform state into cached locations; cy/sy computed by the caller. */
+static void set_camera(GLint view_loc, GLint camera_loc, float cy, float sy,
+		     double aspect, double seconds)
 {
-	float cy = (float)cos(yr), sy = (float)sin(yr);
-
-	glUniform4f(sc->view_loc, cy, sy, (float)aspect, 0.0f);
-	glUniform3f(sc->camera_loc, 4.25f * cy, 2.45f, 4.25f * sy);
+	glUniform4f(view_loc, cy, sy, (float)aspect, (float)seconds);
+	glUniform3f(camera_loc, 4.85f * cy, 1.72f, 4.85f * sy);
 }
 
-/* One frame: sky fullscreen triangle, then terrain indices. */
+/* One frame: terrain indices first (early depth), sky fills the rest. */
 static void draw_frame(const struct scene *sc, int gi, double yr,
-		       double aspect)
+		       double aspect, double seconds)
 {
 	static const GLenum depth = GL_DEPTH;
+	float cy = (float)cos(yr), sy = (float)sin(yr);
 
-	glDisable(GL_DEPTH_TEST);
-	glDepthMask(GL_FALSE);
 	glDisable(GL_BLEND);
 	glDisable(GL_DITHER);
-	glDisable(GL_CULL_FACE);
-	glUseProgram(sc->sky);
-	glDrawArrays(GL_TRIANGLES, 0, 3);
-
 	glDepthMask(GL_TRUE);
 	glClear(GL_DEPTH_BUFFER_BIT);
 	glEnable(GL_DEPTH_TEST);
@@ -410,8 +450,16 @@ static void draw_frame(const struct scene *sc, int gi, double yr,
 	glEnable(GL_CULL_FACE);
 	glCullFace(GL_BACK);
 	glUseProgram(sc->terrain);
-	set_camera(sc, yr, aspect);
+	set_camera(sc->view_loc, sc->camera_loc, cy, sy, aspect, seconds);
 	glDrawElements(GL_TRIANGLES, sc->icount[gi], GL_UNSIGNED_SHORT, NULL);
+
+	glDepthMask(GL_FALSE);
+	glDepthFunc(GL_LEQUAL);
+	glDisable(GL_CULL_FACE);
+	glUseProgram(sc->sky);
+	set_camera(sc->sky_view_loc, sc->sky_camera_loc, cy, sy, aspect,
+		   seconds);
+	glDrawArrays(GL_TRIANGLES, 0, 3);
 
 	/* Depth is dead after the frame; let TBDR discard it (never color). */
 	glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &depth);
@@ -548,7 +596,7 @@ static int run_link(const char *dir)
 }
 
 static int run_software(const char *dir, int gi, const char *out,
-			int frames, double angle)
+			int frames, double angle, double start)
 {
 	EGLDisplay d;
 	EGLContext c;
@@ -587,7 +635,7 @@ static int run_software(const char *dir, int gi, const char *out,
 			frames);
 	for (int f = 0; f < frames; f++)
 		draw_frame(&sc, gi, (angle + f * 0.75) * M_PI / 180.0,
-			   aspect);
+			   aspect, start + f / 24.0);
 
 	px = malloc((size_t)WIN_W * WIN_H * 4);
 	if (!px) {
@@ -616,7 +664,8 @@ static int run_window(const char *dir, int gi, int max_frames)
 	struct scene sc;
 	GLuint tex[2];
 	int anim = 1, run = 1, frames = 0;
-	double yaw = 0;
+	double yaw = -44.0 * M_PI / 180.0;
+	double wave = 0.0;
 	uint64_t freq, last;
 
 	if (SDL_Init(SDL_INIT_VIDEO))
@@ -672,11 +721,15 @@ static int run_window(const char *dir, int gi, int max_frames)
 			SDL_Delay(50);
 			continue;
 		}
-		if (anim)
+		if (anim) {
 			yaw += dt * 15.0 * M_PI / 180.0;
+			wave += dt;
+			if (wave > 86400.0)
+				wave = fmod(wave, 86400.0);
+		}
 		glViewport(0, 0, dw, dh);
 		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, sc.ibo[gi]);
-		draw_frame(&sc, gi, yaw, (double)dw / dh);
+		draw_frame(&sc, gi, yaw, (double)dw / dh, wave);
 		if (glGetError() != GL_NO_ERROR)
 			return fail("GL error in window frame");
 		SDL_GL_SwapWindow(win);
@@ -694,11 +747,11 @@ int main(int argc, char **argv)
 {
 	if (argc == 3 && !strcmp(argv[1], "link"))
 		return run_link(argv[2]);
-	if (argc == 7 && !strcmp(argv[1], "software")) {
+	if ((argc == 7 || argc == 8) && !strcmp(argv[1], "software")) {
 		char *e;
 		int gi = grid_index(argv[3]);
 		long frames;
-		double angle;
+		double angle, start = 0.0;
 
 		if (gi < 0)
 			return fail("grid must be 32, 64, 128 or water");
@@ -710,7 +763,16 @@ int main(int argc, char **argv)
 		if (errno || !*argv[6] || *e || !isfinite(angle) ||
 		    fabs(angle) > 3600)
 			return fail("ANGLE must be finite, |ANGLE| <= 3600");
-		return run_software(argv[2], gi, argv[4], (int)frames, angle);
+		if (argc == 8) {
+			errno = 0;
+			start = strtod(argv[7], &e);
+			if (errno || !*argv[7] || *e || !isfinite(start) ||
+			    start < 0.0 || start > 600.0)
+				return fail("START_SECONDS must be finite, "
+					    "0..600");
+		}
+		return run_software(argv[2], gi, argv[4], (int)frames, angle,
+				    start);
 	}
 #ifdef SCENE_SDL
 	if ((argc == 4 || argc == 5) && !strcmp(argv[1], "window")) {
@@ -729,6 +791,6 @@ int main(int argc, char **argv)
 	}
 #endif
 	return fail("usage: terrain3d link ASSETS\n"
-		    "       terrain3d software ASSETS GRID NEW.ppm FRAMES ANGLE\n"
+		    "       terrain3d software ASSETS GRID NEW.ppm FRAMES ANGLE [START_SECONDS]\n"
 		    "       terrain3d window ASSETS GRID [FRAMES]");
 }

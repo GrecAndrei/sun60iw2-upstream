@@ -8,10 +8,13 @@ import struct
 import sys
 from pathlib import Path
 
+from horizon import bake_horizon
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "relief"))
 from atlas import read_pgm
 
 SIDE = 256
+RELIEF_SCALE = 1.22  # Keep in sync with terrain.vert.
 SHADERS = ("terrain.vert", "terrain.frag", "sky.vert", "sky.frag")
 
 
@@ -31,13 +34,26 @@ def taps(n):
 
 
 def resample(raw, w, h):
+    if w == SIDE and h == SIDE:
+        return bytes(raw)
     xs, ys = taps(w), taps(h)
-    tmp = []
-    for y in range(h):
-        row = raw[y * w:(y + 1) * w]
-        tmp.append([sum(row[j] * f for j, f in weights) for weights in xs])
-    return bytes(round(sum(tmp[j][x] * f for j, f in weights))
-                 for weights in ys for x in range(SIDE))
+    cache = {}
+    out = bytearray()
+    for footprint in ys:
+        current = {}
+        for j, _ in footprint:
+            if j in current:
+                continue
+            if j in cache:
+                current[j] = cache[j]
+            else:
+                row = raw[j * w:(j + 1) * w]
+                current[j] = [sum(row[i] * f for i, f in span)
+                              for span in xs]
+        out.extend(round(sum(current[j][x] * f for j, f in footprint))
+                   for x in range(SIDE))
+        cache = current
+    return bytes(out)
 
 
 def smooth(a, b, x):
@@ -45,25 +61,67 @@ def smooth(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def material(heights):
-    """Tangent-free world normals (X,Z), soft ambient occlusion, raw height."""
-    data = bytearray()
-    def sample(x, y):
-        return heights[max(0, min(SIDE - 1, y)) * SIDE + max(0, min(SIDE - 1, x))]
+def sunlight(heights):
+    """Three parallel NW horizon sweeps, in height units above the water plane."""
+    horizontal = math.hypot(4, 2.5)
+    rise = [horizontal * math.tan(math.radians(a)) / RELIEF_SCALE for a in (20, 23, 26)]
+    visibility = [0.] * len(heights)
+    for step in rise:
+        previous = [0.] * SIDE
+        for y in range(SIDE):
+            row = [0.] * SIDE
+            for x in range(SIDE):
+                i = y * SIDE + x
+                z = max(0, heights[i] - 96)
+                horizon = previous[x - 1] - step if x else -step
+                visibility[i] += (1 - smooth(.25, 1.75, horizon - z)) / 3
+                row[x] = max(z, horizon)
+            previous = row
+    return visibility
 
-    # World extents and vertical scale match terrain.vert. Use land normals
-    # only above tide level; the water shader supplies its own micro-normal.
+
+def mix(a, b, t):
+    return tuple(u + (v - u) * t for u, v in zip(a, b))
+
+
+def material(heights):
+    """Bake fixed-sun land radiance or water body color into RGB; A is elevation."""
+    data = bytearray()
+    exposure = sunlight(heights)
+    horizontal = math.hypot(4, 2.5)
+    angle = math.radians(23)
+    sx, sy, sz = -4 / horizontal * math.cos(angle), math.sin(angle), -2.5 / horizontal * math.cos(angle)
     for y in range(SIDE):
+        top, row, bot = max(y - 1, 0) * SIDE, y * SIDE, min(y + 1, SIDE - 1) * SIDE
         for x in range(SIDE):
-            z = sample(x, y)
-            dx = (max(96, sample(x + 1, y)) - max(96, sample(x - 1, y))) * 1.65 / 8
-            dz = (max(96, sample(x, y + 1)) - max(96, sample(x, y - 1))) * 1.65 / 5
-            inv = 1 / math.sqrt(1 + dx * dx + dz * dz)
-            valley = sum(max(0, sample(x + sx, y + sy) - z) for sx, sy in
-                         ((-4, 0), (4, 0), (0, 4), (0, -4))) / 4
-            ao = 1 - smooth(0, 35, valley) * .38
-            data.extend((round(127.5 * (1 - dx * inv)), round(127.5 * (1 - dz * inv)),
-                         round(255 * ao), z))
+            i = row + x
+            z, vis = heights[i], exposure[i]
+            if z < 96:
+                c = mix((10, 42, 59), (48, 159, 150), smooth(18, 96, z))
+                c = tuple(v * (.55 + .45 * vis) for v in c)
+                # Bathymetry and baked shadows have no samples off the map.
+                # At open-water edges taper to the analytically shaded ocean.
+                margin = min(x, y, SIDE - 1 - x, SIDE - 1 - y)
+                c = mix((10, 42, 59), c, smooth(0, 13, margin))
+            else:
+                west, east = heights[row + max(0, x-1)], heights[row + min(SIDE-1, x+1)]
+                north, south = heights[top+x], heights[bot+x]
+                dx = (max(96, east) - max(96, west)) * RELIEF_SCALE / 8
+                dz = (max(96, south) - max(96, north)) * RELIEF_SCALE / 5
+                ny = 1 / math.sqrt(1 + dx*dx + dz*dz)
+                direct = max(0., (-dx * sx + sy - dz * sz) * ny) * vis
+                exposed = 1 - ny
+                c = mix((213, 184, 128), (88, 125, 83), smooth(98, 124, z))
+                c = mix(c, (121, 95, 84), smooth(.24, .76, exposed))
+                # Pale sediment bands follow elevation, not screen coordinates.
+                strata = .5 + .5 * math.sin(z * .73 + x * .12 + y * .061)
+                c = mix(c, (179, 141, 109), .32 * strata * exposed)
+                snow = smooth(185, 222, z + 13 * ny - 16 * exposed)
+                c = mix(c, (235, 229, 210), snow)
+                cavity = 1 - .20 * smooth(0, 12, (west + east + north + south) * .25 - z)
+                c = tuple(v * (a * cavity + b * direct) for v, a, b in
+                          zip(c, (.52, .64, .76), (1.02, .82, .64)))
+            data.extend((*[max(0, min(255, round(v))) for v in c], z))
     return data
 
 
@@ -102,6 +160,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("new_assets", type=Path)
+    parser.add_argument("--lean-offshore", action="store_true",
+                        help="use cheaper open water beyond the terrain; leave land and near water unchanged")
     args = parser.parse_args()
     w, h, source = read_pgm(args.input)
     heights = resample(source, w, h)
@@ -109,9 +169,23 @@ def main():
     out.mkdir()
     (out / "height.r8").write_bytes(heights)
     (out / "surface.rgba").write_bytes(material(heights))
+    (out / "horizon.rgb").write_bytes(bake_horizon())
     (out / "water-lod.u16").write_bytes(adaptive_indices(heights))
+    common = Path(__file__).with_name("ocean.glsl").read_text()
     for name in SHADERS:
-        shutil.copyfile(Path(__file__).with_name(name), out / name)
+        source = Path(__file__).with_name(name)
+        if name.endswith(".frag"):
+            text = source.read_text()
+            marker = '#include "ocean.glsl"'
+            if text.count(marker) != 1:
+                raise ValueError(f"{name} must include ocean.glsl once")
+            text = text.replace(marker, common)
+            if args.lean_offshore and name == "sky.frag":
+                version, body = text.split("\n", 1)
+                text = version + "\n#define LEAN_OFFSHORE 1\n" + body
+            (out / name).write_text(text)
+        else:
+            shutil.copyfile(source, out / name)
     print(f"{w}x{h} -> 256x256 height and material maps; {out}")
 
 

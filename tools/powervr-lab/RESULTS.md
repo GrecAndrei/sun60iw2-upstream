@@ -304,3 +304,38 @@ The 257-per-side board limit and real-device gates still apply.
 SHA-256 `dbca221b5a010d9b46f607d65ed7ca749d9f5f3a8807a989bec6a433b953825d`.
 All 14 entries listed in `SHA256SUMS` verified after fresh extraction.
 The original add-on remains unchanged; neither package installs boot files.
+
+## Island Orbit: persistent 3D scene (offline, 2026-11-24)
+
+Source `15218c1`. Reproduce using the [scene guide](scene/README.md).
+Evidence root: `artifacts/builds/a733-pvr-scene-53P6If/`. Two GLES draws
+per frame (background and indexed terrain); no per-frame texture upload,
+mesh rebuild, or window-mode readback.
+
+- **Geometry vs image:** On this island asset, simplifying flat seabed
+  patches reduced 32,768 terrain triangles to **22,400** (-31.64%). Against
+  the dense mesh at three camera angles (-44, 28, 117 degrees), the 99th
+  percentile foreground pixel error was **zero in every view**; the largest
+  channel difference was 2/255. Uniform 64-grid decimation instead yielded
+  99th-percentile errors of 83, 105 and 102. These are image comparisons
+  over the terrain silhouette union, excluding shared background (`quality.log`).
+- **Animation:** A 17-frame orbit produced the same final PPM as a fresh
+  single draw at the same angle. The SDL path also drew and swapped three
+  frames on SDL's offscreen driver without opening a desktop window.
+- **Timing:** Native x86-64 llvmpipe LLVM 23.1.4, two workers pinned to
+  CPUs 2,3, eight interleaved 24-frame sessions per mesh. Median elapsed
+  time was 2,204 ms for the dense mesh and 2,005 ms for `water` (~9% lower).
+  Samples were noisy and overlap: 1,589-3,240 vs 1,680-2,368 ms. This
+  includes setup and final readback, and does **not** establish on-board FPS.
+  Full samples, executable/asset hashes and controls: `scene-timing.json`.
+- **AArch64:** The packaged executable drew full and water-optimized frames
+  under QEMU using the staged AArch64 Zink runtime **over arm64 lavapipe**;
+  the water PPM hash is
+  `f02909a4fce7cb46a6d3a6c4dea1e1a631e161ecba720ae8eb1679a7c15ed7f9`.
+  Separately, the BXM `.183` shim and staged PowerVR ICD linked both ES
+  programs (`link-final.log`); no draw or pipeline execution was claimed.
+- **Package:** `island-orbit.tar.zst`, SHA-256
+  `6bea494cd7cc1009240da35d5e8ffcfad10d2b55a254aef7ef9ff50de4558e22`.
+  The x86 workstation viewer and headless arm64 binary ship with the
+  baked scene. Eleven manifest entries passed fresh-extract verification.
+  `island-orbit.png` is an unretouched native llvmpipe readback.

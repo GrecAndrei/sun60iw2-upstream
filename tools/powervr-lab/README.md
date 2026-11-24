@@ -9,6 +9,10 @@ redistribution. All commands run from a shell at this repo root
 See the [sealed set and observed results](RESULTS.md) for the exact
 binary hashes and the difference between simulated and hardware results.
 
+For a complete compute-to-draw workload, see [Tidal relief](relief/README.md).
+It accepts grayscale height maps and exports color prints using Vulkan or a
+standalone CPU filter. This userspace add-on is separate from the sealed boot set.
+
 ## Pinned inputs (network needed only on the first, cold run)
 
 ```bash
@@ -59,7 +63,7 @@ docker build --network=none -t powervr-lab:offline-runtime "$ctx"
 export PVR_LAB_IMAGE=powervr-lab:offline-runtime
 ```
 
-`aarch64.ini`, `build-mesa.sh`, `vktest.c`, `shader.comp`, `LICENSE.vktest`
+`aarch64.ini`, `build-mesa.sh`, `vktest.c`, `pvr-device.h`, `shader.comp`, `LICENSE.vktest`
 live in this directory (`$T=tools/powervr-lab`, mounted read-only as
 `/tools`). One work root `$M/work` is bound as `/work` for every step.
 
@@ -131,7 +135,7 @@ JOBS=3 "$T/build-mesa.sh" "$M/src" "$M/work" bash -lc '
  set -eux
  L=/work/stage/opt/a733-pvr/share/a733-lab
  install -D -m755 /work/smoke/pvr-smoke.arm64 "$L/pvr-smoke"
- install -D -m644 /work/smoke/shader.comp.spv /tools/vktest.c /tools/shader.comp /tools/LICENSE.vktest "$L/"
+ install -D -m644 /work/smoke/shader.comp.spv /tools/vktest.c /tools/pvr-device.h /tools/shader.comp /tools/LICENSE.vktest "$L/"
  PR=/work/stage/opt/a733-pvr/probe-runtime; mkdir -p "$PR"
  # Ask the target interpreter for its transitive closure (not host ldd).
  for f in /work/smoke/pvr-smoke.arm64 /work/stage/opt/a733-pvr/lib/libvulkan_powervr_mesa.so; do

@@ -2,11 +2,11 @@
 /*
  * relief: one-shot offscreen A733 BXM render probe.
  *
- *   relief --pipeline-only SHADER_DIR {direct|tiled}
- *   relief {--software|--board} SHADER_DIR {direct|tiled} \
+ *   relief --pipeline-only SHADER_DIR {direct|tiled|raster|export}
+ *   relief {--software|--board} SHADER_DIR {direct|tiled|raster|export} \
  *          WIDTH HEIGHT HEIGHTS.u8 NEW.rgba
  *
- * --pipeline-only creates the compute and graphics pipelines on the BXM
+ * --pipeline-only creates the requested pipelines on the BXM
  * without ever submitting work. --software submits exactly once under
  * lavapipe; --board requires the real Orange Pi 4 Pro powervr node and
  * refuses any shim/layer environment. Only the written file is advertised;
@@ -16,13 +16,14 @@
 #include "../pvr-device.h"
 
 #include <errno.h>
+#include <stdbool.h>
 #include <sys/stat.h>
 
 #define MODE_PIPELINE 0
 #define MODE_SOFTWARE 1
 #define MODE_BOARD 2
 
-#define MAX_DIM_SOFTWARE 1024
+#define MAX_DIM_SOFTWARE 4096
 #define MAX_DIM_BOARD 257
 #define PIPE_DIM_W 17
 #define PIPE_DIM_H 13
@@ -118,34 +119,22 @@ static int alloc_for_image(VkDevice dev, VkPhysicalDevice pd, VkImage img,
 	return vkBindImageMemory(dev, img, *out, 0) ? 1 : 0;
 }
 
-/* Read an exact-size regular file into a calloc'd `padded` buffer. */
-static int read_file(const char *path, size_t exact, size_t padded,
-		     uint8_t **out)
+/* Read an exact-size regular file straight into `dst`. */
+static int read_into(const char *path, size_t exact, uint8_t *dst)
 {
 	FILE *f = fopen(path, "rb");
 	struct stat st;
-	uint8_t *buf;
 
 	if (!f)
 		return fail("cannot open input file");
 	if (fstat(fileno(f), &st) || !S_ISREG(st.st_mode) ||
-	    (uintmax_t)st.st_size != (uintmax_t)exact) {
-		fclose(f);
-		return fail("input file is not a regular exact-size file");
-	}
-	buf = calloc(1, padded);
-	if (!buf) {
-		fclose(f);
-		return fail("out of memory");
-	}
-	if (fread(buf, 1, exact, f) != exact || fgetc(f) != EOF ||
+	    (uintmax_t)st.st_size != (uintmax_t)exact ||
+	    fread(dst, 1, exact, f) != exact || fgetc(f) != EOF ||
 	    ferror(f)) {
-		free(buf);
 		fclose(f);
-		return fail("cannot read input file");
+		return fail("input is not a regular exact-size file");
 	}
 	fclose(f);
-	*out = buf;
 	return 0;
 }
 
@@ -243,10 +232,10 @@ static int make_render_pass(VkDevice dev, VkRenderPass *out)
 		{
 			.srcSubpass = VK_SUBPASS_EXTERNAL,
 			.dstSubpass = 0,
-			.srcStageMask = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+			.srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
 			.dstStageMask =
 				VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-			.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+			.srcAccessMask = 0,
 			.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 		},
 		{
@@ -461,8 +450,146 @@ static VkPhysicalDevice select_device(VkInstance inst, int mode)
 	return pd;
 }
 
-/* Queue family with both graphics and compute, UINT32_MAX when absent. */
-static uint32_t queue_family(VkPhysicalDevice pd)
+/* Draw-only framebuffer resources (color image, view, framebuffer). */
+struct frame {
+	VkImage img;
+	VkDeviceMemory imem;
+	VkImageView view;
+	VkFramebuffer fb;
+};
+
+static int make_frame(VkDevice dev, VkPhysicalDevice pd, VkRenderPass rp,
+		      uint32_t w, uint32_t h, struct frame *f)
+{
+	VkImageCreateInfo ici2 = {
+		.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+		.imageType = VK_IMAGE_TYPE_2D,
+		.format = VK_FORMAT_R8G8B8A8_UINT,
+		.extent = {w, h, 1},
+		.mipLevels = 1,
+		.arrayLayers = 1,
+		.samples = VK_SAMPLE_COUNT_1_BIT,
+		.tiling = VK_IMAGE_TILING_OPTIMAL,
+		.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+			 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+	};
+	VkImageViewCreateInfo ivci = {
+		.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+		.viewType = VK_IMAGE_VIEW_TYPE_2D,
+		.format = VK_FORMAT_R8G8B8A8_UINT,
+		.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
+	};
+	VkFramebufferCreateInfo fbci = {
+		.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+		.renderPass = rp,
+		.attachmentCount = 1,
+		.pAttachments = &f->view,
+		.width = w,
+		.height = h,
+		.layers = 1,
+	};
+
+	if (vkCreateImage(dev, &ici2, NULL, &f->img) ||
+	    alloc_for_image(dev, pd, f->img, &f->imem))
+		return 1;
+	ivci.image = f->img;
+	if (vkCreateImageView(dev, &ivci, NULL, &f->view))
+		return 1;
+	return vkCreateFramebuffer(dev, &fbci, NULL, &f->fb) ? 1 : 0;
+}
+
+static void destroy_frame(VkDevice dev, struct frame *f)
+{
+	if (f->fb)
+		vkDestroyFramebuffer(dev, f->fb, NULL);
+	if (f->view)
+		vkDestroyImageView(dev, f->view, NULL);
+	if (f->img)
+		vkDestroyImage(dev, f->img, NULL);
+	if (f->imem)
+		vkFreeMemory(dev, f->imem, NULL);
+}
+
+/* Record dispatch, optional compute->fragment barrier, draw and copyback. */
+static void record_run(VkCommandBuffer cb, int dispatch, int draw, int split,
+		       struct dim d, VkPipelineLayout pl, VkDescriptorSet ds,
+		       VkPipeline cpipe, VkPipeline gpipe, VkRenderPass rp,
+		       VkFramebuffer fb, VkImage img, VkBuffer rbuf)
+{
+	uint32_t push[2] = {d.w, d.h};
+
+	if (dispatch) {
+		vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cpipe);
+		vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE,
+					pl, 0, 1, &ds, 0, NULL);
+	}
+	vkCmdPushConstants(cb, pl,
+			   VK_SHADER_STAGE_COMPUTE_BIT |
+			   VK_SHADER_STAGE_FRAGMENT_BIT,
+			   0, 8, push);
+	if (dispatch)
+		vkCmdDispatch(cb, (d.w + 7) / 8, (d.h + 7) / 8, 1);
+
+	if (split) {
+		VkMemoryBarrier mb = {
+			.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+			.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
+			.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+		};
+
+		vkCmdPipelineBarrier(cb,
+				     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+				     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+				     0, 1, &mb, 0, NULL, 0, NULL);
+	}
+
+	if (draw) {
+		VkClearValue clear = {0};
+		VkRenderPassBeginInfo rpbi = {
+			.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
+			.renderPass = rp,
+			.framebuffer = fb,
+			.renderArea = {{0, 0}, {d.w, d.h}},
+			.clearValueCount = 1,
+			.pClearValues = &clear,
+		};
+		VkBufferImageCopy copy = {
+			.bufferOffset = 0,
+			.bufferRowLength = 0,
+			.bufferImageHeight = 0,
+			.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+			.imageExtent = {d.w, d.h, 1},
+		};
+
+		vkCmdBeginRenderPass(cb, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+		vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, gpipe);
+		vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS,
+					pl, 0, 1, &ds, 0, NULL);
+		vkCmdDraw(cb, 3, 1, 0, 0);
+		vkCmdEndRenderPass(cb);
+		vkCmdCopyImageToBuffer(cb, img,
+				       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+				       rbuf, 1, &copy);
+	}
+
+	vkCmdPipelineBarrier(cb,
+			     draw ? VK_PIPELINE_STAGE_TRANSFER_BIT
+				  : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+			     VK_PIPELINE_STAGE_HOST_BIT, 0, 1,
+			     &(VkMemoryBarrier){
+				     .sType =
+					     VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+				     .srcAccessMask =
+					     draw ? VK_ACCESS_TRANSFER_WRITE_BIT
+						  : VK_ACCESS_SHADER_WRITE_BIT,
+				     .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
+			     },
+			     0, NULL, 0, NULL);
+}
+
+/* Queue family covering all `needed` bits, UINT32_MAX when absent. */
+static uint32_t queue_family(VkPhysicalDevice pd, VkQueueFlags needed)
 {
 	uint32_t nq = 0, qf = UINT32_MAX;
 	VkQueueFamilyProperties *qfp;
@@ -474,8 +601,7 @@ static uint32_t queue_family(VkPhysicalDevice pd)
 	vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, qfp);
 	for (uint32_t i = 0; i < nq; i++)
 		if (qfp[i].queueCount > 0 &&
-		    (qfp[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) &&
-		    (qfp[i].queueFlags & VK_QUEUE_COMPUTE_BIT)) {
+		    (qfp[i].queueFlags & needed) == needed) {
 			qf = i;
 			break;
 		}
@@ -502,8 +628,8 @@ int main(int argc, char **argv)
 	uint32_t max_dim;
 
 	if (argc < 4)
-		return fail("usage: relief --pipeline-only SHADER_DIR {direct|tiled}\n"
-			    "       relief {--software|--board} SHADER_DIR {direct|tiled} WIDTH HEIGHT HEIGHTS.u8 NEW.rgba");
+		return fail("usage: relief --pipeline-only SHADER_DIR {direct|tiled|raster|export}\n"
+			    "       relief {--software|--board} SHADER_DIR {direct|tiled|raster|export} WIDTH HEIGHT HEIGHTS.u8 NEW.rgba");
 	if (!strcmp(argv[1], "--pipeline-only"))
 		mode = MODE_PIPELINE;
 	else if (!strcmp(argv[1], "--software"))
@@ -514,8 +640,13 @@ int main(int argc, char **argv)
 		return fail("unknown mode");
 	dir = argv[2];
 	variant = argv[3];
-	if (strcmp(variant, "direct") && strcmp(variant, "tiled"))
-		return fail("variant must be direct or tiled");
+
+	bool split = !strcmp(variant, "direct") || !strcmp(variant, "tiled");
+	bool draw = split || !strcmp(variant, "raster");
+	bool dispatch = split || !strcmp(variant, "export");
+
+	if (!dispatch && !draw)
+		return fail("variant must be direct, tiled, raster or export");
 
 	d.w = PIPE_DIM_W;
 	d.h = PIPE_DIM_H;
@@ -536,7 +667,7 @@ int main(int argc, char **argv)
 		d.w = w;
 		d.h = h;
 	} else if (argc != 4)
-		return fail("--pipeline-only takes SHADER_DIR {direct|tiled}");
+		return fail("--pipeline-only takes SHADER_DIR {direct|tiled|raster|export}");
 
 	if (mode == MODE_BOARD && board_gate())
 		return 1;
@@ -561,10 +692,12 @@ int main(int argc, char **argv)
 	if (mode == MODE_BOARD && real_node_gate(pd))
 		return 1;
 
-	uint32_t qf = queue_family(pd);
+	VkQueueFlags needed = (dispatch ? VK_QUEUE_COMPUTE_BIT : 0) |
+			      (draw ? VK_QUEUE_GRAPHICS_BIT : 0);
+	uint32_t qf = queue_family(pd, needed);
 	if (qf == UINT32_MAX)
-		return fail("no queue family with graphics and compute");
-	if (!format_ok(pd))
+		return fail("no queue family covering required bits");
+	if (draw && !format_ok(pd))
 		return fail("R8G8B8A8_UINT attachment/transfer unsupported");
 
 	float prio = 1.0f;
@@ -584,42 +717,54 @@ int main(int argc, char **argv)
 		return fail("vkCreateDevice failed");
 
 	char path[PATH_MAX];
-	VkShaderModule comp, vert, frag;
-	if (asset_path(path, sizeof(path), dir, variant, ".spv") ||
-	    load_shader(dev, path, &comp))
+	VkShaderModule comp = VK_NULL_HANDLE, vert = VK_NULL_HANDLE;
+	VkShaderModule frag = VK_NULL_HANDLE;
+	if (dispatch &&
+	    (asset_path(path, sizeof(path), dir, variant, ".spv") ||
+	     load_shader(dev, path, &comp)))
 		return fail("failed to load compute shader");
-	if (asset_path(path, sizeof(path), dir, "screen", ".spv") ||
-	    load_shader(dev, path, &vert))
-		return fail("failed to load vertex shader");
-	if (asset_path(path, sizeof(path), dir, "color", ".spv") ||
-	    load_shader(dev, path, &frag))
-		return fail("failed to load fragment shader");
+	if (draw) {
+		if (asset_path(path, sizeof(path), dir, "screen", ".spv") ||
+		    load_shader(dev, path, &vert))
+			return fail("failed to load vertex shader");
+		if (asset_path(path, sizeof(path), dir,
+			       split ? "color" : "raster", ".spv") ||
+		    load_shader(dev, path, &frag))
+			return fail("failed to load fragment shader");
+	}
 
 	VkDescriptorSetLayout dsl;
 	VkPipelineLayout pl;
 	if (make_layouts(dev, &dsl, &pl))
 		return fail("failed to create layouts");
 
-	VkRenderPass rp;
-	if (make_render_pass(dev, &rp))
+	VkRenderPass rp = VK_NULL_HANDLE;
+	if (draw && make_render_pass(dev, &rp))
 		return fail("failed to create render pass");
 
-	VkPipeline cpipe, gpipe;
-	if (make_compute_pipeline(dev, pl, comp, &cpipe))
+	VkPipeline cpipe = VK_NULL_HANDLE, gpipe = VK_NULL_HANDLE;
+	if (dispatch && make_compute_pipeline(dev, pl, comp, &cpipe))
 		return fail("failed to create compute pipeline");
-	if (make_gfx_pipeline(dev, pl, rp, vert, frag, d.w, d.h, &gpipe))
+	if (draw && make_gfx_pipeline(dev, pl, rp, vert, frag, d.w, d.h,
+				      &gpipe))
 		return fail("failed to create graphics pipeline");
 
 	if (mode == MODE_PIPELINE) {
 		printf("BXM PIPELINES CREATED (no submission)\n");
-		vkDestroyPipeline(dev, gpipe, NULL);
-		vkDestroyPipeline(dev, cpipe, NULL);
-		vkDestroyRenderPass(dev, rp, NULL);
+		if (gpipe)
+			vkDestroyPipeline(dev, gpipe, NULL);
+		if (cpipe)
+			vkDestroyPipeline(dev, cpipe, NULL);
+		if (rp)
+			vkDestroyRenderPass(dev, rp, NULL);
 		vkDestroyPipelineLayout(dev, pl, NULL);
 		vkDestroyDescriptorSetLayout(dev, dsl, NULL);
-		vkDestroyShaderModule(dev, frag, NULL);
-		vkDestroyShaderModule(dev, vert, NULL);
-		vkDestroyShaderModule(dev, comp, NULL);
+		if (frag)
+			vkDestroyShaderModule(dev, frag, NULL);
+		if (vert)
+			vkDestroyShaderModule(dev, vert, NULL);
+		if (comp)
+			vkDestroyShaderModule(dev, comp, NULL);
 		vkDestroyDevice(dev, NULL);
 		vkDestroyInstance(inst, NULL);
 		return 0;
@@ -628,17 +773,11 @@ int main(int argc, char **argv)
 	VkQueue queue;
 	vkGetDeviceQueue(dev, qf, 0, &queue);
 
-	uint8_t *heights, *palette;
-	size_t upload_size;
+	size_t pixels = (size_t)d.w * d.h;
+	size_t upload_size = (pixels + 3u) & ~(size_t)3;
 	char pal_path[PATH_MAX];
 	if (asset_path(pal_path, sizeof(pal_path), dir, "palette.rgba", ""))
 		return fail("palette path too long");
-	if (read_file(pal_path, 1024, 1024, &palette))
-		return 1;
-	size_t pixels = (size_t)d.w * d.h;
-	upload_size = (pixels + 3u) & ~(size_t)3;
-	if (read_file(argv[6], pixels, upload_size, &heights))
-		return 1;
 
 	/* binding 0: 256x RGBX palette then packed u32 height words */
 	VkBuffer hbuf;
@@ -654,10 +793,11 @@ int main(int argc, char **argv)
 	{
 		uint8_t *bytes = hp;
 
-		memcpy(bytes, palette, 1024);
-		memcpy(bytes + 1024, heights, upload_size);
+		if (read_into(pal_path, 1024, bytes) ||
+		    read_into(argv[6], pixels, bytes + 1024))
+			return 1;
+		memset(bytes + 1024 + pixels, 0, upload_size - pixels);
 	}
-	free(palette);
 	VkMappedMemoryRange hrange = {
 		.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
 		.memory = hmem,
@@ -666,67 +806,32 @@ int main(int argc, char **argv)
 	};
 	if (vkFlushMappedMemoryRanges(dev, 1, &hrange))
 		return fail("vkFlushMappedMemoryRanges failed");
+	vkUnmapMemory(dev, hmem);
 
-	/* packed field: u32 per pixel, GPU-preferred (binding 1) */
-	VkBuffer fbuf;
-	VkDeviceMemory fmem;
-	if (make_buffer(dev, pixels * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
-			&fbuf) ||
-	    alloc_for_buffer(dev, pd, fbuf, 0,
-			     VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &fmem))
+	/* binding 1: split uses a packed u32 field, export the result buffer */
+	VkBuffer fbuf = VK_NULL_HANDLE;
+	VkDeviceMemory fmem = VK_NULL_HANDLE;
+	if (split &&
+	    (make_buffer(dev, pixels * 4, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+			 &fbuf) ||
+	     alloc_for_buffer(dev, pd, fbuf, 0,
+			      VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &fmem)))
 		return fail("failed to create field buffer");
 
-	/* readback: host-visible transfer-dst, tight rgba bytes */
+	/* result buffer: transfer-dst for draw, storage for export */
 	VkBuffer rbuf;
 	VkDeviceMemory rmem;
-	if (make_buffer(dev, pixels * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-			&rbuf) ||
+	VkBufferUsageFlags ruse = draw ? VK_BUFFER_USAGE_TRANSFER_DST_BIT
+				     : VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+	VkFlags rprefer = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+	if (make_buffer(dev, pixels * 4, ruse, &rbuf) ||
 	    alloc_for_buffer(dev, pd, rbuf,
-			     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, 0, &rmem))
-		return fail("failed to create readback buffer");
+			     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, rprefer,
+			     &rmem))
+		return fail("failed to create result buffer");
 
-	/* optimal attachment image */
-	VkImageCreateInfo ici2 = {
-		.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-		.imageType = VK_IMAGE_TYPE_2D,
-		.format = VK_FORMAT_R8G8B8A8_UINT,
-		.extent = {d.w, d.h, 1},
-		.mipLevels = 1,
-		.arrayLayers = 1,
-		.samples = VK_SAMPLE_COUNT_1_BIT,
-		.tiling = VK_IMAGE_TILING_OPTIMAL,
-		.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-			 VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-	};
-	VkImage img;
-	VkDeviceMemory imem;
-	if (vkCreateImage(dev, &ici2, NULL, &img) ||
-	    alloc_for_image(dev, pd, img, &imem))
-		return fail("failed to create attachment image");
-
-	VkImageViewCreateInfo ivci = {
-		.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
-		.image = img,
-		.viewType = VK_IMAGE_VIEW_TYPE_2D,
-		.format = VK_FORMAT_R8G8B8A8_UINT,
-		.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
-	};
-	VkImageView view;
-	if (vkCreateImageView(dev, &ivci, NULL, &view))
-		return fail("failed to create image view");
-
-	VkFramebufferCreateInfo fbci = {
-		.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
-		.renderPass = rp,
-		.attachmentCount = 1,
-		.pAttachments = &view,
-		.width = d.w,
-		.height = d.h,
-		.layers = 1,
-	};
-	VkFramebuffer fb;
-	if (vkCreateFramebuffer(dev, &fbci, NULL, &fb))
+	struct frame fr = {0};
+	if (draw && make_frame(dev, pd, rp, d.w, d.h, &fr))
 		return fail("failed to create framebuffer");
 
 	VkDescriptorPoolSize ps = {
@@ -752,9 +857,18 @@ int main(int argc, char **argv)
 	if (vkAllocateDescriptorSets(dev, &dsai, &ds))
 		return fail("failed to allocate descriptor set");
 
+	VkBuffer b1buf = VK_NULL_HANDLE;
+	VkDeviceSize b1size = 0;
+	if (split) {
+		b1buf = fbuf;
+		b1size = pixels * 4;
+	} else if (!draw) {
+		b1buf = rbuf;
+		b1size = pixels * 4;
+	}
 	VkDescriptorBufferInfo infos[2] = {
 		{.buffer = hbuf, .offset = 0, .range = 1024 + upload_size},
-		{.buffer = fbuf, .offset = 0, .range = pixels * 4},
+		{.buffer = b1buf, .offset = 0, .range = b1size},
 	};
 	VkWriteDescriptorSet writes[2] = {
 		{
@@ -774,7 +888,7 @@ int main(int argc, char **argv)
 			.pBufferInfo = &infos[1],
 		},
 	};
-	vkUpdateDescriptorSets(dev, 2, writes, 0, NULL);
+	vkUpdateDescriptorSets(dev, b1buf ? 2 : 1, writes, 0, NULL);
 
 	VkCommandPoolCreateInfo cpci = {
 		.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
@@ -799,60 +913,9 @@ int main(int argc, char **argv)
 	if (vkBeginCommandBuffer(cb, &beg))
 		return fail("vkBeginCommandBuffer failed");
 
-	uint32_t push[2] = {d.w, d.h};
-	vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cpipe);
-	vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1,
-				&ds, 0, NULL);
-	vkCmdPushConstants(cb, pl,
-			   VK_SHADER_STAGE_COMPUTE_BIT |
-			   VK_SHADER_STAGE_FRAGMENT_BIT,
-			   0, 8, push);
-	vkCmdDispatch(cb, (d.w + 7) / 8, (d.h + 7) / 8, 1);
+	record_run(cb, dispatch, draw, split, d, pl, ds, cpipe, gpipe, rp,
+		   fr.fb, fr.img, rbuf);
 
-	VkMemoryBarrier mb = {
-		.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-		.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT,
-		.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
-	};
-	vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-			     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &mb,
-			     0, NULL, 0, NULL);
-
-	VkClearValue clear = {0};
-	VkRenderPassBeginInfo rpbi = {
-		.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-		.renderPass = rp,
-		.framebuffer = fb,
-		.renderArea = {{0, 0}, {d.w, d.h}},
-		.clearValueCount = 1,
-		.pClearValues = &clear,
-	};
-	vkCmdBeginRenderPass(cb, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
-	vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, gpipe);
-	vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pl, 0, 1,
-				&ds, 0, NULL);
-	vkCmdDraw(cb, 3, 1, 0, 0);
-	vkCmdEndRenderPass(cb);
-
-	VkBufferImageCopy copy = {
-		.bufferOffset = 0,
-		.bufferRowLength = 0,
-		.bufferImageHeight = 0,
-		.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-		.imageExtent = {d.w, d.h, 1},
-	};
-	vkCmdCopyImageToBuffer(cb, img,
-			       VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rbuf, 1,
-			       &copy);
-	vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT,
-			     VK_PIPELINE_STAGE_HOST_BIT, 0, 1,
-			     &(VkMemoryBarrier){
-				     .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-				     .srcAccessMask =
-					     VK_ACCESS_TRANSFER_WRITE_BIT,
-				     .dstAccessMask = VK_ACCESS_HOST_READ_BIT,
-			     },
-			     0, NULL, 0, NULL);
 	if (vkEndCommandBuffer(cb))
 		return fail("vkEndCommandBuffer failed");
 
@@ -891,30 +954,33 @@ int main(int argc, char **argv)
 		printf("relief output written: %s\n", out_path);
 
 	vkUnmapMemory(dev, rmem);
-	vkUnmapMemory(dev, hmem);
 	vkDestroyFence(dev, fence, NULL);
 	vkDestroyCommandPool(dev, cpool, NULL);
 	vkDestroyDescriptorPool(dev, pool, NULL);
-	vkDestroyFramebuffer(dev, fb, NULL);
-	vkDestroyImageView(dev, view, NULL);
-	vkDestroyImage(dev, img, NULL);
-	vkFreeMemory(dev, imem, NULL);
+	destroy_frame(dev, &fr);
 	vkDestroyBuffer(dev, rbuf, NULL);
 	vkFreeMemory(dev, rmem, NULL);
-	vkDestroyBuffer(dev, fbuf, NULL);
-	vkFreeMemory(dev, fmem, NULL);
+	if (fbuf)
+		vkDestroyBuffer(dev, fbuf, NULL);
+	if (fmem)
+		vkFreeMemory(dev, fmem, NULL);
 	vkDestroyBuffer(dev, hbuf, NULL);
 	vkFreeMemory(dev, hmem, NULL);
-	vkDestroyPipeline(dev, gpipe, NULL);
-	vkDestroyPipeline(dev, cpipe, NULL);
-	vkDestroyRenderPass(dev, rp, NULL);
+	if (gpipe)
+		vkDestroyPipeline(dev, gpipe, NULL);
+	if (cpipe)
+		vkDestroyPipeline(dev, cpipe, NULL);
+	if (rp)
+		vkDestroyRenderPass(dev, rp, NULL);
 	vkDestroyPipelineLayout(dev, pl, NULL);
 	vkDestroyDescriptorSetLayout(dev, dsl, NULL);
-	vkDestroyShaderModule(dev, frag, NULL);
-	vkDestroyShaderModule(dev, vert, NULL);
-	vkDestroyShaderModule(dev, comp, NULL);
+	if (frag)
+		vkDestroyShaderModule(dev, frag, NULL);
+	if (vert)
+		vkDestroyShaderModule(dev, vert, NULL);
+	if (comp)
+		vkDestroyShaderModule(dev, comp, NULL);
 	vkDestroyDevice(dev, NULL);
 	vkDestroyInstance(inst, NULL);
-	free(heights);
 	return rc;
 }

@@ -1,24 +1,9 @@
 #version 450
 // SPDX-License-Identifier: MIT
-// A 3x3 Sobel stencil and contour classification over an 8-bit height field.
+#extension GL_GOOGLE_include_directive : require
+#include "surface.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(push_constant) uniform Frame { uvec2 extent; };
-layout(std430, binding = 0) readonly buffer Input { uint rgbx[256]; uint words[]; };
 layout(std430, binding = 1) writeonly buffer Field { uint field[]; };
-
-int sample_height(ivec2 p)
-{
-	p = clamp(p, ivec2(0), ivec2(extent) - 1);
-	uint i = uint(p.y) * extent.x + uint(p.x);
-	return int((words[i >> 2] >> (8u * (i & 3u))) & 255u);
-}
-
-#ifdef TILED
-shared int patch_height[100];
-int tap(ivec2 p) { return patch_height[p.y * 10 + p.x]; }
-#else
-int tap(ivec2 p) { return sample_height(p); }
-#endif
 
 void main()
 {
@@ -39,21 +24,12 @@ void main()
 	if (any(greaterThanEqual(pixel, extent)))
 		return;
 
-	int nw = tap(p + ivec2(-1, -1)), n = tap(p + ivec2(0, -1));
-	int ne = tap(p + ivec2(1, -1)), w = tap(p + ivec2(-1, 0));
-	int h = tap(p), e = tap(p + ivec2(1, 0));
-	int sw = tap(p + ivec2(-1, 1)), s = tap(p + ivec2(0, 1));
-	int se = tap(p + ivec2(1, 1));
-	int dx = (ne + 2 * e + se) - (nw + 2 * w + sw);
-	int dy = (sw + 2 * s + se) - (nw + 2 * n + ne);
-	int light = clamp(192 + (2 * dx + dy) / 4, 96, 244);
-
-	int low = min(min(n, s), min(w, e));
-	uint band = h < 96 ? uint(h) >> 4 : uint(h) / 12u;
-	uint low_band = h < 96 ? uint(low) >> 4 : uint(low) / 12u;
-	uint line = band > low_band ? ((band & 3u) == 0u ? 2u : 1u) : 0u;
-	if (h >= 96 && low < 96)
-		line = 3u;
-	field[pixel.y * extent.x + pixel.x] =
-		uint(h) | (uint(light) << 8) | (line << 16);
+	uvec3 s = surface_at(p);
+#ifdef EXPORT
+	uvec3 c = color_at(s);
+	uint result = c.r | (c.g << 8) | (c.b << 16) | 0xff000000u;
+#else
+	uint result = s.x | (s.y << 8) | (s.z << 16);
+#endif
+	field[pixel.y * extent.x + pixel.x] = result;
 }

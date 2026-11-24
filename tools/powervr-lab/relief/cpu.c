@@ -9,10 +9,12 @@
  * stdin: exactly WIDTH*HEIGHT raw u8 heights, top-to-bottom.
  * stdout: "P6\n<w> <h>\n255\n" then RGB bytes only. Errors on stderr.
  */
+#define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #if defined(__aarch64__)
 #include <arm_neon.h>
@@ -23,7 +25,7 @@ static inline int16x8_t diff8(uint8x8_t a, uint8x8_t b)
 }
 #endif
 
-#define MAX_DIM 1024
+#define MAX_DIM 4096
 #define PALETTE_SIZE 1024
 
 static int fail(const char *msg)
@@ -163,10 +165,18 @@ int main(int argc, char **argv)
 	uint8_t pal[PALETTE_SIZE];
 	uint8_t rows[3][MAX_DIM];
 	uint8_t rgb[3 * MAX_DIM];
-	FILE *f;
+	uint8_t check[4 * MAX_DIM];
+	const char *match = NULL;
+	FILE *f, *mf = NULL;
 
-	if (argc != 4 || parse_dim(argv[2], &w) || parse_dim(argv[3], &h))
-		return fail("usage: relief-cpu PALETTE.rgba WIDTH HEIGHT");
+	if (argc == 6) {
+		if (strcmp(argv[4], "--match-rgba"))
+			return fail("usage: relief-cpu PALETTE.rgba WIDTH HEIGHT [--match-rgba FILE]");
+		match = argv[5];
+	} else if (argc != 4)
+		return fail("usage: relief-cpu PALETTE.rgba WIDTH HEIGHT [--match-rgba FILE]");
+	if (parse_dim(argv[2], &w) || parse_dim(argv[3], &h))
+		return fail("usage: relief-cpu PALETTE.rgba WIDTH HEIGHT [--match-rgba FILE]");
 	f = fopen(argv[1], "rb");
 	if (!f)
 		return fail("cannot open palette");
@@ -174,6 +184,17 @@ int main(int argc, char **argv)
 		return 1;
 	if (fclose(f))
 		return fail("palette close failed");
+
+	if (match) {
+		struct stat st;
+
+		mf = fopen(match, "rb");
+		if (!mf)
+			return fail("cannot open match file");
+		if (fstat(fileno(mf), &st) || !S_ISREG(st.st_mode) ||
+		    (uintmax_t)st.st_size != (uintmax_t)((size_t)w * h * 4))
+			return fail("readback length differs");
+	}
 
 	/* Prime rotating rows; y-1 clamps to row 0 when y == 0. */
 	if (fread(rows[0], 1, w, stdin) != w)
@@ -195,11 +216,39 @@ int main(int argc, char **argv)
 			dn = cur;
 		}
 		shade_row(up, cur, dn, w, pal, rgb);
+		if (mf) {
+			if (fread(check, 4, w, mf) != w)
+				return fail("readback length differs");
+			for (uint32_t x = 0; x < w; x++) {
+				const uint8_t *p = check + 4 * x;
+
+				if (p[0] == rgb[3 * x] && p[1] == rgb[3 * x + 1] &&
+				    p[2] == rgb[3 * x + 2] && p[3] == 255)
+					continue;
+				for (int ch = 0; ch < 4; ch++) {
+					unsigned want = ch == 3 ? 255
+							: rgb[3 * x + ch];
+
+					if (p[ch] != want) {
+						fprintf(stderr,
+							"pixel (%u,%u) channel %c: got %u, expected %u\n",
+							x, y, "RGBA"[ch],
+							(unsigned)p[ch], want);
+						return 1;
+					}
+				}
+			}
+		}
 		if (fwrite(rgb, 3, w, stdout) != w)
 			return fail("stdout write failed");
 	}
 	if (fgetc(stdin) != EOF || ferror(stdin))
 		return fail("unexpected trailing data or heights input error");
+	if (mf) {
+		if (fgetc(mf) != EOF || ferror(mf))
+			return fail("readback length differs");
+		fclose(mf);
+	}
 	if (fflush(stdout) || ferror(stdout))
 		return fail("stdout write failed");
 	return 0;

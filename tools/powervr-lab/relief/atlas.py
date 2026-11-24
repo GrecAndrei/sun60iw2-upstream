@@ -11,7 +11,7 @@ import tempfile
 from functools import lru_cache
 from pathlib import Path
 
-MAX_SIDE = 1024
+MAX_SIDE = 4096
 HEADER_LIMIT = 4096
 WS = b" \t\r\n\v\f"
 SEA = [(0, (8, 32, 55)), (56, (19, 78, 103)), (95, (98, 178, 176))]
@@ -167,7 +167,7 @@ def island_chain(w, h):
     return heights
 
 
-def render(args, w, h, heights):
+def render_rgb(args, w, h, heights):
     dims = dimensions(w, h, 257 if args.mode == "board" else MAX_SIDE)
     exe = args.build.resolve() / "relief"
     cmd = [str(exe), "--" + args.mode, str(exe.parent), args.kernel, *map(str, dims)]
@@ -185,20 +185,36 @@ def render(args, w, h, heights):
         src, dst = Path(tmp) / "in.u8", Path(tmp) / "out.rgba"
         src.write_bytes(heights)
         subprocess.run([*cmd, src, dst], check=True, timeout=30, env=env)
+        if args.oracle == "native":
+            # Never check against the upload palette: two identically damaged
+            # palettes could otherwise yield a false pass.
+            canonical = Path(tmp) / "canonical.rgba"
+            canonical.write_bytes(b"".join(bytes((*c, 255)) for c in COLORS))
+            with src.open("rb") as stream:
+                return cpu_rgb(exe.parent, canonical, w, h, stdin=stream, match=dst)
         with dst.open("rb") as f:
-            return f.read(w * h * 4 + 1)
+            frame = f.read(w * h * 4 + 1)
+        check_frame(frame, reference(w, h, heights), w)
+        return strip_alpha(frame)
 
 
-def cpu_export(build, w, h, heights, output):
-    # Buffer the bounded result so a short read or a broken filter can never
-    # publish a partial PPM. The filter itself only needs three height rows.
-    build = build.resolve(strict=True)
-    result = subprocess.run([build / "relief-cpu", build / "palette.rgba", str(w), str(h)],
-                            input=heights, stdout=subprocess.PIPE, timeout=30, check=True)
+def cpu_rgb(build, palette_path, w, h, heights=None, *, stdin=None, match=None):
+    cmd = [build / "relief-cpu", palette_path, str(w), str(h)]
+    if match is not None:
+        cmd.extend(["--match-rgba", match])
+    result = subprocess.run(cmd, input=heights, stdin=stdin, stdout=subprocess.PIPE,
+                            timeout=30, check=True)
     header = f"P6\n{w} {h}\n255\n".encode("ascii")
     if not result.stdout.startswith(header) or len(result.stdout) != len(header) + w * h * 3:
         raise ValueError("unexpected CPU filter output")
-    write_netpbm(output, "P6", w, h, memoryview(result.stdout)[len(header):])
+    return memoryview(result.stdout)[len(header):]
+
+
+def strip_alpha(frame):
+    rgb = bytearray(len(frame) // 4 * 3)
+    for i in range(3):
+        rgb[i::3] = frame[i::4]
+    return rgb
 
 
 def main():
@@ -216,7 +232,9 @@ def main():
     vk = cmd.add_parser("render", help="run Vulkan once; compare every RGBA byte before exporting")
     vk.add_argument("mode", choices=("software", "board"))
     vk.add_argument("build", type=Path)
-    vk.add_argument("kernel", choices=("direct", "tiled"))
+    vk.add_argument("kernel", choices=("direct", "tiled", "raster", "export"))
+    vk.add_argument("--oracle", choices=("native", "python"), default="native",
+                    help="independent pixel checker; never disables validation")
     vk.add_argument("--private-runtime", metavar="PREFIX", type=Path)
     for c in (ref, cpu, vk):
         c.add_argument("input", type=Path)
@@ -234,20 +252,18 @@ def main():
         return
     w, h, heights = read_pgm(args.input)
     if args.command == "cpu":
-        cpu_export(args.build, w, h, heights, args.output)
+        build = args.build.resolve(strict=True)
+        rgb = cpu_rgb(build, build / "palette.rgba", w, h, heights)
+        write_netpbm(args.output, "P6", w, h, rgb)
         print(f"CPU filter (no Vulkan): {w}x{h}, {args.output}")
         return
-    frame = render(args, w, h, heights) if args.command == "render" else None
-    expected = reference(w, h, heights)
-    if frame is None:
-        frame = expected
+    if args.command == "render":
+        rgb = render_rgb(args, w, h, heights)
+        mode = f"{args.mode} Vulkan, {args.oracle}-verified"
     else:
-        check_frame(frame, expected, w)
-    rgb = bytearray(w * h * 3)
-    for i in range(3):
-        rgb[i::3] = frame[i::4]
+        rgb = strip_alpha(reference(w, h, heights))
+        mode = "scalar CPU"
     write_netpbm(args.output, "P6", w, h, rgb)
-    mode = args.mode + " Vulkan, scalar-verified" if args.command == "render" else "scalar CPU"
     print(f"{mode}: {w}x{h}, {args.output}")
 
 

@@ -5,6 +5,15 @@ height map and it produces a color relief print with hillshade, contours,
 bathymetry and a highlighted coastline. No window, HDMI or compositor.
 `terrain` generates a fictional island chain so no external DEM is needed.
 
+If you already extracted the arm64 add-on into a new ordinary directory,
+the included sample needs no driver or build step on AArch64 Linux:
+
+```bash
+sha256sum -c SHA256SUMS
+python3 atlas.py cpu . islands-small.pgm sample.ppm
+cmp sample.ppm expected.ppm
+```
+
 ## Render a print
 
 From the porting project root on an x86-64 Linux workstation, with a C
@@ -16,18 +25,23 @@ R=tools/powervr-lab/relief
 WORK=$(mktemp -d)
 sh "$R/build.sh" "$WORK/native"
 python3 "$R/atlas.py" terrain 769 461 "$WORK/islands.pgm"
-python3 "$R/atlas.py" render software "$WORK/native" tiled \
+python3 "$R/atlas.py" render software "$WORK/native" export \
     "$WORK/islands.pgm" "$WORK/print.ppm"
 ```
 
 Open the PPM directly or `magick "$WORK/print.ppm" "$WORK/print.png"`.
-Use your own single-image binary PGM (`P5`, `maxval=255`, up to 1024
+Use your own single-image binary PGM (`P5`, `maxval=255`, up to 4096
 pixels per side) instead of `islands.pgm`. Image row zero stays at the top.
 Set `VK_DRIVER_FILES` to an installed lavapipe ICD manifest if necessary.
 Software mode selects only the Mesa llvmpipe CPU device; it does not submit
 to a discrete GPU if lavapipe is missing. `render` compares **all four
-channels of every pixel** against a separate scalar computation before
-publishing a new PPM. It refuses to overwrite an existing file.
+channels of every pixel** against the independent native CPU filter before
+publishing a new PPM. The checker uses its own canonical palette, not
+the table the GPU loaded. It checks alpha as well as color while reading
+one RGBA scanline at a time; Python never opens or reconstructs the
+full readback in native-check mode. `--oracle python` keeps
+the original pixel-by-pixel reference available. A missing checker is an
+error, never permission to skip validation. Existing files are not overwritten.
 
 For a fast CPU export without Vulkan or the Python per-pixel oracle:
 
@@ -54,23 +68,32 @@ scalar. It is single-threaded and opens no DRM device. `atlas.py reference`
 is the independent, slower Python implementation. None of these modes falls
 back silently to another.
 
-## What the GPU path does
+`relief-cpu PALETTE.rgba WIDTH HEIGHT --match-rgba READBACK` additionally
+requires an exact-size RGBA file and checks each row before emitting its
+RGB row. Direct stdout may be partial on failure; `atlas.py render` waits
+for successful completion before creating the user's PPM.
 
-- Upload the 1 KiB palette followed by four heights per 32-bit word, with
-  zero padding on the last word. A height is one upload byte, not a float
-  or a widened 32-bit sample.
-- A compute invocation calculates the Sobel slope, illumination and contour
-  class. `direct` fetches the nine neighbors individually; `tiled` stages a
-  10x10 patch for 8x8 outputs in 400 bytes of workgroup memory. Even the
-  out-of-bounds lanes in a partial group participate in the barrier. For a
-  full tile this is 100 input sample fetches instead of 576; those are
-  **shader algorithm counts**, not measured DRAM transactions.
-- A compute-to-fragment barrier makes the packed field visible. One
-  full-screen triangle shades an `R8G8B8A8_UINT` attachment. It looks up
-  the elevation tint rather than interpolating multiple ramps per fragment.
-  The image stays on the device between compute and draw.
-- One transfer reads back the result. There is one command-buffer submission,
-  one bounded fence wait and no presentation or timing loop.
+## Choose the path
+
+- `export` writes packed RGBA directly to a host-visible storage buffer in
+  one compute dispatch. Use it for image processing where the next consumer
+  wants pixels, not a render target. No fragment shader, framebuffer,
+  intermediate field or image-to-buffer copy.
+- `raster` shades one full-screen triangle directly from the height map.
+  Use it to exercise actual drawing; it produces a color attachment and
+  copies it to the readback buffer. No compute pipeline or field buffer.
+- `direct` and `tiled` retain the split compute-then-draw path, including
+  the compute-to-fragment barrier. They test a different workload. `tiled`
+  stages a 10x10 patch for 8x8 outputs in 400 bytes of workgroup memory:
+  100 input sample fetches per full tile vs 576 for `direct`, not measured
+  DRAM traffic.
+
+All paths read the 1 KiB palette and packed 8-bit heights, use identical
+integer shading, and issue one submission with a bounded fence wait. At
+3840x2160, `raster` drops one 31.64 MiB full-frame field; `export` also
+drops the 31.64 MiB color attachment. These are logical pixel payloads,
+not device-specific allocation sizes or measured bandwidth. Workstation
+4K support does not raise the board GPU limit.
 
 ## Offline regression and target build
 
@@ -93,7 +116,8 @@ python3 -B "$R/check.py" "$WORK/native" --arm64-cpu-build "$WORK/arm64"
 ```
 
 With the **already staged** target libraries and separate test-only arm64
-shim, compile both actual PowerVR pipelines on x86-64 under `qemu-aarch64`:
+shim, compile the requested PowerVR stages for all four paths on x86-64
+under `qemu-aarch64`:
 
 ```bash
 bash "$R/check-bxm.sh" "$WORK/arm64" "$A733_PVR_PREFIX" "$ARM64_NOOP_SHIM" "$WORK/bxm-logs"
@@ -105,6 +129,29 @@ uses the target private loader, and calls **only** `--pipeline-only`. It
 checks the `.183` device and rejects `.796`. Logs include PCO compiler
 statistics. No job is submitted to the shim. Do not put the shim in a
 board package.
+
+## Reproduce the timings
+
+On the **x86-64 workstation only**, pin a lavapipe manifest using
+`VK_DRIVER_FILES`. Use a reference PPM from `atlas.py reference`, not a
+new golden made by the variant being measured. For example, with two
+physical CPU cores available as 2 and 3:
+
+```bash
+python3 "$R/atlas.py" reference "$WORK/islands.pgm" "$WORK/golden.ppm"
+for scope in raw checked; do
+    taskset -c 2,3 python3 "$R/measure-software.py" "$scope" "$WORK/native" \
+        "$WORK/islands.pgm" "$WORK/golden.ppm" "$WORK/$scope.json"
+done
+```
+
+`raw` times the Vulkan CLI from process start to completed RGBA file,
+including initialization and readback. `checked` times the user-facing
+PGM-to-verified-PPM CLI, including its oracle. The runner warms each case
+once, rotates the run order, fixes lavapipe at two threads, saves each
+sample and checks the finished file **after** stopping the timer. Run
+validation layers separately. Neither scope measures isolated shader time
+or predicts silicon FPS.
 
 ## Board boundary
 

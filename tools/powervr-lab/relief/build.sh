@@ -19,12 +19,14 @@ case ${STATIC_CPU:-0} in
 esac
 "$CC" $CFLAGS $static "$HERE/cpu.c" -o "$OUT/relief-cpu"
 
-glslangValidator -V --target-env vulkan1.1 "$HERE/relief.comp" -o "$OUT/direct.spv"
-glslangValidator -V --target-env vulkan1.1 -DTILED=1 "$HERE/relief.comp" -o "$OUT/tiled.spv"
-glslangValidator -V --target-env vulkan1.1 "$HERE/screen.vert" -o "$OUT/screen.spv"
-glslangValidator -V --target-env vulkan1.1 "$HERE/color.frag" -o "$OUT/color.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" "$HERE/relief.comp" -o "$OUT/direct.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" -DTILED=1 "$HERE/relief.comp" -o "$OUT/tiled.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" -DEXPORT=1 "$HERE/relief.comp" -o "$OUT/export.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" "$HERE/screen.vert" -o "$OUT/screen.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" "$HERE/color.frag" -o "$OUT/color.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" -DRASTER=1 "$HERE/color.frag" -o "$OUT/raster.spv"
 
-for f in "$OUT"/direct.spv "$OUT"/tiled.spv "$OUT"/screen.spv "$OUT"/color.spv; do
+for f in "$OUT"/direct.spv "$OUT"/tiled.spv "$OUT"/export.spv "$OUT"/screen.spv "$OUT"/color.spv "$OUT"/raster.spv; do
 	spirv-val --target-env vulkan1.1 "$f"
 done
 python3 -B "$HERE/atlas.py" palette "$OUT/palette.rgba"

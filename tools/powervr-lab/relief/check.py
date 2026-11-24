@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Exercise both Vulkan filters on lavapipe only. No board mode or fallback."""
+"""Exercise all four Vulkan paths on lavapipe. Never submit in board mode."""
 import argparse
 import subprocess
 import sys
@@ -16,7 +16,8 @@ def cases():
     yield "one-column", 1, 19, bytes((i * 31) % 256 for i in range(19))
     yield "all-heights", 256, 1, bytes(range(256))
     yield "one-tile", 8, 8, bytes([95, 95, 95, 96, 96, 95, 96, 95]) * 8
-    for name, w, h in (("halo", 9, 9), ("word-tail", 17, 13), ("partial-xy", 129, 97)):
+    for name, w, h in (("halo", 9, 9), ("word-tail", 17, 13), ("partial-xy", 129, 97),
+                       ("wide-tail", 4095, 2)):
         data = bytes(((x * 73) ^ (y * 51) ^ ((x * y) >> 2)) & 255
                      for y in range(h) for x in range(w))
         yield name, w, h, data
@@ -50,22 +51,30 @@ def bad_palette(build, path):
     # must reject the readback and leave no seemingly successful PPM behind.
     bad = path / "bad-build"
     bad.mkdir()
-    for name in ("direct.spv", "tiled.spv", "screen.spv", "color.spv", "relief"):
+    for name in ("export.spv", "relief", "relief-cpu"):
         (bad / name).symlink_to(build / name)
     lut = bytearray((build / "palette.rgba").read_bytes())
     lut[0] ^= 127
     (bad / "palette.rgba").write_bytes(lut)
     src, out = path / "black.pgm", path / "wrong.ppm"
     src.write_bytes(b"P5\n1 1\n255\n\0")
-    result = subprocess.run([sys.executable, "-B", Path(__file__).with_name("atlas.py"),
-                             "render", "software", bad, "direct", src, out],
-                            capture_output=True, timeout=40)
-    if result.returncode != 1 or b"pixel (0,0) channel R:" not in result.stderr or out.exists():
-        raise RuntimeError("altered-palette control failed")
+    for oracle in ("native", "python"):
+        result = subprocess.run([sys.executable, "-B", Path(__file__).with_name("atlas.py"),
+                                 "render", "software", bad, "export", src, out, "--oracle", oracle],
+                                capture_output=True, timeout=40)
+        if result.returncode != 1 or b"pixel (0,0) channel R:" not in result.stderr or out.exists():
+            raise RuntimeError(f"{oracle}: altered-palette control failed")
 
 
 def run(build, arm64, path):
     raster = path / "in.u8"
+    builds = dict.fromkeys(("direct", "tiled"), build)
+    for variant, assets in (("raster", ("screen.spv", "raster.spv")), ("export", ("export.spv",))):
+        thin = path / variant
+        thin.mkdir()
+        for name in (*assets, "relief", "palette.rgba"):
+            (thin / name).symlink_to(build / name)
+        builds[variant] = thin
     for name, w, h, heights in cases():
         raster.write_bytes(heights)
         expected = reference(w, h, heights)
@@ -76,9 +85,9 @@ def run(build, arm64, path):
         if arm64:
             cpu_case(["qemu-aarch64", arm64 / "relief-cpu", arm64 / "palette.rgba"],
                      w, h, heights, expected)
-        for kernel in ("direct", "tiled"):
+        for kernel, shaders in builds.items():
             out = path / f"{name}.{kernel}.rgba"
-            subprocess.run([build / "relief", "--software", build, kernel,
+            subprocess.run([build / "relief", "--software", shaders, kernel,
                             str(w), str(h), raster, out], check=True, timeout=30)
             actual = out.read_bytes()
             check_frame(actual, expected, w)
@@ -87,7 +96,19 @@ def run(build, arm64, path):
                 corrupt = actual[:-1] + bytes([actual[-1] ^ 1])
                 must_reject(check_frame, corrupt, expected, w)
                 must_reject(check_frame, actual[-4*w:] + actual[:-4*w], expected, w)
-        print(f"{name}: {w}x{h}, Vulkan direct/tiled RGBA and CPU RGB match", flush=True)
+        if name == "partial-xy":
+            broken = bytearray(expected)
+            broken[(w * 65 + 1) * 4 + 3] = 0
+            for data, diagnostic in ((broken, b"pixel (1,65) channel A"), (broken[:-1], b"readback length")):
+                target = path / "broken.rgba"
+                target.write_bytes(data)
+                for argv in ([[build / "relief-cpu", build / "palette.rgba"]] +
+                             ([["qemu-aarch64", arm64 / "relief-cpu", arm64 / "palette.rgba"]] if arm64 else [])):
+                    res = subprocess.run([*argv, str(w), str(h), "--match-rgba", target],
+                                         input=heights, capture_output=True, timeout=30)
+                    if res.returncode != 1 or diagnostic not in res.stderr:
+                        raise ValueError(f"checker did not diagnose {diagnostic!r}")
+        print(f"{name}: {w}x{h}, all four Vulkan paths and CPU RGB match", flush=True)
 
     pgm = path / "bytes.pgm"
     pgm.write_bytes(b"P5\n# fixture\n3 1\n255\n\n #")

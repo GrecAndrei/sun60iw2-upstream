@@ -241,3 +241,66 @@ front end, small input and expected PPM, documentation and attribution.
 It contains no ICD, shim, firmware, kernel, service, installer or boot
 files. Only its GPU path needs the matching trial Vulkan runtime. No
 switch to an enabled DT or timing experiment follows from these results.
+
+## Single-pass 4K rendering and verified export (offline, 2026-11-24)
+
+Source `436666e`; evidence `artifacts/builds/a733-pvr-fast-MohEsV/`.
+`raster` shades directly into the attachment, with no compute pass.
+`export` dispatches directly into the host-visible output, with no draw,
+attachment or image copy. At 3840x2160 the latter eliminates 63.28 MiB of
+logical full-frame resources relative to the split pipeline (field plus
+color attachment). Input goes straight into the mapped upload allocation.
+
+**Measured on the workstation, not the A733.** Intel i7-8665U, Mesa
+26.2.5 lavapipe (`llvmpipe`, LLVM 22.1.8), two worker threads, CPU
+affinity 2,3, no validation layers during timing. Each figure is the
+median of eight timed one-shot processes per path, interleaved after
+one warm-up each. Every output was compared to a separate reference
+outside the timer. Times include process startup, and are not GPU timestamps.
+
+- Raw 3840x2160 render to RGBA file: split `direct` 241.91 ms, split
+  `tiled` 319.87 ms, fused `raster` 184.86 ms, fused `export` 159.60 ms.
+  This halves the time vs tiled; no claim about physical BXM bandwidth.
+  Full samples and binary/shader hashes: `raw-4k.json`.
+- Verified 769x461 PGM-to-PPM: previous released CLI and matching native
+  build (`tiled`, Python reference) 882.37 ms, new `tiled` 131.01 ms,
+  `raster` 93.53 ms, `export` 96.06 ms. That is **9.19x** for the
+  complete checked `export` workflow, not the shader alone. All four
+  wrote the same PPM. `shipped-vs-v1.json` pins the old and new builds.
+- Isolating the checker at 4K, same fused `export` shader: buffering and
+  comparing in Python took 670.26 ms end to end; comparing the readback
+  scanline by scanline inside the native CPU filter took **411.21 ms**.
+  `stream-vs-buffered-4k.json` records both. The shipped path still checks
+  every channel, including alpha, using an independently supplied palette.
+
+Replay with [the timing recipe](relief/README.md#reproduce-the-timings).
+For the previous-release case, pass `--baseline-cli` pointing at the old
+add-on's `atlas.py` and `--baseline-build` at its `native-final` directory.
+For the checker-only comparison use `buffered-checker/atlas.py`, this
+evidence directory's `native-final` and `--baseline-variant export`.
+The final native and arm64 products are `native-stream/` and `arm64-stream/`.
+
+**Correctness.** Both new paths matched the independent Python reference
+for the entire 4K frame. `verified-4k.ppm` SHA-256:
+`af50118a7623df25a4e6f70fe31d71e3e6cbe07db3abc0c6a1e0c70400242f2e`.
+The PNG `tidal-relief-4k.png` is from **the raster draw** on lavapipe,
+not the CPU oracle or a board screenshot. All four Vulkan modes passed
+nine edge/boundary cases, including 4095-wide rows. Native and QEMU-arm64
+CPU checkers rejected a late bad alpha and a truncated RGBA file. Both
+the Python and native checked-export modes rejected an actually altered
+palette without publishing a print. Khronos validation and synchronization
+validation produced no errors in the workstation checks (`stream-check.log`,
+`raster-4k.log`, `export-4k.log`).
+
+The shipped ARM64 Vulkan executable also **submitted** both new paths
+against arm64 lavapipe under QEMU. Both produced the same 65x41 RGBA
+hash as the preceding add-on (`arm64-sw/`). With the staged **PowerVR**
+ICD and test shim, all four paths **compiled only**; fused raster's
+fragment shader used 315 instruction groups and fused export's compute
+shader 309, both with zero scratch and zero spills (`bxm/`).
+The 257-per-side board limit and real-device gates still apply.
+
+**Add-on:** `tidal-relief-fast-arm64.tar.zst`, 339,440 bytes,
+SHA-256 `dbca221b5a010d9b46f607d65ed7ca749d9f5f3a8807a989bec6a433b953825d`.
+All 14 entries listed in `SHA256SUMS` verified after fresh extraction.
+The original add-on remains unchanged; neither package installs boot files.

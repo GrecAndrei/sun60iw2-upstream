@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Deliberately invalid guest-only resources. Never apply this to a board.
+/dts-v1/;
+/plugin/;
+
+&{/} {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	pvr_clk: clock-pvr-lab {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+	};
+
+	gpu@d100000 {
+		compatible = "allwinner,sun60i-a733-gpu";
+		reg = <0 0x0d100000 0 0x1000>;
+		clocks = <&pvr_clk>;
+		clock-names = "core";
+		// Explicit empty list: exercise fabric-clock handling, not -ENOENT for missing property.
+		power-domains;
+		status = "okay";
+	};
+};

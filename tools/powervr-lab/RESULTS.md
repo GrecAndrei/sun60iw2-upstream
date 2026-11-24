@@ -84,3 +84,61 @@ See the
 The next discriminating evidence is the **live GPU_CORE status and
 rail/clock handoff**, then actual IRQ, firmware start, memory traffic and
 compute completion. No conformance, presentation or performance claim.
+
+## Firmware and userspace contract
+
+The private compute probe used `PVR_SHIM_ENHANCEMENTS=35421`. That value
+can now be reproduced from the **published driver metadata layout**, rather
+than inferred from a passing pipeline:
+
+```bash
+python3 tools/powervr-lab/firmware-contract.py "$KERNEL_SRC" "$SEALED_FIRMWARE"
+```
+
+This host-only check (Python 3.10+) first checks the exact firmware and
+kernel feature-map hashes. It reads only the documented metadata after
+the original firmware program to interpret capabilities; it does not
+decode instructions, emulate or boot the firmware. Against the sealed file:
+
+- Header: BVNC `36.56.104.183`, version `1.1`, build `6976702`. The
+  firmware processor is **MIPS**, with a 36-bit physical bus and BRN63553.
+  This selects the MIPS wrapper and remap-5 workaround in the 7.2.9
+  KMD. It is not the A733 companion RISC-V core.
+- The metadata has 29 parameter values. It advertises compute, one
+  cluster, 16x16 tiles and a 512-bit SLC cache line. These are declared
+  properties, not a measured workload.
+- KMD-internal quirks `44079` and `63553` are **not** in either list
+  that 7.2.9 exports to Mesa. Its projected userspace queries are:
+  no must-have quirks, no other quirks, one enhancement `35421`.
+  The simulated pipeline used those lists; a real ioctl trace on the
+  board remains a separate check.
+- The only changes from 7.2.9's `include/uapi/drm/pvr_drm.h` to this
+  Mesa snapshot's `include/drm-uapi/pvr_drm.h` append a firmware-version
+  query and its response struct. Both the 7.2.9 KMD and shim advertise
+  DRM driver version **1.0**. Mesa's `pvr_drm_get_fw_info()` only issues
+  that query on DRM **1.1+**; otherwise it assumes firmware **1.0**.
+  That explains the synthetic GS RTA warning despite a **1.1** blob.
+  Replacing the blob or bumping the DRM minor without implementing the
+  interface is not a fix. This fallback is conservative, not evidence
+  that compute failed.
+
+## Additional offline coverage
+
+- **Zink/EGL:** the sealed AArch64 `libEGL`, `libGLESv2`, Gallium and ICD
+  created a surfaceless ES context using the test-only `.183` shim in
+  the Trixie guest environment. It reported EGL 1.5, OpenGL ES 3.1 and
+  `zink Vulkan 1.2(PowerVR B-Series BXM-4-64 MC1 (IMAGINATION_OPEN_SOURCE_MESA))`.
+  The same process without the shim failed `eglInitialize` with `0x3001`.
+  No draw, readback, swap or compositor was tested. This is not a GL
+  conformance result or a board rendering result. Scratch probe source,
+  library list and both logs: `artifacts/builds/a733-pvr-zink-oracle-yeZgjO/`.
+- **Kernel probe:** an AArch64 QEMU `virt` kernel built from the same
+  candidate source passed `pvr_tests.decode_gpuid_string`. The enabled
+  synthetic node with only `core` reached the A733-specific check and
+  failed with `-EINVAL: missing GPU fabric clocks`. Adding `mem` and
+  `sys` but not `ahb` yielded `-ENOENT: failed to get AHB clock`. With
+  the node disabled, there was no probe and KUnit still passed. No
+  hardware register model was needed to exercise those paths.
+  Guest Image `7cf43ef2d110e9f98ed52698abecbb90289efb6506453dcbf935e56e3bf22bdb`
+  is **not** the trial Image. Build, DTs and consoles are in
+  `artifacts/builds/a733-pvr-kunit-cgtnYz/`.

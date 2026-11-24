@@ -209,3 +209,83 @@ Debian GCC 14.2.0. No rebuild inherits a board result.
 
 See the [consumer trace and bench gates](../../docs/archive/2026-11-24-powervr-offline.md)
 before preparing an actual board trial.
+
+## Passive handoff capture
+
+The [October USB trial](../../docs/archive/2026-10-11-usb3-phy-investigation.md#diagnostic-correction-and-recovery-requirement)
+already supplies a negative control: in the same capture GPU_TOP had
+`PWPR=8 PWSR=8`, but **GPU_CORE had `PWPR=8 PWSR=0`**. Its raw log is
+`artifacts/logs/a733-dwc3-usb2-pck-state-after-rejected-probe.log`
+(SHA-256 `0acd3d8ff7d76ccf11a2f64828eff5880fcec7a33250d7ea9d057a7e92c9ea9b`).
+It is from the DWC3 trial, boot ID `8079892e-3069-4e6e-84f4-38a8dde7e867`,
+not the PowerVR candidate, not a cold-boot measurement, and not proof
+of *why* CORE was off. Neither a policy request nor genpd's software
+state is a substitute for status. This is a reason **not** to try the
+enabled DT based on static evidence.
+
+`capture-handoff.py` is a separate bench tool, not in the original
+archive. Run on the designated trial only, after checking the Image,
+on-disk DTB and modules against the manifest, rollback, promotion
+suppression, watchdog and UART. Leave `powervr` unloaded. Make the
+first capture with the disabled DT:
+
+```bash
+python3 capture-handoff.py
+# Expected exit 2 (HOLD): no raw hardware status requested.
+```
+
+The default *never* opens `/dev/mem`. The collector checks running kernel
+notes, release, root UUID, trial marker in the cmdline, DT resources, PCK
+owner and clock vote. It reports CCF clock parents, rates and vote counts,
+the regulator-reported DCDC4 voltage, and the GPU thermal sensor. These
+are not an oscilloscope or voltmeter. The notes pin matches the GNU build
+ID of the sealed Image; it does not replace verification of the boot files.
+
+Only with the operator at the supervised board and a working recovery
+path, `python3 capture-handoff.py --read-pck` additionally samples the
+**PCK controller only**, banks 5/6 policy and status. It does not read the
+GPU register aperture. It requires existing read access; do not loosen
+`STRICT_DEVMEM`, mount debugfs, unbind a provider, or force a clock on to
+get past a failure. Missing input, denial, interrupted capture, or policy
+ON/status OFF: **hold**. Exit 0 (`OBSERVED_ONLY`) is evidence to review,
+not permission to enable anything. Preconditions are snapshots, not
+locks. Review temperature, rail state, clock parent and recovery manually.
+Repeat on the *same boot* as a proposed probe before any module load;
+a disabled-DT capture never certifies the next boot.
+
+For a future enabled-DT trial, suppress module autoload **before** boot.
+The sealed driver checks `exp_hw_support` after reading the GPU ID; leaving
+that option unset is **not** a pre-MMIO interlock. Do not load it to see
+whether an off core responds. The current OTA commit helper refuses to
+promote an `-a733-pvr-trial` or `-a733-pvr-lab` kernel on Wi-Fi health
+alone, while retaining the unhealthy-trial reboot and rollback-boot
+restoration. Verify which helper is actually installed; an older one
+does not have this protection.
+
+On the workstation, exercise the historical mismatch and exact offsets
+against a byte buffer, not a device:
+
+```bash
+python3 -B -m unittest discover -s tools/powervr-lab -p test_capture_handoff.py
+```
+
+## QEMU kernel probe regression
+
+This checks failure paths in the actual kernel source in an AArch64 VM,
+separately from Vulkan's userspace DRM shim. `KERNEL_SRC` is the patched
+trial source (`c4af145d19b2`); `QOUT` is an isolated kernel build
+directory. Use a fresh `QLOG`. Do **not** stage the guest Image or overlay
+as a board artifact.
+
+```bash
+T=$(realpath tools/powervr-lab)
+(cd "$KERNEL_SRC" && python3 tools/testing/kunit/kunit.py run \
+    --arch arm64 --cross_compile=aarch64-linux-gnu- --jobs 5 --timeout 90 \
+    --build_dir "$QOUT" --kunitconfig "$T/qemu-kunit.config" pvr_tests)
+bash "$T/qemu-probe-check.sh" "$QOUT" "$QLOG"
+```
+
+The guest root is `linux,dummy-virt` and contains no simulated GPU or PCK
+controller. An empty `power-domains` list is intentional: it lets the
+generic domain-count helper get past the absent-property error to reach
+the A733 clock checks. It is not a suggestion for a real DT.

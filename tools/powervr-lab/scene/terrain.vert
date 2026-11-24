@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT
 precision highp float;
 #ifdef BAKED_GRID
-layout(location=0) in vec2 grid;
-layout(location=1) in float bakedHeight;
+layout(location=0) in vec4 gridHeight;
 #else
 layout(location=0) in vec2 uv;
 uniform highp sampler2D heightMap;
@@ -17,8 +16,9 @@ void main()
 {
     // UVs at the first/last lattice point address texel centres.
 #ifdef BAKED_GRID
+    vec2 grid = floor(gridHeight.xy * 255.0 + 0.5);
     vec2 uv = floor((grid * 65535.0 + 64.0) / 128.0) / 65535.0;
-    float h = bakedHeight;
+    float h = gridHeight.z;
 #else
     float h = textureLod(heightMap, (uv * 255.0 + 0.5) / 256.0, 0.0).r;
 #endif

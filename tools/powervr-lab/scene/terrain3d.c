@@ -175,7 +175,7 @@ out:
 	return prog;
 }
 
-/* Vertex buffer: u16 uv grid, or packed grid.xy + baked height. */
+/* Vertex buffer: u16 uv grid, or packed [x, y, h, h] RGBA8 records. */
 static int make_uv_vbo(GLuint *vbo, const char *dir, int packed)
 {
 	char path[1024];
@@ -193,15 +193,17 @@ static int make_uv_vbo(GLuint *vbo, const char *dir, int packed)
 			return 1;
 		}
 		for (unsigned i = 0; i < GRID_DIM * GRID_DIM; i++) {
-			uint8_t *v = buf + i * 4;
-			uint16_t h;
+			const uint8_t *v = buf + i * 4;
 
 			if (v[0] != i % GRID_DIM || v[1] != i / GRID_DIM) {
 				free(buf);
 				return fail("grid.xyhh vertex order mismatch");
 			}
-			h = (uint16_t)(v[2] | ((uint16_t)v[3] << 8));
-			memcpy(v + 2, &h, sizeof(h));
+			if (v[2] != v[3]) {
+				free(buf);
+				return fail("grid.xyhh height bytes differ; "
+					    "expect duplicated R8 pair");
+			}
 		}
 	} else {
 		GLushort *uv = malloc(size);
@@ -538,8 +540,11 @@ static int scene_init(struct scene *sc, const char *dir)
 	sc->sky_camera_loc = glGetUniformLocation(sc->sky, "camera");
 	glUseProgram(sc->sky);
 	glUniform1i(glGetUniformLocation(sc->sky, "horizonMap"), 2);
-	int packed = glGetAttribLocation(sc->terrain, "bakedHeight") == 1;
+	int packed = glGetAttribLocation(sc->terrain, "gridHeight") == 0;
 
+	if (glGetAttribLocation(sc->terrain, "bakedHeight") >= 0)
+		return fail("legacy static shader: use its matching viewer "
+			    "or rebake assets");
 	fprintf(stderr, "vertex input: %s\n",
 		packed ? "packed grid + baked height"
 		       : "u16 UV + sampled height");
@@ -548,14 +553,9 @@ static int scene_init(struct scene *sc, const char *dir)
 	if (make_uv_vbo(&sc->vbo, dir, packed))
 		return 1;
 	glEnableVertexAttribArray(0);
-	glVertexAttribPointer(0, 2,
+	glVertexAttribPointer(0, packed ? 4 : 2,
 			      packed ? GL_UNSIGNED_BYTE : GL_UNSIGNED_SHORT,
-			      packed ? GL_FALSE : GL_TRUE, 4, NULL);
-	if (packed) {
-		glEnableVertexAttribArray(1);
-		glVertexAttribPointer(1, 1, GL_UNSIGNED_SHORT, GL_TRUE, 4,
-				      (const void *)(uintptr_t)2);
-	}
+			      GL_TRUE, 4, NULL);
 	for (int i = 0; i < 3; i++)
 		if (make_ibo(grids[i], &sc->ibo[i], &sc->icount[i]))
 			return 1;

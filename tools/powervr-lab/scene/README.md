@@ -142,3 +142,27 @@ as the relief pipeline check. It prints **unbound Vulkan image memory
 requirements** for the specified formats and mip chains. It neither
 allocates backing for those images nor submits commands. Its totals are
 not measurements of live GLES residency, bandwidth or frame rate.
+
+## Replay the actual Zink pipelines
+
+GLES `link` does not lower the final graphics pipeline. For a compiler
+check, `bash replay-bxm.sh BUNDLE assets PREFIX SHIM_DIR FOSSIL_BUILD
+LOADER12_LIBDIR NEW_LOG_DIR` records one actual software frame, then
+recreates its two pipeline objects without drawing on the `.183` fixture.
+`assets-static` tests the optional packed variant. The final static shader
+reads `[x,y,h,h]` as one RGBA8_UNORM vertex attribute; use the matching
+viewer, not the earlier experimental two-attribute static format.
+
+Use the existing lab Docker images, AArch64 Fossilize (upstream
+`556da9ff7d7616704dda515756219ab1dab693ec`; build `VkLayer_fossilize` and
+`fossilize-replay` with tests and replayer SPIR-V validation disabled),
+and an extracted Debian bullseye `libvulkan1` 1.2.162.0-1 arm64 library
+directory. The signed package SHA-256 is
+`303d48229ccab57342ad9cc36174429ee7b8b0cdb6e6e292b87ce3415fe5d65a`.
+The old loader and the lab frontend are **software capture only**: Zink
+gets fewer lavapipe extensions and emits compatible pipeline state for a
+successful readback. The result is a portable Zink path, not a recording
+from a board. Nothing alters captured pipeline data or forces additional
+features on PowerVR. The replay container has no scene executable.
+Fossilize can exit successfully after skipping a pipeline: use the
+actual compilation counts, compiler records, device ID and image controls.

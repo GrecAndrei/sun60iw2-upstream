@@ -478,3 +478,48 @@ release defaults to compressed color with the **original sampled geometry**.
   assets included. AArch64 Zink/lavapipe rendered compressed sampled and
   static paths; both linked on the `.183` no-op fixture without drawing.
   No changes to Mesa, boot artifacts or the hardware qualification gate.
+
+## Zink scene: BXM pipeline replay (offline)
+
+`artifacts/builds/a733-pvr-replay-dNOT1S/`; see `scene/replay-bxm.sh`.
+The check now goes beyond GLES linking. Capture and replay run in
+**different** containers: the first draws the scene on AArch64 lavapipe;
+the second has the `.183` PowerVR fixture and a pipeline-creation tool,
+not the viewer. Captures are read without changing their API, pipeline
+state or SPIR-V after the draw.
+
+- **Failed controls:** The original software Vulkan 1.4 capture replayed
+  both pipelines on lavapipe but correctly failed on the BXM's Vulkan
+  1.2 device. A new capture using a genuine 1.2 loader still specified
+  unsupported dynamic state, and Fossilize **skipped both** pipelines.
+  A first experiment filtering capabilities inside the capture layer
+  crashed on software before drawing and was discarded.
+- **Portable path:** The lab-only loader frontend filters 12 device
+  extensions on llvmpipe, before Zink chooses state (141 of 153 exposed);
+  the capture uses an unmodified Fossilize layer. Neither the filter
+  nor the old Vulkan loader is loaded in target replay. The reduced
+  sampled capture reproduced the original software frame byte-for-byte.
+  This is a real Zink draw path that the target compiler accepts, **not**
+  the full-capability state a physical BXM would necessarily choose.
+- **Default:** The terrain and background pipelines both compiled on
+  the packaged BXM driver. Terrain vertex/fragment recorded **172/588
+  groups**, background **40/712**, no scratch or spills. The capture
+  references an unused global descriptor-set layout that Fossilize
+  skips; neither pipeline uses it. Require `Playing back 2 graphics
+  pipelines`, two VS and two FS compiler records, not merely exit zero
+  or the final count of parsed objects.
+- **Static fix:** Under the same reduced capture settings the original
+  two-attribute static terrain pipeline was skipped (only background
+  compiled). Representing `[x,y,h,h]` as a single **RGBA8_UNORM** input
+  fixes that path without increasing its four-byte stride. The captured
+  terrain vertex shader now compiles to **166 groups and 19 temporaries**,
+  versus 172 and 21 for sampled displacement; other stages are unchanged
+  and spill-free. At the default view the format change alone differed
+  by at most 1/255 on native llvmpipe and AArch64 Zink/lavapipe. This
+  does not remove the previously recorded static-vs-sampled differences.
+- **Release:** `tidelight-replay.tar.zst`, 529,908 bytes, SHA-256
+  `177146db96f2d86b8171c19fdb93d9b4d64129cce2bc386b7caa77d1f1b97b28`.
+  All 29 files verified after extraction. The shipped static profile
+  passed the complete replay script again (`closure-static/`).
+  No target draw, hardware throughput, firmware boot or power-domain
+  qualification is claimed; no test loader, shim or boot files shipped.

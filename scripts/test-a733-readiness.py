@@ -678,6 +678,30 @@ class CommitTests(unittest.TestCase):
         for name in (DTB, "dtb/allwinner/" + DTB):
             self.assertEqual((self.boot / name).read_bytes(), b"trial-dtb")
 
+    def test_pvr_lab_releases_never_promote_on_health(self):
+        for release in ("7.2.9-a733-pvr-trial+", "7.2.9-a733-pvr-lab+"):
+            with self.subTest(release=release):
+                self.events.unlink(missing_ok=True)
+                executable(self.bin / "uname", f"#!/bin/sh\necho {release}\n")
+                result = self.run_commit()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.guarded()
+                self.assertFalse(self.events.exists())
+                self.assertEqual((self.boot / "Image").read_bytes(), b"old-kernel")
+                self.assertEqual(
+                    (self.boot / "dtb/allwinner" / DTB).read_bytes(), b"old-dtb")
+
+    def test_unhealthy_pvr_trial_still_recovers(self):
+        executable(self.bin / "uname",
+                   "#!/bin/sh\necho 7.2.9-a733-pvr-trial+\n")
+        result = self.run_commit(TEST_UNHEALTHY="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.guarded()
+        self.assertIn("systemctl:reboot", self.events.read_text())
+        self.assertEqual((self.boot / "Image").read_bytes(), b"old-kernel")
+        self.assertEqual(
+            (self.boot / "dtb/allwinner" / DTB).read_bytes(), b"old-dtb")
+
     def test_sync_failure_preserves_guard(self):
         self.assertNotEqual(self.run_commit(TEST_FAIL_SYNC="1").returncode, 0)
         self.guarded()

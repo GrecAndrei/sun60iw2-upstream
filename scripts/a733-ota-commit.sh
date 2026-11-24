@@ -104,6 +104,12 @@ log "waiting up to ${TIMEOUT}s for Wi-Fi health"
 elapsed=0
 while [ "$elapsed" -lt "$TIMEOUT" ]; do
 	if healthy; then
+		case "$(uname -r)" in
+		*-a733-pvr-lab*|*-a733-pvr-trial*)
+			log "PowerVR lab is online; leaving next-reset rollback armed"
+			exit 0
+			;;
+		esac
 		promote
 		exit 0
 	fi

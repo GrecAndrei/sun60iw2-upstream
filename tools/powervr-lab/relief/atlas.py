@@ -184,7 +184,8 @@ def render_rgb(args, w, h, heights):
     with tempfile.TemporaryDirectory() as tmp:
         src, dst = Path(tmp) / "in.u8", Path(tmp) / "out.rgba"
         src.write_bytes(heights)
-        subprocess.run([*cmd, src, dst], check=True, timeout=30, env=env)
+        subprocess.run([*cmd, src, dst, *(["--sample"] if args.sample else [])],
+                       check=True, timeout=30, env=env)
         if args.oracle == "native":
             # Never check against the upload palette: two identically damaged
             # palettes could otherwise yield a false pass.
@@ -236,6 +237,8 @@ def main():
     vk.add_argument("--oracle", choices=("native", "python"), default="native",
                     help="independent pixel checker; never disables validation")
     vk.add_argument("--private-runtime", metavar="PREFIX", type=Path)
+    vk.add_argument("--sample", action="store_true",
+                    help="print host submit/fence latency for this same single submission")
     for c in (ref, cpu, vk):
         c.add_argument("input", type=Path)
         c.add_argument("output", type=Path)

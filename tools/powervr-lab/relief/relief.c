@@ -18,6 +18,7 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <sys/stat.h>
+#include <time.h>
 
 #define MODE_PIPELINE 0
 #define MODE_SOFTWARE 1
@@ -589,7 +590,8 @@ static void record_run(VkCommandBuffer cb, int dispatch, int draw, int split,
 }
 
 /* Queue family covering all `needed` bits, UINT32_MAX when absent. */
-static uint32_t queue_family(VkPhysicalDevice pd, VkQueueFlags needed)
+static uint32_t queue_family(VkPhysicalDevice pd, VkQueueFlags needed,
+			     uint32_t *timestamp_bits)
 {
 	uint32_t nq = 0, qf = UINT32_MAX;
 	VkQueueFamilyProperties *qfp;
@@ -603,10 +605,17 @@ static uint32_t queue_family(VkPhysicalDevice pd, VkQueueFlags needed)
 		if (qfp[i].queueCount > 0 &&
 		    (qfp[i].queueFlags & needed) == needed) {
 			qf = i;
+			*timestamp_bits = qfp[i].timestampValidBits;
 			break;
 		}
 	free(qfp);
 	return qf;
+}
+
+static int64_t elapsed_ns(struct timespec begin, struct timespec end)
+{
+	return (int64_t)(end.tv_sec - begin.tv_sec) * INT64_C(1000000000) +
+	       end.tv_nsec - begin.tv_nsec;
 }
 
 /* R8G8B8A8_UINT optimal color attachment + transfer src required. */
@@ -626,10 +635,11 @@ int main(int argc, char **argv)
 	const char *dir, *variant, *out_path = NULL;
 	struct dim d;
 	uint32_t max_dim;
+	bool sample = false;
 
 	if (argc < 4)
 		return fail("usage: relief --pipeline-only SHADER_DIR {direct|tiled|raster|export|raster-table|export-table}\n"
-			    "       relief {--software|--board} SHADER_DIR {direct|tiled|raster|export|raster-table|export-table} WIDTH HEIGHT HEIGHTS.u8 NEW.rgba");
+			    "       relief {--software|--board} SHADER_DIR VARIANT WIDTH HEIGHT HEIGHTS.u8 NEW.rgba [--sample]");
 	if (!strcmp(argv[1], "--pipeline-only"))
 		mode = MODE_PIPELINE;
 	else if (!strcmp(argv[1], "--software"))
@@ -659,8 +669,10 @@ int main(int argc, char **argv)
 	if (mode != MODE_PIPELINE) {
 		uint32_t w, h;
 
-		if (argc != 8)
-			return fail("expected WIDTH HEIGHT HEIGHTS.u8 NEW.rgba");
+		if (argc == 9 && !strcmp(argv[8], "--sample"))
+			sample = true;
+		else if (argc != 8)
+			return fail("expected WIDTH HEIGHT HEIGHTS.u8 NEW.rgba [--sample]");
 		if (parse_dim(argv[4], max_dim, &w) ||
 		    parse_dim(argv[5], max_dim, &h))
 			return fail("dimensions out of range");
@@ -699,7 +711,8 @@ int main(int argc, char **argv)
 
 	VkQueueFlags needed = (dispatch ? VK_QUEUE_COMPUTE_BIT : 0) |
 			      (draw ? VK_QUEUE_GRAPHICS_BIT : 0);
-	uint32_t qf = queue_family(pd, needed);
+	uint32_t timestamp_bits = 0;
+	uint32_t qf = queue_family(pd, needed, &timestamp_bits);
 	if (qf == UINT32_MAX)
 		return fail("no queue family covering required bits");
 	if (draw && !format_ok(pd))
@@ -935,14 +948,21 @@ int main(int argc, char **argv)
 		.commandBufferCount = 1,
 		.pCommandBuffers = &cb,
 	};
+	struct timespec before, submitted, signaled;
+	if (sample && clock_gettime(CLOCK_MONOTONIC, &before))
+		return fail("cannot start submit sample");
 	if (vkQueueSubmit(queue, 1, &si, fence))
 		return fail("vkQueueSubmit failed");
+	if (sample && clock_gettime(CLOCK_MONOTONIC, &submitted))
+		return fail("cannot sample submit return");
 	VkResult wr = vkWaitForFences(dev, 1, &fence, VK_TRUE,
 				      FENCE_TIMEOUT_NS);
 	if (wr == VK_TIMEOUT)
 		return fail("fence timeout; GPU did not signal completion");
 	if (wr != VK_SUCCESS)
 		return fail("vkWaitForFences failed");
+	if (sample && clock_gettime(CLOCK_MONOTONIC, &signaled))
+		return fail("cannot sample fence return");
 
 	void *rp2;
 	if (vkMapMemory(dev, rmem, 0, VK_WHOLE_SIZE, 0, &rp2))
@@ -959,6 +979,14 @@ int main(int argc, char **argv)
 	int rc = write_rgba(out_path, rp2, pixels * 4);
 	if (!rc)
 		printf("relief output written: %s\n", out_path);
+	if (!rc && sample)
+		printf("host-fence-sample mode=%s variant=%s width=%u height=%u "
+		       "queue_family=%u timestamp_valid_bits=%u submissions=1 "
+		       "submit_call_ns=%" PRId64 " wait_call_ns=%" PRId64
+		       " submit_to_fence_return_ns=%" PRId64 "\n",
+		       mode == MODE_BOARD ? "board" : "software", variant,
+		       d.w, d.h, qf, timestamp_bits, elapsed_ns(before, submitted),
+		       elapsed_ns(submitted, signaled), elapsed_ns(before, signaled));
 
 	vkUnmapMemory(dev, rmem);
 	vkDestroyFence(dev, fence, NULL);

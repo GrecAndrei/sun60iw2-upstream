@@ -162,6 +162,16 @@ or predicts silicon FPS.
 `tones` uses the same raw timing boundary to compare `raster`,
 `raster-table`, `export` and `export-table`, including each upload.
 
+`atlas.py render ... --sample` additionally reports the **one existing
+submission** bracketed by host `CLOCK_MONOTONIC` reads. The interval starts
+immediately before queue submission and ends after the existing fence wait
+returns; it excludes pipeline creation, host file I/O, mapped-memory
+invalidation and the oracle. It includes driver and host scheduling time.
+`timestamp_valid_bits` is a queue capability, not a measurement: the staged
+PowerVR driver advertises zero. No unsupported GPU timestamps, extra jobs,
+clock changes or benchmark loops are requested. Only keep a sample if the
+front end exits successfully **and** the expected pixels were verified.
+
 ## Board boundary
 
 This is a **userspace add-on**, not a new boot set, a general Mesa

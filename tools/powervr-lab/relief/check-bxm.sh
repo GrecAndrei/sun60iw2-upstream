@@ -30,7 +30,7 @@ run() {
 		"$rt/ld-linux-aarch64.so.1" --inhibit-cache --library-path "$rt:$prefix/lib" \
 		"$build/relief" --pipeline-only "$build" "$variant"
 }
-for variant in direct tiled raster export; do
+for variant in direct tiled raster export raster-table export-table; do
 	run "$variant" 36.56.104.183 > "$log/$variant.log" 2>&1
 	grep -Fx 'BXM PIPELINES CREATED (no submission)' "$log/$variant.log"
 done

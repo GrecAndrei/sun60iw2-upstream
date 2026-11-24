@@ -82,6 +82,12 @@ for successful completion before creating the user's PPM.
 - `raster` shades one full-screen triangle directly from the height map.
   Use it to exercise actual drawing; it produces a color attachment and
   copies it to the readback buffer. No compute pipeline or field buffer.
+- `export-table` and `raster-table` do the same jobs, respectively, but
+  look up the exact final RGBA value rather than performing the color
+  arithmetic per pixel. They trade a 1,024-byte palette for a
+  **400,512-byte** table. Both use the same independent pixel checker.
+  Keep both options: fewer shader instructions do not establish that the
+  larger lookup working set is faster on the BXM.
 - `direct` and `tiled` retain the split compute-then-draw path, including
   the compute-to-fragment barrier. They test a different workload. `tiled`
   stages a 10x10 patch for 8x8 outputs in 400 bytes of workgroup memory:
@@ -116,7 +122,7 @@ python3 -B "$R/check.py" "$WORK/native" --arm64-cpu-build "$WORK/arm64"
 ```
 
 With the **already staged** target libraries and separate test-only arm64
-shim, compile the requested PowerVR stages for all four paths on x86-64
+shim, compile the requested PowerVR stages for all six paths on x86-64
 under `qemu-aarch64`:
 
 ```bash
@@ -152,6 +158,9 @@ once, rotates the run order, fixes lavapipe at two threads, saves each
 sample and checks the finished file **after** stopping the timer. Run
 validation layers separately. Neither scope measures isolated shader time
 or predicts silicon FPS.
+
+`tones` uses the same raw timing boundary to compare `raster`,
+`raster-table`, `export` and `export-table`, including each upload.
 
 ## Board boundary
 

@@ -25,9 +25,12 @@ glslangValidator -V --target-env vulkan1.1 -I"$HERE" -DEXPORT=1 "$HERE/relief.co
 glslangValidator -V --target-env vulkan1.1 -I"$HERE" "$HERE/screen.vert" -o "$OUT/screen.spv"
 glslangValidator -V --target-env vulkan1.1 -I"$HERE" "$HERE/color.frag" -o "$OUT/color.spv"
 glslangValidator -V --target-env vulkan1.1 -I"$HERE" -DRASTER=1 "$HERE/color.frag" -o "$OUT/raster.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" -DRASTER=1 -DTONE_TABLE=1 "$HERE/color.frag" -o "$OUT/raster-table.spv"
+glslangValidator -V --target-env vulkan1.1 -I"$HERE" -DEXPORT=1 -DTONE_TABLE=1 "$HERE/relief.comp" -o "$OUT/export-table.spv"
 
-for f in "$OUT"/direct.spv "$OUT"/tiled.spv "$OUT"/export.spv "$OUT"/screen.spv "$OUT"/color.spv "$OUT"/raster.spv; do
+for f in "$OUT"/direct.spv "$OUT"/tiled.spv "$OUT"/export.spv "$OUT"/export-table.spv "$OUT"/screen.spv "$OUT"/color.spv "$OUT"/raster.spv "$OUT"/raster-table.spv; do
 	spirv-val --target-env vulkan1.1 "$f"
 done
 python3 -B "$HERE/atlas.py" palette "$OUT/palette.rgba"
+python3 -B "$HERE/tones.py" "$OUT/tones.rgba"
 echo "built: $OUT"

@@ -232,7 +232,7 @@ def main():
     vk = cmd.add_parser("render", help="run Vulkan once; compare every RGBA byte before exporting")
     vk.add_argument("mode", choices=("software", "board"))
     vk.add_argument("build", type=Path)
-    vk.add_argument("kernel", choices=("direct", "tiled", "raster", "export"))
+    vk.add_argument("kernel", choices=("direct", "tiled", "raster", "export", "raster-table", "export-table"))
     vk.add_argument("--oracle", choices=("native", "python"), default="native",
                     help="independent pixel checker; never disables validation")
     vk.add_argument("--private-runtime", metavar="PREFIX", type=Path)

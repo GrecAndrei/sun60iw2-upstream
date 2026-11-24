@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Exercise all four Vulkan paths on lavapipe. Never submit in board mode."""
+"""Exercise the Vulkan paths on lavapipe. Never submit in board mode."""
 import argparse
 import subprocess
 import sys
@@ -64,15 +64,27 @@ def bad_palette(build, path):
                                 capture_output=True, timeout=40)
         if result.returncode != 1 or b"pixel (0,0) channel R:" not in result.stderr or out.exists():
             raise RuntimeError(f"{oracle}: altered-palette control failed")
+    (bad / "export-table.spv").symlink_to(build / "export-table.spv")
+    tones = bytearray((build / "tones.rgba").read_bytes())
+    tones[(192 - 96) * 672 * 4] ^= 127  # flat black: plain bank, h=0
+    (bad / "tones.rgba").write_bytes(tones)
+    result = subprocess.run([sys.executable, "-B", Path(__file__).with_name("atlas.py"),
+                             "render", "software", bad, "export-table", src, out],
+                            capture_output=True, timeout=40)
+    if result.returncode != 1 or b"pixel (0,0) channel R:" not in result.stderr or out.exists():
+        raise RuntimeError("altered tone table did not fail independent readback verification")
 
 
 def run(build, arm64, path):
     raster = path / "in.u8"
     builds = dict.fromkeys(("direct", "tiled"), build)
-    for variant, assets in (("raster", ("screen.spv", "raster.spv")), ("export", ("export.spv",))):
+    for variant, assets in (("raster", ("screen.spv", "raster.spv")), ("export", ("export.spv",)),
+                            ("raster-table", ("screen.spv", "raster-table.spv")),
+                            ("export-table", ("export-table.spv",))):
         thin = path / variant
         thin.mkdir()
-        for name in (*assets, "relief", "palette.rgba"):
+        lut = "tones.rgba" if variant.endswith("-table") else "palette.rgba"
+        for name in (*assets, "relief", lut):
             (thin / name).symlink_to(build / name)
         builds[variant] = thin
     for name, w, h, heights in cases():
@@ -108,7 +120,7 @@ def run(build, arm64, path):
                                          input=heights, capture_output=True, timeout=30)
                     if res.returncode != 1 or diagnostic not in res.stderr:
                         raise ValueError(f"checker did not diagnose {diagnostic!r}")
-        print(f"{name}: {w}x{h}, all four Vulkan paths and CPU RGB match", flush=True)
+        print(f"{name}: {w}x{h}, all {len(builds)} Vulkan paths and CPU RGB match", flush=True)
 
     pgm = path / "bytes.pgm"
     pgm.write_bytes(b"P5\n# fixture\n3 1\n255\n\n #")

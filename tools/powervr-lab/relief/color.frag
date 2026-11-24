@@ -9,7 +9,8 @@ layout(location = 0) out uvec4 rgba;
 
 void main()
 {
-	uvec2 p = uvec2(gl_FragCoord.xy);
+	// Edge quads can evaluate helper invocations outside a partial last row.
+	uvec2 p = uvec2(clamp(ivec2(gl_FragCoord.xy), ivec2(0), ivec2(extent) - 1));
 #ifdef RASTER
 	uvec3 s = surface_at(ivec2(p));
 #else

@@ -32,11 +32,13 @@ def measure(args):
     header = f"P6\n{w} {h}\n255\n".encode()
     if not golden.startswith(header) or len(golden) != len(header) + 3 * w * h:
         raise ValueError("pass the matching reference P6 exported by atlas")
-    if args.scope == "raw":
+    if args.scope in ("raw", "tones"):
         expected = bytearray(b"\xff") * (w * h * 4)
         for ch in range(3):
             expected[ch::4] = golden[len(header) + ch::3]
-        cases = [(v, None) for v in ("direct", "tiled", "raster", "export")]
+        variants = (("raster", "raster-table", "export", "export-table") if args.scope == "tones"
+                    else ("direct", "tiled", "raster", "export"))
+        cases = [(v, None) for v in variants]
     else:
         expected = golden
         cases = [("tiled", "python"), ("tiled", "native"), ("raster", "native"), ("export", "native")]
@@ -89,14 +91,14 @@ def measure(args):
         "previous_build_sha256": {p.name: digest(p.read_bytes()) for p in sorted(args.baseline_build.iterdir())
                                   if p.is_file()} if previous else None,
         "build_sha256": {p.name: digest(p.read_bytes()) for p in sorted(build.iterdir())
-                         if p.is_file() and (p.suffix == ".spv" or p.name in ("relief", "relief-cpu", "palette.rgba"))},
+                         if p.is_file() and (p.suffix in (".spv", ".rgba") or p.name in ("relief", "relief-cpu"))},
         "wall_ns": samples, "median_ms": {k: statistics.median(v) / 1e6 for k, v in samples.items()},
     }
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("scope", choices=("raw", "checked"))
+    p.add_argument("scope", choices=("raw", "tones", "checked"))
     for arg in ("build", "input", "golden", "output"):
         p.add_argument(arg, type=Path)
     p.add_argument("--rounds", type=int, choices=(4, 8, 12), default=8)

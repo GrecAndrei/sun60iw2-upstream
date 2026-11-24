@@ -628,8 +628,8 @@ int main(int argc, char **argv)
 	uint32_t max_dim;
 
 	if (argc < 4)
-		return fail("usage: relief --pipeline-only SHADER_DIR {direct|tiled|raster|export}\n"
-			    "       relief {--software|--board} SHADER_DIR {direct|tiled|raster|export} WIDTH HEIGHT HEIGHTS.u8 NEW.rgba");
+		return fail("usage: relief --pipeline-only SHADER_DIR {direct|tiled|raster|export|raster-table|export-table}\n"
+			    "       relief {--software|--board} SHADER_DIR {direct|tiled|raster|export|raster-table|export-table} WIDTH HEIGHT HEIGHTS.u8 NEW.rgba");
 	if (!strcmp(argv[1], "--pipeline-only"))
 		mode = MODE_PIPELINE;
 	else if (!strcmp(argv[1], "--software"))
@@ -641,12 +641,17 @@ int main(int argc, char **argv)
 	dir = argv[2];
 	variant = argv[3];
 
+	bool table = !strcmp(variant, "raster-table") ||
+		     !strcmp(variant, "export-table");
 	bool split = !strcmp(variant, "direct") || !strcmp(variant, "tiled");
-	bool draw = split || !strcmp(variant, "raster");
-	bool dispatch = split || !strcmp(variant, "export");
+	bool draw = split || !strcmp(variant, "raster") ||
+		    (table && !strcmp(variant, "raster-table"));
+	bool dispatch = split || !strcmp(variant, "export") ||
+			!strcmp(variant, "export-table");
 
 	if (!dispatch && !draw)
-		return fail("variant must be direct, tiled, raster or export");
+		return fail("variant must be direct, tiled, raster, export, "
+			    "raster-table or export-table");
 
 	d.w = PIPE_DIM_W;
 	d.h = PIPE_DIM_H;
@@ -667,7 +672,7 @@ int main(int argc, char **argv)
 		d.w = w;
 		d.h = h;
 	} else if (argc != 4)
-		return fail("--pipeline-only takes SHADER_DIR {direct|tiled|raster|export}");
+		return fail("--pipeline-only takes SHADER_DIR {direct|tiled|raster|export|raster-table|export-table}");
 
 	if (mode == MODE_BOARD && board_gate())
 		return 1;
@@ -728,7 +733,7 @@ int main(int argc, char **argv)
 		    load_shader(dev, path, &vert))
 			return fail("failed to load vertex shader");
 		if (asset_path(path, sizeof(path), dir,
-			       split ? "color" : "raster", ".spv") ||
+			       split ? "color" : variant, ".spv") ||
 		    load_shader(dev, path, &frag))
 			return fail("failed to load fragment shader");
 	}
@@ -775,14 +780,16 @@ int main(int argc, char **argv)
 
 	size_t pixels = (size_t)d.w * d.h;
 	size_t upload_size = (pixels + 3u) & ~(size_t)3;
+	size_t lut_size = table ? 149u * 672u * 4u : 1024u;
+	const char *lut_name = table ? "tones.rgba" : "palette.rgba";
 	char pal_path[PATH_MAX];
-	if (asset_path(pal_path, sizeof(pal_path), dir, "palette.rgba", ""))
+	if (asset_path(pal_path, sizeof(pal_path), dir, lut_name, ""))
 		return fail("palette path too long");
 
-	/* binding 0: 256x RGBX palette then packed u32 height words */
+	/* binding 0: palette or baked tone table, then packed u32 heights */
 	VkBuffer hbuf;
 	VkDeviceMemory hmem;
-	if (make_buffer(dev, 1024 + upload_size,
+	if (make_buffer(dev, lut_size + upload_size,
 			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, &hbuf) ||
 	    alloc_for_buffer(dev, pd, hbuf,
 			     VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, 0, &hmem))
@@ -793,10 +800,10 @@ int main(int argc, char **argv)
 	{
 		uint8_t *bytes = hp;
 
-		if (read_into(pal_path, 1024, bytes) ||
-		    read_into(argv[6], pixels, bytes + 1024))
+		if (read_into(pal_path, lut_size, bytes) ||
+		    read_into(argv[6], pixels, bytes + lut_size))
 			return 1;
-		memset(bytes + 1024 + pixels, 0, upload_size - pixels);
+		memset(bytes + lut_size + pixels, 0, upload_size - pixels);
 	}
 	VkMappedMemoryRange hrange = {
 		.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
@@ -867,7 +874,7 @@ int main(int argc, char **argv)
 		b1size = pixels * 4;
 	}
 	VkDescriptorBufferInfo infos[2] = {
-		{.buffer = hbuf, .offset = 0, .range = 1024 + upload_size},
+		{.buffer = hbuf, .offset = 0, .range = lut_size + upload_size},
 		{.buffer = b1buf, .offset = 0, .range = b1size},
 	};
 	VkWriteDescriptorSet writes[2] = {

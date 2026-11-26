@@ -1,9 +1,9 @@
-From 5d567f1585a2717e26fb69601fe14f2087087b93 Mon Sep 17 00:00:00 2001
+From 6c6762f9e60b5433ec989be67a910cd9fc5a48bc Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 02/25] clk: sunxi-ng: extend shared primitives for A733
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 02/29] clk: sunxi-ng: extend shared primitives for A733
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -12,12 +12,13 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/clk/sunxi-ng/ccu_common.h |  3 ++
  drivers/clk/sunxi-ng/ccu_div.c    | 31 +++++++++++++++++--
  drivers/clk/sunxi-ng/ccu_div.h    |  1 +
+ drivers/clk/sunxi-ng/ccu_mux.c    |  5 +++
  drivers/clk/sunxi-ng/ccu_nkmp.c   | 26 +++++++++++++---
  drivers/clk/sunxi-ng/ccu_nkmp.h   |  7 +++++
  drivers/clk/sunxi-ng/ccu_nm.c     | 13 ++++++--
  drivers/clk/sunxi-ng/ccu_sdm.c    | 51 ++++++++++++++++++++++---------
  drivers/clk/sunxi-ng/ccu_sdm.h    | 29 +++++++++++-------
- 9 files changed, 143 insertions(+), 35 deletions(-)
+ 10 files changed, 148 insertions(+), 35 deletions(-)
 
 diff --git a/drivers/clk/sunxi-ng/ccu_common.c b/drivers/clk/sunxi-ng/ccu_common.c
 index 1c083b4d0b7e0ee902eee132f138a7e6dbc38c20..543400c00d7e14ecbb82d1b0a2e3dd60744513e9 100644
@@ -132,6 +133,29 @@ index be00b3277e976fb05e30045adb3070f0d6a43d18..a30a92780a0515f907c1b1ce0792aaeb
 +extern const struct clk_ops ccu_rodiv_ops;
  
  #endif /* _CCU_DIV_H_ */
+diff --git a/drivers/clk/sunxi-ng/ccu_mux.c b/drivers/clk/sunxi-ng/ccu_mux.c
+index e56a3005548e3d1cb510641ff602ef890e427a44..ff10753f8ca7dc6deb1d5e57dd4413b8d3162468 100644
+--- a/drivers/clk/sunxi-ng/ccu_mux.c
++++ b/drivers/clk/sunxi-ng/ccu_mux.c
+@@ -8,6 +8,7 @@
+ #include <linux/clk-provider.h>
+ #include <linux/delay.h>
+ #include <linux/io.h>
++#include <linux/iopoll.h>
+ 
+ #include "ccu_gate.h"
+ #include "ccu_mux.h"
+@@ -212,6 +213,10 @@ int ccu_mux_helper_set_parent(struct ccu_common *common,
+ 
+ 	reg &= ~GENMASK(cm->width + cm->shift - 1, cm->shift);
+ 	writel(reg | (index << cm->shift), common->base + common->reg);
++	if (common->features & CCU_FEATURE_UPDATE_BIT)
++		readl_poll_timeout_atomic(common->base + common->reg, reg,
++					  !(reg & CCU_SUNXI_UPDATE_BIT),
++					  1, 100);
+ 
+ 	spin_unlock_irqrestore(common->lock, flags);
+ 
 diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.c b/drivers/clk/sunxi-ng/ccu_nkmp.c
 index 25efb5b3760759f2943737856246ce93000ebf05..9f9040180352f9dbb9d33d02f72dd1e326dd1061 100644
 --- a/drivers/clk/sunxi-ng/ccu_nkmp.c

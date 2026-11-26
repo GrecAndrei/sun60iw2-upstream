@@ -1,0 +1,32 @@
+From 3b1b646b2af01e7606e70da6530b166250ef5d3b Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 21/29] firmware: psci: prepare A733 system suspend integration
+
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/firmware/psci/psci.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/firmware/psci/psci.c b/drivers/firmware/psci/psci.c
+index e73bae6cb23a3bfa6441503f667b0ffdfcd72536..9b484bfd14cae044b8f6cc8a00e255eaf70789a8 100644
+--- a/drivers/firmware/psci/psci.c
++++ b/drivers/firmware/psci/psci.c
+@@ -586,6 +586,14 @@ static void __init psci_init_system_suspend(void)
+ 	if (!IS_ENABLED(CONFIG_SUSPEND))
+ 		return;
+ 
++	/*
++	 * The Orange Pi firmware delegates system suspend to the E902,
++	 * whose standby firmware can be replaced by Linux remoteproc.
++	 * Until ownership and wake routing are coordinated, use s2idle.
++	 */
++	if (of_machine_is_compatible("xunlong,orangepi-4-pro"))
++		return;
++
+ 	ret = psci_features(PSCI_FN_NATIVE(1_0, SYSTEM_SUSPEND));
+ 
+ 	if (ret != PSCI_RET_NOT_SUPPORTED)

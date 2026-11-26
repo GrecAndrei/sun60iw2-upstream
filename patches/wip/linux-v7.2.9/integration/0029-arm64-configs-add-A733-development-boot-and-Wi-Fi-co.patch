@@ -1,26 +1,26 @@
-From 7b433e3916177ffcf8eb169266d5e155dae2607f Mon Sep 17 00:00:00 2001
+From 53f147332b2836b418cae089fcfc82409f66d4fe Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 25/25] arm64: configs: add A733 development boot and Wi-Fi
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 29/29] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed integration split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 213 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 223 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++
- 2 files changed, 262 insertions(+)
+ 2 files changed, 272 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..96d85904e29ea2ba060a86522139d95c7303568d
+index 0000000000000000000000000000000000000000..8daaae908a31ea91b9505616e0d9fd2e08b03301
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,223 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -234,6 +234,16 @@ index 0000000000000000000000000000000000000000..96d85904e29ea2ba060a86522139d95c
 +CONFIG_IKCONFIG=y
 +CONFIG_IKCONFIG_PROC=y
 +CONFIG_PRINTK_TIME=y
++CONFIG_DRM=m
++CONFIG_DRM_EXEC=m
++CONFIG_DRM_GPUVM=m
++CONFIG_DRM_GEM_SHMEM_HELPER=m
++CONFIG_DRM_SCHED=m
++CONFIG_DRM_BRIDGE=y
++CONFIG_DRM_PANEL_BRIDGE=y
++CONFIG_DRM_POWERVR=m
++CONFIG_DRM_PANEL=y
++CONFIG_DRM_PANEL_ORIENTATION_QUIRKS=m
 diff --git a/arch/arm64/configs/sun60iw2_minimal_defconfig b/arch/arm64/configs/sun60iw2_minimal_defconfig
 new file mode 100644
 index 0000000000000000000000000000000000000000..ca12e8c91eef3104d1f6dbc6b2f1c0e580e42354

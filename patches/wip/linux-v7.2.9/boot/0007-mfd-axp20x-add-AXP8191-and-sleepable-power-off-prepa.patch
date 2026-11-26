@@ -1,18 +1,18 @@
-From 2f8e23dc38a64d377345e61abeb6a5f3f843227f Mon Sep 17 00:00:00 2001
+From 166d828a23bdf29ceba0498b5b65639e074d2bde Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 07/25] mfd: axp20x: add AXP8191 and sleepable power-off
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 07/29] mfd: axp20x: add AXP8191 and sleepable power-off
  preparation
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  drivers/mfd/axp20x-i2c.c   |   2 +
- drivers/mfd/axp20x.c       |  88 +++++++++++++++++++++++++++++--
- include/linux/mfd/axp20x.h | 105 +++++++++++++++++++++++++++++++++++++
- 3 files changed, 192 insertions(+), 3 deletions(-)
+ drivers/mfd/axp20x.c       |  92 ++++++++++++++++++++++++++++++-
+ include/linux/mfd/axp20x.h | 107 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 200 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/mfd/axp20x-i2c.c b/drivers/mfd/axp20x-i2c.c
 index 5c93136f977e72c764e68d9c0c19d7f3e082e395..e65e26c1ba0d25b2278f1647e3efbd8358d1c55f 100644
@@ -35,7 +35,7 @@ index 5c93136f977e72c764e68d9c0c19d7f3e082e395..e65e26c1ba0d25b2278f1647e3efbd83
  };
  MODULE_DEVICE_TABLE(i2c, axp20x_i2c_id);
 diff --git a/drivers/mfd/axp20x.c b/drivers/mfd/axp20x.c
-index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01a44dc9fd 100644
+index 679364189ea58d102d25e82917dcdace94a102d7..ae14db4c38cb069564df40e5f054261ecafd4848 100644
 --- a/drivers/mfd/axp20x.c
 +++ b/drivers/mfd/axp20x.c
 @@ -17,6 +17,7 @@
@@ -97,35 +97,25 @@ index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01
  static const struct regmap_config axp806_regmap_config = {
  	.reg_bits	= 8,
  	.val_bits	= 8,
-@@ -1242,6 +1280,7 @@ static int axp20x_power_off(struct sys_off_data *data)
- {
- 	struct axp20x_dev *axp20x = data->cb_data;
- 	unsigned int shutdown_reg;
-+	int ret;
- 
- 	switch (axp20x->variant) {
- 	case AXP323_ID:
-@@ -1253,14 +1292,31 @@ static int axp20x_power_off(struct sys_off_data *data)
- 		break;
- 	}
- 
--	regmap_write(axp20x->regmap, shutdown_reg, AXP20X_OFF);
-+	ret = regmap_write(axp20x->regmap, shutdown_reg, AXP20X_OFF);
-+	if (ret && axp20x->variant == AXP8191_ID) {
-+		dev_err(axp20x->dev, "failed to request power-off: %d\n", ret);
-+		return NOTIFY_DONE;
-+	}
- 
- 	/* Give capacitors etc. time to drain to avoid kernel panic msg. */
--	mdelay(500);
-+	if (axp20x->variant == AXP8191_ID)
-+		msleep(500);
-+	else
-+		mdelay(500);
- 
+@@ -1261,6 +1299,31 @@ static int axp20x_power_off(struct sys_off_data *data)
  	return NOTIFY_DONE;
  }
  
++static int axp8191_power_off_prepare(struct sys_off_data *data)
++{
++	struct axp20x_dev *axp20x = data->cb_data;
++	int ret;
++
++	ret = regmap_write_bits(axp20x->regmap, AXP8191_SHUTDOWN_CTRL,
++				AXP8191_SHUTDOWN_CTRL_OFF, AXP8191_SHUTDOWN_CTRL_OFF);
++	if (ret)
++		dev_err(axp20x->dev, "failed to request power-off: %d\n", ret);
++	else
++		msleep(500);
++
++	return NOTIFY_DONE;
++}
++
 +static int axp8191_power_off_complete(struct sys_off_data *data)
 +{
 +	/*
@@ -139,7 +129,7 @@ index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01
  int axp20x_match_device(struct axp20x_dev *axp20x)
  {
  	struct device *dev = axp20x->dev;
-@@ -1374,6 +1430,16 @@ int axp20x_match_device(struct axp20x_dev *axp20x)
+@@ -1374,6 +1437,16 @@ int axp20x_match_device(struct axp20x_dev *axp20x)
  		axp20x->regmap_cfg = &axp15060_regmap_config;
  		axp20x->regmap_irq_chip = &axp15060_regmap_irq_chip;
  		break;
@@ -156,7 +146,7 @@ index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01
  	default:
  		dev_err(dev, "unsupported AXP20X ID %u\n", axp20x->variant);
  		return -EINVAL;
-@@ -1406,6 +1472,22 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
+@@ -1406,6 +1479,23 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
  {
  	int ret;
  
@@ -165,7 +155,8 @@ index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01
 +		ret = devm_register_sys_off_handler(axp20x->dev,
 +						    SYS_OFF_MODE_POWER_OFF_PREPARE,
 +						    SYS_OFF_PRIO_DEFAULT,
-+						    axp20x_power_off, axp20x);
++						    axp8191_power_off_prepare,
++						    axp20x);
 +		if (ret)
 +			return dev_err_probe(axp20x->dev, ret,
 +					     "failed to register power-off prepare handler\n");
@@ -179,7 +170,7 @@ index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01
  	/*
  	 * The AXP806 supports either master/standalone or slave mode.
  	 * Slave mode allows sharing the serial bus, even with multiple
-@@ -1458,7 +1540,7 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
+@@ -1458,7 +1548,7 @@ int axp20x_device_probe(struct axp20x_dev *axp20x)
  		return ret;
  	}
  
@@ -189,7 +180,7 @@ index 679364189ea58d102d25e82917dcdace94a102d7..bcbc9a6296dfd3d4e0008eec18af0e01
  
  	dev_info(axp20x->dev, "AXP20X driver loaded\n");
 diff --git a/include/linux/mfd/axp20x.h b/include/linux/mfd/axp20x.h
-index b352661d99a155b62f4b661dc85c7a7a4c2bc3fc..16ac232adb730c224534542ba60b7faa33fef010 100644
+index b352661d99a155b62f4b661dc85c7a7a4c2bc3fc..1bc88d2b1db21d5b03f01aabd3885244d418a30c 100644
 --- a/include/linux/mfd/axp20x.h
 +++ b/include/linux/mfd/axp20x.h
 @@ -26,6 +26,7 @@ enum axp20x_variants {
@@ -209,7 +200,7 @@ index b352661d99a155b62f4b661dc85c7a7a4c2bc3fc..16ac232adb730c224534542ba60b7faa
  #define AXP717_BATT_PERCENT_DATA	0xa4
  #define AXP717_ADC_CH_EN_CONTROL	0xc0
  #define AXP717_BATT_V_H			0xc4
-@@ -178,6 +181,64 @@ enum axp20x_variants {
+@@ -178,6 +181,66 @@ enum axp20x_variants {
  #define AXP717_TYPEC_CC_MODE_CONTROL	0xe3
  #define AXP717_TYPEC_CC_STATUS		0xe7
  
@@ -270,11 +261,13 @@ index b352661d99a155b62f4b661dc85c7a7a4c2bc3fc..16ac232adb730c224534542ba60b7faa
 +#define AXP8191_POWEROFF_SOURCE_EN1	0x52
 +#define AXP8191_POWEROFF_SOURCE_EN2	0x53
 +#define AXP8191_OVP_DISCHARGE_TEMPERATURE_CFG	0x54
++#define AXP8191_SHUTDOWN_CTRL		0x55
++#define AXP8191_SHUTDOWN_CTRL_OFF	BIT(7)
 +
  #define AXP806_STARTUP_SRC		0x00
  #define AXP806_CHIP_ID			0x03
  #define AXP806_PWR_OUT_CTRL1		0x10
-@@ -520,6 +581,50 @@ enum {
+@@ -520,6 +583,50 @@ enum {
  	AXP717_REG_ID_MAX,
  };
  

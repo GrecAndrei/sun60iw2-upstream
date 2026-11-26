@@ -1,10 +1,10 @@
-From e5f8b7c3b2813be66cfd1239ee7f5010b8b8b76c Mon Sep 17 00:00:00 2001
+From 279f5c68bfde987c9b026025cc7f266c2398898c Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 18/25] remoteproc: add Allwinner A733 XuanTie E902 RISC-V
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 18/29] remoteproc: add Allwinner A733 XuanTie E902 RISC-V
  driver
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,38 +1,41 @@
-From 9b6047853528092be557c2b6a2074c5977c85a09 Mon Sep 17 00:00:00 2001
+From 97d6ca24d4f891b50c9a290e3a1ca8b25517c34e Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 21/25] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 25/29] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/boot/dts/allwinner/Makefile        |   2 +
+ arch/arm64/boot/dts/allwinner/Makefile        |   3 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 315 ++++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    | 451 +++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    | 489 +++++++++
+ .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |  13 +
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |  69 ++
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |   6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 943 ++++++++++++++++++
- 7 files changed, 1827 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 961 ++++++++++++++++++
+ 8 files changed, 1897 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb2-trial.dts
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 
 diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
-index 53e6b701e7d3ad59d69ce00120868598138636c3..977d22d38c7ad4e733e4fe387489df1bd39e7cc3 100644
+index 53e6b701e7d3ad59d69ce00120868598138636c3..b695500902b8440a87a53e2c92fb01d08a1693a7 100644
 --- a/arch/arm64/boot/dts/allwinner/Makefile
 +++ b/arch/arm64/boot/dts/allwinner/Makefile
-@@ -66,3 +66,5 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
+@@ -66,3 +66,6 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
  dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
  dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-avaota-a1.dtb
  dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-orangepi-4a.dtb
 +dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pvr-lab.dtb
 +dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-usb2-trial.dtb
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
 new file mode 100644
@@ -357,10 +360,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1bb5579a0138988f20da6cc660a5cb1f1d31127
+index 0000000000000000000000000000000000000000..c8cd45ea0f8b2ab67f2b36e0982bf766966185cd
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,451 @@
+@@ -0,0 +1,489 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -392,6 +395,13 @@ index 0000000000000000000000000000000000000000..c1bb5579a0138988f20da6cc660a5cb1
 +	memory@40000000 {
 +		device_type = "memory";
 +		reg = <0x00000000 0x40000000 0x00000002 0x00000000>;
++	};
++
++	dcxo26M: dcxo26M-clk {
++		#clock-cells = <0>;
++		compatible = "fixed-clock";
++		clock-frequency = <26000000>;
++		clock-output-names = "dcxo26M";
 +	};
 +
 +	reg_vcc3v3_sd: regulator-vcc3v3-sd {
@@ -445,6 +455,12 @@ index 0000000000000000000000000000000000000000..c1bb5579a0138988f20da6cc660a5cb1
 +		post-power-on-delay-ms = <50>;
 +		power-off-delay-us = <100000>;
 +	};
++};
++
++&ccu {
++	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
++		 <&rtc_ccu CLK_IOSC>,
++		 <&rtc_ccu CLK_OSC32K_FANOUT>;
 +};
 +
 +&pio {
@@ -594,6 +610,23 @@ index 0000000000000000000000000000000000000000..c1bb5579a0138988f20da6cc660a5cb1
 +				regulator-always-on;
 +			};
 +
++			/*
++			 * VDD-GPU rail (schematic: DCDC4, 4 A class). The
++			 * PowerVR driver holds a lifetime enable vote and
++			 * only accepts the qualified 800-960 mV handoff.
++			 * Note: VDD-GPU-SRAM is ELDO3 per schematic, but its
++			 * runtime control is not yet understood; the proven
++			 * GPU trials ran without driver control of it.
++			 */
++			reg_dcdc4: dcdc4 {
++				regulator-name = "axp8191-dcdc4";
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <960000>;
++				regulator-ramp-delay = <250>;
++				regulator-enable-ramp-delay = <1000>;
++				regulator-boot-on;
++			};
++
 +			/* Little-cluster CPU rail (A55). */
 +			reg_dcdc5: dcdc5 {
 +				regulator-name = "axp8191-dcdc5";
@@ -641,6 +674,9 @@ index 0000000000000000000000000000000000000000..c1bb5579a0138988f20da6cc660a5cb1
 +	rtc_hym8563: rtc@51 {
 +		compatible = "haoyu,hym8563";
 +		reg = <0x51>;
++		interrupt-parent = <&pio>;
++		interrupts = <3 9 IRQ_TYPE_LEVEL_LOW>; /* PD9 */
++		wakeup-source;
 +		#clock-cells = <0>;
 +		clock-output-names = "xin32k";
 +	};
@@ -812,6 +848,30 @@ index 0000000000000000000000000000000000000000..c1bb5579a0138988f20da6cc660a5cb1
 +&rproc_e902 {
 +	status = "okay";
 +};
++
++/* VDD-GPU is DCDC4 on this board; the node stays disabled by default. */
++&gpu {
++	gpu-supply = <&reg_dcdc4>;
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..af8d1101eaf5dc92ac8c90e1da6e342bdd8d9d4d
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
+@@ -0,0 +1,13 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/dts-v1/;
++
++/*
++ * Opt-in PowerVR lab candidate for the Orange Pi 4 Pro. The integrated
++ * GPU node is disabled in the stock board DTB; this trial-only variant
++ * enables it for guarded hardware validation.
++ */
++#include "sun60i-a733-orangepi-4-pro.dts"
++
++&gpu {
++	status = "okay";
++};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
 new file mode 100644
 index 0000000000000000000000000000000000000000..82ec4c05cb514f5c17268789eda607d3d1262451
@@ -948,10 +1008,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..f04d166f2ce91c4b6e111b019248964c39e1f335
+index 0000000000000000000000000000000000000000..e1016439082f9197d9f27391944b5881e024fcc2
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,943 @@
+@@ -0,0 +1,961 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1145,8 +1205,7 @@ index 0000000000000000000000000000000000000000..f04d166f2ce91c4b6e111b019248964c
 +		pio: pinctrl@2000000 {
 +			compatible = "allwinner,sun60i-a733-pinctrl";
 +			reg = <0x2000000 0x600>;
-+			interrupts = <GIC_SPI 67 IRQ_TYPE_LEVEL_HIGH>,
-+				     <GIC_SPI 69 IRQ_TYPE_LEVEL_HIGH>,
++			interrupts = <GIC_SPI 69 IRQ_TYPE_LEVEL_HIGH>,
 +				     <GIC_SPI 71 IRQ_TYPE_LEVEL_HIGH>,
 +				     <GIC_SPI 73 IRQ_TYPE_LEVEL_HIGH>,
 +				     <GIC_SPI 75 IRQ_TYPE_LEVEL_HIGH>,
@@ -1624,6 +1683,25 @@ index 0000000000000000000000000000000000000000..f04d166f2ce91c4b6e111b019248964c
 +			clocks = <&ccu CLK_RES_DCAP_24M>;
 +			clock-names = "calibration";
 +			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		gpu: gpu@1800000 {
++			compatible = "allwinner,sun60i-a733-gpu";
++			reg = <0x01800000 0x90000>;
++			interrupts = <GIC_SPI 63 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 64 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "gpu", "dvfs";
++			clocks = <&ccu CLK_GPU0>,
++				 <&ccu CLK_MBUS_GPU0>,
++				 <&ccu CLK_BUS_GPU0>,
++				 <&ccu CLK_AHB_GPU0>;
++			clock-names = "core", "mem", "sys", "ahb";
++			resets = <&ccu RST_BUS_GPU0>;
++			power-domains = <&pck600 PD_GPU_TOP>, <&pck600 PD_GPU_CORE>;
++			power-domain-names = "top", "core";
++			assigned-clocks = <&ccu CLK_GPU0>;
++			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_400M>;
 +			status = "disabled";
 +		};
 +

@@ -1,9 +1,9 @@
-From 614b8e1ec6d56910c02964fc995c0738a8e2fa16 Mon Sep 17 00:00:00 2001
+From 9f384d934bf4de4ebf6769a03b56167b3ae13d9b Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 12/25] clocksource: sun4i: guard an unset event handler
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 12/29] clocksource: sun4i: guard an unset event handler
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

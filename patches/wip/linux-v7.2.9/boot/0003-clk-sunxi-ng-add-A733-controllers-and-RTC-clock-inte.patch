@@ -1,10 +1,10 @@
-From 68234babf6547ec860b4bc2f4853c8b4cadb1b49 Mon Sep 17 00:00:00 2001
+From 5e83eed57c50ebeedd009e40e6c645eba435708d Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 03/25] clk: sunxi-ng: add A733 controllers and RTC clock
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 03/29] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -13,13 +13,14 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/clk/sunxi-ng/Makefile                 |   10 +
  drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  208 ++
  drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c      |  277 ++
- drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 2368 +++++++++++++++++
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 2369 +++++++++++++++++
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.c          |   89 +-
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.h          |    3 +-
- .../sunxi-ng/clk-a733-combo0-control-lab.c    |  222 ++
- .../clk/sunxi-ng/clk-a733-serdes-ref-lab.c    |   79 +
- .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  650 +++++
- 10 files changed, 3947 insertions(+), 9 deletions(-)
+ drivers/clk/sunxi-ng/ccu_gate.c               |    5 +
+ .../sunxi-ng/clk-a733-combo0-control-lab.c    |  226 ++
+ .../clk/sunxi-ng/clk-a733-serdes-ref-lab.c    |   83 +
+ .../clk/sunxi-ng/clk-a733-serdes-usb-bus.c    |  654 +++++
+ 11 files changed, 3965 insertions(+), 9 deletions(-)
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733.c
@@ -629,10 +630,10 @@ index 0000000000000000000000000000000000000000..48db9417cbfab836951435606f968bc3
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9dc82a712dd392fa2345799aed8b62971fde4bf
+index 0000000000000000000000000000000000000000..ada945124e2381e0685874134fa6f64be0db4f9a
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
-@@ -0,0 +1,2368 @@
+@@ -0,0 +1,2369 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * GENERATED FILE - DO NOT EDIT MANUALLY
@@ -1461,7 +1462,8 @@ index 0000000000000000000000000000000000000000..c9dc82a712dd392fa2345799aed8b629
 +		.reg		= 0xb20,
 +		.features	= CCU_FEATURE_UPDATE_BIT,
 +		.hw.init	= CLK_HW_INIT_PARENTS_DATA("gpu0", gpu_parents,
-+							   &ccu_div_ops, 0),
++							   &ccu_div_ops,
++							   CLK_OPS_PARENT_ENABLE),
 +	}
 +};
 +static SUNXI_CCU_GATE_HWS(bus_gpu0_clk, "bus-gpu0", ahb_hws, 0xb24, BIT(0), 0);
@@ -3175,12 +3177,35 @@ index 9ae821fc2599aeb3e0401ec93f78846ca47077ee..4f4f4cb00f1de7a632ead7d86b4d8374
 +#define CLK_NUMBER		(CLK_HOSC_SERDES1 + 1)
  
  #endif /* _CCU_SUN6I_RTC_H */
+diff --git a/drivers/clk/sunxi-ng/ccu_gate.c b/drivers/clk/sunxi-ng/ccu_gate.c
+index 30673fe4e3c2cd2c86f94a21929b144ba4cf01fe..6aa6d6daaccecf18a031798e3843c5f02b3d5b03 100644
+--- a/drivers/clk/sunxi-ng/ccu_gate.c
++++ b/drivers/clk/sunxi-ng/ccu_gate.c
+@@ -6,6 +6,7 @@
+ 
+ #include <linux/clk-provider.h>
+ #include <linux/io.h>
++#include <linux/iopoll.h>
+ 
+ #include "ccu_gate.h"
+ 
+@@ -49,6 +50,10 @@ int ccu_gate_helper_enable(struct ccu_common *common, u32 gate)
+ 	if (common->features & CCU_FEATURE_UPDATE_BIT)
+ 		reg |= CCU_SUNXI_UPDATE_BIT;
+ 	writel(reg | gate, common->base + common->reg);
++	if (common->features & CCU_FEATURE_UPDATE_BIT)
++		readl_poll_timeout_atomic(common->base + common->reg, reg,
++					  !(reg & CCU_SUNXI_UPDATE_BIT),
++					  1, 100);
+ 
+ 	spin_unlock_irqrestore(common->lock, flags);
+ 
 diff --git a/drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c b/drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f63005a61f86c034a1df9ee807ca049da76560da
+index 0000000000000000000000000000000000000000..574ee83ed4a9844933a813922578d43dcb159107
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/clk-a733-combo0-control-lab.c
-@@ -0,0 +1,222 @@
+@@ -0,0 +1,226 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* Offline prototype: three shipped combo0 clock-control fields, not a PHY. */
 +#include <linux/clk.h>
@@ -3191,6 +3216,7 @@ index 0000000000000000000000000000000000000000..f63005a61f86c034a1df9ee807ca049d
 +#include <linux/platform_device.h>
 +#include <linux/pm.h>
 +#include <linux/slab.h>
++#include <linux/suspend.h>
 +
 +#define A733_COMBO0_FIELDS 3
 +
@@ -3379,6 +3405,9 @@ index 0000000000000000000000000000000000000000..f63005a61f86c034a1df9ee807ca049d
 +
 +static int a733_combo0_suspend(struct device *dev)
 +{
++	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
++		return 0;
++
 +	return -EBUSY;
 +}
 +
@@ -3405,10 +3434,10 @@ index 0000000000000000000000000000000000000000..f63005a61f86c034a1df9ee807ca049d
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c b/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9ce17021b
+index 0000000000000000000000000000000000000000..80a3f9c9c5d4d6700cff5ea78410229a8f54a9a7
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
-@@ -0,0 +1,79 @@
+@@ -0,0 +1,83 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/* Isolated RTC output gate; not a complete RTC or SerDes driver. */
 +#include <linux/clk.h>
@@ -3419,6 +3448,7 @@ index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9
 +#include <linux/platform_device.h>
 +#include <linux/pm.h>
 +#include <linux/spinlock.h>
++#include <linux/suspend.h>
 +
 +static DEFINE_SPINLOCK(a733_serdes_ref_lock);
 +static const struct clk_parent_data a733_serdes_ref_parent = {
@@ -3463,6 +3493,9 @@ index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9
 +
 +static int a733_serdes_ref_suspend(struct device *dev)
 +{
++	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
++		return 0;
++
 +	/* No retention or RTC coexistence contract is established by this lab. */
 +	return -EBUSY;
 +}
@@ -3490,10 +3523,10 @@ index 0000000000000000000000000000000000000000..d0085614f6e6f544ff9df7918c02e0e9
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..7bbc1898b198feefb501d7ee01bf1e1a997f3da7
+index 0000000000000000000000000000000000000000..66593837e180d599e5a32df04a87dd9b705d2a5b
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c
-@@ -0,0 +1,650 @@
+@@ -0,0 +1,654 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Laboratory USB bus prerequisite, not a complete SerDes/PHY driver.
@@ -3518,6 +3551,7 @@ index 0000000000000000000000000000000000000000..7bbc1898b198feefb501d7ee01bf1e1a
 +#include <linux/reset.h>
 +#include <linux/slab.h>
 +#include <linux/string.h>
++#include <linux/suspend.h>
 +#include <linux/usb.h>
 +#include <linux/usb/hcd.h>
 +#include <linux/workqueue.h>
@@ -4126,6 +4160,9 @@ index 0000000000000000000000000000000000000000..7bbc1898b198feefb501d7ee01bf1e1a
 +
 +static int a733_usb_bus_suspend(struct device *dev)
 +{
++	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
++		return 0;
++
 +	/* Retention and shared DP/PCIe state are not validated by this lab driver. */
 +	return -EBUSY;
 +}

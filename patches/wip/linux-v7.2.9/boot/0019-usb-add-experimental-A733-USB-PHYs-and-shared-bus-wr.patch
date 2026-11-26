@@ -1,10 +1,10 @@
-From a7096d2fa900f16103504b8c3b4db88af8c2010d Mon Sep 17 00:00:00 2001
+From b64ea9893b6e83f9d015495001eef3570bb110fd Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 19/25] usb: add experimental A733 USB PHYs and shared-bus
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 19/29] usb: add experimental A733 USB PHYs and shared-bus
  wrapper
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -13,12 +13,12 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/phy/allwinner/Kconfig.a733            |  26 ++
  drivers/phy/allwinner/Makefile                |   2 +
  drivers/phy/allwinner/Makefile.a733           |   3 +
- .../phy-sun60i-a733-combo0-usb3-lab.c         | 304 ++++++++++++++++++
+ .../phy-sun60i-a733-combo0-usb3-lab.c         | 308 ++++++++++++++++++
  .../phy-sun60i-a733-combo0-usb3-profile.h     | 236 ++++++++++++++
- .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 162 ++++++++++
+ .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 162 +++++++++
  drivers/usb/dwc3/core.c                       |  25 ++
  drivers/usb/dwc3/dwc3-of-simple.c             |   1 +
- 9 files changed, 761 insertions(+)
+ 9 files changed, 765 insertions(+)
  create mode 100644 drivers/phy/allwinner/Kconfig.a733
  create mode 100644 drivers/phy/allwinner/Makefile.a733
  create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c
@@ -88,10 +88,10 @@ index 0000000000000000000000000000000000000000..1fe2971210416ba94de9fa0111f1549e
 +obj-$(CONFIG_PHY_SUN60I_A733_COMBO0_USB3_LAB) += phy-sun60i-a733-combo0-usb3-lab.o
 diff --git a/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c b/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..08fb3d5e8d303979605fbfe1d5ba4df8aa9e69ce
+index 0000000000000000000000000000000000000000..303168158576ff5de25037f5d774123b36dedd5c
 --- /dev/null
 +++ b/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c
-@@ -0,0 +1,304 @@
+@@ -0,0 +1,308 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Exclusive, cold-start A733 combo0 USB3 trial. No DP/PCIe coexistence.
@@ -108,6 +108,7 @@ index 0000000000000000000000000000000000000000..08fb3d5e8d303979605fbfe1d5ba4df8
 +#include <linux/platform_device.h>
 +#include <linux/pm.h>
 +#include <linux/slab.h>
++#include <linux/suspend.h>
 +
 +#define A733_PHY_RESET_N		BIT(0)
 +#define A733_PIPE_RESET_N	BIT(4)
@@ -373,6 +374,9 @@ index 0000000000000000000000000000000000000000..08fb3d5e8d303979605fbfe1d5ba4df8
 +
 +static int a733_usb3_suspend(struct device *dev)
 +{
++	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
++		return 0;
++
 +	return -EBUSY;
 +}
 +

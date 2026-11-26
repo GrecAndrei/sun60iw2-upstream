@@ -1,9 +1,9 @@
-From e8f54f25ef7a807a30b062243c377e244ef766d8 Mon Sep 17 00:00:00 2001
+From b8c1508f9a0e6c7f12729ca7845686a426735f4f Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 22 Nov 2026 23:50:08 +0200
-Subject: [PATCH 04/25] pinctrl: sunxi: add A733 controllers and TYPE_4 layout
+Date: Thu, 26 Nov 2026 22:08:09 +0200
+Subject: [PATCH 04/29] pinctrl: sunxi: add A733 controllers and TYPE_4 layout
 
-Reconstructed boot split of integration a476c017e70526441daf34f4446f6803d77286a8.
+Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -12,9 +12,9 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/pinctrl/sunxi/Makefile                |    2 +
  drivers/pinctrl/sunxi/pinctrl-sun60i-a733-r.c |   56 +
  drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c   | 1663 +++++++++++++++++
- drivers/pinctrl/sunxi/pinctrl-sunxi.c         |   73 +-
- drivers/pinctrl/sunxi/pinctrl-sunxi.h         |   19 +
- 6 files changed, 1812 insertions(+), 11 deletions(-)
+ drivers/pinctrl/sunxi/pinctrl-sunxi.c         |   91 +-
+ drivers/pinctrl/sunxi/pinctrl-sunxi.h         |   59 +-
+ 6 files changed, 1846 insertions(+), 35 deletions(-)
  create mode 100644 drivers/pinctrl/sunxi/pinctrl-sun60i-a733-r.c
  create mode 100644 drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
 
@@ -113,7 +113,7 @@ index 0000000000000000000000000000000000000000..ae35894b8b9751aa8580316047d4a8ee
 +builtin_platform_driver(a733_r_pinctrl_driver);
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce13665398
+index 0000000000000000000000000000000000000000..c9b36e744ce1fc562c1eea98806cd2072d138aa6
 --- /dev/null
 +++ b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
 @@ -0,0 +1,1663 @@
@@ -145,7 +145,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "dsi"),
 +		  SUNXI_FUNCTION(0x6, "lcd0"),
 +		  SUNXI_FUNCTION(0x7, "jtag"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 0))	/* PB_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 0))	/* PB_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -154,7 +154,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "spi2"),
 +		  SUNXI_FUNCTION(0x6, "lcd0"),
 +		  SUNXI_FUNCTION(0x7, "jtag"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 1))	/* PB_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 1))	/* PB_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -164,7 +164,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lcd0"),
 +		  SUNXI_FUNCTION(0x7, "jtag"),
 +		  SUNXI_FUNCTION(0x8, "i2c0")		/* twi0_sck */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 2))	/* PB_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 2))	/* PB_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -174,7 +174,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lcd0"),
 +		  SUNXI_FUNCTION(0x7, "jtag"),
 +		  SUNXI_FUNCTION(0x8, "i2c0")		/* twi0_sda */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 3))	/* PB_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 3))	/* PB_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -185,7 +185,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lcd0"),
 +		  SUNXI_FUNCTION(0x7, "trace"),
 +		  SUNXI_FUNCTION(0x8, "i2c1")		/* twi1_sck */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 4))	/* PB_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 4))	/* PB_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -195,7 +195,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lcd0"),
 +		  SUNXI_FUNCTION(0x7, "trace"),
 +		  SUNXI_FUNCTION(0x8, "i2c1")		/* twi1_sda */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 5))	/* PB_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 5))	/* PB_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -205,7 +205,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "pwm0_2"),
 +		  SUNXI_FUNCTION(0x6, "pwm0_8"),
 +		  SUNXI_FUNCTION(0x7, "trace"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 6))	/* PB_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 6))	/* PB_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -216,7 +216,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "owa0"),
 +		  SUNXI_FUNCTION(0x7, "trace"),
 +		  SUNXI_FUNCTION(0x8, "i2c1")		/* twi1_sck */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 7))	/* PB_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 7))	/* PB_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -227,7 +227,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "owa0"),
 +		  SUNXI_FUNCTION(0x7, "trace"),
 +		  SUNXI_FUNCTION(0x8, "i2c1")		/* twi1_sda */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 8))	/* PB_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 8))	/* PB_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -239,7 +239,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "lcd0"),
 +		  SUNXI_FUNCTION(0x8, "i2c8")		/* twi8_sck */,
 +		  SUNXI_FUNCTION(0x9, "i2c0")		/* twi0_sck */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 9))	/* PB_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 9))	/* PB_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(B, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -251,7 +251,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "lcd0"),
 +		  SUNXI_FUNCTION(0x8, "i2c8")		/* twi8_sda */,
 +		  SUNXI_FUNCTION(0x9, "i2c0")		/* twi0_sda */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 10))	/* PB_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 0, 10))	/* PB_EINT10 */,
 +	/* Bank PC */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -259,56 +259,56 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 0))	/* PC_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 0))	/* PC_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 1))	/* PC_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 1))	/* PC_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x5, "spi0"),
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 2))	/* PC_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 2))	/* PC_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x5, "spi0"),
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 3))	/* PC_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 3))	/* PC_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x5, "spi0"),
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 4))	/* PC_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 4))	/* PC_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 5))	/* PC_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 5))	/* PC_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 6))	/* PC_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 6))	/* PC_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x5, "spi0"),
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 7))	/* PC_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 7))	/* PC_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -316,7 +316,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 8))	/* PC_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 8))	/* PC_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -324,7 +324,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 9))	/* PC_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 9))	/* PC_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -332,7 +332,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 10))	/* PC_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 10))	/* PC_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -340,28 +340,28 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 11))	/* PC_EINT11 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 11))	/* PC_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x5, "spi0"),
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 12))	/* PC_EINT12 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 12))	/* PC_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 13))	/* PC_EINT13 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 13))	/* PC_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "nand"),
 +		  SUNXI_FUNCTION(0x3, "mmc2")		/* sdc2 */,
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 14))	/* PC_EINT14 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 14))	/* PC_EINT14 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 15),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -370,7 +370,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
 +		  SUNXI_FUNCTION(0x5, "spi0"),
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 15))	/* PC_EINT15 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 15))	/* PC_EINT15 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(C, 16),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -379,7 +379,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "mmc3")		/* sdc3 */,
 +		  SUNXI_FUNCTION(0x5, "spi0"),
 +		  SUNXI_FUNCTION(0x6, "spi0")		/* spif0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 16))	/* PC_EINT16 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 1, 16))	/* PC_EINT16 */,
 +	/* Bank PD */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -389,7 +389,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 0))	/* PD_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 0))	/* PD_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -398,7 +398,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 1))	/* PD_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 1))	/* PD_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -407,7 +407,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_2"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 2))	/* PD_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 2))	/* PD_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -416,7 +416,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 3))	/* PD_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 3))	/* PD_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -425,7 +425,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_4"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 4))	/* PD_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 4))	/* PD_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -434,7 +434,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_5"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 5))	/* PD_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 5))	/* PD_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -443,7 +443,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_6"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 6))	/* PD_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 6))	/* PD_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -452,7 +452,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_7"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 7))	/* PD_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 7))	/* PD_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -461,7 +461,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_8"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 8))	/* PD_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 8))	/* PD_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -470,7 +470,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "dsi0"),
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x7, "pwm0_9"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 9))	/* PD_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 9))	/* PD_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -480,7 +480,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "spi1"),
 +		  SUNXI_FUNCTION(0x7, "pwm1_0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 10))	/* PD_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 10))	/* PD_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -490,7 +490,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "spi1"),
 +		  SUNXI_FUNCTION(0x7, "pwm1_1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 11))	/* PD_EINT11 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 11))	/* PD_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -500,7 +500,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "spi1"),
 +		  SUNXI_FUNCTION(0x7, "pwm1_2"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 12))	/* PD_EINT12 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 12))	/* PD_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -510,7 +510,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "spi1"),
 +		  SUNXI_FUNCTION(0x7, "pwm1_3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 13))	/* PD_EINT13 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 13))	/* PD_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -520,7 +520,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "spi1"),
 +		  SUNXI_FUNCTION(0x7, "uart3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 14))	/* PD_EINT14 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 14))	/* PD_EINT14 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 15),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -530,7 +530,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "spi1"),
 +		  SUNXI_FUNCTION(0x7, "uart3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 15))	/* PD_EINT15 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 15))	/* PD_EINT15 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 16),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -540,7 +540,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "i2c2")		/* twi2 */,
 +		  SUNXI_FUNCTION(0x7, "uart3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 16))	/* PD_EINT16 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 16))	/* PD_EINT16 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 17),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -550,7 +550,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "i2c2")		/* twi2 */,
 +		  SUNXI_FUNCTION(0x7, "uart3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 17))	/* PD_EINT17 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 17))	/* PD_EINT17 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 18),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -560,7 +560,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "spi1"),
 +		  SUNXI_FUNCTION(0x7, "uart4"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 18))	/* PD_EINT18 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 18))	/* PD_EINT18 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 19),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -570,7 +570,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "eink"),
 +		  SUNXI_FUNCTION(0x6, "pwm1_5"),
 +		  SUNXI_FUNCTION(0x7, "uart4"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 19))	/* PD_EINT19 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 19))	/* PD_EINT19 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 20),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -582,7 +582,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "uart4"),
 +		  SUNXI_FUNCTION(0x8, "i2c3")		/* twi3_sck */,
 +		  SUNXI_FUNCTION(0x9, "pwm0_2"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 20))	/* PD_EINT20 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 20))	/* PD_EINT20 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 21),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -593,7 +593,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "uart4"),
 +		  SUNXI_FUNCTION(0x8, "i2c3")		/* twi3_sda */,
 +		  SUNXI_FUNCTION(0x9, "pwm0_3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 21))	/* PD_EINT21 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 21))	/* PD_EINT21 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 22),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -603,7 +603,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c0")		/* twi0 */,
 +		  SUNXI_FUNCTION(0x8, "i2c2")		/* twi2_sck */,
 +		  SUNXI_FUNCTION(0x9, "pwm1_4"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 22))	/* PD_EINT22 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 22))	/* PD_EINT22 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(D, 23),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -612,7 +612,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c0")		/* twi0 */,
 +		  SUNXI_FUNCTION(0x8, "i2c2")		/* twi2_sda */,
 +		  SUNXI_FUNCTION(0x9, "pwm1_5"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 23))	/* PD_EINT23 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 2, 23))	/* PD_EINT23 */,
 +	/* Bank PE */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -623,7 +623,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_tx */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 0))	/* PE_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 0))	/* PE_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -633,7 +633,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_rx */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 1))	/* PE_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 1))	/* PE_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -643,7 +643,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_rts */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 2))	/* PE_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 2))	/* PE_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -654,7 +654,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_cts */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 3))	/* PE_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 3))	/* PE_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -665,7 +665,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_dcd */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 4))	/* PE_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 4))	/* PE_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -675,7 +675,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_dsr */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 5))	/* PE_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 5))	/* PE_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -686,7 +686,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_dtr */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 6))	/* PE_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 6))	/* PE_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -696,7 +696,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "i2c11")		/* twi11_sck */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 7))	/* PE_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 7))	/* PE_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -706,7 +706,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "i2c11")		/* twi11_sda */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 8))	/* PE_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 8))	/* PE_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -716,7 +716,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart6")		/* uart6_ri */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 9))	/* PE_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 9))	/* PE_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -727,7 +727,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "lpc"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart1")		/* uart6_rts */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 10))	/* PE_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 10))	/* PE_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -738,7 +738,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "pcie"),
 +		  SUNXI_FUNCTION(0x7, "ncsi0"),
 +		  SUNXI_FUNCTION(0x8, "uart1")		/* uart6_cts */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 11))	/* PE_EINT11 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 11))	/* PE_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -747,14 +747,14 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "i2s3_din1"),
 +		  SUNXI_FUNCTION(0x6, "pcie"),
 +		  SUNXI_FUNCTION(0x8, "uart1")		/* uart6_tx */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 12))	/* PE_EINT12 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 12))	/* PE_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x3, "spi3"),
 +		  SUNXI_FUNCTION(0x6, "pcie"),
 +		  SUNXI_FUNCTION(0x8, "uart1")		/* uart6_rx */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 13))	/* PE_EINT13 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 13))	/* PE_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -763,7 +763,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x6, "pcie"),
 +		  SUNXI_FUNCTION(0x7, "ir"),
 +		  SUNXI_FUNCTION(0x8, "i2c9")		/* twi9_sck */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 14))	/* PE_EINT14 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 14))	/* PE_EINT14 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(E, 15),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -771,7 +771,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "pwm1_9"),
 +		  SUNXI_FUNCTION(0x6, "ir"),
 +		  SUNXI_FUNCTION(0x8, "i2c9")		/* twi9_sda */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 15))	/* PE_EINT15 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 3, 15))	/* PE_EINT15 */,
 +	/* Bank PF */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(F, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -781,21 +781,21 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "trace"),
 +		  SUNXI_FUNCTION(0x5, "uart5"),
 +		  SUNXI_FUNCTION(0x6, "i2c2")		/* twi2 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 0))	/* PF_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 0))	/* PF_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(F, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mmc0")		/* sdc0 */,
 +		  SUNXI_FUNCTION(0x3, "jtag"),
 +		  SUNXI_FUNCTION(0x4, "trace"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 1))	/* PF_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 1))	/* PF_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(F, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mmc0")		/* sdc0 */,
 +		  SUNXI_FUNCTION(0x3, "uart0"),
 +		  SUNXI_FUNCTION(0x4, "trace"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 2))	/* PF_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 2))	/* PF_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(F, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -804,14 +804,14 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "trace"),
 +		  SUNXI_FUNCTION(0x5, "uart5"),
 +		  SUNXI_FUNCTION(0x6, "i2c2")		/* twi2 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 3))	/* PF_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 3))	/* PF_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(F, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mmc0")		/* sdc0 */,
 +		  SUNXI_FUNCTION(0x3, "uart0"),
 +		  SUNXI_FUNCTION(0x5, "uart5"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 4))	/* PF_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 4))	/* PF_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(F, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -819,11 +819,11 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "jtag"),
 +		  SUNXI_FUNCTION(0x4, "trace"),
 +		  SUNXI_FUNCTION(0x5, "uart5"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 5))	/* PF_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 5))	/* PF_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(F, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 6))	/* PF_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 4, 6))	/* PF_EINT6 */,
 +	/* Bank PG */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -832,7 +832,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "lcd0"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_1"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 0))	/* PG_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 0))	/* PG_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -840,7 +840,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "lcd0"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_2"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 1))	/* PG_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 1))	/* PG_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -848,7 +848,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "lcd0"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_3"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 2))	/* PG_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 2))	/* PG_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -856,7 +856,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "lcd0"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_4"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 3))	/* PG_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 3))	/* PG_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -864,7 +864,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "lcd0"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_5"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 4))	/* PG_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 4))	/* PG_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -872,7 +872,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "lcd0"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_6"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 5))	/* PG_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 5))	/* PG_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -880,7 +880,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart4"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_7"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 6))	/* PG_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 6))	/* PG_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -888,7 +888,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart4"),
 +		  SUNXI_FUNCTION(0x4, "pwm1_8"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 7))	/* PG_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 7))	/* PG_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -897,7 +897,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart5"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
 +		  SUNXI_FUNCTION(0x6, "i2c0")		/* twi0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 8))	/* PG_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 8))	/* PG_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -906,7 +906,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart5"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
 +		  SUNXI_FUNCTION(0x6, "i2c0")		/* twi0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 9))	/* PG_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 9))	/* PG_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -915,7 +915,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "pwm1_9"),
 +		  SUNXI_FUNCTION(0x5, "lpc"),
 +		  SUNXI_FUNCTION(0x6, "dmic"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 10))	/* PG_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 10))	/* PG_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -925,7 +925,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "sgpio"),
 +		  SUNXI_FUNCTION(0x6, "dmic"),
 +		  SUNXI_FUNCTION(0x7, "hdmi"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 11))	/* PG_EINT11 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 11))	/* PG_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -935,7 +935,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "sgpio"),
 +		  SUNXI_FUNCTION(0x6, "dmic"),
 +		  SUNXI_FUNCTION(0x7, "hdmi"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 12))	/* PG_EINT12 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 12))	/* PG_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -945,7 +945,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "sgpio"),
 +		  SUNXI_FUNCTION(0x6, "dmic"),
 +		  SUNXI_FUNCTION(0x7, "hdmi"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 13))	/* PG_EINT13 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 13))	/* PG_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(G, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -954,7 +954,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "i2c6")		/* twi6 */,
 +		  SUNXI_FUNCTION(0x5, "sgpio"),
 +		  SUNXI_FUNCTION(0x6, "dmic"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 14))	/* PG_EINT14 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 5, 14))	/* PG_EINT14 */,
 +	/* Bank PH */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -965,7 +965,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x6, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x7, "spi1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 0))	/* PH_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 0))	/* PH_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -975,7 +975,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x6, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x7, "spi1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 1))	/* PH_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 1))	/* PH_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -983,7 +983,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "i2s2_mclk"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x7, "spi1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 2))	/* PH_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 2))	/* PH_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -991,7 +991,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "i2s2_bclk"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x7, "spi1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 3))	/* PH_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 3))	/* PH_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1000,7 +1000,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "i2s2_lrck"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x7, "spi1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 4))	/* PH_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 4))	/* PH_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1009,7 +1009,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "i2s2_dout0"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x7, "spi1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 5))	/* PH_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 5))	/* PH_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1018,7 +1018,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "i2s2_din0"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x7, "spi1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 6))	/* PH_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 6))	/* PH_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1026,56 +1026,56 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "spi2"),
 +		  SUNXI_FUNCTION(0x4, "dsi"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 7))	/* PH_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 7))	/* PH_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "dmic"),
 +		  SUNXI_FUNCTION(0x3, "spi2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 8))	/* PH_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 8))	/* PH_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "dmic"),
 +		  SUNXI_FUNCTION(0x3, "spi2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 9))	/* PH_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 9))	/* PH_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "dmic"),
 +		  SUNXI_FUNCTION(0x3, "spi2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 10))	/* PH_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 10))	/* PH_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "dmic"),
 +		  SUNXI_FUNCTION(0x3, "spi2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 11))	/* PH_EINT11 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 11))	/* PH_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "dmic"),
 +		  SUNXI_FUNCTION(0x3, "spi2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 12))	/* PH_EINT12 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 12))	/* PH_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "uart5"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x6, "i2c7")		/* twi7 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 13))	/* PH_EINT13 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 13))	/* PH_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "uart5"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
 +		  SUNXI_FUNCTION(0x6, "i2c7")		/* twi7 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 14))	/* PH_EINT14 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 14))	/* PH_EINT14 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 15),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1083,7 +1083,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "ledc"),
 +		  SUNXI_FUNCTION(0x4, "dsi"),
 +		  SUNXI_FUNCTION(0x5, "rgmii0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 15))	/* PH_EINT15 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 15))	/* PH_EINT15 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 16),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1092,7 +1092,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "ir"),
 +		  SUNXI_FUNCTION(0x6, "i2c5")		/* twi5 */,
 +		  SUNXI_FUNCTION(0x7, "i2c6")		/* twi6 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 16))	/* PH_EINT16 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 16))	/* PH_EINT16 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 17),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1100,21 +1100,21 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "ir"),
 +		  SUNXI_FUNCTION(0x6, "i2c5")		/* twi5 */,
 +		  SUNXI_FUNCTION(0x7, "i2c6")		/* twi6 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 17))	/* PH_EINT17 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 17))	/* PH_EINT17 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 18),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x4, "spi2"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_8"),
 +		  SUNXI_FUNCTION(0x7, "i2c7")		/* twi7 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 18))	/* PH_EINT18 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 18))	/* PH_EINT18 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(H, 19),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x4, "spi2"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_9"),
 +		  SUNXI_FUNCTION(0x7, "i2c7")		/* twi7 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 19))	/* PH_EINT19 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 6, 19))	/* PH_EINT19 */,
 +	/* Bank PI */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -1123,7 +1123,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "pwm0_1"),
 +		  SUNXI_FUNCTION(0x6, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x7, "i2c4")		/* twi4 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 0))	/* PI_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 0))	/* PI_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1131,21 +1131,21 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "pwm0_2"),
 +		  SUNXI_FUNCTION(0x6, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x7, "i2c4")		/* twi4 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 1))	/* PI_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 1))	/* PI_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "uart6"),
 +		  SUNXI_FUNCTION(0x4, "spi4"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_3"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 2))	/* PI_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 2))	/* PI_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "uart6"),
 +		  SUNXI_FUNCTION(0x4, "spi4"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_4"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 3))	/* PI_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 3))	/* PI_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1153,7 +1153,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "spi4"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_5"),
 +		  SUNXI_FUNCTION(0x6, "i2c11")		/* twi11 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 4))	/* PI_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 4))	/* PI_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1161,7 +1161,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "spi4"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_6"),
 +		  SUNXI_FUNCTION(0x6, "i2c11")		/* twi11 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 5))	/* PI_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 5))	/* PI_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1169,7 +1169,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart0"),
 +		  SUNXI_FUNCTION(0x4, "spi4"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_7"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 6))	/* PI_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 6))	/* PI_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1177,7 +1177,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart0"),
 +		  SUNXI_FUNCTION(0x4, "spi4"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_8"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 7))	/* PI_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 7))	/* PI_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1185,7 +1185,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart5"),
 +		  SUNXI_FUNCTION(0x4, "ir"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_9"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 8))	/* PI_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 8))	/* PI_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1193,14 +1193,14 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart5"),
 +		  SUNXI_FUNCTION(0x4, "spi4"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_0"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 9))	/* PI_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 9))	/* PI_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "owa0"),
 +		  SUNXI_FUNCTION(0x4, "pcie"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 10))	/* PI_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 10))	/* PI_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1209,7 +1209,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart3"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_2"),
 +		  SUNXI_FUNCTION(0x6, "i2c5")		/* twi5 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 11))	/* PI_EINT11 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 11))	/* PI_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1218,7 +1218,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart3"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_3"),
 +		  SUNXI_FUNCTION(0x6, "i2c5")		/* twi5 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 12))	/* PI_EINT12 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 12))	/* PI_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1226,7 +1226,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart3"),
 +		  SUNXI_FUNCTION(0x4, "pcie"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_4"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 13))	/* PI_EINT13 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 13))	/* PI_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1234,7 +1234,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "uart3"),
 +		  SUNXI_FUNCTION(0x4, "pcie"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_5"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 14))	/* PI_EINT14 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 14))	/* PI_EINT14 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 15),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1243,7 +1243,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "pwm1_6"),
 +		  SUNXI_FUNCTION(0x6, "i2c8")		/* twi8 */,
 +		  SUNXI_FUNCTION(0x7, "i2c2")		/* twi2 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 15))	/* PI_EINT15 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 15))	/* PI_EINT15 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(I, 16),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1252,7 +1252,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "pwm1_7"),
 +		  SUNXI_FUNCTION(0x6, "i2c8")		/* twi8 */,
 +		  SUNXI_FUNCTION(0x7, "i2c2")		/* twi2 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 16))	/* PI_EINT16 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 7, 16))	/* PI_EINT16 */,
 +	/* Bank PJ */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -1260,112 +1260,112 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 0))	/* PJ_EINT0 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 0))	/* PJ_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 1))	/* PJ_EINT1 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 1))	/* PJ_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 2))	/* PJ_EINT2 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 2))	/* PJ_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 3))	/* PJ_EINT3 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 3))	/* PJ_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 4))	/* PJ_EINT4 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 4))	/* PJ_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 5))	/* PJ_EINT5 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 5))	/* PJ_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 6))	/* PJ_EINT6 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 6))	/* PJ_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 7))	/* PJ_EINT7 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 7))	/* PJ_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 8))	/* PJ_EINT8 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 8))	/* PJ_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds2"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 9))	/* PJ_EINT9 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 9))	/* PJ_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds3"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 10))	/* PJ_EINT10 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 10))	/* PJ_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds3"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 11))	/* PJ_EINT11 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 11))	/* PJ_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds3"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 12))	/* PJ_EINT12 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 12))	/* PJ_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds3"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 13))	/* PJ_EINT13 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 13))	/* PJ_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds3"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 14))	/* PJ_EINT14 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 14))	/* PJ_EINT14 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 15),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "lcd1"),
 +		  SUNXI_FUNCTION(0x3, "lvds3"),
 +		  SUNXI_FUNCTION(0x5, "rgmii1"),
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 15))	/* PJ_EINT15 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 15))	/* PJ_EINT15 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 16),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1374,7 +1374,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart5"),
 +		  SUNXI_FUNCTION(0x5, "i2s4_bclk")		/* i2s4_bclk<mux_edp> */,
 +		  SUNXI_FUNCTION(0x7, "i2c7")		/* twi7 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 16))	/* PJ_EINT16 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 16))	/* PJ_EINT16 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 17),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1384,7 +1384,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "i2s4_mclk")		/* i2s4_mclk<mux_edp> */,
 +		  SUNXI_FUNCTION(0x7, "i2c7")		/* twi7 */,
 +		  SUNXI_FUNCTION(0x8, "spi3")		/* spi3_sc1 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 17))	/* PJ_EINT17 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 17))	/* PJ_EINT17 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 18),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1394,7 +1394,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "i2s4_lrck")		/* i2s4_lrck<mux_edp> */,
 +		  SUNXI_FUNCTION(0x6, "pwm0_0"),
 +		  SUNXI_FUNCTION(0x8, "i2c4")		/* twi4_sck */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 18))	/* PJ_EINT18 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 18))	/* PJ_EINT18 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 19),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1404,7 +1404,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "i2s4_din0")		/* i2s4_din0<mux_edp> */,
 +		  SUNXI_FUNCTION(0x6, "i2s4_dout1")		/* i2s4_dout1<mux_edp> */,
 +		  SUNXI_FUNCTION(0x8, "i2c4")		/* twi4_sda */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 19))	/* PJ_EINT19 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 19))	/* PJ_EINT19 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 20),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1415,7 +1415,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c12")		/* twi12 */,
 +		  SUNXI_FUNCTION(0x8, "i2c10")		/* twi10_sda */,
 +		  SUNXI_FUNCTION(0x9, "lcd0")		/* lcd0_d0 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 20))	/* PJ_EINT20 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 20))	/* PJ_EINT20 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 21),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1426,7 +1426,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c12")		/* twi12 */,
 +		  SUNXI_FUNCTION(0x8, "i2c10")		/* twi10_sck */,
 +		  SUNXI_FUNCTION(0x9, "lcd0")		/* lcd0_d1 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 21))	/* PJ_EINT21 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 21))	/* PJ_EINT21 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 22),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1438,7 +1438,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x8, "i2c11")		/* twi11_sck */,
 +		  SUNXI_FUNCTION(0x9, "lcd0")		/* lcd0_d8 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 22))	/* PJ_EINT22 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 22))	/* PJ_EINT22 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 23),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1450,7 +1450,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x8, "i2c11")		/* twi11_sda */,
 +		  SUNXI_FUNCTION(0x9, "lcd0")		/* lcd0_d9 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 23))	/* PJ_EINT23 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 23))	/* PJ_EINT23 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 24),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1459,7 +1459,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart4"),
 +		  SUNXI_FUNCTION(0x7, "i2c4")		/* twi4 */,
 +		  SUNXI_FUNCTION(0x8, "spi3")		/* spi3_clk */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 24))	/* PJ_EINT24 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 24))	/* PJ_EINT24 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 25),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1468,7 +1468,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart4"),
 +		  SUNXI_FUNCTION(0x7, "i2c4")		/* twi4 */,
 +		  SUNXI_FUNCTION(0x8, "spi3")		/* spi3_mosi */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 25))	/* PJ_EINT25 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 25))	/* PJ_EINT25 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 26),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1479,7 +1479,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c5")		/* twi5 */,
 +		  SUNXI_FUNCTION(0x8, "spi3")		/* spi3_miso */,
 +		  SUNXI_FUNCTION(0x9, "lcd0")		/* lcd0_d16 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 26))	/* PJ_EINT26 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 26))	/* PJ_EINT26 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(J, 27),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1491,7 +1491,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x7, "i2c5")		/* twi5 */,
 +		  SUNXI_FUNCTION(0x8, "spi3")		/* spi3_cs0 */,
 +		  SUNXI_FUNCTION(0x9, "lcd0")		/* lcd0_d17 */,
-+		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 27))	/* PJ_EINT27 */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 8, 27))	/* PJ_EINT27 */,
 +	/* Bank PK */
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 0),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
@@ -1502,8 +1502,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "hdmi"),
 +		  SUNXI_FUNCTION(0x6, "i2c1")		/* twi1 */,
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sload */
-+		),
++		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sload */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 0))	/* PK_EINT0 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 1),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1513,8 +1513,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "hdmi"),
 +		  SUNXI_FUNCTION(0x6, "i2c1")		/* twi1 */,
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sclk */
-+		),
++		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sclk */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 1))	/* PK_EINT1 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 2),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1524,8 +1524,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "hdmi"),
 +		  SUNXI_FUNCTION(0x6, "i2c5")		/* twi5 */,
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sdatain */
-+		),
++		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sdatain */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 2))	/* PK_EINT2 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 3),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1535,8 +1535,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "i2s4_dout1"),
 +		  SUNXI_FUNCTION(0x6, "i2c5")		/* twi5 */,
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sdataout */
-+		),
++		  SUNXI_FUNCTION(0x8, "sgpio")		/* sgpio_sdataout */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 3))	/* PK_EINT3 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 4),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1546,8 +1546,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "i2s4_din1"),
 +		  SUNXI_FUNCTION(0x6, "spi3"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_ms */
-+		),
++		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_ms */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 4))	/* PK_EINT4 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 5),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1557,8 +1557,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "pwm1_9"),
 +		  SUNXI_FUNCTION(0x6, "spi3"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_ck */
-+		),
++		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_ck */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 5))	/* PK_EINT5 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 6),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1568,8 +1568,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "uart2"),
 +		  SUNXI_FUNCTION(0x6, "spi3"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_do */
-+		),
++		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_do */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 6))	/* PK_EINT6 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 7),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1579,8 +1579,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "uart2"),
 +		  SUNXI_FUNCTION(0x6, "spi3"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_di */
-+		),
++		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_di */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 7))	/* PK_EINT7 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 8),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1590,8 +1590,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x5, "uart2"),
 +		  SUNXI_FUNCTION(0x6, "spi3"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_ntrst */
-+		),
++		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_ntrst */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 8))	/* PK_EINT8 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 9),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1600,55 +1600,55 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart4"),
 +		  SUNXI_FUNCTION(0x5, "uart2"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_srst */
-+		),
++		  SUNXI_FUNCTION(0x8, "jtag")		/* jtag_mas_srst */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 9))	/* PK_EINT9 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 10),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mcsib"),
 +		  SUNXI_FUNCTION(0x3, "uart6"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_3"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 10))	/* PK_EINT10 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 11),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mcsib"),
 +		  SUNXI_FUNCTION(0x3, "uart6"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_4"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 11))	/* PK_EINT11 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 12),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mcsib"),
 +		  SUNXI_FUNCTION(0x3, "uart6"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_5"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 12))	/* PK_EINT12 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 13),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mcsib"),
 +		  SUNXI_FUNCTION(0x3, "uart6"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_6"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 13))	/* PK_EINT13 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 14),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mcsib"),
 +		  SUNXI_FUNCTION(0x3, "pcie"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_7"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 14))	/* PK_EINT14 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 15),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
 +		  SUNXI_FUNCTION(0x2, "mcsib"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_8"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 15))	/* PK_EINT15 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 16),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1656,8 +1656,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x4, "uart2"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_9"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 16))	/* PK_EINT16 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 17),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1665,8 +1665,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "i2c3")		/* twi3 */,
 +		  SUNXI_FUNCTION(0x4, "uart2"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_0"),
-+		  SUNXI_FUNCTION(0x7, "ncsi1")
-+		),
++		  SUNXI_FUNCTION(0x7, "ncsi1"),
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 17))	/* PK_EINT17 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 18),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1675,8 +1675,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart2"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_1"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "i2c9")		/* twi9_sck */
-+		),
++		  SUNXI_FUNCTION(0x8, "i2c9")		/* twi9_sck */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 18))	/* PK_EINT18 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 19),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1685,8 +1685,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart2"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_2"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "i2c9")		/* twi9_sda */
-+		),
++		  SUNXI_FUNCTION(0x8, "i2c9")		/* twi9_sda */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 19))	/* PK_EINT19 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 20),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1695,8 +1695,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart3"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_1"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_rts */
-+		),
++		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_rts */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 20))	/* PK_EINT20 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 21),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1705,8 +1705,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart3"),
 +		  SUNXI_FUNCTION(0x5, "pwm0_2"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_cts */
-+		),
++		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_cts */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 21))	/* PK_EINT21 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 22),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1715,8 +1715,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart3"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_6"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_tx */
-+		),
++		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_tx */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 22))	/* PK_EINT22 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 23),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1725,8 +1725,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x4, "uart3"),
 +		  SUNXI_FUNCTION(0x5, "pwm1_7"),
 +		  SUNXI_FUNCTION(0x7, "ncsi1"),
-+		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_rx */
-+		),
++		  SUNXI_FUNCTION(0x8, "uart1")		/* uart1_rx */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 23))	/* PK_EINT23 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 24),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1734,8 +1734,8 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "mcsi0"),
 +		  SUNXI_FUNCTION(0x4, "pwm0_6"),
 +		  SUNXI_FUNCTION(0x5, "i2c12")		/* twi12 */,
-+		  SUNXI_FUNCTION(0x8, "i2c10")		/* twi10_sda */
-+		),
++		  SUNXI_FUNCTION(0x8, "i2c10")		/* twi10_sda */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 24))	/* PK_EINT24 */,
 +	SUNXI_PIN(SUNXI_PINCTRL_PIN(K, 25),
 +		  SUNXI_FUNCTION(0x0, "gpio_in"),
 +		  SUNXI_FUNCTION(0x1, "gpio_out"),
@@ -1743,11 +1743,11 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +		  SUNXI_FUNCTION(0x3, "mcsi1"),
 +		  SUNXI_FUNCTION(0x4, "pwm0_7"),
 +		  SUNXI_FUNCTION(0x5, "i2c12")		/* twi12 */,
-+		  SUNXI_FUNCTION(0x8, "i2c10")		/* twi10_sck */
-+		),
++		  SUNXI_FUNCTION(0x8, "i2c10")		/* twi10_sck */,
++		  SUNXI_FUNCTION_IRQ_BANK(0xe, 9, 25))	/* PK_EINT25 */,
 +};
 +
-+static const unsigned int a733_irq_bank_map[] = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
++static const unsigned int a733_irq_bank_map[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 +
 +static struct sunxi_pinctrl_desc a733_pinctrl_data = {
 +	.pins = sun60i_a733_pins,
@@ -1781,7 +1781,7 @@ index 0000000000000000000000000000000000000000..48ac29b176889bd56b8422af498ae2ce
 +builtin_platform_driver(a733_pinctrl_driver);
 +
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.c b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
-index 31cd142ce0f798e70f5af09ee283c49fb083eba9..fb142bc9d0f0030ebfcec421ec687959007da71d 100644
+index 31cd142ce0f798e70f5af09ee283c49fb083eba9..4d64f7735ebf6d7459e40b9b842708f33bb9c95e 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 @@ -62,12 +62,15 @@ static struct irq_chip sunxi_pinctrl_level_irq_chip;
@@ -1892,6 +1892,69 @@ index 31cd142ce0f798e70f5af09ee283c49fb083eba9..fb142bc9d0f0030ebfcec421ec687959
  	regulator_disable(s_reg->regulator);
  	regulator_put(s_reg->regulator);
  	s_reg->regulator = NULL;
+@@ -1136,7 +1169,7 @@ static int sunxi_pinctrl_irq_request_resources(struct irq_data *d)
+ 	muxval = (readl(pctl->membase + reg) & mask) >> shift;
+ 
+ 	/* Change muxing to GPIO INPUT mode if at reset value */
+-	if (pctl->flags & SUNXI_PINCTRL_NEW_REG_LAYOUT)
++	if (pctl->flags & (SUNXI_PINCTRL_NEW_REG_LAYOUT | SUNXI_PINCTRL_SUN60_LAYOUT))
+ 		disabled_mux = SUN4I_FUNC_DISABLED_NEW;
+ 	else
+ 		disabled_mux = SUN4I_FUNC_DISABLED_OLD;
+@@ -1169,7 +1202,7 @@ static void sunxi_pinctrl_irq_release_resources(struct irq_data *d)
+ static int sunxi_pinctrl_irq_set_type(struct irq_data *d, unsigned int type)
+ {
+ 	struct sunxi_pinctrl *pctl = irq_data_get_irq_chip_data(d);
+-	u32 reg = sunxi_irq_cfg_reg(pctl->desc, d->hwirq);
++	u32 reg = sunxi_irq_cfg_reg(pctl, d->hwirq);
+ 	u8 index = sunxi_irq_cfg_offset(d->hwirq);
+ 	unsigned long flags;
+ 	u32 regval;
+@@ -1216,7 +1249,7 @@ static int sunxi_pinctrl_irq_set_type(struct irq_data *d, unsigned int type)
+ static void sunxi_pinctrl_irq_ack(struct irq_data *d)
+ {
+ 	struct sunxi_pinctrl *pctl = irq_data_get_irq_chip_data(d);
+-	u32 status_reg = sunxi_irq_status_reg(pctl->desc, d->hwirq);
++	u32 status_reg = sunxi_irq_status_reg(pctl, d->hwirq);
+ 	u8 status_idx = sunxi_irq_status_offset(d->hwirq);
+ 
+ 	/* Clear the IRQ */
+@@ -1226,7 +1259,7 @@ static void sunxi_pinctrl_irq_ack(struct irq_data *d)
+ static void sunxi_pinctrl_irq_mask(struct irq_data *d)
+ {
+ 	struct sunxi_pinctrl *pctl = irq_data_get_irq_chip_data(d);
+-	u32 reg = sunxi_irq_ctrl_reg(pctl->desc, d->hwirq);
++	u32 reg = sunxi_irq_ctrl_reg(pctl, d->hwirq);
+ 	u8 idx = sunxi_irq_ctrl_offset(d->hwirq);
+ 	unsigned long flags;
+ 	u32 val;
+@@ -1243,7 +1276,7 @@ static void sunxi_pinctrl_irq_mask(struct irq_data *d)
+ static void sunxi_pinctrl_irq_unmask(struct irq_data *d)
+ {
+ 	struct sunxi_pinctrl *pctl = irq_data_get_irq_chip_data(d);
+-	u32 reg = sunxi_irq_ctrl_reg(pctl->desc, d->hwirq);
++	u32 reg = sunxi_irq_ctrl_reg(pctl, d->hwirq);
+ 	u8 idx = sunxi_irq_ctrl_offset(d->hwirq);
+ 	unsigned long flags;
+ 	u32 val;
+@@ -1347,7 +1380,7 @@ static void sunxi_pinctrl_irq_handler(struct irq_desc *desc)
+ 
+ 	chained_irq_enter(chip, desc);
+ 
+-	reg = sunxi_irq_status_reg_from_bank(pctl->desc, bank);
++	reg = sunxi_irq_status_reg_from_bank(pctl, bank);
+ 	val = readl(pctl->membase + reg);
+ 
+ 	if (val) {
+@@ -1586,7 +1619,7 @@ static int sunxi_pinctrl_setup_debounce(struct sunxi_pinctrl *pctl,
+ 
+ 		writel(src | div << 4,
+ 		       pctl->membase +
+-		       sunxi_irq_debounce_reg_from_bank(pctl->desc, i));
++		       sunxi_irq_debounce_reg_from_bank(pctl, i));
+ 	}
+ 
+ 	return 0;
 @@ -1618,19 +1651,37 @@ int sunxi_pinctrl_init_with_flags(struct platform_device *pdev,
  	pctl->dev = &pdev->dev;
  	pctl->desc = desc;
@@ -1935,11 +1998,24 @@ index 31cd142ce0f798e70f5af09ee283c49fb083eba9..fb142bc9d0f0030ebfcec421ec687959
  
  	pctl->irq_array = devm_kcalloc(&pdev->dev,
  				       IRQ_PER_BANK * pctl->desc->irq_banks,
+@@ -1797,10 +1848,10 @@ int sunxi_pinctrl_init_with_flags(struct platform_device *pdev,
+ 	for (i = 0; i < pctl->desc->irq_banks; i++) {
+ 		/* Mask and clear all IRQs before registering a handler */
+ 		writel(0, pctl->membase +
+-			  sunxi_irq_ctrl_reg_from_bank(pctl->desc, i));
++			  sunxi_irq_ctrl_reg_from_bank(pctl, i));
+ 		writel(0xffffffff,
+ 		       pctl->membase +
+-		       sunxi_irq_status_reg_from_bank(pctl->desc, i));
++		       sunxi_irq_status_reg_from_bank(pctl, i));
+ 
+ 		irq_set_chained_handler_and_data(pctl->irq[i],
+ 						 sunxi_pinctrl_irq_handler,
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.h b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
-index 8bd00c6ff62802b61db8b601bfde5455af8f9814..1e197a6a8c0e06e2f9f5960b357e0d59c71cb25e 100644
+index 8bd00c6ff62802b61db8b601bfde5455af8f9814..ed2d0f8e07ed2290ee75da2d12802ce256199305 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.h
 +++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
-@@ -53,6 +53,19 @@
+@@ -53,6 +53,20 @@
  #define D1_DLEVEL_FIELD_WIDTH	4
  #define D1_PULL_REGS_OFFSET	0x24
  
@@ -1955,11 +2031,12 @@ index 8bd00c6ff62802b61db8b601bfde5455af8f9814..1e197a6a8c0e06e2f9f5960b357e0d59
 +#define SUN60_DLEVEL_FIELD_WIDTH	4
 +#define SUN60_POW_MOD_SEL_REG		0x40
 +#define SUN60_POW_MOD_CTL_OFS		0x08
++#define SUN60_IRQ_CFG_REG		0xc0
 +
  #define PINS_PER_BANK		32
  
  #define IRQ_PER_BANK		32
-@@ -94,6 +107,8 @@
+@@ -94,6 +108,8 @@
  #define SUNXI_PINCTRL_NEW_REG_LAYOUT	BIT(8)
  #define SUNXI_PINCTRL_PORTF_SWITCH	BIT(9)
  #define SUNXI_PINCTRL_ELEVEN_BANKS	BIT(10)
@@ -1968,7 +2045,7 @@ index 8bd00c6ff62802b61db8b601bfde5455af8f9814..1e197a6a8c0e06e2f9f5960b357e0d59
  
  #define PIO_POW_MOD_SEL_REG		0x340
  #define PIO_11B_POW_MOD_SEL_REG		0x380
-@@ -161,6 +176,7 @@ struct sunxi_pinctrl_group {
+@@ -161,6 +177,7 @@ struct sunxi_pinctrl_group {
  
  struct sunxi_pinctrl_regulator {
  	struct regulator	*regulator;
@@ -1976,7 +2053,7 @@ index 8bd00c6ff62802b61db8b601bfde5455af8f9814..1e197a6a8c0e06e2f9f5960b357e0d59
  	refcount_t		refcount;
  };
  
-@@ -187,9 +203,12 @@ struct sunxi_pinctrl {
+@@ -187,9 +204,12 @@ struct sunxi_pinctrl {
  	struct pinctrl_dev		*pctl_dev;
  	unsigned long			flags;
  	u32				bank_mem_size;
@@ -1989,3 +2066,85 @@ index 8bd00c6ff62802b61db8b601bfde5455af8f9814..1e197a6a8c0e06e2f9f5960b357e0d59
  };
  
  #define SUNXI_PIN(_pin, ...)					\
+@@ -243,14 +263,25 @@ static inline u32 sunxi_irq_hw_bank_num(const struct sunxi_pinctrl_desc *desc, u
+ 		return desc->irq_bank_map[bank];
+ }
+ 
+-static inline u32 sunxi_irq_cfg_reg(const struct sunxi_pinctrl_desc *desc,
++static inline u32 sunxi_irq_bank_reg(const struct sunxi_pinctrl *pctl, u8 bank,
++				     u32 reg)
++{
++	u32 hw_bank = sunxi_irq_hw_bank_num(pctl->desc, bank);
++
++	if (pctl->flags & SUNXI_PINCTRL_SUN60_LAYOUT)
++		return SUN60_IRQ_CFG_REG + hw_bank * SUN60_BANK_MEM_SIZE +
++		       (reg - IRQ_CFG_REG);
++
++	return reg + hw_bank * IRQ_MEM_SIZE;
++}
++
++static inline u32 sunxi_irq_cfg_reg(const struct sunxi_pinctrl *pctl,
+ 				    u16 irq)
+ {
+ 	u8 bank = irq / IRQ_PER_BANK;
+ 	u8 reg = (irq % IRQ_PER_BANK) / IRQ_CFG_IRQ_PER_REG * 0x04;
+ 
+-	return IRQ_CFG_REG +
+-	       sunxi_irq_hw_bank_num(desc, bank) * IRQ_MEM_SIZE + reg;
++	return sunxi_irq_bank_reg(pctl, bank, IRQ_CFG_REG) + reg;
+ }
+ 
+ static inline u32 sunxi_irq_cfg_offset(u16 irq)
+@@ -259,17 +290,17 @@ static inline u32 sunxi_irq_cfg_offset(u16 irq)
+ 	return irq_num * IRQ_CFG_IRQ_BITS;
+ }
+ 
+-static inline u32 sunxi_irq_ctrl_reg_from_bank(const struct sunxi_pinctrl_desc *desc, u8 bank)
++static inline u32 sunxi_irq_ctrl_reg_from_bank(const struct sunxi_pinctrl *pctl, u8 bank)
+ {
+-	return IRQ_CTRL_REG + sunxi_irq_hw_bank_num(desc, bank) * IRQ_MEM_SIZE;
++	return sunxi_irq_bank_reg(pctl, bank, IRQ_CTRL_REG);
+ }
+ 
+-static inline u32 sunxi_irq_ctrl_reg(const struct sunxi_pinctrl_desc *desc,
++static inline u32 sunxi_irq_ctrl_reg(const struct sunxi_pinctrl *pctl,
+ 				     u16 irq)
+ {
+ 	u8 bank = irq / IRQ_PER_BANK;
+ 
+-	return sunxi_irq_ctrl_reg_from_bank(desc, bank);
++	return sunxi_irq_ctrl_reg_from_bank(pctl, bank);
+ }
+ 
+ static inline u32 sunxi_irq_ctrl_offset(u16 irq)
+@@ -278,24 +309,22 @@ static inline u32 sunxi_irq_ctrl_offset(u16 irq)
+ 	return irq_num * IRQ_CTRL_IRQ_BITS;
+ }
+ 
+-static inline u32 sunxi_irq_debounce_reg_from_bank(const struct sunxi_pinctrl_desc *desc, u8 bank)
++static inline u32 sunxi_irq_debounce_reg_from_bank(const struct sunxi_pinctrl *pctl, u8 bank)
+ {
+-	return IRQ_DEBOUNCE_REG +
+-	       sunxi_irq_hw_bank_num(desc, bank) * IRQ_MEM_SIZE;
++	return sunxi_irq_bank_reg(pctl, bank, IRQ_DEBOUNCE_REG);
+ }
+ 
+-static inline u32 sunxi_irq_status_reg_from_bank(const struct sunxi_pinctrl_desc *desc, u8 bank)
++static inline u32 sunxi_irq_status_reg_from_bank(const struct sunxi_pinctrl *pctl, u8 bank)
+ {
+-	return IRQ_STATUS_REG +
+-	       sunxi_irq_hw_bank_num(desc, bank) * IRQ_MEM_SIZE;
++	return sunxi_irq_bank_reg(pctl, bank, IRQ_STATUS_REG);
+ }
+ 
+-static inline u32 sunxi_irq_status_reg(const struct sunxi_pinctrl_desc *desc,
++static inline u32 sunxi_irq_status_reg(const struct sunxi_pinctrl *pctl,
+ 				       u16 irq)
+ {
+ 	u8 bank = irq / IRQ_PER_BANK;
+ 
+-	return sunxi_irq_status_reg_from_bank(desc, bank);
++	return sunxi_irq_status_reg_from_bank(pctl, bank);
+ }
+ 
+ static inline u32 sunxi_irq_status_offset(u16 irq)

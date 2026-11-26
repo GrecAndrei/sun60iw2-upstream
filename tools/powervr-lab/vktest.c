@@ -31,6 +31,15 @@ int main(int argc, char **argv)
 	if (hw && board_gate())
 		return 1;
 
+	/*
+	 * BXM .183 is experimental silicon: Mesa's powervr driver is not a
+	 * conformant Vulkan implementation for it and refuses to enumerate
+	 * the device unless this opt-in is present. Set it here so the lab
+	 * probe is self-contained; it must be in place before the ICD is
+	 * first exercised.
+	 */
+	setenv("PVR_I_WANT_A_BROKEN_VULKAN_DRIVER", "1", 0);
+
 	const char *spv = argv[2];
 	VkInstance inst;
 	VkApplicationInfo app = {

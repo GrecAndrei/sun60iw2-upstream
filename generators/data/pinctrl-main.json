@@ -14,7 +14,6 @@
     "PK": 26
   },
   "irq_bank_map": [
-    0,
     1,
     2,
     3,
@@ -23,7 +22,8 @@
     6,
     7,
     8,
-    9
+    9,
+    10
   ],
   "irq_bank_muxes": [
     0,
@@ -36,7 +36,7 @@
     14,
     14,
     14,
-    0
+    14
   ],
   "io_bias_cfg_variant": "pio_pow_mode_ctl",
   "flags": [

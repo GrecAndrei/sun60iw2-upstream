@@ -115,7 +115,7 @@ fi
 "$SCRIPT_DIR/check-a733-build.py" "$KERNEL_DIR" >/dev/null
 
 IMAGE=$KERNEL_DIR/arch/arm64/boot/Image
-DTB=$KERNEL_DIR/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb
+DTB=${A733_DTB:-$KERNEL_DIR/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb}
 CORE=$KERNEL_DIR/drivers/net/wireless/aicsemi/aic8800/aic8800_core.ko
 SDIO=$KERNEL_DIR/drivers/net/wireless/aicsemi/aic8800/aic8800_sdio.ko
 CLOCK_HELPER=$PROJECT_DIR/scripts/a733-sdio-clock.sh
@@ -266,7 +266,7 @@ if [[ -n $ROLLBACK_MODULE_DIR ]]; then
 fi
 
 echo "Checksums match; staging one-shot boot trial"
-"${SSH[@]}" "$TARGET" sh -s -- "$REMOTE_STAGE" "$REL" "$REBOOT" "$SELF_TEST" <<'REMOTE'
+"${SSH[@]}" "$TARGET" sh -s -- "$REMOTE_STAGE" "$REL" "$REBOOT" "$SELF_TEST" "$(basename "$DTB")" <<'REMOTE'
 set -eu
 
 stage=$1
@@ -274,6 +274,7 @@ release=$2
 reboot_after=$3
 self_test=$4
 dtb=sun60i-a733-orangepi-4-pro.dtb
+trial_dtb_src=${5:-$dtb}
 ota=/boot/a733-ota
 marker_device=/dev/mmcblk0
 marker_partition=/sys/class/block/mmcblk0/mmcblk0p1/start
@@ -405,7 +406,7 @@ if [ "$self_test" = 1 ]; then
 	install_atomic "/boot/dtb/allwinner/$dtb" "$ota/trial/$dtb"
 else
 	install_atomic "$stage/Image" "$ota/trial/Image"
-	install_atomic "$stage/$dtb" "$ota/trial/$dtb"
+	install_atomic "$stage/$trial_dtb_src" "$ota/trial/$dtb"
 fi
 
 for module in aic8800_core.ko aic8800_sdio.ko; do

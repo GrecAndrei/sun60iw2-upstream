@@ -1615,6 +1615,7 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
             #include <linux/mmc/sdio.h>
             #include <linux/mmc/sdio_func.h>
             #include <linux/netdevice.h>
+            #include <linux/pm.h>
             #include <linux/skbuff.h>
             #include <linux/slab.h>
             #include <linux/seq_file.h>
@@ -2538,11 +2539,75 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
             };
             MODULE_DEVICE_TABLE(sdio, aic8800_runtime_sdio_ids);
 
+            static int aic8800_sdio_suspend(struct device *dev)
+            {
+            \tstruct sdio_func *func = dev_to_sdio_func(dev);
+            \tstruct aic8800_sdio *sdio = sdio_get_drvdata(func);
+            \tmmc_pm_flag_t pm_caps = sdio_get_host_pm_caps(func);
+            \tint ret;
+
+            \tif (pm_caps & MMC_PM_KEEP_POWER) {
+            \t\tret = sdio_set_host_pm_flags(func, MMC_PM_KEEP_POWER);
+            \t\tif (ret)
+            \t\t\treturn ret;
+            \t}
+
+            \tif (!sdio || func->device == __DEVICE__)
+            \t\treturn 0;
+
+            \tsdio->rx_stopping = true;
+            \tsdio->tx_stopping = true;
+            \tcancel_delayed_work_sync(&sdio->tx_watchdog_work);
+            \tcancel_work_sync(&sdio->rx_work);
+            \tcancel_work_sync(&sdio->rx_submit_work);
+            \tcancel_work_sync(&sdio->tx_work);
+
+            \tsdio_claim_host(func);
+            \tsdio_release_irq(func);
+            \tsdio_release_host(func);
+
+            \treturn 0;
+            }
+
+            static int aic8800_sdio_resume(struct device *dev)
+            {
+            \tstruct sdio_func *func = dev_to_sdio_func(dev);
+            \tstruct aic8800_sdio *sdio = sdio_get_drvdata(func);
+            \tint ret;
+
+            \tif (!sdio || func->device == __DEVICE__)
+            \t\treturn 0;
+
+            \tsdio_claim_host(func);
+            \tret = sdio_claim_irq(func, aic8800_sdio_irq_handler);
+            \tif (!ret)
+            \t\tsdio_f0_writeb(func, 0x07, SDIO_CCCR_IENx, &ret);
+            \tsdio_release_host(func);
+            \tif (ret)
+            \t\tdev_warn(dev, "resume SDIO IRQ restore failed: %d\\n", ret);
+
+            \tsdio->rx_stopping = false;
+            \tsdio->tx_stopping = false;
+            \tschedule_work(&sdio->rx_work);
+            \tschedule_work(&sdio->tx_work);
+            \tschedule_delayed_work(&sdio->tx_watchdog_work,
+            \t\t\t      msecs_to_jiffies(500));
+
+            \treturn 0;
+            }
+
+            static DEFINE_SIMPLE_DEV_PM_OPS(aic8800_sdio_pm_ops,
+            \t\t\t\taic8800_sdio_suspend,
+            \t\t\t\taic8800_sdio_resume);
+
             static struct sdio_driver aic8800_boot_sdio_driver = {
             \t.name = "aic8800_boot_sdio",
             \t.id_table = aic8800_boot_sdio_ids,
             \t.probe = aic8800_sdio_probe,
             \t.remove = aic8800_sdio_remove,
+            \t.drv = {
+            \t\t.pm = pm_sleep_ptr(&aic8800_sdio_pm_ops),
+            \t},
             };
 
             static struct sdio_driver aic8800_runtime_sdio_driver = {
@@ -2550,6 +2615,9 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
             \t.id_table = aic8800_runtime_sdio_ids,
             \t.probe = aic8800_sdio_probe,
             \t.remove = aic8800_sdio_remove,
+            \t.drv = {
+            \t\t.pm = pm_sleep_ptr(&aic8800_sdio_pm_ops),
+            \t},
             };
 
             static int __init aic8800_sdio_init(void)

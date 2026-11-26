@@ -18,6 +18,7 @@
 #include <linux/mmc/sdio.h>
 #include <linux/mmc/sdio_func.h>
 #include <linux/netdevice.h>
+#include <linux/pm.h>
 #include <linux/skbuff.h>
 #include <linux/slab.h>
 #include <linux/seq_file.h>
@@ -941,11 +942,75 @@ static const struct sdio_device_id aic8800_runtime_sdio_ids[] = {
 };
 MODULE_DEVICE_TABLE(sdio, aic8800_runtime_sdio_ids);
 
+static int aic8800_sdio_suspend(struct device *dev)
+{
+	struct sdio_func *func = dev_to_sdio_func(dev);
+	struct aic8800_sdio *sdio = sdio_get_drvdata(func);
+	mmc_pm_flag_t pm_caps = sdio_get_host_pm_caps(func);
+	int ret;
+
+	if (pm_caps & MMC_PM_KEEP_POWER) {
+		ret = sdio_set_host_pm_flags(func, MMC_PM_KEEP_POWER);
+		if (ret)
+			return ret;
+	}
+
+	if (!sdio || func->device == 0x0182)
+		return 0;
+
+	sdio->rx_stopping = true;
+	sdio->tx_stopping = true;
+	cancel_delayed_work_sync(&sdio->tx_watchdog_work);
+	cancel_work_sync(&sdio->rx_work);
+	cancel_work_sync(&sdio->rx_submit_work);
+	cancel_work_sync(&sdio->tx_work);
+
+	sdio_claim_host(func);
+	sdio_release_irq(func);
+	sdio_release_host(func);
+
+	return 0;
+}
+
+static int aic8800_sdio_resume(struct device *dev)
+{
+	struct sdio_func *func = dev_to_sdio_func(dev);
+	struct aic8800_sdio *sdio = sdio_get_drvdata(func);
+	int ret;
+
+	if (!sdio || func->device == 0x0182)
+		return 0;
+
+	sdio_claim_host(func);
+	ret = sdio_claim_irq(func, aic8800_sdio_irq_handler);
+	if (!ret)
+		sdio_f0_writeb(func, 0x07, SDIO_CCCR_IENx, &ret);
+	sdio_release_host(func);
+	if (ret)
+		dev_warn(dev, "resume SDIO IRQ restore failed: %d\n", ret);
+
+	sdio->rx_stopping = false;
+	sdio->tx_stopping = false;
+	schedule_work(&sdio->rx_work);
+	schedule_work(&sdio->tx_work);
+	schedule_delayed_work(&sdio->tx_watchdog_work,
+			      msecs_to_jiffies(500));
+
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(aic8800_sdio_pm_ops,
+				aic8800_sdio_suspend,
+				aic8800_sdio_resume);
+
 static struct sdio_driver aic8800_boot_sdio_driver = {
 	.name = "aic8800_boot_sdio",
 	.id_table = aic8800_boot_sdio_ids,
 	.probe = aic8800_sdio_probe,
 	.remove = aic8800_sdio_remove,
+	.drv = {
+		.pm = pm_sleep_ptr(&aic8800_sdio_pm_ops),
+	},
 };
 
 static struct sdio_driver aic8800_runtime_sdio_driver = {
@@ -953,6 +1018,9 @@ static struct sdio_driver aic8800_runtime_sdio_driver = {
 	.id_table = aic8800_runtime_sdio_ids,
 	.probe = aic8800_sdio_probe,
 	.remove = aic8800_sdio_remove,
+	.drv = {
+		.pm = pm_sleep_ptr(&aic8800_sdio_pm_ops),
+	},
 };
 
 static int __init aic8800_sdio_init(void)

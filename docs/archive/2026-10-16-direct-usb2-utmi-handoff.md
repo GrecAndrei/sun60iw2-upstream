@@ -339,3 +339,14 @@ The sequence is not proof that all retained prerequisites are necessary, nor
 that bit 21 universally has these semantics on other controllers or boards.
 The normal host0 and 7.1.3 recovery sets remain preserved. Never promote
 this experimental candidate automatically.
+
+## Subsequent correction: Python preclear (2026-10-18)
+
+The later explicit 32-bit C comparison and exact-interpreter RAM/binary audit
+show that the successful Python `struct.pack_into` intervention was **not a
+selector-only operation**: the packing path clears its four-byte destination
+before storing the requested word. Original transfer logs remain valid, but
+must not establish bit-21-only semantics or an automatic fix. See
+[the follow-up investigation](2026-10-18-usb-python-mmio-preclear.md) for exact
+module/executable hashes, extra reset/gate/PIPE transitions and limitations.
+Do not repeat Python buffer-packing writes to MMIO.

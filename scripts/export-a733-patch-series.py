@@ -42,7 +42,11 @@ GROUPS = [
     ("boot", "remoteproc: add Allwinner A733 XuanTie E902 RISC-V driver", ["drivers/remoteproc/"]),
     ("boot", "usb: add experimental A733 USB PHYs and shared-bus wrapper", [
         "drivers/phy/allwinner/", "drivers/usb/dwc3/"]),
+    ("boot", "rtc: hym8563: support A733 wake alarm integration", ["drivers/rtc/"]),
+    ("boot", "firmware: psci: prepare A733 system suspend integration", ["drivers/firmware/psci/"]),
+    ("boot", "net: phy: motorcomm: fix A733 YT8531 resume handling", ["drivers/net/phy/"]),
     ("boot", "net: stmmac: add A733 GMAC210 glue support", ["drivers/net/ethernet/"]),
+    ("boot", "drm/imagination: add A733 PowerVR power sequencing", ["drivers/gpu/drm/imagination/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [
         "tools/testing/a733-"]),

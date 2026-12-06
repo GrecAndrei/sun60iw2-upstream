@@ -1,19 +1,19 @@
-From c7fd22e6129ea37606c90afaed2480eefd65eb3e Mon Sep 17 00:00:00 2001
+From 6103be30029c33c3bc303ff953efda4de7d115da Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 26 Nov 2026 22:08:09 +0200
+Date: Sun, 6 Dec 2026 19:22:33 +0200
 Subject: [PATCH 24/29] drm/imagination: add A733 PowerVR power sequencing
 
-Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
+Reconstructed boot split of integration b8af981e6b9f570d90c22b6aa0e70d8e509e2df9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  drivers/gpu/drm/imagination/pvr_device.c |  17 +++
  drivers/gpu/drm/imagination/pvr_device.h |  21 +++
- drivers/gpu/drm/imagination/pvr_drv.c    |   9 ++
+ drivers/gpu/drm/imagination/pvr_drv.c    |  17 +++
  drivers/gpu/drm/imagination/pvr_power.c  | 156 +++++++++++++++++++++++
  drivers/gpu/drm/imagination/pvr_power.h  |   1 +
- 5 files changed, 204 insertions(+)
+ 5 files changed, 212 insertions(+)
 
 diff --git a/drivers/gpu/drm/imagination/pvr_device.c b/drivers/gpu/drm/imagination/pvr_device.c
 index 2691ef9af0ca83a8687eed72b15ff134b7bed0a0..348b6b8dbaf1fab9fd048abaedd313395411d7cc 100644
@@ -104,7 +104,7 @@ index d51c57cf93323227c2dd6b303115c6cd2a3fe482..15dfa46086d8b5909ee7ddb4a17cea1c
  	int irq;
  
 diff --git a/drivers/gpu/drm/imagination/pvr_drv.c b/drivers/gpu/drm/imagination/pvr_drv.c
-index 58087e8517d60780c0bdb763b9486fdae8aba044..c118f46b6d5109b8e2801e42759e51232df32c4b 100644
+index 58087e8517d60780c0bdb763b9486fdae8aba044..d02c7ed510b2b893d0d8a5c948ed67b8473d0368 100644
 --- a/drivers/gpu/drm/imagination/pvr_drv.c
 +++ b/drivers/gpu/drm/imagination/pvr_drv.c
 @@ -1427,6 +1427,7 @@ pvr_probe(struct platform_device *plat_dev)
@@ -126,7 +126,7 @@ index 58087e8517d60780c0bdb763b9486fdae8aba044..c118f46b6d5109b8e2801e42759e5123
  static const struct of_device_id dt_match[] = {
  	{
  		.compatible = "thead,th1520-gpu",
-@@ -1509,6 +1514,9 @@ static const struct of_device_id dt_match[] = {
+@@ -1509,12 +1514,23 @@ static const struct of_device_id dt_match[] = {
  	{
  		.compatible = "img,img-axe",
  		.data = &pvr_device_data_manual,
@@ -136,7 +136,21 @@ index 58087e8517d60780c0bdb763b9486fdae8aba044..c118f46b6d5109b8e2801e42759e5123
  	},
  	{}
  };
-@@ -1536,3 +1544,4 @@ MODULE_IMPORT_NS("DMA_BUF");
+ MODULE_DEVICE_TABLE(of, dt_match);
+ 
+ static const struct dev_pm_ops pvr_pm_ops = {
++	/*
++	 * Route system sleep through the runtime PM path: the A733 power
++	 * sequencing (domains, fabric clocks, bus reset) is mandatory on
++	 * every power transition, so the device must be force-suspended
++	 * before its power domains are torn down and force-resumed after
++	 * they return.
++	 */
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(pvr_power_device_suspend, pvr_power_device_resume, pvr_power_device_idle)
+ };
+ 
+@@ -1536,3 +1552,4 @@ MODULE_IMPORT_NS("DMA_BUF");
  MODULE_FIRMWARE("powervr/rogue_33.15.11.3_v1.fw");
  MODULE_FIRMWARE("powervr/rogue_36.52.104.182_v1.fw");
  MODULE_FIRMWARE("powervr/rogue_36.53.104.796_v1.fw");

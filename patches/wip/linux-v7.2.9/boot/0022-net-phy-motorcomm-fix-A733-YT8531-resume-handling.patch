@@ -1,23 +1,27 @@
-From 524cd02dba2f3412e21c161e0a546f30e39a798d Mon Sep 17 00:00:00 2001
+From f74fc4347314311a14c2a67afab8b1eaa833d745 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 26 Nov 2026 22:08:09 +0200
+Date: Sun, 6 Dec 2026 19:22:33 +0200
 Subject: [PATCH 22/29] net: phy: motorcomm: fix A733 YT8531 resume handling
 
-Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
+Reconstructed boot split of integration b8af981e6b9f570d90c22b6aa0e70d8e509e2df9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/net/phy/motorcomm.c | 2 ++
- 1 file changed, 2 insertions(+)
+ drivers/net/phy/motorcomm.c | 5 +++++
+ 1 file changed, 5 insertions(+)
 
 diff --git a/drivers/net/phy/motorcomm.c b/drivers/net/phy/motorcomm.c
-index 5071605a1a117a859c989701e5688eb632bff02a..2d6c9c0de5502bf840b7cc908ea010580987d772 100644
+index 5071605a1a117a859c989701e5688eb632bff02a..03f8955010a02bfda4e6ac79923efa7372af5d0d 100644
 --- a/drivers/net/phy/motorcomm.c
 +++ b/drivers/net/phy/motorcomm.c
-@@ -904,6 +904,8 @@ static int ytphy_rgmii_clk_delay_config(struct phy_device *phydev)
+@@ -903,7 +903,12 @@ static int ytphy_rgmii_clk_delay_config(struct phy_device *phydev)
+ 					   ytphy_rgmii_delays, tb_size, NULL,
  					   YT8521_RC1R_RGMII_1_950_NS);
  
++	if (!phydev->attached_dev && phydev->state == PHY_READY)
++		return 0;
++
  	switch (phydev->interface) {
 +	case PHY_INTERFACE_MODE_NA:
 +		return 0;

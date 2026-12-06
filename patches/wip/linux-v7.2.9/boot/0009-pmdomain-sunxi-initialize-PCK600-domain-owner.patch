@@ -1,18 +1,18 @@
-From b78e1dbd4833ea106a8ff512e5b1c9e89e181552 Mon Sep 17 00:00:00 2001
+From ae7590652d2452626d9cc0636d9a1b31857e7c76 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Thu, 26 Nov 2026 22:08:09 +0200
+Date: Sun, 6 Dec 2026 19:22:33 +0200
 Subject: [PATCH 09/29] pmdomain: sunxi: initialize PCK600 domain owner
 
-Reconstructed boot split of integration cd00f5318b2995610f5ea89b7a367b92ec201a3e.
+Reconstructed boot split of integration b8af981e6b9f570d90c22b6aa0e70d8e509e2df9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/pmdomain/sunxi/sun55i-pck600.c | 32 ++++++++++++++++++++++++--
- 1 file changed, 30 insertions(+), 2 deletions(-)
+ drivers/pmdomain/sunxi/sun55i-pck600.c | 48 ++++++++++++++++++++++++--
+ 1 file changed, 45 insertions(+), 3 deletions(-)
 
 diff --git a/drivers/pmdomain/sunxi/sun55i-pck600.c b/drivers/pmdomain/sunxi/sun55i-pck600.c
-index 8a37d11b65a2471d969f0f3dce9f8eefb856f9b4..30f5622519f05b387ee255480ba6a3f475e21916 100644
+index 8a37d11b65a2471d969f0f3dce9f8eefb856f9b4..fe3367a625f19ec2ae3db695003bd60248374e20 100644
 --- a/drivers/pmdomain/sunxi/sun55i-pck600.c
 +++ b/drivers/pmdomain/sunxi/sun55i-pck600.c
 @@ -31,6 +31,7 @@
@@ -50,7 +50,7 @@ index 8a37d11b65a2471d969f0f3dce9f8eefb856f9b4..30f5622519f05b387ee255480ba6a3f4
  	reg = readl(pd->base + PPU_PWPR);
  	FIELD_MODIFY(PPU_PWR_STATUS, &reg, val);
  	writel(reg, pd->base + PPU_PWPR);
-@@ -170,15 +177,20 @@ static int sunxi_pck600_probe(struct platform_device *pdev)
+@@ -170,15 +177,26 @@ static int sunxi_pck600_probe(struct platform_device *pdev)
  	for (i = 0; i < desc->num_domains; i++) {
  		struct sunxi_pck600_pd *pd = &pck->pds[i];
  		const struct sunxi_pck600_pd_desc *pd_desc = &desc->pd_descs[i];
@@ -68,11 +68,17 @@ index 8a37d11b65a2471d969f0f3dce9f8eefb856f9b4..30f5622519f05b387ee255480ba6a3f4
 -		ret = pm_genpd_init(&pd->genpd, NULL, false);
 +		is_off = FIELD_GET(PPU_PWR_STATUS,
 +				   readl(pd->base + PPU_PWSR)) != PPU_POWER_MODE_ON;
++		if (is_off && (pd_desc->flags & GENPD_FLAG_ALWAYS_ON)) {
++			ret = sunxi_pck600_pd_set_power(pd, true);
++			if (ret)
++				goto err_remove_pds;
++			is_off = false;
++		}
 +		ret = pm_genpd_init(&pd->genpd, NULL, is_off);
  		if (ret) {
  			dev_err_probe(dev, ret, "failed to initialize power domain\n");
  			goto err_remove_pds;
-@@ -187,6 +199,21 @@ static int sunxi_pck600_probe(struct platform_device *pdev)
+@@ -187,6 +205,21 @@ static int sunxi_pck600_probe(struct platform_device *pdev)
  		genpds->domains[i] = &pd->genpd;
  	}
  
@@ -94,13 +100,23 @@ index 8a37d11b65a2471d969f0f3dce9f8eefb856f9b4..30f5622519f05b387ee255480ba6a3f4
  	ret = of_genpd_add_provider_onecell(dev_of_node(dev), genpds);
  	if (ret) {
  		dev_err_probe(dev, ret, "failed to add PD provider\n");
-@@ -223,7 +250,8 @@ static const struct sunxi_pck600_desc sun55i_a523_pck600_desc = {
+@@ -223,8 +256,17 @@ static const struct sunxi_pck600_desc sun55i_a523_pck600_desc = {
  
  static const struct sunxi_pck600_pd_desc sun60i_a733_pck600_pds[] = {
  	{ "VI", }, { "DE_SYS", }, { "VE_DEC", }, { "VE_ENC", }, { "NPU", },
 -	{ "GPU_TOP", }, { "GPU_CORE", GENPD_FLAG_ALWAYS_ON },
+-	{ "PCIE", }, { "USB2", }, { "VO", }, { "VO1", },
 +	{ "GPU_TOP", },
 +	{ "GPU_CORE", .parent_idx = 6, .clear_pwcr = true },
- 	{ "PCIE", }, { "USB2", }, { "VO", }, { "VO1", },
++	{ "PCIE", },
++	/*
++	 * Powering off USB2 during s2idle wipes xHCI state while the
++	 * SerDes/USB bus glue has cleared A733_USB3_UTMI_SELECT after the
++	 * boot handoff, so xHCI CMD_RESET times out (-ETIMEDOUT) on resume.
++	 * Vendor 5.15.147 likewise keeps USB2 powered via pd_usb2_test.
++	 */
++	{ "USB2", .flags = GENPD_FLAG_ALWAYS_ON },
++	{ "VO", }, { "VO1", },
  };
  
+ static const struct sunxi_pck600_desc sun60i_a733_pck600_desc = {

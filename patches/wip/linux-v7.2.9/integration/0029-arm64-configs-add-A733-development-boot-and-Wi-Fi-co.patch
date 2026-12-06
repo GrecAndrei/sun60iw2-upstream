@@ -1,26 +1,26 @@
-From 67566c0a3c94a0467f0c626a5171f1b7daad5231 Mon Sep 17 00:00:00 2001
+From e796bc976829210957ff7f83c6552e631f71b3a2 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 6 Dec 2026 19:22:33 +0200
+Date: Sun, 6 Dec 2026 21:09:27 +0200
 Subject: [PATCH 29/29] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration b8af981e6b9f570d90c22b6aa0e70d8e509e2df9.
+Reconstructed integration split of integration 5530a41f30541d43946ec76f4d0ee0a4e8c559a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 223 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 243 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++
- 2 files changed, 272 insertions(+)
+ 2 files changed, 292 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..8daaae908a31ea91b9505616e0d9fd2e08b03301
+index 0000000000000000000000000000000000000000..f5558e11621a8244462d8bd6c3811b46495713ad
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,223 @@
+@@ -0,0 +1,243 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -234,16 +234,36 @@ index 0000000000000000000000000000000000000000..8daaae908a31ea91b9505616e0d9fd2e
 +CONFIG_IKCONFIG=y
 +CONFIG_IKCONFIG_PROC=y
 +CONFIG_PRINTK_TIME=y
++
++# DMA
++CONFIG_DMADEVICES=y
++CONFIG_DMA_SUN6I=y
++
++# IIO
++CONFIG_IIO=y
++CONFIG_SUN20I_GPADC=m
++
++# AUDIO
++CONFIG_SND=m
++CONFIG_SND_SIMPLE_CARD=m
++CONFIG_SND_SIMPLE_CARD_UTILS=m
++CONFIG_SND_SOC=m
++CONFIG_SND_SOC_ES8328=m
++CONFIG_SND_SOC_ES8328_I2C=m
++CONFIG_SND_SUN4I_I2S=m
++CONFIG_SOUND=y
++
++# GPU
 +CONFIG_DRM=m
-+CONFIG_DRM_EXEC=m
-+CONFIG_DRM_GPUVM=m
-+CONFIG_DRM_GEM_SHMEM_HELPER=m
-+CONFIG_DRM_SCHED=m
 +CONFIG_DRM_BRIDGE=y
-+CONFIG_DRM_PANEL_BRIDGE=y
-+CONFIG_DRM_POWERVR=m
++CONFIG_DRM_EXEC=m
++CONFIG_DRM_GEM_SHMEM_HELPER=m
++CONFIG_DRM_GPUVM=m
 +CONFIG_DRM_PANEL=y
++CONFIG_DRM_PANEL_BRIDGE=y
 +CONFIG_DRM_PANEL_ORIENTATION_QUIRKS=m
++CONFIG_DRM_POWERVR=m
++CONFIG_DRM_SCHED=m
 diff --git a/arch/arm64/configs/sun60iw2_minimal_defconfig b/arch/arm64/configs/sun60iw2_minimal_defconfig
 new file mode 100644
 index 0000000000000000000000000000000000000000..ca12e8c91eef3104d1f6dbc6b2f1c0e580e42354

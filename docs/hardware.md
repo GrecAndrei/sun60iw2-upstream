@@ -129,6 +129,17 @@ PVR-lab DTBs), superseding the "suspend/resume unvalidated" note above for
 this exact artifact set. The earlier candidates' limitations remain
 historically accurate for those artifacts.
 
+The
+[2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)
+records the guarded promotion of `7.2.9-00040-g5530a41f3054`: sun6i-dma is
+now functional (A733 per-channel IRQ registers at pchan `+0x34`/`+0x38` and
+35-bit LLI addressing), ES8388 audio over I2S4/TWI7 passes real-time
+playback and capture at 48 kHz and 44.1 kHz including full-duplex and
+post-s2idle, GPADC0 reads all 8 channels, and eMMC `mmc2` is disabled as an
+optional module socket unpopulated on the tested board (superseding the
+"no usable driver support" implications for these blocks above; the older
+candidates' notes remain historically accurate for their artifacts).
+
 ## Trees
 
 | Tree | Role |

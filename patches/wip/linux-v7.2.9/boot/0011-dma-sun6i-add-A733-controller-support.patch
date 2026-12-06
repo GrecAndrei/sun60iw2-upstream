@@ -1,21 +1,153 @@
-From 0f65d8d1660d48779a4bb4ec77bf035c1033bcf0 Mon Sep 17 00:00:00 2001
+From fca3d070841570a57cb96ef7d169f5983bdce0a9 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 6 Dec 2026 19:22:33 +0200
+Date: Sun, 6 Dec 2026 21:09:27 +0200
 Subject: [PATCH 11/29] dma: sun6i: add A733 controller support
 
-Reconstructed boot split of integration b8af981e6b9f570d90c22b6aa0e70d8e509e2df9.
+Reconstructed boot split of integration 5530a41f30541d43946ec76f4d0ee0a4e8c559a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/dma/sun6i-dma.c | 22 ++++++++++++++++++++++
- 1 file changed, 22 insertions(+)
+ drivers/dma/sun6i-dma.c | 98 +++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 90 insertions(+), 8 deletions(-)
 
 diff --git a/drivers/dma/sun6i-dma.c b/drivers/dma/sun6i-dma.c
-index 7704b016aed8cacf520f5dd896cfce0a74eb5945..5b7a66f27cf05271dff29e425513b4392a25c3f1 100644
+index 7704b016aed8cacf520f5dd896cfce0a74eb5945..fb0aa1022d40f3158de70d58b0269009114dbda3 100644
 --- a/drivers/dma/sun6i-dma.c
 +++ b/drivers/dma/sun6i-dma.c
-@@ -1266,6 +1266,27 @@ static struct sun6i_dma_config sun50i_h6_dma_cfg = {
+@@ -40,6 +40,10 @@
+ 
+ #define DMA_STAT		0x30
+ 
++/* A733 per-channel IRQ registers (offset from pchan->base) */
++#define DMA_CHAN_IRQ_EN		0x34
++#define DMA_CHAN_IRQ_STAT	0x38
++
+ /* Offset between DMA_IRQ_EN and DMA_IRQ_STAT limits number of channels */
+ #define DMA_MAX_CHANNELS	(DMA_IRQ_CHAN_NR * 0x10 / 4)
+ 
+@@ -101,6 +105,10 @@
+ #define SRC_HIGH_ADDR(x)		(((x) & 0x3U) << 16)
+ #define DST_HIGH_ADDR(x)		(((x) & 0x3U) << 18)
+ 
++/* A733 DMA IP v1.02/v3.3 uses 35-bit (32 GiB) high-address bitfields. */
++#define SRC_HIGH_ADDR_35BIT(x)	(((x) & 0x7U) << 11)
++#define DST_HIGH_ADDR_35BIT(x)	(((x) & 0x7U) << 15)
++
+ /*
+  * Various hardware related defines
+  */
+@@ -143,6 +151,8 @@ struct sun6i_dma_config {
+ 	u32 src_addr_widths;
+ 	u32 dst_addr_widths;
+ 	bool has_high_addr;
++	bool has_per_chan_irq;
++	bool has_35bit_addr;
+ 	bool has_mbus_clk;
+ };
+ 
+@@ -462,11 +472,15 @@ static int sun6i_dma_start_desc(struct sun6i_vchan *vchan)
+ 
+ 	vchan->irq_type = vchan->cyclic ? DMA_IRQ_PKG : DMA_IRQ_QUEUE;
+ 
+-	irq_val = readl(sdev->base + DMA_IRQ_EN(irq_reg));
+-	irq_val &= ~((DMA_IRQ_HALF | DMA_IRQ_PKG | DMA_IRQ_QUEUE) <<
+-			(irq_offset * DMA_IRQ_CHAN_WIDTH));
+-	irq_val |= vchan->irq_type << (irq_offset * DMA_IRQ_CHAN_WIDTH);
+-	writel(irq_val, sdev->base + DMA_IRQ_EN(irq_reg));
++	if (sdev->cfg->has_per_chan_irq) {
++		writel(vchan->irq_type, pchan->base + DMA_CHAN_IRQ_EN);
++	} else {
++		irq_val = readl(sdev->base + DMA_IRQ_EN(irq_reg));
++		irq_val &= ~((DMA_IRQ_HALF | DMA_IRQ_PKG | DMA_IRQ_QUEUE) <<
++				(irq_offset * DMA_IRQ_CHAN_WIDTH));
++		irq_val |= vchan->irq_type << (irq_offset * DMA_IRQ_CHAN_WIDTH);
++		writel(irq_val, sdev->base + DMA_IRQ_EN(irq_reg));
++	}
+ 
+ 	writel(pchan->desc->p_lli, pchan->base + DMA_CHAN_LLI_ADDR);
+ 	writel(DMA_CHAN_ENABLE_START, pchan->base + DMA_CHAN_ENABLE);
+@@ -550,6 +564,35 @@ static irqreturn_t sun6i_dma_interrupt(int irq, void *dev_id)
+ 	int i, j, ret = IRQ_NONE;
+ 	u32 status;
+ 
++	if (sdev->cfg->has_per_chan_irq) {
++		for (i = 0; i < sdev->num_pchans; i++) {
++			pchan = sdev->pchans + i;
++			status = readl(pchan->base + DMA_CHAN_IRQ_STAT);
++			if (!status)
++				continue;
++
++			writel(status, pchan->base + DMA_CHAN_IRQ_STAT);
++
++			vchan = pchan->vchan;
++			if (vchan && (status & vchan->irq_type)) {
++				if (vchan->cyclic) {
++					vchan_cyclic_callback(&pchan->desc->vd);
++				} else {
++					spin_lock(&vchan->vc.lock);
++					vchan_cookie_complete(&pchan->desc->vd);
++					pchan->done = pchan->desc;
++					spin_unlock(&vchan->vc.lock);
++				}
++			}
++
++			if (!atomic_read(&sdev->tasklet_shutdown))
++				tasklet_schedule(&sdev->task);
++			ret = IRQ_HANDLED;
++		}
++
++		return ret;
++	}
++
+ 	for (i = 0; i < sdev->num_pchans / DMA_IRQ_CHAN_NR; i++) {
+ 		status = readl(sdev->base + DMA_IRQ_STAT(i));
+ 		if (!status)
+@@ -657,7 +700,10 @@ static inline void sun6i_dma_set_addr(struct sun6i_dma_dev *sdev,
+ 	v_lli->src = lower_32_bits(src);
+ 	v_lli->dst = lower_32_bits(dst);
+ 
+-	if (sdev->cfg->has_high_addr)
++	if (sdev->cfg->has_35bit_addr)
++		v_lli->para |= SRC_HIGH_ADDR_35BIT(upper_32_bits(src)) |
++			       DST_HIGH_ADDR_35BIT(upper_32_bits(dst));
++	else if (sdev->cfg->has_high_addr)
+ 		v_lli->para |= SRC_HIGH_ADDR(upper_32_bits(src)) |
+ 			       DST_HIGH_ADDR(upper_32_bits(dst));
+ }
+@@ -960,6 +1006,12 @@ static int sun6i_dma_terminate_all(struct dma_chan *chan)
+ 		writel(DMA_CHAN_ENABLE_STOP, pchan->base + DMA_CHAN_ENABLE);
+ 		writel(DMA_CHAN_PAUSE_RESUME, pchan->base + DMA_CHAN_PAUSE);
+ 
++		if (sdev->cfg->has_per_chan_irq) {
++			writel(0, pchan->base + DMA_CHAN_IRQ_EN);
++			writel(readl(pchan->base + DMA_CHAN_IRQ_STAT),
++			       pchan->base + DMA_CHAN_IRQ_STAT);
++		}
++
+ 		vchan->phy = NULL;
+ 		pchan->vchan = NULL;
+ 		pchan->desc = NULL;
+@@ -1073,9 +1125,16 @@ static struct dma_chan *sun6i_dma_of_xlate(struct of_phandle_args *dma_spec,
+ 
+ static inline void sun6i_kill_tasklet(struct sun6i_dma_dev *sdev)
+ {
++	int i;
++
+ 	/* Disable all interrupts from DMA */
+-	writel(0, sdev->base + DMA_IRQ_EN(0));
+-	writel(0, sdev->base + DMA_IRQ_EN(1));
++	if (sdev->cfg->has_per_chan_irq) {
++		for (i = 0; i < sdev->num_pchans; i++)
++			writel(0, sdev->pchans[i].base + DMA_CHAN_IRQ_EN);
++	} else {
++		writel(0, sdev->base + DMA_IRQ_EN(0));
++		writel(0, sdev->base + DMA_IRQ_EN(1));
++	}
+ 
+ 	/* Prevent spurious interrupts from scheduling the tasklet */
+ 	atomic_inc(&sdev->tasklet_shutdown);
+@@ -1266,6 +1325,28 @@ static struct sun6i_dma_config sun50i_h6_dma_cfg = {
  	.has_mbus_clk = true,
  };
  
@@ -36,14 +168,15 @@ index 7704b016aed8cacf520f5dd896cfce0a74eb5945..5b7a66f27cf05271dff29e425513b439
 +	.dst_addr_widths   = BIT(DMA_SLAVE_BUSWIDTH_1_BYTE) |
 +			     BIT(DMA_SLAVE_BUSWIDTH_2_BYTES) |
 +			     BIT(DMA_SLAVE_BUSWIDTH_4_BYTES),
-+	.has_high_addr = true,
++	.has_per_chan_irq = true,
++	.has_35bit_addr = true,
 +	.has_mbus_clk = true,
 +};
 +
  /*
   * The V3s have only 8 physical channels, a maximum DRQ port id of 23,
   * and a total of 24 usable source and destination endpoints.
-@@ -1299,6 +1320,7 @@ static const struct of_device_id sun6i_dma_match[] = {
+@@ -1299,6 +1380,7 @@ static const struct of_device_id sun6i_dma_match[] = {
  	{ .compatible = "allwinner,sun50i-a64-dma", .data = &sun50i_a64_dma_cfg },
  	{ .compatible = "allwinner,sun50i-a100-dma", .data = &sun50i_a100_dma_cfg },
  	{ .compatible = "allwinner,sun50i-h6-dma", .data = &sun50i_h6_dma_cfg },

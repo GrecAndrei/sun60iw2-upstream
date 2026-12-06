@@ -1,23 +1,23 @@
-From 2f23274db2e168dd56458e625438fc8c815ea6c7 Mon Sep 17 00:00:00 2001
+From 44607d575039515fd9df30e6e0a6e72e69133494 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 6 Dec 2026 19:22:33 +0200
+Date: Sun, 6 Dec 2026 21:09:27 +0200
 Subject: [PATCH 25/29] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration b8af981e6b9f570d90c22b6aa0e70d8e509e2df9.
+Reconstructed boot split of integration 5530a41f30541d43946ec76f4d0ee0a4e8c559a2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/boot/dts/allwinner/Makefile        |   3 +
- .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 315 ++++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    | 489 +++++++++
- .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |  13 +
- .../sun60i-a733-orangepi-4-pro-usb.dtsi       |  69 ++
- .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |   6 +
- .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 961 ++++++++++++++++++
- 8 files changed, 1897 insertions(+)
+ arch/arm64/boot/dts/allwinner/Makefile        |    3 +
+ .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 +++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  597 ++++++++++
+ .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   13 +
+ .../sun60i-a733-orangepi-4-pro-usb.dtsi       |   69 ++
+ .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |    6 +
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1044 +++++++++++++++++
+ 8 files changed, 2088 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -360,10 +360,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..c8cd45ea0f8b2ab67f2b36e0982bf766966185cd
+index 0000000000000000000000000000000000000000..2c7084f465e93fb7820afbcc31e1cde14a6ec812
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,489 @@
+@@ -0,0 +1,597 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -380,6 +380,7 @@ index 0000000000000000000000000000000000000000..c8cd45ea0f8b2ab67f2b36e0982bf766
 +		ethernet0 = &gmac0;
 +		mmc0 = &mmc0;
 +		mmc1 = &mmc1;
++		mmc2 = &mmc2;
 +	};
 +
 +	chosen {
@@ -455,12 +456,43 @@ index 0000000000000000000000000000000000000000..c8cd45ea0f8b2ab67f2b36e0982bf766
 +		post-power-on-delay-ms = <50>;
 +		power-off-delay-us = <100000>;
 +	};
++
++	analog_sound: sound {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "orangepi-4-pro-es8388";
++		simple-audio-card,format = "i2s";
++		simple-audio-card,mclk-fs = <256>;
++		simple-audio-card,bitclock-master = <&sound_cpu>;
++		simple-audio-card,frame-master = <&sound_cpu>;
++		simple-audio-card,widgets =
++			"Headphone", "Headphone Jack",
++			"Microphone", "Microphone Jack";
++		simple-audio-card,routing =
++			"Headphone Jack", "LOUT1",
++			"Headphone Jack", "ROUT1",
++			"Headphone Jack", "LOUT2",
++			"Headphone Jack", "ROUT2",
++			"LINPUT1", "Microphone Jack",
++			"RINPUT1", "Microphone Jack",
++			"LINPUT2", "Microphone Jack",
++			"RINPUT2", "Microphone Jack";
++
++		sound_cpu: simple-audio-card,cpu {
++			sound-dai = <&i2s4>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&es8388>;
++		};
++	};
 +};
 +
 +&ccu {
 +	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
 +		 <&rtc_ccu CLK_IOSC>,
 +		 <&rtc_ccu CLK_OSC32K_FANOUT>;
++	assigned-clocks = <&ccu CLK_PLL_AUDIO0_4X>;
++	assigned-clock-rates = <90316800>;
 +};
 +
 +&pio {
@@ -638,6 +670,15 @@ index 0000000000000000000000000000000000000000..c8cd45ea0f8b2ab67f2b36e0982bf766
 +				regulator-always-on;
 +			};
 +
++			/* ES8388 DVDD and TWI7 pull-ups (schematic: VCC-1V8-AUDIO). */
++			reg_bldo4: bldo4 {
++				regulator-name = "axp8191-bldo4";
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
 +			/*
 +			 * PG pad supply for Wi-Fi SDIO @ 1.8 V. Vendor
 +			 * sunxi_wlan_set_power() forces 1800 mV then enables;
@@ -749,10 +790,13 @@ index 0000000000000000000000000000000000000000..c8cd45ea0f8b2ab67f2b36e0982bf766
 +	max-frequency = <50000000>;
 +};
 +
++/* eMMC is an optional module socket, unpopulated on the tested board. */
 +&mmc2 {
 +	status = "disabled";
-+	pinctrl-0 = <&mmc2_pins>;
++	pinctrl-0 = <&mmc2_pins &mmc2_ds_pin>;
 +	pinctrl-names = "default";
++	vmmc-supply = <&reg_vcc3v3_sd>;
++	vqmmc-supply = <&reg_cldo1>;
 +	bus-width = <8>;
 +	non-removable;
 +	cap-mmc-highspeed;
@@ -760,6 +804,70 @@ index 0000000000000000000000000000000000000000..c8cd45ea0f8b2ab67f2b36e0982bf766
 +	mmc-hs200-1_8v;
 +	no-sdio;
 +	no-sd;
++};
++
++&twi7 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&twi7_pins>;
++	clock-frequency = <400000>;
++	status = "okay";
++
++	es8388: audio-codec@10 {
++		compatible = "everest,es8388", "everest,es8328";
++		reg = <0x10>;
++		clocks = <&ccu CLK_I2SPCM4>;
++		DVDD-supply = <&reg_bldo4>;
++		AVDD-supply = <&reg_dc1sw2>;
++		PVDD-supply = <&reg_dc1sw2>;
++		HPVDD-supply = <&reg_dc1sw2>;
++		#sound-dai-cells = <0>;
++	};
++};
++
++&i2s4 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&i2s4_bclk_pin &i2s4_mclk_pin &i2s4_lrck_pin
++		     &i2s4_din0_pin &i2s4_dout0_pin>;
++	assigned-clocks = <&ccu CLK_I2SPCM4>;
++	assigned-clock-parents = <&ccu CLK_PLL_AUDIO1_DIV5>;
++	assigned-clock-rates = <24576000>;
++	status = "okay";
++};
++
++&gpadc {
++	status = "okay";
++
++	channel@0 {
++		reg = <0>;
++	};
++
++	channel@1 {
++		reg = <1>;
++	};
++
++	channel@2 {
++		reg = <2>;
++	};
++
++	channel@3 {
++		reg = <3>;
++	};
++
++	channel@4 {
++		reg = <4>;
++	};
++
++	channel@5 {
++		reg = <5>;
++	};
++
++	channel@6 {
++		reg = <6>;
++	};
++
++	channel@7 {
++		reg = <7>;
++	};
 +};
 +
 +&uart1 {
@@ -1008,10 +1116,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..e1016439082f9197d9f27391944b5881e024fcc2
+index 0000000000000000000000000000000000000000..ba8570cd8dd34031aa68e4bfbe6e3dee4b034ad4
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,961 @@
+@@ -0,0 +1,1044 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1268,13 +1376,67 @@ index 0000000000000000000000000000000000000000..e1016439082f9197d9f27391944b5881
 +			};
 +
 +			mmc2_pins: mmc2-pins {
-+				pins = "PC0", "PC1", "PC5", "PC6", "PC8",
++				pins = "PC1", "PC5", "PC6", "PC8",
 +				       "PC9", "PC10", "PC11", "PC13", "PC14",
 +				       "PC15", "PC16";
 +				allwinner,pinmux = <3>;
 +				function = "mmc2";
 +				drive-strength = <30>;
 +				bias-pull-up;
++			};
++
++			/omit-if-no-ref/
++			mmc2_ds_pin: mmc2-ds-pin {
++				pins = "PC0";
++				allwinner,pinmux = <3>;
++				function = "mmc2";
++				drive-strength = <40>;
++				bias-pull-down;
++			};
++
++			/omit-if-no-ref/
++			i2s4_bclk_pin: i2s4-bclk-pin {
++				pins = "PK0";
++				allwinner,pinmux = <4>;
++				function = "i2s4_bclk";
++				drive-strength = <20>;
++				bias-disable;
++			};
++
++			/omit-if-no-ref/
++			i2s4_mclk_pin: i2s4-mclk-pin {
++				pins = "PK1";
++				allwinner,pinmux = <4>;
++				function = "i2s4_mclk";
++				drive-strength = <20>;
++				bias-disable;
++			};
++
++			/omit-if-no-ref/
++			i2s4_lrck_pin: i2s4-lrck-pin {
++				pins = "PK2";
++				allwinner,pinmux = <4>;
++				function = "i2s4_lrck";
++				drive-strength = <20>;
++				bias-disable;
++			};
++
++			/omit-if-no-ref/
++			i2s4_din0_pin: i2s4-din0-pin {
++				pins = "PK3";
++				allwinner,pinmux = <4>;
++				function = "i2s4_din0";
++				drive-strength = <20>;
++				bias-disable;
++			};
++
++			/omit-if-no-ref/
++			i2s4_dout0_pin: i2s4-dout0-pin {
++				pins = "PK4";
++				allwinner,pinmux = <4>;
++				function = "i2s4_dout0";
++				drive-strength = <20>;
++				bias-disable;
 +			};
 +
 +			/omit-if-no-ref/
@@ -1321,7 +1483,7 @@ index 0000000000000000000000000000000000000000..e1016439082f9197d9f27391944b5881
 +			twi7_pins: twi7-pins {
 +				pins = "PJ22", "PJ23";
 +				allwinner,pinmux = <6>;
-+				function = "twi7";
++				function = "i2c7";
 +				drive-strength = <10>;
 +				bias-pull-up;
 +			};
@@ -1383,6 +1545,20 @@ index 0000000000000000000000000000000000000000..e1016439082f9197d9f27391944b5881
 +			cpu_speed_grade: cpu-speed-grade@4c {
 +				reg = <0x4c 0x4>;
 +			};
++		};
++
++		gpadc: adc@2521000 {
++			compatible = "allwinner,sun60i-a733-gpadc",
++				     "allwinner,sun55i-a523-gpadc";
++			reg = <0x02521000 0x400>;
++			interrupts = <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_GPADC0>, <&ccu CLK_GPADC0_24M>;
++			clock-names = "bus", "mod";
++			resets = <&ccu RST_BUS_GPADC0>;
++			#io-channel-cells = <1>;
++			#address-cells = <1>;
++			#size-cells = <0>;
++			status = "disabled";
 +		};
 +
 +		ths: thermal-sensor@2522000 {
@@ -1469,6 +1645,21 @@ index 0000000000000000000000000000000000000000..e1016439082f9197d9f27391944b5881
 +			interrupts = <GIC_SPI 18 IRQ_TYPE_LEVEL_HIGH>;
 +			clocks = <&ccu CLK_BUS_I2C7>;
 +			resets = <&ccu RST_BUS_I2C7>;
++			status = "disabled";
++		};
++
++		i2s4: i2s@2536000 {
++			compatible = "allwinner,sun60i-a733-i2s",
++				     "allwinner,sun50i-r329-i2s";
++			reg = <0x02536000 0x1000>;
++			/* Vendor DTB omits i2s0-4 IRQs; sun4i-i2s uses DMA and never requests the IRQ. */
++			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_I2SPCM4>, <&ccu CLK_I2SPCM4>;
++			clock-names = "apb", "mod";
++			resets = <&ccu RST_BUS_I2SPCM4>;
++			dmas = <&dma 7>, <&dma 7>;
++			dma-names = "rx", "tx";
++			#sound-dai-cells = <0>;
 +			status = "disabled";
 +		};
 +
@@ -1605,13 +1796,13 @@ index 0000000000000000000000000000000000000000..e1016439082f9197d9f27391944b5881
 +			compatible = "allwinner,sun60i-a733-mmc",
 +				     "allwinner,sun20i-d1-mmc";
 +			reg = <0x04022000 0x1000>;
-+			clocks = <&ccu CLK_BUS_MMC2>, <&ccu CLK_MMC2>;
-+			clock-names = "ahb", "mmc";
++			clocks = <&ccu CLK_BUS_MMC2>, <&ccu CLK_MMC2>, <&ccu CLK_AHB_STORE>, <&ccu CLK_MBUS_STORE>, <&ccu CLK_BUS_MSI_LITE1>;
++			clock-names = "ahb", "mmc", "mmc_store", "mmc_mbus", "mmc_msi_lite";
 +			resets = <&ccu RST_BUS_MMC2>;
 +			reset-names = "ahb";
 +			interrupts = <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>;
 +			pinctrl-names = "default";
-+			pinctrl-0 = <&mmc2_pins>;
++			pinctrl-0 = <&mmc2_pins &mmc2_ds_pin>;
 +			status = "disabled";
 +
 +			max-frequency = <150000000>;

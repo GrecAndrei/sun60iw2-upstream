@@ -36,18 +36,12 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 50
+- Exact file matches: 56
 - Integrated fragment checks: 2
-- Different files: 7
+- Different files: 1
 - Missing integration files: 0
 - Different source/integration files:
-  - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
-  - `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
   - `configs/sun60iw2_defconfig -> arch/arm64/configs/sun60iw2_defconfig`
-  - `drivers/clk/sunxi-ng/ccu-sun60i-a733.c`
-  - `drivers/clk/sunxi-ng/clk-a733-serdes-usb-bus.c`
-  - `drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c`
-  - `drivers/watchdog/sunxi_wdt.c`
 
 ## Defconfig capabilities
 

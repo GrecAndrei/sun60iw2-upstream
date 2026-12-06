@@ -120,7 +120,14 @@ remoteproc + dual-bank `sun60i-msgbox` + SRAM A2 VirtIO RPMsg `/dev/ttyRPMSG0`
 at 18,494 msgs/s / 54.1 µs avg RTT, 10/10 start/stop cycles, hardware WDT0
 reboot priority without `scp.fex`, standard upstream LED triggers, and
 upstream-ABI root CLI/Python wrappers `a733-riscv`/`a733-led`, with
-`a733-bt-20261122` rollback and 7.1.3 fallback preserved).
+`a733-bt-20261122` rollback and 7.1.3 fallback preserved). The
+[2026-12-06 s2idle root-cause and promotion record](archive/2026-12-06-s2idle-root-cause-and-promotion.md)
+records the subsequent guarded promotion of `7.2.9-00037-gb8af981e6b9f`:
+s2idle suspend/resume is now hardware-validated (8 s and 27 s RTC-wake
+trials across the 16 s WDT0, ~600 ms resumes, 0 errors, on both normal and
+PVR-lab DTBs), superseding the "suspend/resume unvalidated" note above for
+this exact artifact set. The earlier candidates' limitations remain
+historically accurate for those artifacts.
 
 ## Trees
 

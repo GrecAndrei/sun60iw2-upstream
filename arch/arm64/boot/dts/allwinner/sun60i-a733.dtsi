@@ -254,13 +254,67 @@
 			};
 
 			mmc2_pins: mmc2-pins {
-				pins = "PC0", "PC1", "PC5", "PC6", "PC8",
+				pins = "PC1", "PC5", "PC6", "PC8",
 				       "PC9", "PC10", "PC11", "PC13", "PC14",
 				       "PC15", "PC16";
 				allwinner,pinmux = <3>;
 				function = "mmc2";
 				drive-strength = <30>;
 				bias-pull-up;
+			};
+
+			/omit-if-no-ref/
+			mmc2_ds_pin: mmc2-ds-pin {
+				pins = "PC0";
+				allwinner,pinmux = <3>;
+				function = "mmc2";
+				drive-strength = <40>;
+				bias-pull-down;
+			};
+
+			/omit-if-no-ref/
+			i2s4_bclk_pin: i2s4-bclk-pin {
+				pins = "PK0";
+				allwinner,pinmux = <4>;
+				function = "i2s4_bclk";
+				drive-strength = <20>;
+				bias-disable;
+			};
+
+			/omit-if-no-ref/
+			i2s4_mclk_pin: i2s4-mclk-pin {
+				pins = "PK1";
+				allwinner,pinmux = <4>;
+				function = "i2s4_mclk";
+				drive-strength = <20>;
+				bias-disable;
+			};
+
+			/omit-if-no-ref/
+			i2s4_lrck_pin: i2s4-lrck-pin {
+				pins = "PK2";
+				allwinner,pinmux = <4>;
+				function = "i2s4_lrck";
+				drive-strength = <20>;
+				bias-disable;
+			};
+
+			/omit-if-no-ref/
+			i2s4_din0_pin: i2s4-din0-pin {
+				pins = "PK3";
+				allwinner,pinmux = <4>;
+				function = "i2s4_din0";
+				drive-strength = <20>;
+				bias-disable;
+			};
+
+			/omit-if-no-ref/
+			i2s4_dout0_pin: i2s4-dout0-pin {
+				pins = "PK4";
+				allwinner,pinmux = <4>;
+				function = "i2s4_dout0";
+				drive-strength = <20>;
+				bias-disable;
 			};
 
 			/omit-if-no-ref/
@@ -307,7 +361,7 @@
 			twi7_pins: twi7-pins {
 				pins = "PJ22", "PJ23";
 				allwinner,pinmux = <6>;
-				function = "twi7";
+				function = "i2c7";
 				drive-strength = <10>;
 				bias-pull-up;
 			};
@@ -369,6 +423,20 @@
 			cpu_speed_grade: cpu-speed-grade@4c {
 				reg = <0x4c 0x4>;
 			};
+		};
+
+		gpadc: adc@2521000 {
+			compatible = "allwinner,sun60i-a733-gpadc",
+				     "allwinner,sun55i-a523-gpadc";
+			reg = <0x02521000 0x400>;
+			interrupts = <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_GPADC0>, <&ccu CLK_GPADC0_24M>;
+			clock-names = "bus", "mod";
+			resets = <&ccu RST_BUS_GPADC0>;
+			#io-channel-cells = <1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			status = "disabled";
 		};
 
 		ths: thermal-sensor@2522000 {
@@ -455,6 +523,21 @@
 			interrupts = <GIC_SPI 18 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&ccu CLK_BUS_I2C7>;
 			resets = <&ccu RST_BUS_I2C7>;
+			status = "disabled";
+		};
+
+		i2s4: i2s@2536000 {
+			compatible = "allwinner,sun60i-a733-i2s",
+				     "allwinner,sun50i-r329-i2s";
+			reg = <0x02536000 0x1000>;
+			/* Vendor DTB omits i2s0-4 IRQs; sun4i-i2s uses DMA and never requests the IRQ. */
+			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_I2SPCM4>, <&ccu CLK_I2SPCM4>;
+			clock-names = "apb", "mod";
+			resets = <&ccu RST_BUS_I2SPCM4>;
+			dmas = <&dma 7>, <&dma 7>;
+			dma-names = "rx", "tx";
+			#sound-dai-cells = <0>;
 			status = "disabled";
 		};
 
@@ -591,13 +674,13 @@
 			compatible = "allwinner,sun60i-a733-mmc",
 				     "allwinner,sun20i-d1-mmc";
 			reg = <0x04022000 0x1000>;
-			clocks = <&ccu CLK_BUS_MMC2>, <&ccu CLK_MMC2>;
-			clock-names = "ahb", "mmc";
+			clocks = <&ccu CLK_BUS_MMC2>, <&ccu CLK_MMC2>, <&ccu CLK_AHB_STORE>, <&ccu CLK_MBUS_STORE>, <&ccu CLK_BUS_MSI_LITE1>;
+			clock-names = "ahb", "mmc", "mmc_store", "mmc_mbus", "mmc_msi_lite";
 			resets = <&ccu RST_BUS_MMC2>;
 			reset-names = "ahb";
 			interrupts = <GIC_SPI 163 IRQ_TYPE_LEVEL_HIGH>;
 			pinctrl-names = "default";
-			pinctrl-0 = <&mmc2_pins>;
+			pinctrl-0 = <&mmc2_pins &mmc2_ds_pin>;
 			status = "disabled";
 
 			max-frequency = <150000000>;

@@ -233,6 +233,24 @@ DEFCONFIG_SPEC = {
         "CONFIG_IKCONFIG_PROC": "y",
         "CONFIG_DEVMEM": "y",  # Temporary guarded SMHC1 clock workaround.
     },
+    "dma": {
+        "CONFIG_DMADEVICES": "y",
+        "CONFIG_DMA_SUN6I": "y",
+    },
+    "iio": {
+        "CONFIG_IIO": "y",
+        "CONFIG_SUN20I_GPADC": "m",
+    },
+    "audio": {
+        "CONFIG_SOUND": "y",
+        "CONFIG_SND": "m",
+        "CONFIG_SND_SOC": "m",
+        "CONFIG_SND_SUN4I_I2S": "m",
+        "CONFIG_SND_SOC_ES8328": "m",
+        "CONFIG_SND_SOC_ES8328_I2C": "m",
+        "CONFIG_SND_SIMPLE_CARD": "m",
+        "CONFIG_SND_SIMPLE_CARD_UTILS": "m",
+    },
     "gpu": {
         "CONFIG_DRM": "m",
         "CONFIG_DRM_EXEC": "m",

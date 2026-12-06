@@ -14,6 +14,7 @@
 		ethernet0 = &gmac0;
 		mmc0 = &mmc0;
 		mmc1 = &mmc1;
+		mmc2 = &mmc2;
 	};
 
 	chosen {
@@ -89,12 +90,43 @@
 		post-power-on-delay-ms = <50>;
 		power-off-delay-us = <100000>;
 	};
+
+	analog_sound: sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "orangepi-4-pro-es8388";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,mclk-fs = <256>;
+		simple-audio-card,bitclock-master = <&sound_cpu>;
+		simple-audio-card,frame-master = <&sound_cpu>;
+		simple-audio-card,widgets =
+			"Headphone", "Headphone Jack",
+			"Microphone", "Microphone Jack";
+		simple-audio-card,routing =
+			"Headphone Jack", "LOUT1",
+			"Headphone Jack", "ROUT1",
+			"Headphone Jack", "LOUT2",
+			"Headphone Jack", "ROUT2",
+			"LINPUT1", "Microphone Jack",
+			"RINPUT1", "Microphone Jack",
+			"LINPUT2", "Microphone Jack",
+			"RINPUT2", "Microphone Jack";
+
+		sound_cpu: simple-audio-card,cpu {
+			sound-dai = <&i2s4>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&es8388>;
+		};
+	};
 };
 
 &ccu {
 	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
 		 <&rtc_ccu CLK_IOSC>,
 		 <&rtc_ccu CLK_OSC32K_FANOUT>;
+	assigned-clocks = <&ccu CLK_PLL_AUDIO0_4X>;
+	assigned-clock-rates = <90316800>;
 };
 
 &pio {
@@ -272,6 +304,15 @@
 				regulator-always-on;
 			};
 
+			/* ES8388 DVDD and TWI7 pull-ups (schematic: VCC-1V8-AUDIO). */
+			reg_bldo4: bldo4 {
+				regulator-name = "axp8191-bldo4";
+				regulator-min-microvolt = <1800000>;
+				regulator-max-microvolt = <1800000>;
+				regulator-boot-on;
+				regulator-always-on;
+			};
+
 			/*
 			 * PG pad supply for Wi-Fi SDIO @ 1.8 V. Vendor
 			 * sunxi_wlan_set_power() forces 1800 mV then enables;
@@ -383,10 +424,13 @@
 	max-frequency = <50000000>;
 };
 
+/* eMMC is an optional module socket, unpopulated on the tested board. */
 &mmc2 {
 	status = "disabled";
-	pinctrl-0 = <&mmc2_pins>;
+	pinctrl-0 = <&mmc2_pins &mmc2_ds_pin>;
 	pinctrl-names = "default";
+	vmmc-supply = <&reg_vcc3v3_sd>;
+	vqmmc-supply = <&reg_cldo1>;
 	bus-width = <8>;
 	non-removable;
 	cap-mmc-highspeed;
@@ -394,6 +438,70 @@
 	mmc-hs200-1_8v;
 	no-sdio;
 	no-sd;
+};
+
+&twi7 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&twi7_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+
+	es8388: audio-codec@10 {
+		compatible = "everest,es8388", "everest,es8328";
+		reg = <0x10>;
+		clocks = <&ccu CLK_I2SPCM4>;
+		DVDD-supply = <&reg_bldo4>;
+		AVDD-supply = <&reg_dc1sw2>;
+		PVDD-supply = <&reg_dc1sw2>;
+		HPVDD-supply = <&reg_dc1sw2>;
+		#sound-dai-cells = <0>;
+	};
+};
+
+&i2s4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2s4_bclk_pin &i2s4_mclk_pin &i2s4_lrck_pin
+		     &i2s4_din0_pin &i2s4_dout0_pin>;
+	assigned-clocks = <&ccu CLK_I2SPCM4>;
+	assigned-clock-parents = <&ccu CLK_PLL_AUDIO1_DIV5>;
+	assigned-clock-rates = <24576000>;
+	status = "okay";
+};
+
+&gpadc {
+	status = "okay";
+
+	channel@0 {
+		reg = <0>;
+	};
+
+	channel@1 {
+		reg = <1>;
+	};
+
+	channel@2 {
+		reg = <2>;
+	};
+
+	channel@3 {
+		reg = <3>;
+	};
+
+	channel@4 {
+		reg = <4>;
+	};
+
+	channel@5 {
+		reg = <5>;
+	};
+
+	channel@6 {
+		reg = <6>;
+	};
+
+	channel@7 {
+		reg = <7>;
+	};
 };
 
 &uart1 {

@@ -22,6 +22,7 @@
 #include <linux/reset.h>
 #include <linux/slab.h>
 #include <linux/string.h>
+#include <linux/suspend.h>
 #include <linux/usb.h>
 #include <linux/usb/hcd.h>
 #include <linux/workqueue.h>
@@ -630,6 +631,9 @@ MODULE_DEVICE_TABLE(of, a733_usb_bus_match);
 
 static int a733_usb_bus_suspend(struct device *dev)
 {
+	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
+		return 0;
+
 	/* Retention and shared DP/PCIe state are not validated by this lab driver. */
 	return -EBUSY;
 }

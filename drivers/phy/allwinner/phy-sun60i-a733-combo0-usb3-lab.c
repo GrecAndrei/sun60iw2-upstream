@@ -14,6 +14,7 @@
 #include <linux/platform_device.h>
 #include <linux/pm.h>
 #include <linux/slab.h>
+#include <linux/suspend.h>
 
 #define A733_PHY_RESET_N		BIT(0)
 #define A733_PIPE_RESET_N	BIT(4)
@@ -279,6 +280,9 @@ static int a733_usb3_probe(struct platform_device *pdev)
 
 static int a733_usb3_suspend(struct device *dev)
 {
+	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
+		return 0;
+
 	return -EBUSY;
 }
 

@@ -826,7 +826,8 @@ static struct ccu_div gpu0_clk = {
 		.reg		= 0xb20,
 		.features	= CCU_FEATURE_UPDATE_BIT,
 		.hw.init	= CLK_HW_INIT_PARENTS_DATA("gpu0", gpu_parents,
-							   &ccu_div_ops, 0),
+							   &ccu_div_ops,
+							   CLK_OPS_PARENT_ENABLE),
 	}
 };
 static SUNXI_CCU_GATE_HWS(bus_gpu0_clk, "bus-gpu0", ahb_hws, 0xb24, BIT(0), 0);

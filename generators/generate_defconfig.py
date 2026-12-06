@@ -233,6 +233,18 @@ DEFCONFIG_SPEC = {
         "CONFIG_IKCONFIG_PROC": "y",
         "CONFIG_DEVMEM": "y",  # Temporary guarded SMHC1 clock workaround.
     },
+    "gpu": {
+        "CONFIG_DRM": "m",
+        "CONFIG_DRM_EXEC": "m",
+        "CONFIG_DRM_GPUVM": "m",
+        "CONFIG_DRM_GEM_SHMEM_HELPER": "m",
+        "CONFIG_DRM_SCHED": "m",
+        "CONFIG_DRM_BRIDGE": "y",
+        "CONFIG_DRM_PANEL_BRIDGE": "y",
+        "CONFIG_DRM_POWERVR": "m",
+        "CONFIG_DRM_PANEL": "y",
+        "CONFIG_DRM_PANEL_ORIENTATION_QUIRKS": "m",
+    },
 }
 
 

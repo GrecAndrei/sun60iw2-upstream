@@ -31,6 +31,13 @@
 		reg = <0x00000000 0x40000000 0x00000002 0x00000000>;
 	};
 
+	dcxo26M: dcxo26M-clk {
+		#clock-cells = <0>;
+		compatible = "fixed-clock";
+		clock-frequency = <26000000>;
+		clock-output-names = "dcxo26M";
+	};
+
 	reg_vcc3v3_sd: regulator-vcc3v3-sd {
 		compatible = "regulator-fixed";
 		regulator-name = "vcc3v3-sd";
@@ -82,6 +89,12 @@
 		post-power-on-delay-ms = <50>;
 		power-off-delay-us = <100000>;
 	};
+};
+
+&ccu {
+	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
+		 <&rtc_ccu CLK_IOSC>,
+		 <&rtc_ccu CLK_OSC32K_FANOUT>;
 };
 
 &pio {
@@ -231,6 +244,23 @@
 				regulator-always-on;
 			};
 
+			/*
+			 * VDD-GPU rail (schematic: DCDC4, 4 A class). The
+			 * PowerVR driver holds a lifetime enable vote and
+			 * only accepts the qualified 800-960 mV handoff.
+			 * Note: VDD-GPU-SRAM is ELDO3 per schematic, but its
+			 * runtime control is not yet understood; the proven
+			 * GPU trials ran without driver control of it.
+			 */
+			reg_dcdc4: dcdc4 {
+				regulator-name = "axp8191-dcdc4";
+				regulator-min-microvolt = <800000>;
+				regulator-max-microvolt = <960000>;
+				regulator-ramp-delay = <250>;
+				regulator-enable-ramp-delay = <1000>;
+				regulator-boot-on;
+			};
+
 			/* Little-cluster CPU rail (A55). */
 			reg_dcdc5: dcdc5 {
 				regulator-name = "axp8191-dcdc5";
@@ -278,6 +308,9 @@
 	rtc_hym8563: rtc@51 {
 		compatible = "haoyu,hym8563";
 		reg = <0x51>;
+		interrupt-parent = <&pio>;
+		interrupts = <3 9 IRQ_TYPE_LEVEL_LOW>; /* PD9 */
+		wakeup-source;
 		#clock-cells = <0>;
 		clock-output-names = "xin32k";
 	};
@@ -448,4 +481,9 @@
 
 &rproc_e902 {
 	status = "okay";
+};
+
+/* VDD-GPU is DCDC4 on this board; the node stays disabled by default. */
+&gpu {
+	gpu-supply = <&reg_dcdc4>;
 };

@@ -367,6 +367,17 @@
 			};
 		};
 
+		r_pwm: pwm@7023000 {
+			compatible = "allwinner,sun60i-a733-pwm";
+			reg = <0x07023000 0x400>;
+			interrupts = <GIC_SPI 207 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&r_ccu CLK_BUS_R_PWM>, <&r_ccu CLK_R_PWM>;
+			clock-names = "bus", "hosc";
+			resets = <&r_ccu RST_BUS_R_PWM>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
 		r_pio: pinctrl@7025000 {
 			compatible = "allwinner,sun60i-a733-r-pinctrl";
 			reg = <0x7025000 0x410>;

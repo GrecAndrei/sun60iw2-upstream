@@ -10,7 +10,8 @@ maintainers:
   - Andrei Grec <alex092lap@duck.com>
 
 description:
-  The A733 SoC has two main-domain PWM controllers with ten channels each.
+  The A733 SoC has two main-domain PWM controllers and one R-domain (PRCM)
+  PWM controller with ten channels each.
   Channels are grouped in pairs that share a clock source and divider.
 
 allOf:
@@ -32,7 +33,9 @@ properties:
   clocks:
     items:
       - description: Bus clock
-      - description: 24 MHz oscillator
+      - description:
+          Oscillator-side input clock. The 24 MHz oscillator for the main
+          domain controllers, the R-CCU PWM module clock for the R-domain one.
 
   clock-names:
     items:

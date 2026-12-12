@@ -512,6 +512,10 @@
 	status = "okay";
 };
 
+&r_pwm {
+	status = "okay";
+};
+
 &uart1 {
 	status = "okay";
 	pinctrl-0 = <&uart1_pins>;

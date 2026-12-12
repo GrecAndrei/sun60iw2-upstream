@@ -93,7 +93,7 @@
 
 	analog_sound: sound {
 		compatible = "simple-audio-card";
-		simple-audio-card,name = "orangepi-4-pro-es8388";
+		simple-audio-card,name = "orangepi-4-pro-es8389";
 		simple-audio-card,format = "i2s";
 		simple-audio-card,mclk-fs = <256>;
 		simple-audio-card,bitclock-master = <&sound_cpu>;
@@ -102,21 +102,17 @@
 			"Headphone", "Headphone Jack",
 			"Microphone", "Microphone Jack";
 		simple-audio-card,routing =
-			"Headphone Jack", "LOUT1",
-			"Headphone Jack", "ROUT1",
-			"Headphone Jack", "LOUT2",
-			"Headphone Jack", "ROUT2",
-			"LINPUT1", "Microphone Jack",
-			"RINPUT1", "Microphone Jack",
-			"LINPUT2", "Microphone Jack",
-			"RINPUT2", "Microphone Jack";
+			"Headphone Jack", "HPOL",
+			"Headphone Jack", "HPOR",
+			"INPUT1", "Microphone Jack",
+			"INPUT2", "Microphone Jack";
 
 		sound_cpu: simple-audio-card,cpu {
 			sound-dai = <&i2s4>;
 		};
 
 		simple-audio-card,codec {
-			sound-dai = <&es8388>;
+			sound-dai = <&es8389>;
 		};
 	};
 };
@@ -304,7 +300,7 @@
 				regulator-always-on;
 			};
 
-			/* ES8388 DVDD and TWI7 pull-ups (schematic: VCC-1V8-AUDIO). */
+			/* ES8389 VDDD and TWI7 pull-ups (schematic: VCC-1V8-AUDIO). */
 			reg_bldo4: bldo4 {
 				regulator-name = "axp8191-bldo4";
 				regulator-min-microvolt = <1800000>;
@@ -446,14 +442,14 @@
 	clock-frequency = <400000>;
 	status = "okay";
 
-	es8388: audio-codec@10 {
-		compatible = "everest,es8388", "everest,es8328";
+	/* Chip ID registers 0xfd/0xfe/0xff read 0x83/0x89/0x01. */
+	es8389: audio-codec@10 {
+		compatible = "everest,es8389";
 		reg = <0x10>;
 		clocks = <&ccu CLK_I2SPCM4>;
-		DVDD-supply = <&reg_bldo4>;
-		AVDD-supply = <&reg_dc1sw2>;
-		PVDD-supply = <&reg_dc1sw2>;
-		HPVDD-supply = <&reg_dc1sw2>;
+		clock-names = "mclk";
+		vddd-supply = <&reg_bldo4>;
+		vdda-supply = <&reg_dc1sw2>;
 		#sound-dai-cells = <0>;
 	};
 };
@@ -502,6 +498,18 @@
 	channel@7 {
 		reg = <7>;
 	};
+};
+
+/*
+ * No on-board PWM consumer is fitted; the controllers are enabled without
+ * pin muxing so channels can be exercised through the sysfs interface.
+ */
+&pwm0 {
+	status = "okay";
+};
+
+&pwm1 {
+	status = "okay";
 };
 
 &uart1 {

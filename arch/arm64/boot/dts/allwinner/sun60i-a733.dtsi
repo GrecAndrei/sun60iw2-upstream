@@ -526,6 +526,28 @@
 			status = "disabled";
 		};
 
+		pwm0: pwm@2527000 {
+			compatible = "allwinner,sun60i-a733-pwm";
+			reg = <0x02527000 0x400>;
+			interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_PWM0>, <&osc24M>;
+			clock-names = "bus", "hosc";
+			resets = <&ccu RST_BUS_PWM0>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
+		pwm1: pwm@2528000 {
+			compatible = "allwinner,sun60i-a733-pwm";
+			reg = <0x02528000 0x400>;
+			interrupts = <GIC_SPI 36 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_PWM1>, <&osc24M>;
+			clock-names = "bus", "hosc";
+			resets = <&ccu RST_BUS_PWM1>;
+			#pwm-cells = <3>;
+			status = "disabled";
+		};
+
 		i2s4: i2s@2536000 {
 			compatible = "allwinner,sun60i-a733-i2s",
 				     "allwinner,sun50i-r329-i2s";

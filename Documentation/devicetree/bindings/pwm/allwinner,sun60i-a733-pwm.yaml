@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/pwm/allwinner,sun60i-a733-pwm.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Allwinner A733 PWM controller
+
+maintainers:
+  - Andrei Grec <alex092lap@duck.com>
+
+description:
+  The A733 SoC has two main-domain PWM controllers with ten channels each.
+  Channels are grouped in pairs that share a clock source and divider.
+
+allOf:
+  - $ref: pwm.yaml#
+
+properties:
+  compatible:
+    const: allwinner,sun60i-a733-pwm
+
+  reg:
+    maxItems: 1
+
+  interrupts:
+    maxItems: 1
+
+  "#pwm-cells":
+    const: 3
+
+  clocks:
+    items:
+      - description: Bus clock
+      - description: 24 MHz oscillator
+
+  clock-names:
+    items:
+      - const: bus
+      - const: hosc
+
+  resets:
+    maxItems: 1
+
+required:
+  - compatible
+  - reg
+  - "#pwm-cells"
+  - clocks
+  - clock-names
+  - resets
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/sun60i-a733-ccu.h>
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+    #include <dt-bindings/reset/sun60i-a733-ccu.h>
+
+    pwm@2527000 {
+        compatible = "allwinner,sun60i-a733-pwm";
+        reg = <0x02527000 0x400>;
+        interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
+        clocks = <&ccu CLK_BUS_PWM0>, <&osc24M>;
+        clock-names = "bus", "hosc";
+        resets = <&ccu RST_BUS_PWM0>;
+        #pwm-cells = <3>;
+    };

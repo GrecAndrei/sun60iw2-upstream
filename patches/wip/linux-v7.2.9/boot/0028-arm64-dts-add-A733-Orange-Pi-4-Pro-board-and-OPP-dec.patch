@@ -1,23 +1,23 @@
-From f413ff2f509a69b18d20034fa7bc2709ebef39c6 Mon Sep 17 00:00:00 2001
+From e3fd7e92f8baf92dba00ba18a77422ee176437a1 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:31:14 +0200
+Date: Sun, 13 Dec 2026 00:36:27 +0200
 Subject: [PATCH 28/32] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 56a501019e7e5eb5855b172f41ab8458957cb1b9.
+Reconstructed boot split of integration f9b2a3ed06581fb095249707254b30ea35c0dea9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |    3 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 +++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    |  605 ++++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  609 +++++++++
  .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   13 +
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |   69 ++
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |    6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1075 +++++++++++++++++
- 8 files changed, 2127 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1086 +++++++++++++++++
+ 8 files changed, 2142 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -360,10 +360,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..eebbb0552147166368d6125a5ee65768cf42bf32
+index 0000000000000000000000000000000000000000..0ed4693efec80a6e04c937f99567755cf4bd4d72
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,605 @@
+@@ -0,0 +1,609 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -878,6 +878,10 @@ index 0000000000000000000000000000000000000000..eebbb0552147166368d6125a5ee65768
 +	status = "okay";
 +};
 +
++&r_pwm {
++	status = "okay";
++};
++
 +&uart1 {
 +	status = "okay";
 +	pinctrl-0 = <&uart1_pins>;
@@ -1124,10 +1128,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..d9aadbc3f1463ff0fc4fde99194e62ccf50197ec
+index 0000000000000000000000000000000000000000..c7585d60d1ac4063ef0c539ffccdd736a3bce9f4
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1075 @@
+@@ -0,0 +1,1086 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1495,6 +1499,17 @@ index 0000000000000000000000000000000000000000..d9aadbc3f1463ff0fc4fde99194e62cc
 +				drive-strength = <10>;
 +				bias-pull-up;
 +			};
++		};
++
++		r_pwm: pwm@7023000 {
++			compatible = "allwinner,sun60i-a733-pwm";
++			reg = <0x07023000 0x400>;
++			interrupts = <GIC_SPI 207 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&r_ccu CLK_BUS_R_PWM>, <&r_ccu CLK_R_PWM>;
++			clock-names = "bus", "hosc";
++			resets = <&r_ccu RST_BUS_R_PWM>;
++			#pwm-cells = <3>;
++			status = "disabled";
 +		};
 +
 +		r_pio: pinctrl@7025000 {

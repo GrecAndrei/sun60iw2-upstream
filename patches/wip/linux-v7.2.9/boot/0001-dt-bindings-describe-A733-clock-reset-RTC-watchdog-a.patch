@@ -1,10 +1,10 @@
-From a85211b6380a301265fe7096ca61ff1b31a0ba2f Mon Sep 17 00:00:00 2001
+From 81a86a98e7fd17741549bd385c46a25a1ddeddfe Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:31:14 +0200
+Date: Sun, 13 Dec 2026 00:36:27 +0200
 Subject: [PATCH 01/32] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration 56a501019e7e5eb5855b172f41ab8458957cb1b9.
+Reconstructed boot split of integration f9b2a3ed06581fb095249707254b30ea35c0dea9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -20,7 +20,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../allwinner,sun50i-h6-operating-points.yaml |   1 +
  ...inner,sun60i-a733-combo0-usb3-phy-lab.yaml |  67 ++++
  .../allwinner,sun60i-a733-dwc3-usb2-phy.yaml  |  76 +++++
- .../pwm/allwinner,sun60i-a733-pwm.yaml        |  69 +++++
+ .../pwm/allwinner,sun60i-a733-pwm.yaml        |  72 +++++
  .../allwinner,sun60i-a733-rproc.yaml          |  97 ++++++
  .../bindings/rtc/allwinner,sun6i-a31-rtc.yaml |   1 +
  .../bindings/serial/snps-dw-apb-uart.yaml     |   1 +
@@ -34,7 +34,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 25 files changed, 1606 insertions(+), 2 deletions(-)
+ 25 files changed, 1609 insertions(+), 2 deletions(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml
@@ -979,10 +979,10 @@ index 0000000000000000000000000000000000000000..914e0c8ee800cc4fbe170cb9181fd289
 +...
 diff --git a/Documentation/devicetree/bindings/pwm/allwinner,sun60i-a733-pwm.yaml b/Documentation/devicetree/bindings/pwm/allwinner,sun60i-a733-pwm.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..066da3723d982af64889baaf1d8e9c3ad4004f25
+index 0000000000000000000000000000000000000000..40fe1a26086881a4bcc6e3863aa08884c0b90abb
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/pwm/allwinner,sun60i-a733-pwm.yaml
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,72 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -995,7 +995,8 @@ index 0000000000000000000000000000000000000000..066da3723d982af64889baaf1d8e9c3a
 +  - Andrei Grec <alex092lap@duck.com>
 +
 +description:
-+  The A733 SoC has two main-domain PWM controllers with ten channels each.
++  The A733 SoC has two main-domain PWM controllers and one R-domain (PRCM)
++  PWM controller with ten channels each.
 +  Channels are grouped in pairs that share a clock source and divider.
 +
 +allOf:
@@ -1017,7 +1018,9 @@ index 0000000000000000000000000000000000000000..066da3723d982af64889baaf1d8e9c3a
 +  clocks:
 +    items:
 +      - description: Bus clock
-+      - description: 24 MHz oscillator
++      - description:
++          Oscillator-side input clock. The 24 MHz oscillator for the main
++          domain controllers, the R-CCU PWM module clock for the R-domain one.
 +
 +  clock-names:
 +    items:

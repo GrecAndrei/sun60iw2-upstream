@@ -113,6 +113,22 @@ UART captures: `artifacts/logs/uart/es8389-trial-20261212T220401.*`,
 `es8389-fix-trial-20261212T220737.*`, `es8389-s2idle-20261212T221104.*`,
 `es8389-normal-boot-20261212T221232.*`, `pwm-trial-20261212T221616.*`.
 
+## Status classification (2026-12-13)
+
+| Item | Status |
+|---|---|
+| ES8389 codec binding, I2S4 DAI link, digital DAC→ADC path | Hardware-tested (artifacts above) |
+| ES8389 MCLK refcount fix | Hardware-tested (enable count, 20 cycles, s2idle) |
+| Headphone output / microphone input (analog jacks) | **Implemented, not hardware-tested** |
+| `pwm-sun20i` register programming, pair divider sharing, polarity | Hardware-tested (register/sysfs level) |
+| PWM waveform on a physical pin | **Implemented, not hardware-tested** |
+
+The owner deferred the jack and pin checks (no jumper or listening test
+planned); they remain open and must not be described as working. The
+feature branches were fast-forwarded into `debug/a733-v7.2.9`
+(`11757ab48`), and the board runs the promoted
+`7.2.9-a733-trial-20261212T221616-00035-g41db842d7db8`.
+
 ## Limits
 
 - Analog headphone output and microphone input were not listened to or
@@ -124,7 +140,7 @@ UART captures: `artifacts/logs/uart/es8389-trial-20261212T220401.*`,
   without pin muxing.
 - Only the 24 MHz HOSC source is supported (periods ≥ 2 HOSC cycles);
   `s_pwm0` (`0x7023000`, R-CCU module clock) is not described.
-- The generated `pinctrl-sun60i-a733.c` ends with a blank line (`git am`
-  whitespace warning); it is pre-existing and must be fixed in the
-  generator, not by hand.
+- The generated `pinctrl-sun60i-a733.c` ended with a blank line (`git am`
+  whitespace warning). Fixed on 2026-12-13 in `generate_pinctrl.py`; the
+  regenerated file is in integration commit `11757ab48`.
 - These results apply only to the exact artifacts above.

@@ -150,7 +150,8 @@ passes a codec-internal 1 kHz DAC→ADC loopback, s2idle, and the platform
 regression set; analog jacks remain unverified. The same record adds the
 `pwm-sun20i` driver for `pwm0`/`pwm1` (register- and sysfs-level checks on
 `7.2.9-a733-trial-20261212T221616-00035-g41db842d7db8`; pin waveform not
-yet observed).
+yet observed). Analog jacks and PWM pin output are classified
+**implemented, not hardware-tested**.
 
 ## Trees
 

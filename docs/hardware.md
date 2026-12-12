@@ -140,6 +140,18 @@ optional module socket unpopulated on the tested board (superseding the
 "no usable driver support" implications for these blocks above; the older
 candidates' notes remain historically accurate for their artifacts).
 
+The
+[2026-12-12 ES8389 codec and PWM record](archive/2026-12-12-es8389-codec-and-pwm.md)
+corrects the audio claim above: the TWI7 codec is an **ES8389** (chip ID
+`0x83/0x89`), so the 2026-12-06 "ES8388 audio" result covered I2S4/DMA
+timing only (captures were all-zero). With the mainline `es8389` driver
+and an MCLK refcount fix, `7.2.9-a733-trial-20261212T220737-00031-gcdf2fba581c4`
+passes a codec-internal 1 kHz DAC→ADC loopback, s2idle, and the platform
+regression set; analog jacks remain unverified. The same record adds the
+`pwm-sun20i` driver for `pwm0`/`pwm1` (register- and sysfs-level checks on
+`7.2.9-a733-trial-20261212T221616-00035-g41db842d7db8`; pin waveform not
+yet observed).
+
 ## Trees
 
 | Tree | Role |

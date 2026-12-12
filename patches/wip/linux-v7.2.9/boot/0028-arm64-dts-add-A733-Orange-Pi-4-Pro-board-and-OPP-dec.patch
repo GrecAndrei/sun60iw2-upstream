@@ -1,10 +1,10 @@
-From eb4114195a5372da85c83bd60cc1f812727711e8 Mon Sep 17 00:00:00 2001
+From f413ff2f509a69b18d20034fa7bc2709ebef39c6 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:24:57 +0200
-Subject: [PATCH 27/31] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Sun, 13 Dec 2026 00:31:14 +0200
+Subject: [PATCH 28/32] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 11757ab487b0d763ef6f71895b37b941a7dc6dc2.
+Reconstructed boot split of integration 56a501019e7e5eb5855b172f41ab8458957cb1b9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -16,8 +16,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |   69 ++
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |    6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1066 +++++++++++++++++
- 8 files changed, 2118 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1075 +++++++++++++++++
+ 8 files changed, 2127 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -1124,10 +1124,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..10ef3331876b4f7e6f8f1ba51fc587ecdf231f9e
+index 0000000000000000000000000000000000000000..d9aadbc3f1463ff0fc4fde99194e62ccf50197ec
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1066 @@
+@@ -0,0 +1,1075 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1947,6 +1947,15 @@ index 0000000000000000000000000000000000000000..10ef3331876b4f7e6f8f1ba51fc587ec
 +			reset-names = "local", "remote";
 +			#mbox-cells = <1>;
 +			status = "disabled";
++		};
++
++		hwlock: hwlock@3005000 {
++			compatible = "allwinner,sun60i-a733-hwspinlock",
++				     "allwinner,sun6i-a31-hwspinlock";
++			reg = <0x03005000 0x1000>;
++			clocks = <&ccu CLK_BUS_SPINLOCK>;
++			resets = <&ccu RST_BUS_SPINLOCK>;
++			#hwlock-cells = <1>;
 +		};
 +
 +		rproc_e902: remoteproc@7032000 {

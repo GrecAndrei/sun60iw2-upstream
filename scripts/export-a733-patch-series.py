@@ -48,6 +48,7 @@ GROUPS = [
     ("boot", "net: stmmac: add A733 GMAC210 glue support", ["drivers/net/ethernet/"]),
     ("boot", "drm/imagination: add A733 PowerVR power sequencing", ["drivers/gpu/drm/imagination/"]),
     ("boot", "pwm: add Allwinner D1-style PWM driver for A733", ["drivers/pwm/"]),
+    ("boot", "hwspinlock: sun6i: request the clock and reset without a name", ["drivers/hwspinlock/"]),
     ("boot", "ASoC: codecs: es8389: balance MCLK enable and disable", ["sound/soc/codecs/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [

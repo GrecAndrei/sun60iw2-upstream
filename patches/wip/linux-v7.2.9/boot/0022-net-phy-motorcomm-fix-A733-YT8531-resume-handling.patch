@@ -1,9 +1,9 @@
-From 2fe61765b5fd9e327a3617e54cc59d1e61c7fe9d Mon Sep 17 00:00:00 2001
+From b27ea67b6f01be1f7dc922259f9d25108183c1f8 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:24:57 +0200
-Subject: [PATCH 22/31] net: phy: motorcomm: fix A733 YT8531 resume handling
+Date: Sun, 13 Dec 2026 00:31:14 +0200
+Subject: [PATCH 22/32] net: phy: motorcomm: fix A733 YT8531 resume handling
 
-Reconstructed boot split of integration 11757ab487b0d763ef6f71895b37b941a7dc6dc2.
+Reconstructed boot split of integration 56a501019e7e5eb5855b172f41ab8458957cb1b9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,10 +1,10 @@
-From 580cf354fe548ebfbb95f540e65f19a54d9bac29 Mon Sep 17 00:00:00 2001
+From a85211b6380a301265fe7096ca61ff1b31a0ba2f Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:24:57 +0200
-Subject: [PATCH 01/31] dt-bindings: describe A733 clock reset RTC watchdog and
+Date: Sun, 13 Dec 2026 00:31:14 +0200
+Subject: [PATCH 01/32] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration 11757ab487b0d763ef6f71895b37b941a7dc6dc2.
+Reconstructed boot split of integration 56a501019e7e5eb5855b172f41ab8458957cb1b9.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -14,6 +14,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../allwinner,sun60i-a733-serdes-ref-lab.yaml |  44 +++
  ...winner,sun60i-a733-serdes-usb-bus-lab.yaml | 147 +++++++++
  .../gpu/allwinner,sun60i-a733-gpu.yaml        |  97 ++++++
+ .../allwinner,sun6i-a31-hwspinlock.yaml       |   6 +-
  .../mailbox/allwinner,sun60i-a733-msgbox.yaml |  95 ++++++
  .../net/allwinner,sun60i-a733-gmac210.yaml    | 148 +++++++++
  .../allwinner,sun50i-h6-operating-points.yaml |   1 +
@@ -33,7 +34,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 24 files changed, 1601 insertions(+), 1 deletion(-)
+ 25 files changed, 1606 insertions(+), 2 deletions(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-combo0-control-lab.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-serdes-ref-lab.yaml
@@ -537,6 +538,23 @@ index 0000000000000000000000000000000000000000..3b74a46d9e8d4fca90ffb70ec80df5d8
 +        assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_400M>;
 +        status = "disabled";
 +    };
+diff --git a/Documentation/devicetree/bindings/hwlock/allwinner,sun6i-a31-hwspinlock.yaml b/Documentation/devicetree/bindings/hwlock/allwinner,sun6i-a31-hwspinlock.yaml
+index 584cce3211c09b7673aa77406b4d8d5975486cd8..3ad1fa989e100b43937935b1fd847b503d341a20 100644
+--- a/Documentation/devicetree/bindings/hwlock/allwinner,sun6i-a31-hwspinlock.yaml
++++ b/Documentation/devicetree/bindings/hwlock/allwinner,sun6i-a31-hwspinlock.yaml
+@@ -15,7 +15,11 @@ description:
+ 
+ properties:
+   compatible:
+-    const: allwinner,sun6i-a31-hwspinlock
++    oneOf:
++      - const: allwinner,sun6i-a31-hwspinlock
++      - items:
++          - const: allwinner,sun60i-a733-hwspinlock
++          - const: allwinner,sun6i-a31-hwspinlock
+ 
+   reg:
+     maxItems: 1
 diff --git a/Documentation/devicetree/bindings/mailbox/allwinner,sun60i-a733-msgbox.yaml b/Documentation/devicetree/bindings/mailbox/allwinner,sun60i-a733-msgbox.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..550697c1e53b463d82544b330a608fcbb8bc2473

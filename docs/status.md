@@ -13,10 +13,10 @@ Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](ar
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `wip/a733-powervr-offline`; source Git changes are intentionally omitted |
 | `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `5530a41f3`; 0 working-tree change(s) |
-| `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `detached` at `028ef9c96`; 18 working-tree change(s) |
-| `kernels/a733-debug/` | experimental worktree only | `detached` at `ad299312e`; 20 working-tree change(s) |
+| `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `wip/a733-mainline-aic8800-checkpoint-20261212` at `d831dffac`; 0 working-tree change(s) |
+| `kernels/a733-debug/` | experimental worktree only | `wip/a733-debug-checkpoint-20261212` at `9e1325a71`; 1 working-tree change(s) |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |
-| `projects/sun60iw2-upstream.wiki/` | canonical local wiki checkout | `master` at `d05d8ac`; 0 working-tree change(s) |
+| `projects/sun60iw2-upstream.wiki/` | canonical local wiki checkout | `master` at `6bfc1c5`; 0 working-tree change(s) |
 
 The source checkout's revision and Git-change list are intentionally omitted: committing this generated file must not make it stale by changing the state it reports.
 
@@ -85,46 +85,10 @@ These rows describe DTS text only. They do not establish driver availability, el
 - No source or integration changes outside documentation/generated artifacts.
 
 ### Linux v7.0
-- ` M arch/arm64/boot/dts/allwinner/Makefile`
-- ` M drivers/bluetooth/Kconfig`
-- ` M drivers/bluetooth/Makefile`
-- ` M drivers/net/wireless/Kconfig`
-- ` M drivers/net/wireless/Makefile`
-- `?? arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
-- `?? arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
-- `?? arch/arm64/configs/sun60iw2_defconfig`
-- `?? drivers/bluetooth/Makefile.aic`
-- `?? drivers/bluetooth/hci_aic8800.c`
-- `?? drivers/net/wireless/aicsemi/`
-- `?? include/dt-bindings/clock/sun60i-a733-ccu.h`
-- `?? include/dt-bindings/clock/sun60i-a733-cpupll-ccu.h`
-- `?? include/dt-bindings/clock/sun60i-a733-r-ccu.h`
-- `?? include/dt-bindings/clock/sun60i-a733-rtc.h`
-- `?? include/dt-bindings/power/sun60i-a733-power.h`
-- `?? include/dt-bindings/reset/sun60i-a733-ccu.h`
-- `?? include/dt-bindings/reset/sun60i-a733-r-ccu.h`
+- No source or integration changes outside documentation/generated artifacts.
 
 ### Debug worktree
-- ` M arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
-- ` M arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
-- ` M drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c`
-- ` M drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c`
-- ` M drivers/clk/sunxi-ng/ccu-sun60i-a733-rtc.c`
-- ` M drivers/clk/sunxi-ng/ccu-sun60i-a733.c`
-- ` M drivers/i2c/busses/Kconfig`
-- ` M drivers/i2c/busses/Makefile`
-- ` M drivers/mfd/axp20x-i2c.c`
-- ` M drivers/mfd/axp20x.c`
-- ` M drivers/mmc/host/sunxi-mmc.c`
-- ` M drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c`
-- ` M drivers/pinctrl/sunxi/pinctrl-sunxi.c`
-- ` M drivers/pinctrl/sunxi/pinctrl-sunxi.h`
-- ` M drivers/regulator/axp20x-regulator.c`
-- ` M include/linux/mfd/axp20x.h`
 - `?? Image`
-- `?? arch/arm64/configs/sun60iw2_defconfig`
-- `?? arch/arm64/configs/sun60iw2_minimal_defconfig`
-- `?? drivers/i2c/busses/i2c-sunxi.c`
 
 ## Documentation contract
 

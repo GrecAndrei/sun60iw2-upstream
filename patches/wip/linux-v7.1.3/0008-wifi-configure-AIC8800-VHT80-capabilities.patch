@@ -1,0 +1,51 @@
+From e6b1b1d2fb1773a34c7593b89228c5396153cba1 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Mon, 24 Aug 2026 18:26:08 +0300
+Subject: [PATCH 08/18] wifi: configure AIC8800 VHT80 capabilities
+
+---
+ drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c | 10 ++++++++++
+ drivers/net/wireless/aicsemi/aic8800/fw_protocol.c   |  8 +++++++-
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c b/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c
+index cf303453d..fdab4fa5e 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c
++++ b/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c
+@@ -121,6 +121,16 @@ static struct ieee80211_supported_band aic8800_band_5ghz = {
+ 			.tx_params = IEEE80211_HT_MCS_TX_DEFINED,
+ 		},
+ 	},
++	.vht_cap = {
++		.vht_supported = true,
++		.cap = (7 << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT) | IEEE80211_VHT_CAP_SHORT_GI_80 | IEEE80211_VHT_CAP_RXSTBC_1 | IEEE80211_VHT_CAP_RXLDPC,
++		.vht_mcs = {
++			.rx_mcs_map = cpu_to_le16(0xfffe),
++			.rx_highest = cpu_to_le16(390),
++			.tx_mcs_map = cpu_to_le16(0xfffe),
++			.tx_highest = cpu_to_le16(390),
++		},
++	},
+ };
+ 
+ static const u32 aic8800_cipher_suites[] = {
+diff --git a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
+index 53c705f36..be8270b14 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
++++ b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
+@@ -169,8 +169,14 @@ static void aic8800_fill_ht_config(struct aic_me_config_req *config)
+ 	config->ht_capability[7] = 0x01;
+ 	put_unaligned_le16(150, &config->ht_capability[13]);
+ 	config->ht_capability[15] = IEEE80211_HT_MCS_TX_DEFINED;
+-	config->max_bandwidth = AIC_PHY_CHNL_BW_40;
++	put_unaligned_le32((7 << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT) | IEEE80211_VHT_CAP_SHORT_GI_80 | IEEE80211_VHT_CAP_RXSTBC_1 | IEEE80211_VHT_CAP_RXLDPC, &config->vht_capability[0]);
++	put_unaligned_le16(0xfffe, &config->vht_capability[4]);
++	put_unaligned_le16(390, &config->vht_capability[6]);
++	put_unaligned_le16(0xfffe, &config->vht_capability[8]);
++	put_unaligned_le16(390, &config->vht_capability[10]);
++	config->max_bandwidth = AIC_PHY_CHNL_BW_80;
+ 	config->ht_supported = true;
++	config->vht_supported = true;
+ }
+ 
+ struct aic_me_chan_config_req {

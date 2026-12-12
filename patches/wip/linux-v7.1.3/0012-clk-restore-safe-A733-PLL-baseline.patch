@@ -1,0 +1,95 @@
+From 7c1ac16e821a7499b11f7846b65a3e0250121d32 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Mon, 24 Aug 2026 20:11:42 +0300
+Subject: [PATCH 12/18] clk: restore safe A733 PLL baseline
+
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c | 36 ++++++++++++--------------
+ 1 file changed, 17 insertions(+), 19 deletions(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index 0421cb3c2..95886ef3c 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -117,16 +117,17 @@ static const struct clk_ops sun60i_key_gate_ops = {
+ 	.recalc_rate	= sun60i_key_gate_recalc_rate,
+ };
+ 
+-static struct ccu_nkmp pll_ref_clk = {
+-	.enable		= BIT(27),
++static struct ccu_nm pll_ref_clk = {
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 1, 0),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 80, 116),
+ 	.m		= _SUNXI_CCU_DIV(16, 7),
+-	.p		= _SUNXI_CCU_DIV(1, 1),
++	.min_rate	= 15000000,
++	.max_rate	= 2800000000,
+ 	.common		= {
+ 		.reg		= 0x000,
+-		.hw.init	= CLK_HW_INIT("pll-ref", "hosc", &ccu_nkmp_ops,
+-					      CLK_SET_RATE_GATE),
++		.hw.init	= CLK_HW_INIT("pll-ref", "dcxo", &ccu_nm_ops,
++					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
+ 	},
+ };
+ 
+@@ -145,24 +146,28 @@ static struct ccu_nm pll_ddr_clk = {
+ static struct ccu_nm pll_peri0_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 11, 0),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 53, 105),
++	.m		= _SUNXI_CCU_DIV(0, 0),
++	.min_rate	= 1272000000,
++	.max_rate	= 2520000000,
+ 	.common		= {
+ 		.reg		= 0x0a0,
+ 		.hw.init	= CLK_HW_INIT("pll-peri0", "pll-ref", &ccu_nm_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
+ 	},
+ };
+ 
+ static struct ccu_nm pll_peri1_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 11, 0),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 53, 105),
++	.m		= _SUNXI_CCU_DIV(0, 0),
++	.min_rate	= 1272000000,
++	.max_rate	= 2520000000,
+ 	.common		= {
+ 		.reg		= 0x0c0,
+ 		.hw.init	= CLK_HW_INIT("pll-peri1", "pll-ref", &ccu_nm_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
+ 	},
+ };
+ 
+@@ -2038,12 +2043,8 @@ static struct ccu_common *sun60i_a733_ccu_clks[] = {
+ static struct clk_hw_onecell_data sun60i_a733_ccu_hw_clks = {
+ 	.num	= CLK_NUMBER,
+ 	.hws	= {
+-	[CLK_PLL_REF]	= &pll_ref_clk.common.hw,
+ 	[CLK_PLL_DDR]	= &pll_ddr_clk.common.hw,
+ 	[CLK_PLL_PERI0]	= &pll_peri0_clk.common.hw,
+-	[CLK_PLL_PERI0_2X]	= &pll_peri0_2x_clk.common.hw,
+-	[CLK_PLL_PERI0_800M]	= &pll_peri0_800m_clk.common.hw,
+-	[CLK_PLL_PERI0_480M]	= &pll_peri0_480m_clk.common.hw,
+ 	[CLK_PLL_PERI0_600M]	= &pll_peri0_600m_clk.hw,
+ 	[CLK_PLL_PERI0_400M]	= &pll_peri0_400m_clk.hw,
+ 	[CLK_PLL_PERI0_300M]	= &pll_peri0_300m_clk.hw,
+@@ -2051,9 +2052,6 @@ static struct clk_hw_onecell_data sun60i_a733_ccu_hw_clks = {
+ 	[CLK_PLL_PERI0_160M]	= &pll_peri0_160m_clk.hw,
+ 	[CLK_PLL_PERI0_150M]	= &pll_peri0_150m_clk.hw,
+ 	[CLK_PLL_PERI1]	= &pll_peri1_clk.common.hw,
+-	[CLK_PLL_PERI1_2X]	= &pll_peri1_2x_clk.common.hw,
+-	[CLK_PLL_PERI1_800M]	= &pll_peri1_800m_clk.common.hw,
+-	[CLK_PLL_PERI1_480M]	= &pll_peri1_480m_clk.common.hw,
+ 	[CLK_PLL_PERI1_600M]	= &pll_peri1_600m_clk.hw,
+ 	[CLK_PLL_PERI1_400M]	= &pll_peri1_400m_clk.hw,
+ 	[CLK_PLL_PERI1_300M]	= &pll_peri1_300m_clk.hw,

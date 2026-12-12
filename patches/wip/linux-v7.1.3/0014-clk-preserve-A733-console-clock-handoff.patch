@@ -1,0 +1,40 @@
+From 39a71ec8b1deeb32fe04e8ac62c951bfed399d99 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Mon, 24 Aug 2026 21:30:41 +0300
+Subject: [PATCH 14/18] clk: preserve A733 console clock handoff
+
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index ff64c3520..4b93969b8 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -1,4 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-only
++/*
++ * GENERATED FILE - DO NOT EDIT MANUALLY
++ * Imported from the upstream A733 CCU v2 series: ccu-sun60i-a733.c
++ */
+ /*
+  * Copyright (C) 2023 rengaomin@allwinnertech.com
+  * Copyright (C) 2026 Junhui Liu <junhui.liu@pigmoral.tech>
+@@ -2321,8 +2325,17 @@ static int sun60i_a733_ccu_probe(struct platform_device *pdev)
+ 	 * not support a separate enable and gate bit. We present the
+ 	 * gate bit(27) as the enable bit, but then have to set the
+ 	 * PLL Enable, LDO Enable, and Lock Enable bits on all PLLs here.
++	 *
++	 * Do not enable PLL_REF here.  On the Orange Pi 4 Pro, the bootloader
++	 * hands the live UART its direct DCXO path; enabling PLL_REF switches
++	 * sys-24M underneath that console before its divisor has been
++	 * reprogrammed.  Keep the firmware-selected state until the clock
++	 * handoff is explicitly sequenced.
+ 	 */
+ 	for (i = 0; i < ARRAY_SIZE(pll_regs); i++) {
++		if (pll_regs[i] == SUN60I_A733_PLL_REF_REG)
++			continue;
++
+ 		val = readl(reg + pll_regs[i]);
+ 		val |= BIT(31) | BIT(30) | BIT(29);
+ 		writel(val, reg + pll_regs[i]);

@@ -1,0 +1,3506 @@
+From b232fd30630a229cefa75005ee69f29d05fc1faa Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Mon, 24 Aug 2026 17:43:53 +0300
+Subject: [PATCH 04/18] arm64: a733 improve board bring-up and AIC8800
+
+---
+ .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    | 220 +++++++
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  62 +-
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi |  18 +-
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  88 +--
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-rtc.c    |  21 +
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c        |  31 +-
+ drivers/clk/sunxi-ng/ccu_common.c             |  17 +
+ drivers/clk/sunxi-ng/ccu_common.h             |   3 +
+ drivers/clk/sunxi-ng/ccu_nkmp.c               |   3 +
+ drivers/clk/sunxi-ng/ccu_nm.c                 |  13 +-
+ drivers/clocksource/timer-sun4i.c             |   3 +-
+ drivers/mfd/axp20x.c                          |   1 +
+ .../wireless/aicsemi/aic8800/cfg80211_core.c  | 217 ++++++-
+ .../net/wireless/aicsemi/aic8800/core_fw.c    |   2 +-
+ .../net/wireless/aicsemi/aic8800/core_main.c  |  12 +
+ .../net/wireless/aicsemi/aic8800/core_types.h |  15 +
+ .../wireless/aicsemi/aic8800/fw_protocol.c    | 600 ++++++++++++++++--
+ .../wireless/aicsemi/aic8800/fw_protocol.h    |  11 +
+ .../wireless/aicsemi/aic8800/netdev_core.c    |  75 ++-
+ .../net/wireless/aicsemi/aic8800/sdio_io.c    | 243 +++++--
+ .../net/wireless/aicsemi/aic8800/sdio_io.h    |  59 ++
+ .../net/wireless/aicsemi/aic8800/sdio_probe.c | 369 +++++++----
+ drivers/nvmem/sunxi_sid.c                     |   1 +
+ drivers/regulator/axp20x-regulator.c          |  19 +
+ drivers/thermal/sun8i_thermal.c               |  91 ++-
+ include/dt-bindings/clock/sun60i-a733-rtc.h   |   5 +-
+ init/main.c                                   |  15 +-
+ 27 files changed, 1837 insertions(+), 377 deletions(-)
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
+new file mode 100644
+index 000000000..b012241aa
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
+@@ -0,0 +1,220 @@
++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++/*
++ * Allwinner A733 CPU OPP tables.
++ *
++ * Frequencies come from the vendor VF table. Voltages are the maximum
++ * non-zero bin entry for each OPP so DVFS is safe without sun50i-cpufreq-nvmem
++ * speed-bin selection (A733 is not wired into that driver yet).
++ */
++
++/ {
++	cluster0_opp_table: opp-table-cluster0 {
++		compatible = "operating-points-v2";
++		opp-shared;
++
++		opp-408000000 {
++			opp-hz = /bits/ 64 <408000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-720000000 {
++			opp-hz = /bits/ 64 <720000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-792000000 {
++			opp-hz = /bits/ 64 <792000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1008000000 {
++			opp-hz = /bits/ 64 <1008000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1104000000 {
++			opp-hz = /bits/ 64 <1104000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1200000000 {
++			opp-hz = /bits/ 64 <1200000000>;
++			opp-microvolt = <850000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1296000000 {
++			opp-hz = /bits/ 64 <1296000000>;
++			opp-microvolt = <900000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1392000000 {
++			opp-hz = /bits/ 64 <1392000000>;
++			opp-microvolt = <950000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1416000000 {
++			opp-hz = /bits/ 64 <1416000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1512000000 {
++			opp-hz = /bits/ 64 <1512000000>;
++			opp-microvolt = <1000000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1608000000 {
++			opp-hz = /bits/ 64 <1608000000>;
++			opp-microvolt = <1050000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1704000000 {
++			opp-hz = /bits/ 64 <1704000000>;
++			opp-microvolt = <1000000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1800000000 {
++			opp-hz = /bits/ 64 <1800000000>;
++			opp-microvolt = <1050000>;
++			clock-latency-ns = <244144>;
++		};
++	};
++
++	cluster1_opp_table: opp-table-cluster1 {
++		compatible = "operating-points-v2";
++		opp-shared;
++
++		opp-408000000 {
++			opp-hz = /bits/ 64 <408000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-720000000 {
++			opp-hz = /bits/ 64 <720000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-792000000 {
++			opp-hz = /bits/ 64 <792000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1008000000 {
++			opp-hz = /bits/ 64 <1008000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1200000000 {
++			opp-hz = /bits/ 64 <1200000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1296000000 {
++			opp-hz = /bits/ 64 <1296000000>;
++			opp-microvolt = <800000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1392000000 {
++			opp-hz = /bits/ 64 <1392000000>;
++			opp-microvolt = <850000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1512000000 {
++			opp-hz = /bits/ 64 <1512000000>;
++			opp-microvolt = <900000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1608000000 {
++			opp-hz = /bits/ 64 <1608000000>;
++			opp-microvolt = <950000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1704000000 {
++			opp-hz = /bits/ 64 <1704000000>;
++			opp-microvolt = <1000000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1800000000 {
++			opp-hz = /bits/ 64 <1800000000>;
++			opp-microvolt = <1050000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1896000000 {
++			opp-hz = /bits/ 64 <1896000000>;
++			opp-microvolt = <1000000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1920000000 {
++			opp-hz = /bits/ 64 <1920000000>;
++			opp-microvolt = <1000000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1944000000 {
++			opp-hz = /bits/ 64 <1944000000>;
++			opp-microvolt = <1000000>;
++			clock-latency-ns = <244144>;
++		};
++
++		opp-1992000000 {
++			opp-hz = /bits/ 64 <1992000000>;
++			opp-microvolt = <1050000>;
++			clock-latency-ns = <244144>;
++		};
++	};
++};
++
++&cpu0 {
++	operating-points-v2 = <&cluster0_opp_table>;
++};
++
++&cpu1 {
++	operating-points-v2 = <&cluster0_opp_table>;
++};
++
++&cpu2 {
++	operating-points-v2 = <&cluster0_opp_table>;
++};
++
++&cpu3 {
++	operating-points-v2 = <&cluster0_opp_table>;
++};
++
++&cpu4 {
++	operating-points-v2 = <&cluster0_opp_table>;
++};
++
++&cpu5 {
++	operating-points-v2 = <&cluster0_opp_table>;
++};
++
++&cpu6 {
++	operating-points-v2 = <&cluster1_opp_table>;
++};
++
++&cpu7 {
++	operating-points-v2 = <&cluster1_opp_table>;
++};
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 57dc57226..66ebda862 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -4,6 +4,7 @@
+ 
+ #include <dt-bindings/gpio/gpio.h>
+ #include "sun60i-a733.dtsi"
++#include "sun60i-a733-cpu-opp.dtsi"
+ 
+ / {
+ 	model = "Orange Pi 4 Pro";
+@@ -75,10 +76,9 @@ &pio {
+ 	/*
+ 	 * PF (SD card) stays on the fixed 3.3 V board rail. PG (Wi-Fi SDIO)
+ 	 * uses AXP BLDO5 @ 1.8 V. With SUNXI_PINCTRL_AUTO_POWER_SWITCH the
+-	 * pinctrl driver still acquires the optional vcc-pX-supply but
+-	 * programs PIO_POW_MOD_SEL/CTL from pmx_set_mux (matching the
+-	 * vendor sunxi-mmc-v5p3x binary), not from pmx_request. BLDO5 must
+-	 * stay always-on to keep the rail up while POW_MOD @ 0x340 selects it.
++	 * pinctrl driver never claims vcc-pg or writes PIO_POW_MOD (vendor
++	 * auto_hard); BLDO5 must stay always-on to keep the rail up, and
++	 * POW_MOD @ 0x340 is left to the bootloader/hardware auto path.
+ 	 * Do not put BLDO5 on the whole PIO block without a PF override —
+ 	 * that deferred the controller when AXP was missing.
+ 	 */
+@@ -178,6 +178,28 @@ regulators {
+ 			 * Undeclared rails keep the bootloader voltage.
+ 			 */
+ 
++			/* Big-cluster CPU rail (A76). */
++			reg_dcdc3: dcdc3 {
++				regulator-name = "axp8191-dcdc3";
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <1540000>;
++				regulator-ramp-delay = <250>;
++				regulator-enable-ramp-delay = <1000>;
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
++			/* Little-cluster CPU rail (A55). */
++			reg_dcdc5: dcdc5 {
++				regulator-name = "axp8191-dcdc5";
++				regulator-min-microvolt = <500000>;
++				regulator-max-microvolt = <1540000>;
++				regulator-ramp-delay = <250>;
++				regulator-enable-ramp-delay = <1000>;
++				regulator-boot-on;
++				regulator-always-on;
++			};
++
+ 			/*
+ 			 * PG pad supply for Wi-Fi SDIO @ 1.8 V. Vendor
+ 			 * sunxi_wlan_set_power() forces 1800 mV then enables;
+@@ -204,6 +226,38 @@ reg_cldo1: cldo1 {
+ 	};
+ };
+ 
++&cpu0 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu1 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu2 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu3 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu4 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu5 {
++	cpu-supply = <&reg_dcdc5>;
++};
++
++&cpu6 {
++	cpu-supply = <&reg_dcdc3>;
++};
++
++&cpu7 {
++	cpu-supply = <&reg_dcdc3>;
++};
++
+ /*
+  * Wi-Fi SDIO on SMHC1. Vendor leaves the host in software-detect mode and
+  * only rescans after aicbsp powers the chip; mainline runs that power+settle
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 22438da4d..5453b9f06 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -25,7 +25,7 @@ cpu0: cpu@0 {
+ 			device_type = "cpu";
+ 			reg = <0x000>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_L>;
++			clocks = <&cpupll_ccu CLK_CPU_L>;
+ 			#cooling-cells = <2>;
+ 		};
+ 
+@@ -34,7 +34,7 @@ cpu1: cpu@100 {
+ 			device_type = "cpu";
+ 			reg = <0x100>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_L>;
++			clocks = <&cpupll_ccu CLK_CPU_L>;
+ 			#cooling-cells = <2>;
+ 		};
+ 
+@@ -43,7 +43,7 @@ cpu2: cpu@200 {
+ 			device_type = "cpu";
+ 			reg = <0x200>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_L>;
++			clocks = <&cpupll_ccu CLK_CPU_L>;
+ 			#cooling-cells = <2>;
+ 		};
+ 
+@@ -52,7 +52,7 @@ cpu3: cpu@300 {
+ 			device_type = "cpu";
+ 			reg = <0x300>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_L>;
++			clocks = <&cpupll_ccu CLK_CPU_L>;
+ 			#cooling-cells = <2>;
+ 		};
+ 
+@@ -61,7 +61,7 @@ cpu4: cpu@400 {
+ 			device_type = "cpu";
+ 			reg = <0x400>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_L>;
++			clocks = <&cpupll_ccu CLK_CPU_L>;
+ 			#cooling-cells = <2>;
+ 		};
+ 
+@@ -70,7 +70,7 @@ cpu5: cpu@500 {
+ 			device_type = "cpu";
+ 			reg = <0x500>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_L>;
++			clocks = <&cpupll_ccu CLK_CPU_L>;
+ 			#cooling-cells = <2>;
+ 		};
+ 
+@@ -79,7 +79,7 @@ cpu6: cpu@600 {
+ 			device_type = "cpu";
+ 			reg = <0x600>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_B>;
++			clocks = <&cpupll_ccu CLK_CPU_B>;
+ 			#cooling-cells = <2>;
+ 		};
+ 
+@@ -88,7 +88,7 @@ cpu7: cpu@700 {
+ 			device_type = "cpu";
+ 			reg = <0x700>;
+ 			enable-method = "psci";
+-			clocks = <&cpupll_ccu CLK_PLL_CPU_B>;
++			clocks = <&cpupll_ccu CLK_CPU_B>;
+ 			#cooling-cells = <2>;
+ 		};
+ 	};
+@@ -203,6 +203,8 @@ r_ccu: clock-controller@7010000 {
+ 		rtc_ccu: clock-controller@7090000 {
+ 			compatible = "allwinner,sun60i-a733-rtc-ccu";
+ 			reg = <0x07090000 0x400>;
++			clocks = <&dcxo24M>, <&dcxo19_2M>, <&dcxo26M>;
++			clock-names = "dcxo24M", "dcxo19_2M", "dcxo26M";
+ 			#clock-cells = <1>;
+ 			#reset-cells = <1>;
+ 		};
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+index a0803f2c1..216ca186c 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+@@ -4,14 +4,13 @@
+  *
+  * GENERATED FILE - DO NOT EDIT MANUALLY
+  * Generated by: generators/generate_ccu.py --domain cpupll
+- * Source data:  projects/sun60iw2-upstream/generators/data/ccu-cpupll-extracted.json
++ * Source data:  projects/sun60iw2-upstream/generators/data/ccu-cpupll-extracted.json
+  */
+ 
+ #include <linux/clk-provider.h>
+ #include <linux/io.h>
+ #include <linux/module.h>
+ #include <linux/platform_device.h>
+-
+ #include <dt-bindings/clock/sun60i-a733-cpupll-ccu.h>
+ 
+ 
+@@ -27,92 +26,101 @@
+ #include "ccu_nkmp.h"
+ #include "ccu_mux.h"
+ 
+-static const struct clk_parent_data osc24M[] = {
+-	{ .fw_name = "hosc" },
+-};
+-
+ static struct ccu_nm pll_cpu_back_clk = {
+-	.enable		= BIT(27),
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 53, 105),
++	.m		= _SUNXI_CCU_DIV(0, 4),
++	.min_rate	= 159000000,
++	.max_rate	= 2520000000,
+ 	.common		= {
+ 		.reg		= 0x000,
++		.features	= CCU_FEATURE_CLEAR_MOD,
++		.clear		= BIT(26),
+ 		.hw.init	= CLK_HW_INIT("pll-cpu-back", "dcxo", &ccu_nm_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+ 
+ static struct ccu_nkmp pll_cpu_l_clk = {
+-	.enable		= BIT(27),
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
+-	.p		= _SUNXI_CCU_DIV(0, 1),
++	.p_reg		= 0x101c,
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
++	.p		= _SUNXI_CCU_DIV(16, 2),
++	.max_rate	= 2256000000,
+ 	.common		= {
+ 		.reg		= 0x1000,
++		.features	= CCU_FEATURE_CLEAR_MOD,
++		.clear		= BIT(26),
+ 		.hw.init	= CLK_HW_INIT("pll-cpu-l", "dcxo", &ccu_nkmp_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+ 
+ static struct ccu_nkmp pll_cpu_b_clk = {
+-	.enable		= BIT(27),
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
+-	.p		= _SUNXI_CCU_DIV(0, 1),
++	.p_reg		= 0x201c,
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
++	.p		= _SUNXI_CCU_DIV(16, 2),
++	.max_rate	= 2256000000,
+ 	.common		= {
+ 		.reg		= 0x2000,
++		.features	= CCU_FEATURE_CLEAR_MOD,
++		.clear		= BIT(26),
+ 		.hw.init	= CLK_HW_INIT("pll-cpu-b", "dcxo", &ccu_nkmp_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+ 
+ static struct ccu_nkmp pll_cpu_dsu_clk = {
+-	.enable		= BIT(27),
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
+-	.p		= _SUNXI_CCU_DIV(0, 1),
++	.p_reg		= 0x301c,
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
++	.p		= _SUNXI_CCU_DIV(16, 2),
++	.max_rate	= 2256000000,
+ 	.common		= {
+ 		.reg		= 0x3000,
++		.features	= CCU_FEATURE_CLEAR_MOD,
++		.clear		= BIT(26),
+ 		.hw.init	= CLK_HW_INIT("pll-cpu-dsu", "dcxo", &ccu_nkmp_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+ 
+ static const struct clk_parent_data cpu_b_parents[] = {
+-	{ .fw_name = "dcxo" },
+-	{ .fw_name = "dcxo" },
+-	{ .fw_name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .hw = &pll_cpu_b_clk.common.hw },
+-	{ .fw_name = "pll-peri0-2x" },
++	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
+ 	{ .hw = &pll_cpu_back_clk.common.hw },
+ };
+ 
+ static const struct clk_parent_data cpu_dsu_parents[] = {
+-	{ .fw_name = "dcxo" },
+-	{ .fw_name = "dcxo" },
+-	{ .fw_name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .hw = &pll_cpu_dsu_clk.common.hw },
+-	{ .fw_name = "pll-peri0-2x" },
++	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
+ 	{ .hw = &pll_cpu_back_clk.common.hw },
+ };
+ 
+ static const struct clk_parent_data cpu_l_parents[] = {
+-	{ .fw_name = "dcxo" },
+-	{ .fw_name = "dcxo" },
+-	{ .fw_name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
++	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .hw = &pll_cpu_l_clk.common.hw },
+-	{ .fw_name = "pll-peri0-2x" },
++	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
+ 	{ .hw = &pll_cpu_back_clk.common.hw },
+ };
+-static SUNXI_CCU_MUX_DATA(cpu_l_clk, "cpu_l", cpu_l_parents, 0x101c, 24, 3, 0);
++static SUNXI_CCU_MUX_DATA(cpu_l_clk, "cpu_l", cpu_l_parents, 0x101c, 24, 3, CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);
+ 
+-static SUNXI_CCU_MUX_DATA(cpu_b_clk, "cpu_b", cpu_b_parents, 0x201c, 24, 3, 0);
++static SUNXI_CCU_MUX_DATA(cpu_b_clk, "cpu_b", cpu_b_parents, 0x201c, 24, 3, CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);
+ 
+-static SUNXI_CCU_MUX_DATA(cpu_dsu_clk, "cpu_dsu", cpu_dsu_parents, 0x301c, 24, 3, 0);
++static SUNXI_CCU_MUX_DATA(cpu_dsu_clk, "cpu_dsu", cpu_dsu_parents, 0x301c, 24, 3, CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);
+ 
+ static struct ccu_common *sun60i_a733_cpupll_ccu_clks[] = {
+ 	&pll_cpu_back_clk.common,
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-rtc.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-rtc.c
+index 339a93b76..2c81ea6c4 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-rtc.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-rtc.c
+@@ -13,6 +13,7 @@
+ #include <linux/platform_device.h>
+ 
+ #include <dt-bindings/clock/sun60i-a733-rtc.h>
++#include <linux/clk.h>
+ 
+ 
+ #include "../clk.h"
+@@ -236,6 +237,26 @@ static int sun60i_a733_rtc_ccu_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 
++	/* Bring-up: force DCXO mux to 24M crystal so cpupll gets a rate.
++	 * The DT now provides dcxo24M via clocks/clock-names, but the mux
++	 * register 0x160[15:14] defaults to 0 on this SoC. Ensure it is
++	 * explicitly parented to the 24M fixed clock so dcxo and cpupll
++	 * children (pll-cpu-*) get 24M and cpufreq can probe.
++	 */
++	{
++		struct clk *dcxo, *parent;
++
++		dcxo = clk_hw_get_clk(&dcxo_clk.common.hw, "dcxo");
++		if (!IS_ERR(dcxo)) {
++			parent = devm_clk_get(&pdev->dev, "dcxo24M");
++			if (!IS_ERR(parent)) {
++				clk_set_parent(dcxo, parent);
++				clk_put(parent);
++			}
++			clk_put(dcxo);
++		}
++	}
++
+ 	return 0;
+ }
+ 
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index 4cff5fd98..95886ef3c 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -118,14 +118,16 @@ static const struct clk_ops sun60i_key_gate_ops = {
+ };
+ 
+ static struct ccu_nm pll_ref_clk = {
+-	.enable		= BIT(27),
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 80, 116),
++	.m		= _SUNXI_CCU_DIV(16, 7),
++	.min_rate	= 15000000,
++	.max_rate	= 2800000000,
+ 	.common		= {
+ 		.reg		= 0x000,
+ 		.hw.init	= CLK_HW_INIT("pll-ref", "dcxo", &ccu_nm_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
+ 	},
+ };
+ 
+@@ -142,26 +144,30 @@ static struct ccu_nm pll_ddr_clk = {
+ };
+ 
+ static struct ccu_nm pll_peri0_clk = {
+-	.enable		= BIT(27),
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 53, 105),
++	.m		= _SUNXI_CCU_DIV(0, 0),
++	.min_rate	= 1272000000,
++	.max_rate	= 2520000000,
+ 	.common		= {
+ 		.reg		= 0x0a0,
+ 		.hw.init	= CLK_HW_INIT("pll-peri0", "pll-ref", &ccu_nm_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
+ 	},
+ };
+ 
+ static struct ccu_nm pll_peri1_clk = {
+-	.enable		= BIT(27),
++	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_MIN(8, 8, 11),
+-	.m		= _SUNXI_CCU_DIV(1, 1),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 53, 105),
++	.m		= _SUNXI_CCU_DIV(0, 0),
++	.min_rate	= 1272000000,
++	.max_rate	= 2520000000,
+ 	.common		= {
+ 		.reg		= 0x0c0,
+ 		.hw.init	= CLK_HW_INIT("pll-peri1", "pll-ref", &ccu_nm_ops,
+-					      CLK_SET_RATE_GATE),
++					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
+ 	},
+ };
+ 
+@@ -2183,6 +2189,7 @@ static struct ccu_reset_map sun60i_a733_ccu_resets[] = {
+ 	[RST_BUS_UART4]	= { 0xe10, BIT(16) },
+ 	[RST_BUS_UART5]	= { 0xe14, BIT(16) },
+ 	[RST_BUS_UART6]	= { 0xe18, BIT(16) },
++	[RST_BUS_THS0]	= { 0xfe4, BIT(16) },
+ };
+ 
+ static const struct sunxi_ccu_desc sun60i_a733_ccu_desc = {
+diff --git a/drivers/clk/sunxi-ng/ccu_common.c b/drivers/clk/sunxi-ng/ccu_common.c
+index 1c083b4d0..543400c00 100644
+--- a/drivers/clk/sunxi-ng/ccu_common.c
++++ b/drivers/clk/sunxi-ng/ccu_common.c
+@@ -39,6 +39,23 @@ void ccu_helper_wait_for_lock(struct ccu_common *common, u32 lock)
+ }
+ EXPORT_SYMBOL_NS_GPL(ccu_helper_wait_for_lock, "SUNXI_CCU");
+ 
++void ccu_helper_wait_for_clear(struct ccu_common *common, u32 clear)
++{
++	u32 reg;
++
++	if (!clear)
++		return;
++
++	reg = readl(common->base + common->reg);
++	reg |= clear;
++	writel(reg, common->base + common->reg);
++
++	WARN_ON(readl_relaxed_poll_timeout_atomic(common->base + common->reg,
++						  reg, !(reg & clear),
++						  100, 10000));
++}
++EXPORT_SYMBOL_NS_GPL(ccu_helper_wait_for_clear, "SUNXI_CCU");
++
+ bool ccu_is_better_rate(struct ccu_common *common,
+ 			unsigned long target_rate,
+ 			unsigned long current_rate,
+diff --git a/drivers/clk/sunxi-ng/ccu_common.h b/drivers/clk/sunxi-ng/ccu_common.h
+index bbec283b9..e05c30d8b 100644
+--- a/drivers/clk/sunxi-ng/ccu_common.h
++++ b/drivers/clk/sunxi-ng/ccu_common.h
+@@ -21,6 +21,7 @@
+ #define CCU_FEATURE_CLOSEST_RATE	BIT(9)
+ #define CCU_FEATURE_DUAL_DIV		BIT(10)
+ #define CCU_FEATURE_UPDATE_BIT		BIT(11)
++#define CCU_FEATURE_CLEAR_MOD		BIT(12)
+ 
+ /* MMC timing mode switch bit */
+ #define CCU_MMC_NEW_TIMING_MODE		BIT(30)
+@@ -35,6 +36,7 @@ struct ccu_common {
+ 	u16		reg;
+ 	u16		lock_reg;
+ 	u32		prediv;
++	u32		clear;
+ 
+ 	unsigned long	min_rate;
+ 	unsigned long	max_rate;
+@@ -60,6 +62,7 @@ struct sunxi_ccu_desc {
+ };
+ 
+ void ccu_helper_wait_for_lock(struct ccu_common *common, u32 lock);
++void ccu_helper_wait_for_clear(struct ccu_common *common, u32 clear);
+ 
+ bool ccu_is_better_rate(struct ccu_common *common,
+ 			unsigned long target_rate,
+diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.c b/drivers/clk/sunxi-ng/ccu_nkmp.c
+index 813e999f1..9f9040180 100644
+--- a/drivers/clk/sunxi-ng/ccu_nkmp.c
++++ b/drivers/clk/sunxi-ng/ccu_nkmp.c
+@@ -230,6 +230,9 @@ static int ccu_nkmp_set_rate(struct clk_hw *hw, unsigned long rate,
+ 		writel(preg, nkmp->common.base + nkmp->p_reg);
+ 	}
+ 
++	if (nkmp->common.features & CCU_FEATURE_CLEAR_MOD)
++		ccu_helper_wait_for_clear(&nkmp->common, nkmp->common.clear);
++
+ 	spin_unlock_irqrestore(nkmp->common.lock, flags);
+ 
+ 	ccu_helper_wait_for_lock(&nkmp->common, nkmp->lock);
+diff --git a/drivers/clk/sunxi-ng/ccu_nm.c b/drivers/clk/sunxi-ng/ccu_nm.c
+index df01ed3b3..e22ac94cc 100644
+--- a/drivers/clk/sunxi-ng/ccu_nm.c
++++ b/drivers/clk/sunxi-ng/ccu_nm.c
+@@ -182,7 +182,9 @@ static int ccu_nm_set_rate(struct clk_hw *hw, unsigned long rate,
+ 
+ 		/* most SoCs require M to be 0 if fractional mode is used */
+ 		reg = readl(nm->common.base + nm->common.reg);
+-		reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
++		if (nm->m.width)
++			reg &= ~GENMASK(nm->m.width + nm->m.shift - 1,
++					 nm->m.shift);
+ 		writel(reg, nm->common.base + nm->common.reg);
+ 
+ 		spin_unlock_irqrestore(nm->common.lock, flags);
+@@ -215,12 +217,17 @@ static int ccu_nm_set_rate(struct clk_hw *hw, unsigned long rate,
+ 
+ 	reg = readl(nm->common.base + nm->common.reg);
+ 	reg &= ~GENMASK(nm->n.width + nm->n.shift - 1, nm->n.shift);
+-	reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
++	if (nm->m.width)
++		reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
+ 
+ 	reg |= (_nm.n - nm->n.offset) << nm->n.shift;
+-	reg |= (_nm.m - nm->m.offset) << nm->m.shift;
++	if (nm->m.width)
++		reg |= (_nm.m - nm->m.offset) << nm->m.shift;
+ 	writel(reg, nm->common.base + nm->common.reg);
+ 
++	if (nm->common.features & CCU_FEATURE_CLEAR_MOD)
++		ccu_helper_wait_for_clear(&nm->common, nm->common.clear);
++
+ 	spin_unlock_irqrestore(nm->common.lock, flags);
+ 
+ 	ccu_helper_wait_for_lock(&nm->common, nm->lock);
+diff --git a/drivers/clocksource/timer-sun4i.c b/drivers/clocksource/timer-sun4i.c
+index 7bdcc60ad..d3ba3e415 100644
+--- a/drivers/clocksource/timer-sun4i.c
++++ b/drivers/clocksource/timer-sun4i.c
+@@ -133,7 +133,8 @@ static irqreturn_t sun4i_timer_interrupt(int irq, void *dev_id)
+ 	struct timer_of *to = to_timer_of(evt);
+ 
+ 	sun4i_timer_clear_interrupt(timer_of_base(to));
+-	evt->event_handler(evt);
++	if (evt->event_handler)
++		evt->event_handler(evt);
+ 
+ 	return IRQ_HANDLED;
+ }
+diff --git a/drivers/mfd/axp20x.c b/drivers/mfd/axp20x.c
+index aa1bf9c0c..def46a054 100644
+--- a/drivers/mfd/axp20x.c
++++ b/drivers/mfd/axp20x.c
+@@ -498,6 +498,7 @@ static const struct regmap_config axp8191_regmap_config = {
+ 	.wr_table = &axp8191_writeable_table,
+ 	.volatile_table = &axp8191_volatile_table,
+ 	.max_register = 0x18D,
++	.use_single_read = true,
+ 	.use_single_write = true,
+ 	.cache_type = REGCACHE_RBTREE,
+ };
+diff --git a/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c b/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c
+index 21364fea9..b01256eec 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c
++++ b/drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c
+@@ -3,9 +3,11 @@
+ // Generated by: generators/generate_aic8800_upstream.py
+ 
+ #include <linux/bitops.h>
++#include <linux/atomic.h>
+ #include <linux/etherdevice.h>
+ #include <linux/errno.h>
+ #include <linux/ieee80211.h>
++#include <linux/if_arp.h>
+ #include <linux/string.h>
+ #include <net/cfg80211.h>
+ #include "cfg80211_core.h"
+@@ -59,22 +61,22 @@ static struct ieee80211_channel aic8800_channels_5ghz[] = {
+ 	{ .center_freq = 5200, .hw_value = 40, .max_power = 20 },
+ 	{ .center_freq = 5220, .hw_value = 44, .max_power = 20 },
+ 	{ .center_freq = 5240, .hw_value = 48, .max_power = 20 },
+-	{ .center_freq = 5260, .hw_value = 52, .max_power = 20 },
+-	{ .center_freq = 5280, .hw_value = 56, .max_power = 20 },
+-	{ .center_freq = 5300, .hw_value = 60, .max_power = 20 },
+-	{ .center_freq = 5320, .hw_value = 64, .max_power = 20 },
+-	{ .center_freq = 5500, .hw_value = 100, .max_power = 20 },
+-	{ .center_freq = 5520, .hw_value = 104, .max_power = 20 },
+-	{ .center_freq = 5540, .hw_value = 108, .max_power = 20 },
+-	{ .center_freq = 5560, .hw_value = 112, .max_power = 20 },
+-	{ .center_freq = 5580, .hw_value = 116, .max_power = 20 },
+-	{ .center_freq = 5600, .hw_value = 120, .max_power = 20 },
+-	{ .center_freq = 5620, .hw_value = 124, .max_power = 20 },
+-	{ .center_freq = 5640, .hw_value = 128, .max_power = 20 },
+-	{ .center_freq = 5660, .hw_value = 132, .max_power = 20 },
+-	{ .center_freq = 5680, .hw_value = 136, .max_power = 20 },
+-	{ .center_freq = 5700, .hw_value = 140, .max_power = 20 },
+-	{ .center_freq = 5720, .hw_value = 144, .max_power = 20 },
++	{ .center_freq = 5260, .hw_value = 52, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5280, .hw_value = 56, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5300, .hw_value = 60, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5320, .hw_value = 64, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5500, .hw_value = 100, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5520, .hw_value = 104, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5540, .hw_value = 108, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5560, .hw_value = 112, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5580, .hw_value = 116, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5600, .hw_value = 120, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5620, .hw_value = 124, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5640, .hw_value = 128, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5660, .hw_value = 132, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5680, .hw_value = 136, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5700, .hw_value = 140, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
++	{ .center_freq = 5720, .hw_value = 144, .max_power = 20, .flags = IEEE80211_CHAN_RADAR },
+ 	{ .center_freq = 5745, .hw_value = 149, .max_power = 20 },
+ 	{ .center_freq = 5765, .hw_value = 153, .max_power = 20 },
+ 	{ .center_freq = 5785, .hw_value = 157, .max_power = 20 },
+@@ -90,6 +92,17 @@ static struct ieee80211_supported_band aic8800_band_2ghz = {
+ 	.n_channels = ARRAY_SIZE(aic8800_channels_2ghz),
+ 	.bitrates = aic8800_rates_2ghz,
+ 	.n_bitrates = ARRAY_SIZE(aic8800_rates_2ghz),
++	.ht_cap = {
++		.ht_supported = true,
++		.cap = 0,
++		.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K,
++		.ampdu_density = IEEE80211_HT_MPDU_DENSITY_16,
++		.mcs = {
++			.rx_mask = { 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++			.rx_highest = cpu_to_le16(65),
++			.tx_params = IEEE80211_HT_MCS_TX_DEFINED,
++		},
++	},
+ };
+ 
+ static struct ieee80211_supported_band aic8800_band_5ghz = {
+@@ -97,6 +110,17 @@ static struct ieee80211_supported_band aic8800_band_5ghz = {
+ 	.n_channels = ARRAY_SIZE(aic8800_channels_5ghz),
+ 	.bitrates = aic8800_rates_5ghz,
+ 	.n_bitrates = ARRAY_SIZE(aic8800_rates_5ghz),
++	.ht_cap = {
++		.ht_supported = true,
++		.cap = 0,
++		.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K,
++		.ampdu_density = IEEE80211_HT_MPDU_DENSITY_16,
++		.mcs = {
++			.rx_mask = { 0xff, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++			.rx_highest = cpu_to_le16(65),
++			.tx_params = IEEE80211_HT_MCS_TX_DEFINED,
++		},
++	},
+ };
+ 
+ static const u32 aic8800_cipher_suites[] = {
+@@ -140,7 +164,10 @@ static int aic8800_cfg80211_scan(struct wiphy *wiphy,
+ 	if (ret)
+ 		return ret;
+ 
+-	return aic8800_protocol_scan(core, request);
++	ret = aic8800_protocol_scan(core, request);
++	if (ret)
++		dev_err(core->dev, "scan start failed: %d\n", ret);
++	return ret;
+ }
+ 
+ static int aic8800_cfg80211_connect(struct wiphy *wiphy,
+@@ -215,19 +242,157 @@ static int aic8800_cfg80211_del_key(struct wiphy *wiphy,
+ 	return aic8800_protocol_del_key(core, key_index);
+ }
+ 
++static int aic8800_cfg80211_set_default_key(struct wiphy *wiphy,
++						       struct net_device *dev,
++						       int link_id, u8 key_index,
++						       bool unicast, bool multicast)
++{
++	if (!dev || link_id != -1 || key_index > 3)
++		return -EINVAL;
++
++	/* Draft: pairwise/group default selection is tracked in FW
++	 * via add_key; keep the ops pair complete for wiphy_new().
++	 */
++	return 0;
++}
++
++static int aic8800_cfg80211_change_station(struct wiphy *wiphy,
++							   struct wireless_dev *wdev,
++							   const u8 *mac,
++							   struct station_parameters *params)
++{
++	struct aic8800_core *core;
++	int ret;
++
++	if (!wdev || !wdev->netdev || !mac || !params)
++		return -EINVAL;
++	if (!(params->sta_flags_mask & BIT(NL80211_STA_FLAG_AUTHORIZED)))
++		return 0;
++
++	ret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
++	if (ret)
++		return ret;
++	if (!core->link_up || !ether_addr_equal(mac, core->bssid))
++		return -ENOTCONN;
++
++	/* wpa_supplicant makes this call after the 4-way handshake.
++	 * The firmware otherwise permits only the EAPOL control port.
++	 */
++	return aic8800_protocol_set_control_port(core,
++		(params->sta_flags_set & BIT(NL80211_STA_FLAG_AUTHORIZED)) != 0);
++}
++
+ static int aic8800_cfg80211_change_virtual_intf(struct wiphy *wiphy,
+ 						     struct net_device *dev,
+ 						     enum nl80211_iftype type,
+ 						     struct vif_params *params)
+ {
+-	(void)wiphy;
+-	(void)dev;
++	struct aic8800_core *core;
++	int ret;
++
+ 	(void)params;
+ 
+-	if (type == NL80211_IFTYPE_STATION)
+-		return 0;
++	if (!dev || !dev->ieee80211_ptr)
++		return -EINVAL;
++	if (type != NL80211_IFTYPE_STATION &&
++	    type != NL80211_IFTYPE_MONITOR)
++		return -EOPNOTSUPP;
++
++	ret = aic8800_cfg80211_get_core(wiphy, dev, &core);
++	if (ret)
++		return ret;
++
++	/*
++	 * Match shipped aic8800_fdrv: allow type change while the
++	 * netdev is up by REMOVE_IF + ADD_IF with the new VIF type.
++	 * Returning -EBUSY here forced "ip link set down" every time.
++	 */
++	if (type == NL80211_IFTYPE_MONITOR) {
++		dev->type = ARPHRD_IEEE80211_RADIOTAP;
++	} else {
++		dev->type = ARPHRD_ETHER;
++	}
++	dev->ieee80211_ptr->iftype = type;
++
++	ret = aic8800_protocol_change_vif_type(core, type);
++	if (ret) {
++		dev_err(core->dev, "change_vif_type(%d) failed: %d\n",
++			type, ret);
++		return ret;
++	}
++	return 0;
++}
++
++static int aic8800_cfg80211_set_monitor_channel(struct wiphy *wiphy,
++							   struct net_device *dev,
++							   struct cfg80211_chan_def *chandef)
++{
++	struct aic8800_core *core;
++	int ret;
++
++	if (!wiphy || !dev || !chandef)
++		return -EINVAL;
++	ret = aic8800_cfg80211_get_core(wiphy, dev, &core);
++	if (ret)
++		return ret;
++	if (!dev->ieee80211_ptr ||
++	    dev->ieee80211_ptr->iftype != NL80211_IFTYPE_MONITOR)
++		return -EOPNOTSUPP;
++
++	return aic8800_protocol_set_monitor_channel(core, chandef);
++}
++
++static const struct ieee80211_txrx_stypes
++aic8800_mgmt_stypes[NUM_NL80211_IFTYPES] = {
++	[NL80211_IFTYPE_STATION] = {
++		.tx = 0xffff,
++		.rx = BIT(IEEE80211_STYPE_ACTION >> 4) |
++		      BIT(IEEE80211_STYPE_PROBE_REQ >> 4) |
++		      BIT(IEEE80211_STYPE_AUTH >> 4),
++	},
++	[NL80211_IFTYPE_MONITOR] = {
++		.tx = 0xffff,
++		.rx = 0xffff,
++	},
++};
++
++static int aic8800_cfg80211_mgmt_tx(struct wiphy *wiphy,
++					       struct wireless_dev *wdev,
++					       struct cfg80211_mgmt_tx_params *params,
++					       u64 *cookie)
++{
++	struct aic8800_core *core;
++	const struct ieee80211_mgmt *mgmt;
++	bool robust;
++	static atomic64_t mgmt_cookie;
++	int ret;
++
++	if (!wiphy || !wdev || !wdev->netdev || !params ||
++	    !params->buf || !params->len || !cookie)
++		return -EINVAL;
++
++	ret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
++	if (ret)
++		return ret;
++
++	mgmt = (const void *)params->buf;
++	if (!ieee80211_is_mgmt(mgmt->frame_control))
++		return -EINVAL;
+ 
+-	return -EOPNOTSUPP;
++	robust = ieee80211_is_deauth(mgmt->frame_control) ||
++		 ieee80211_is_disassoc(mgmt->frame_control) ||
++		 ieee80211_is_action(mgmt->frame_control);
++
++	*cookie = (u64)atomic64_inc_return(&mgmt_cookie);
++	ret = aic8800_protocol_mgmt_tx(core, params->buf, params->len,
++					 params->no_cck, robust);
++	/*
++	 * Draft path does not yet wait for firmware TX confirmation;
++	 * report submitted status so userspace can continue.
++	 */
++	cfg80211_mgmt_tx_status(wdev, *cookie, params->buf, params->len,
++				 !ret, GFP_KERNEL);
++	return ret;
+ }
+ 
+ static const struct cfg80211_ops aic8800_cfg80211_ops = {
+@@ -236,7 +401,11 @@ static const struct cfg80211_ops aic8800_cfg80211_ops = {
+ 	.disconnect = aic8800_cfg80211_disconnect,
+ 	.add_key = aic8800_cfg80211_add_key,
+ 	.del_key = aic8800_cfg80211_del_key,
++	.set_default_key = aic8800_cfg80211_set_default_key,
++	.change_station = aic8800_cfg80211_change_station,
+ 	.change_virtual_intf = aic8800_cfg80211_change_virtual_intf,
++	.set_monitor_channel = aic8800_cfg80211_set_monitor_channel,
++	.mgmt_tx = aic8800_cfg80211_mgmt_tx,
+ };
+ 
+ int aic8800_cfg80211_register(struct aic8800_core *core)
+@@ -256,7 +425,9 @@ int aic8800_cfg80211_register(struct aic8800_core *core)
+ 	set_wiphy_dev(wiphy, core->dev);
+ 	wiphy->max_scan_ssids = 1;
+ 	wiphy->max_scan_ie_len = 256;
+-	wiphy->interface_modes = BIT(NL80211_IFTYPE_STATION);
++	wiphy->interface_modes = BIT(NL80211_IFTYPE_STATION) |
++				 BIT(NL80211_IFTYPE_MONITOR);
++	wiphy->mgmt_stypes = aic8800_mgmt_stypes;
+ 	wiphy->bands[NL80211_BAND_2GHZ] = &aic8800_band_2ghz;
+ 	wiphy->bands[NL80211_BAND_5GHZ] = &aic8800_band_5ghz;
+ 	wiphy->cipher_suites = aic8800_cipher_suites;
+diff --git a/drivers/net/wireless/aicsemi/aic8800/core_fw.c b/drivers/net/wireless/aicsemi/aic8800/core_fw.c
+index f7c559b92..985073d9e 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/core_fw.c
++++ b/drivers/net/wireless/aicsemi/aic8800/core_fw.c
+@@ -9,9 +9,9 @@
+ #include "core_types.h"
+ 
+ static const char * const aic8800_fw_fallbacks[] = {
+-	"aic8800d80/fmacfw_8800d80.bin",
+ 	"aic8800d80/fmacfw_8800d80_u02.bin",
+ 	"aic8800d80/fmacfw_8800d80_h_u02.bin",
++	"aic8800d80/fmacfw_8800d80.bin",
+ };
+ 
+ static const char *aic8800_core_fw_name(struct aic8800_core *core)
+diff --git a/drivers/net/wireless/aicsemi/aic8800/core_main.c b/drivers/net/wireless/aicsemi/aic8800/core_main.c
+index 44fc9779d..17389d0c1 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/core_main.c
++++ b/drivers/net/wireless/aicsemi/aic8800/core_main.c
+@@ -43,6 +43,18 @@ int aic8800_core_register(struct aic8800_core *core)
+ 	core->tx_stall_events = 0;
+ 	core->tx_recoveries = 0;
+ 	core->tx_reinit_events = 0;
++	core->connect_requests = 0;
++	core->connect_cfm_failures = 0;
++	core->connect_indications = 0;
++	core->connect_failures = 0;
++	core->disconnect_indications = 0;
++	core->key_add_requests = 0;
++	core->key_add_failures = 0;
++	core->control_port_requests = 0;
++	core->control_port_failures = 0;
++	core->eapol_tx = 0;
++	core->eapol_rx = 0;
++	core->rx_decap_failures = 0;
+ 	core->link_up = false;
+ 	memset(core->bssid, 0, sizeof(core->bssid));
+ 
+diff --git a/drivers/net/wireless/aicsemi/aic8800/core_types.h b/drivers/net/wireless/aicsemi/aic8800/core_types.h
+index 27bcf5d61..37d6fbd08 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/core_types.h
++++ b/drivers/net/wireless/aicsemi/aic8800/core_types.h
+@@ -13,6 +13,7 @@
+ struct wiphy;
+ struct net_device;
+ struct sk_buff;
++struct sdio_func;
+ struct aic8800_core;
+ struct aic8800_protocol;
+ 
+@@ -32,6 +33,8 @@ typedef int (*aic8800_rx_submit_t)(struct aic8800_core *core,
+ 
+ struct aic8800_core {
+ 	struct device *dev;
++	/* SDIO transport function; may differ from dev (boot F2/F1). */
++	struct sdio_func *sdio_func;
+ 	const char *fw_name;
+ 	const struct firmware *fw_data;
+ 	struct wiphy *wiphy;
+@@ -63,6 +66,18 @@ struct aic8800_core {
+ 	u64 tx_stall_events;
+ 	u64 tx_recoveries;
+ 	u64 tx_reinit_events;
++	u64 connect_requests;
++	u64 connect_cfm_failures;
++	u64 connect_indications;
++	u64 connect_failures;
++	u64 disconnect_indications;
++	u64 key_add_requests;
++	u64 key_add_failures;
++	u64 control_port_requests;
++	u64 control_port_failures;
++	u64 eapol_tx;
++	u64 eapol_rx;
++	u64 rx_decap_failures;
+ 	bool link_up;
+ 	u8 bssid[ETH_ALEN];
+ };
+diff --git a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
+index c25d9fb0f..5c07cf2a3 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
++++ b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
+@@ -6,11 +6,14 @@
+ #include <linux/etherdevice.h>
+ #include <linux/firmware.h>
+ #include <linux/ieee80211.h>
++#include <linux/if_arp.h>
+ #include <linux/mutex.h>
+ #include <linux/slab.h>
+ #include <linux/spinlock.h>
+ #include <linux/unaligned.h>
++#include <linux/workqueue.h>
+ #include <net/cfg80211.h>
++#include <net/ieee80211_radiotap.h>
+ #include "core_types.h"
+ #include "fw_protocol.h"
+ 
+@@ -33,6 +36,11 @@
+ #define AIC_MM_KEY_ADD_CFM	AIC_MSG(AIC_TASK_MM, 37)
+ #define AIC_MM_KEY_DEL_REQ	AIC_MSG(AIC_TASK_MM, 38)
+ #define AIC_MM_KEY_DEL_CFM	AIC_MSG(AIC_TASK_MM, 39)
++/* Shipped aic8800_fdrv.ko rwnx_send_set_stack_start_req: id=123/124. */
++#define AIC_MM_SET_STACK_START_REQ	AIC_MSG(AIC_TASK_MM, 123)
++#define AIC_MM_SET_STACK_START_CFM	AIC_MSG(AIC_TASK_MM, 124)
++#define AIC_MM_SET_RF_CALIB_REQ		AIC_MSG(AIC_TASK_MM, 105)
++#define AIC_MM_SET_RF_CALIB_CFM		AIC_MSG(AIC_TASK_MM, 106)
+ 
+ #define AIC_DBG_MEM_READ_REQ	AIC_MSG(AIC_TASK_DBG, 0)
+ #define AIC_DBG_MEM_READ_CFM	AIC_MSG(AIC_TASK_DBG, 1)
+@@ -53,6 +61,11 @@
+ #define AIC_ME_CONFIG_CFM	AIC_MSG(AIC_TASK_ME, 1)
+ #define AIC_ME_CHAN_CONFIG_REQ	AIC_MSG(AIC_TASK_ME, 2)
+ #define AIC_ME_CHAN_CONFIG_CFM	AIC_MSG(AIC_TASK_ME, 3)
++#define AIC_ME_SET_CONTROL_PORT_REQ	AIC_MSG(AIC_TASK_ME, 4)
++#define AIC_ME_SET_CONTROL_PORT_CFM	AIC_MSG(AIC_TASK_ME, 5)
++/* Shipped aic8800_fdrv.ko: ME_CONFIG_MONITOR_REQ/CFM = 5137/5138. */
++#define AIC_ME_CONFIG_MONITOR_REQ	AIC_MSG(AIC_TASK_ME, 17)
++#define AIC_ME_CONFIG_MONITOR_CFM	AIC_MSG(AIC_TASK_ME, 18)
+ #define AIC_SM_CONNECT_REQ	AIC_MSG(AIC_TASK_SM, 0)
+ #define AIC_SM_CONNECT_CFM	AIC_MSG(AIC_TASK_SM, 1)
+ #define AIC_SM_CONNECT_IND	AIC_MSG(AIC_TASK_SM, 2)
+@@ -68,6 +81,32 @@
+ #define AIC_FW_BLOCK		1024
+ #define AIC_RX_DATA_HEADER	60
+ 
++/* Firmware MM_* interface types (not nl80211_iftype). */
++#define AIC_MM_STA		0
++#define AIC_MM_MONITOR		4
++
++#define AIC_PHY_CHNL_BW_20	0
++#define AIC_PHY_CHNL_BW_40	1
++#define AIC_PHY_CHNL_BW_80	2
++#define AIC_PHY_CHNL_BW_160	3
++#define AIC_PHY_CHNL_BW_80P80	4
++
++/* hostdesc.flags — matches shipped aic8800_fdrv rwnx_tx.h */
++#define AIC_TXU_CNTRL_RETRY		BIT(0)
++#define AIC_TXU_CNTRL_MORE_DATA		BIT(2)
++#define AIC_TXU_CNTRL_MGMT		BIT(3)
++#define AIC_TXU_CNTRL_MGMT_NO_CCK	BIT(4)
++#define AIC_TXU_CNTRL_AMSDU		BIT(6)
++#define AIC_TXU_CNTRL_MGMT_ROBUST	BIT(7)
++#define AIC_TXU_CNTRL_USE_4ADDR		BIT(8)
++#define AIC_TXU_CNTRL_EOSP		BIT(9)
++#define AIC_TXU_CNTRL_MESH_FWD		BIT(10)
++#define AIC_TXU_CNTRL_TDLS		BIT(11)
++
++#define AIC_TX_AC_VO			3
++#define AIC_INVALID_STA			0xff
++#define AIC_INVALID_TID			0xff
++
+ struct aic_mac_addr {
+ 	__le16 word[3];
+ };
+@@ -123,6 +162,22 @@ struct aic_me_chan_config_req {
+ 	u8 count_5g;
+ };
+ 
++struct aic_mac_chan_op {
++	u8 band;
++	u8 type;
++	__le16 prim20_freq;
++	__le16 center1_freq;
++	__le16 center2_freq;
++	s8 tx_power;
++	u8 flags;
++} __packed;
++
++struct aic_me_config_monitor_req {
++	struct aic_mac_chan_op chan;
++	u8 chan_set;
++	u8 uf;
++} __packed;
++
+ struct aic_scan_start_req {
+ 	struct aic_chan_def channels[AIC_SCAN_CHANNELS];
+ 	struct aic_mac_ssid ssids[AIC_SCAN_SSIDS];
+@@ -153,10 +208,22 @@ struct aic_scan_vendor_ie_req {
+ 	u8 data[256];
+ };
+ 
++/*
++ * Layout matches vendor sm_connect_req (lmac_msg.h) exactly. Field order
++ * after flags is ctrl_port_ethertype, ie_len, listen_interval — swapping
++ * ctrl_port_ethertype with listen_interval stops the firmware from
++ * recognising the EAPOL control-port Ethertype and the 4-way handshake
++ * never completes.
++ */
+ struct aic_sm_connect_req {
+ 	struct aic_mac_ssid ssid;
++	u8 pad0;
+ 	struct aic_mac_addr bssid;
+-	struct aic_chan_def channel;
++	__le16 channel_frequency;
++	u8 channel_band;
++	u8 channel_flags;
++	s8 channel_tx_power;
++	u8 reserved[3];
+ 	__le32 flags;
+ 	__be16 control_port_ethertype;
+ 	__le16 ie_len;
+@@ -165,6 +232,7 @@ struct aic_sm_connect_req {
+ 	u8 auth_type;
+ 	u8 uapsd_queues;
+ 	u8 vif_index;
++	u8 pad1[2];
+ 	__le32 ie_buffer[64];
+ };
+ 
+@@ -201,20 +269,29 @@ struct aic_sm_disconnect_ind {
+ 	u8 reassociation;
+ };
+ 
+-struct aic_key_material {
+-	u8 length;
+-	__le32 value[8];
+-};
+-
++struct aic_me_set_control_port_req {
++	u8 station_index;
++	bool control_port_open;
++} __packed;
++
++/*
++ * Layout matches vendor rwnx_send_key_add (aic8800_fdrv.ko) exactly:
++ *   [0] key_index, [1] station_index, [4] key_length,
++ *   [8..40] key material, [40] cipher, [41] instance (vif index),
++ *   [43] pairwise. 44 bytes total.
++ */
+ struct aic_mm_key_add_req {
+ 	u8 key_index;
+ 	u8 station_index;
+-	struct aic_key_material key;
++	u8 reserved[2];
++	u8 key_length;
++	u8 reserved2[3];
++	u8 key_value[32];
+ 	u8 cipher;
+ 	u8 instance;
+-	u8 spp;
+-	bool pairwise;
+-};
++	u8 reserved3;
++	u8 pairwise;
++} __packed;
+ 
+ struct aic_mm_key_add_cfm {
+ 	u8 status;
+@@ -247,21 +324,70 @@ struct aic8800_protocol {
+ 	size_t confirmation_size;
+ 	int command_status;
+ 	struct cfg80211_scan_request *scan_request;
++	/* cfg80211_scan_done must not run under wiphy mutex — defer it. */
++	struct cfg80211_scan_request *pending_scan_done;
++	struct work_struct scan_done_work;
+ 	u8 vif_index;
+ 	u8 ap_index;
+ 	u8 key_hardware_index[4];
+ 	bool interface_open;
++	bool monitor_chan_set;
++	struct aic_mac_chan_op monitor_chan;
+ };
+ 
+ static_assert(sizeof(struct aic_mm_start_req) == 72);
+ static_assert(sizeof(struct aic_me_config_req) == 112);
+ static_assert(sizeof(struct aic_me_chan_config_req) == 254);
++static_assert(sizeof(struct aic_me_config_monitor_req) == 12);
+ static_assert(sizeof(struct aic_scan_start_req) == 376);
+ static_assert(sizeof(struct aic_scan_result_ind) == 12);
+ static_assert(sizeof(struct aic_scan_vendor_ie_req) == 260);
+ static_assert(sizeof(struct aic_sm_connect_req) == 320);
++static_assert(offsetof(struct aic_sm_connect_req, flags) == 48);
++static_assert(offsetof(struct aic_sm_connect_req, control_port_ethertype) == 52);
++static_assert(offsetof(struct aic_sm_connect_req, ie_len) == 54);
++static_assert(offsetof(struct aic_sm_connect_req, listen_interval) == 56);
+ static_assert(sizeof(struct aic_tx_descriptor) == 28);
+ 
++static void aic8800_scan_done_workfn(struct work_struct *work)
++{
++	struct aic8800_protocol *protocol =
++		container_of(work, struct aic8800_protocol, scan_done_work);
++	struct cfg80211_scan_request *request;
++	struct cfg80211_scan_info info = { .aborted = true };
++	unsigned long flags;
++
++	spin_lock_irqsave(&protocol->state_lock, flags);
++	request = protocol->pending_scan_done;
++	protocol->pending_scan_done = NULL;
++	spin_unlock_irqrestore(&protocol->state_lock, flags);
++	if (request)
++		cfg80211_scan_done(request, &info);
++}
++
++static void aic8800_abort_scan_deferred(struct aic8800_protocol *protocol)
++{
++	struct cfg80211_scan_request *request;
++	unsigned long flags;
++
++	spin_lock_irqsave(&protocol->state_lock, flags);
++	request = protocol->scan_request;
++	protocol->scan_request = NULL;
++	if (request) {
++		/*
++		 * change_virtual_intf / other cfg80211 ops hold the wiphy
++		 * mutex. cfg80211_scan_done() must not run there — queue it.
++		 */
++		if (!protocol->pending_scan_done)
++			protocol->pending_scan_done = request;
++		else
++			request = NULL;
++	}
++	spin_unlock_irqrestore(&protocol->state_lock, flags);
++	if (request)
++		schedule_work(&protocol->scan_done_work);
++}
++
+ static u8 aic8800_crc8(const u8 *data, size_t len)
+ {
+ 	u8 crc = 0;
+@@ -506,7 +632,13 @@ int aic8800_protocol_init(struct aic8800_core *core)
+ 
+ 	if (!core)
+ 		return -EINVAL;
+-	protocol = devm_kzalloc(core->dev, sizeof(*protocol), GFP_KERNEL);
++	/*
++	 * Non-devm: boot uses function-1 as transport while bound to
++	 * function-2. A managed alloc on function-1 would survive the
++	 * function-2 probe teardown and block the runtime 0x0082 bind
++	 * with "Resources present before probing".
++	 */
++	protocol = kzalloc(sizeof(*protocol), GFP_KERNEL);
+ 	if (!protocol)
+ 		return -ENOMEM;
+ 
+@@ -516,6 +648,7 @@ int aic8800_protocol_init(struct aic8800_core *core)
+ 	mutex_init(&protocol->command_mutex);
+ 	spin_lock_init(&protocol->state_lock);
+ 	init_completion(&protocol->command_done);
++	INIT_WORK(&protocol->scan_done_work, aic8800_scan_done_workfn);
+ 	core->protocol = protocol;
+ 	return 0;
+ }
+@@ -524,22 +657,29 @@ void aic8800_protocol_deinit(struct aic8800_core *core)
+ {
+ 	struct aic8800_protocol *protocol;
+ 	struct cfg80211_scan_request *request = NULL;
++	struct cfg80211_scan_request *pending = NULL;
+ 	struct cfg80211_scan_info info = { .aborted = true };
+ 	unsigned long flags;
+ 
+ 	if (!core || !core->protocol)
+ 		return;
+ 	protocol = core->protocol;
++	cancel_work_sync(&protocol->scan_done_work);
+ 	spin_lock_irqsave(&protocol->state_lock, flags);
+ 	request = protocol->scan_request;
++	pending = protocol->pending_scan_done;
+ 	protocol->scan_request = NULL;
++	protocol->pending_scan_done = NULL;
+ 	protocol->command_status = -ENODEV;
+ 	protocol->expected_confirmation = 0;
+ 	spin_unlock_irqrestore(&protocol->state_lock, flags);
+ 	complete_all(&protocol->command_done);
+ 	if (request)
+ 		cfg80211_scan_done(request, &info);
++	if (pending)
++		cfg80211_scan_done(pending, &info);
+ 	core->protocol = NULL;
++	kfree(protocol);
+ }
+ 
+ int aic8800_protocol_boot(struct aic8800_core *core)
+@@ -600,8 +740,42 @@ int aic8800_protocol_runtime_config(struct aic8800_core *core)
+ 	struct aic8800_protocol *protocol = core->protocol;
+ 	struct aic_me_config_req config = {};
+ 	struct aic_me_chan_config_req channels = {};
++	struct {
++		u8 is_stack_start;
++		u8 efuse_valid;
++		u8 set_vendor_info;
++		u8 conf_filter_null;
++	} stack = { .is_stack_start = 1, .set_vendor_info = 0x20 };
++	struct {
++		__le64 calib_mask;
++		__le64 calib_param;
++		__le32 calib_flags;
++		__le16 xtal_cap;
++		__le16 reserved;
++	} rf_calib = {
++		.calib_mask = cpu_to_le64(0x00000f0f00000f8fULL),
++		.calib_param = cpu_to_le64(204783624ULL),
++		.calib_flags = cpu_to_le32(2507267),
++		.xtal_cap = 0,
++		.reserved = 0,
++	};
+ 	int ret;
+ 
++	/*
++	 * Shipped aic8800_fdrv.ko rwnx_cfg80211_init order for D80:
++	 * set_stack_start(vendor_info=0x20) → rf_calib → reset → me_config → me_chan_config.
++	 * Open then does mm_start + add_if.
++	 */
++	ret = aic8800_command(protocol, AIC_MM_SET_STACK_START_REQ, AIC_TASK_MM,
++			      &stack, sizeof(stack), AIC_MM_SET_STACK_START_CFM,
++			      NULL, 0);
++	if (ret)
++		return ret;
++	ret = aic8800_command(protocol, AIC_MM_SET_RF_CALIB_REQ, AIC_TASK_MM,
++			      &rf_calib, sizeof(rf_calib), AIC_MM_SET_RF_CALIB_CFM,
++			      NULL, 0);
++	if (ret)
++		return ret;
+ 	ret = aic8800_command(protocol, AIC_MM_RESET_REQ, AIC_TASK_MM,
+ 			      NULL, 0, AIC_MM_RESET_CFM, NULL, 0);
+ 	if (ret)
+@@ -618,19 +792,55 @@ int aic8800_protocol_runtime_config(struct aic8800_core *core)
+ 			       AIC_ME_CHAN_CONFIG_CFM, NULL, 0);
+ }
+ 
++static u8 aic8800_chan_bw(enum nl80211_chan_width width)
++{
++	switch (width) {
++	case NL80211_CHAN_WIDTH_40:
++		return AIC_PHY_CHNL_BW_40;
++	case NL80211_CHAN_WIDTH_80:
++		return AIC_PHY_CHNL_BW_80;
++	case NL80211_CHAN_WIDTH_160:
++		return AIC_PHY_CHNL_BW_160;
++	case NL80211_CHAN_WIDTH_80P80:
++		return AIC_PHY_CHNL_BW_80P80;
++	default:
++		return AIC_PHY_CHNL_BW_20;
++	}
++}
++
++static int aic8800_send_config_monitor(struct aic8800_protocol *protocol,
++				       bool chan_set,
++				       const struct aic_mac_chan_op *chan)
++{
++	struct aic_me_config_monitor_req request = {};
++
++	if (chan_set && chan) {
++		request.chan = *chan;
++		request.chan_set = 1;
++	}
++	return aic8800_command(protocol, AIC_ME_CONFIG_MONITOR_REQ, AIC_TASK_ME,
++			       &request, sizeof(request),
++			       AIC_ME_CONFIG_MONITOR_CFM, NULL, 0);
++}
++
+ int aic8800_protocol_open(struct aic8800_core *core, const u8 *mac)
+ {
+ 	struct aic8800_protocol *protocol = core->protocol;
+ 	struct aic_mm_start_req start = {};
+ 	struct aic_mm_add_if_req request = {};
+ 	struct aic_mm_add_if_cfm confirmation = {};
++	enum nl80211_iftype iftype = NL80211_IFTYPE_STATION;
+ 	int ret;
+ 
++	if (core->ndev && core->ndev->ieee80211_ptr)
++		iftype = core->ndev->ieee80211_ptr->iftype;
++
+ 	ret = aic8800_command(protocol, AIC_MM_START_REQ, AIC_TASK_MM,
+ 			      &start, sizeof(start), AIC_MM_START_CFM, NULL, 0);
+ 	if (ret)
+ 		return ret;
+-	request.type = 0; /* Firmware MM_STA, not enum nl80211_iftype. */
++	request.type = (iftype == NL80211_IFTYPE_MONITOR) ?
++		AIC_MM_MONITOR : AIC_MM_STA;
+ 	memcpy(&request.address, mac, ETH_ALEN);
+ 	ret = aic8800_command(protocol, AIC_MM_ADD_IF_REQ, AIC_TASK_MM,
+ 			      &request, sizeof(request), AIC_MM_ADD_IF_CFM,
+@@ -641,9 +851,42 @@ int aic8800_protocol_open(struct aic8800_core *core, const u8 *mac)
+ 		return -EIO;
+ 	protocol->vif_index = confirmation.instance;
+ 	protocol->interface_open = true;
++	if (iftype == NL80211_IFTYPE_MONITOR && protocol->monitor_chan_set) {
++		ret = aic8800_send_config_monitor(protocol, true,
++						  &protocol->monitor_chan);
++		if (ret)
++			return ret;
++	}
+ 	return 0;
+ }
+ 
++int aic8800_protocol_set_monitor_channel(struct aic8800_core *core,
++					 struct cfg80211_chan_def *chandef)
++{
++	struct aic8800_protocol *protocol = core->protocol;
++	struct aic_mac_chan_op chan = {};
++	s8 tx_power;
++
++	if (!protocol || !chandef || !chandef->chan)
++		return -EINVAL;
++
++	tx_power = chandef->chan->max_power;
++	if (tx_power > 127)
++		tx_power = 127;
++	chan.band = chandef->chan->band;
++	chan.type = aic8800_chan_bw(chandef->width);
++	chan.prim20_freq = cpu_to_le16(chandef->chan->center_freq);
++	chan.center1_freq = cpu_to_le16(chandef->center_freq1);
++	chan.center2_freq = cpu_to_le16(chandef->center_freq2);
++	chan.tx_power = tx_power;
++	protocol->monitor_chan = chan;
++	protocol->monitor_chan_set = true;
++
++	if (!protocol->interface_open)
++		return 0;
++	return aic8800_send_config_monitor(protocol, true, &chan);
++}
++
+ int aic8800_protocol_close(struct aic8800_core *core)
+ {
+ 	struct aic8800_protocol *protocol = core->protocol;
+@@ -661,6 +904,73 @@ int aic8800_protocol_close(struct aic8800_core *core)
+ 	return ret;
+ }
+ 
++/*
++ * Shipped aic8800_fdrv change_iface: if the VIF is already up, cancel scan,
++ * REMOVE_IF, then ADD_IF with the new type — do not refuse with -EBUSY.
++ */
++int aic8800_protocol_change_vif_type(struct aic8800_core *core,
++				     enum nl80211_iftype iftype)
++{
++	struct aic8800_protocol *protocol = core->protocol;
++	struct aic_mm_add_if_req request = {};
++	struct aic_mm_add_if_cfm confirmation = {};
++	const u8 *mac;
++	u8 instance;
++	int ret;
++
++	if (!protocol)
++		return -ENODEV;
++	if (iftype != NL80211_IFTYPE_STATION &&
++	    iftype != NL80211_IFTYPE_MONITOR)
++		return -EOPNOTSUPP;
++	if (!protocol->interface_open)
++		return 0;
++
++	/* Never cfg80211_scan_done() here — we hold the wiphy mutex. */
++	aic8800_abort_scan_deferred(protocol);
++
++	if (core->ndev) {
++		netif_tx_stop_all_queues(core->ndev);
++		netif_carrier_off(core->ndev);
++	}
++
++	instance = protocol->vif_index;
++	ret = aic8800_command(protocol, AIC_MM_REMOVE_IF_REQ, AIC_TASK_MM,
++			      &instance, sizeof(instance),
++			      AIC_MM_REMOVE_IF_CFM, NULL, 0);
++	protocol->interface_open = false;
++	protocol->vif_index = 0xff;
++	protocol->ap_index = 0xff;
++	core->link_up = false;
++	if (ret)
++		return ret;
++
++	if (!core->ndev)
++		return -ENODEV;
++	mac = core->ndev->dev_addr;
++	request.type = (iftype == NL80211_IFTYPE_MONITOR) ?
++		AIC_MM_MONITOR : AIC_MM_STA;
++	memcpy(&request.address, mac, ETH_ALEN);
++	ret = aic8800_command(protocol, AIC_MM_ADD_IF_REQ, AIC_TASK_MM,
++			      &request, sizeof(request), AIC_MM_ADD_IF_CFM,
++			      &confirmation, sizeof(confirmation));
++	if (ret)
++		return ret;
++	if (confirmation.status)
++		return -EIO;
++
++	protocol->vif_index = confirmation.instance;
++	protocol->interface_open = true;
++	if (iftype == NL80211_IFTYPE_MONITOR && protocol->monitor_chan_set) {
++		ret = aic8800_send_config_monitor(protocol, true,
++						  &protocol->monitor_chan);
++		if (ret)
++			return ret;
++	}
++	netif_tx_start_all_queues(core->ndev);
++	return 0;
++}
++
+ int aic8800_protocol_scan(struct aic8800_core *core,
+ 			  struct cfg80211_scan_request *scan)
+ {
+@@ -673,6 +983,9 @@ int aic8800_protocol_scan(struct aic8800_core *core,
+ 	if (!protocol->interface_open || scan->n_ssids > AIC_SCAN_SSIDS ||
+ 	    scan->n_channels > AIC_SCAN_CHANNELS || scan->ie_len > 256)
+ 		return -EOPNOTSUPP;
++	if (core->ndev && core->ndev->ieee80211_ptr &&
++	    core->ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_MONITOR)
++		return -EOPNOTSUPP;
+ 	if (scan->ie_len) {
+ 		struct aic_scan_vendor_ie_req vendor_ie = {
+ 			.length = cpu_to_le16(scan->ie_len),
+@@ -733,6 +1046,7 @@ int aic8800_protocol_connect(struct aic8800_core *core,
+ 	struct aic_sm_connect_req request = {};
+ 	u8 status = 0;
+ 	int index;
++	int ret;
+ 
+ 	if (!protocol->interface_open || sme->ssid_len > IEEE80211_MAX_SSID_LEN ||
+ 	    sme->ie_len > sizeof(request.ie_buffer))
+@@ -744,16 +1058,16 @@ int aic8800_protocol_connect(struct aic8800_core *core,
+ 	else
+ 		memset(&request.bssid, 0xff, ETH_ALEN);
+ 	if (sme->channel) {
+-		request.channel.frequency = cpu_to_le16(sme->channel->center_freq);
+-		request.channel.band = sme->channel->band;
++		request.channel_frequency = cpu_to_le16(sme->channel->center_freq);
++		request.channel_band = sme->channel->band;
+ 		if (sme->channel->flags & IEEE80211_CHAN_NO_IR)
+-			request.channel.flags |= BIT(0);
++			request.channel_flags |= BIT(0);
+ 		if (sme->channel->flags & IEEE80211_CHAN_DISABLED)
+-			request.channel.flags |= BIT(1);
++			request.channel_flags |= BIT(1);
+ 		if (sme->channel->flags & IEEE80211_CHAN_RADAR)
+-			request.channel.flags |= BIT(2);
++			request.channel_flags |= BIT(2);
+ 	} else {
+-		request.channel.frequency = cpu_to_le16(U16_MAX);
++		request.channel_frequency = cpu_to_le16(U16_MAX);
+ 	}
+ 	for (index = 0; index < sme->crypto.n_ciphers_pairwise; index++)
+ 		if (sme->crypto.ciphers_pairwise[index] == WLAN_CIPHER_SUITE_WEP40 ||
+@@ -794,9 +1108,13 @@ int aic8800_protocol_connect(struct aic8800_core *core,
+ 	}
+ 	request.vif_index = protocol->vif_index;
+ 	memcpy(request.ie_buffer, sme->ie, sme->ie_len);
+-	return aic8800_command(protocol, AIC_SM_CONNECT_REQ, AIC_TASK_SM,
+-			       &request, sizeof(request), AIC_SM_CONNECT_CFM,
+-			       &status, sizeof(status)) ?: (status ? -EIO : 0);
++	core->connect_requests++;
++	ret = aic8800_command(protocol, AIC_SM_CONNECT_REQ, AIC_TASK_SM,
++			  &request, sizeof(request), AIC_SM_CONNECT_CFM,
++			  &status, sizeof(status));
++	if (ret || status)
++		core->connect_cfm_failures++;
++	return ret ?: (status ? -EIO : 0);
+ }
+ 
+ int aic8800_protocol_disconnect(struct aic8800_core *core, u16 reason)
+@@ -812,6 +1130,27 @@ int aic8800_protocol_disconnect(struct aic8800_core *core, u16 reason)
+ 			       NULL, 0);
+ }
+ 
++int aic8800_protocol_set_control_port(struct aic8800_core *core, bool opened)
++{
++	struct aic8800_protocol *protocol = core->protocol;
++	struct aic_me_set_control_port_req request = {
++		.station_index = protocol->ap_index,
++		.control_port_open = opened,
++	};
++	int ret;
++
++	if (!protocol->interface_open || protocol->ap_index == AIC_INVALID_STA)
++		return -ENOTCONN;
++
++	core->control_port_requests++;
++	ret = aic8800_command(protocol, AIC_ME_SET_CONTROL_PORT_REQ, AIC_TASK_ME,
++				  &request, sizeof(request),
++				  AIC_ME_SET_CONTROL_PORT_CFM, NULL, 0);
++	if (ret)
++		core->control_port_failures++;
++	return ret;
++}
++
+ static int aic8800_cipher(u32 cipher)
+ {
+ 	switch (cipher) {
+@@ -835,22 +1174,27 @@ int aic8800_protocol_add_key(struct aic8800_core *core, u8 key_index,
+ 	int ret;
+ 
+ 	if (cipher < 0 || key_index >= ARRAY_SIZE(protocol->key_hardware_index) ||
+-	    params->key_len > sizeof(request.key.value))
++	    params->key_len > sizeof(request.key_value))
+ 		return cipher < 0 ? cipher : -EINVAL;
+ 	request.key_index = key_index;
+ 	request.station_index = pairwise ? protocol->ap_index : 0xff;
+-	request.key.length = params->key_len;
+-	memcpy(request.key.value, params->key, params->key_len);
++	request.key_length = params->key_len;
++	memcpy(request.key_value, params->key, params->key_len);
+ 	request.cipher = cipher;
+ 	request.instance = protocol->vif_index;
+ 	request.pairwise = pairwise;
++	core->key_add_requests++;
+ 	ret = aic8800_command(protocol, AIC_MM_KEY_ADD_REQ, AIC_TASK_MM,
+ 			      &request, sizeof(request), AIC_MM_KEY_ADD_CFM,
+ 			      &confirmation, sizeof(confirmation));
+-	if (ret)
++	if (ret) {
++		core->key_add_failures++;
+ 		return ret;
+-	if (confirmation.status)
++	}
++	if (confirmation.status) {
++		core->key_add_failures++;
+ 		return -EIO;
++	}
+ 	protocol->key_hardware_index[key_index] = confirmation.hardware_index;
+ 	return 0;
+ }
+@@ -921,6 +1265,7 @@ static void aic8800_connect_indication(struct aic8800_protocol *protocol,
+ 
+ 	if (length < offsetof(struct aic_sm_connect_ind, assoc_ie_buffer))
+ 		return;
++	core->connect_indications++;
+ 	request_len = le16_to_cpu(indication->request_ie_len);
+ 	response_len = le16_to_cpu(indication->response_ie_len);
+ 	ies = (const u8 *)indication->assoc_ie_buffer;
+@@ -934,6 +1279,8 @@ static void aic8800_connect_indication(struct aic8800_protocol *protocol,
+ 		memcpy(core->bssid, &indication->bssid, ETH_ALEN);
+ 		core->link_up = true;
+ 		netif_carrier_on(core->ndev);
++	} else {
++		core->connect_failures++;
+ 	}
+ 	cfg80211_connect_result(core->ndev, (const u8 *)&indication->bssid,
+ 				ies, request_len, ies + request_len, response_len,
+@@ -948,6 +1295,7 @@ static void aic8800_disconnect_indication(struct aic8800_protocol *protocol,
+ 
+ 	if (length < sizeof(*indication))
+ 		return;
++	core->disconnect_indications++;
+ 	core->link_up = false;
+ 	protocol->ap_index = 0xff;
+ 	netif_carrier_off(core->ndev);
+@@ -995,6 +1343,35 @@ static int aic8800_rx_command(struct aic8800_protocol *protocol,
+ 	return 0;
+ }
+ 
++static int aic8800_rx_monitor(struct aic8800_core *core, const u8 *frame,
++			      size_t length)
++{
++	struct ieee80211_radiotap_header *rtap;
++	struct sk_buff *skb;
++	size_t rtap_len = sizeof(*rtap);
++
++	if (!core->ndev || length < sizeof(struct ieee80211_hdr_3addr))
++		return -EINVAL;
++	skb = netdev_alloc_skb(core->ndev, rtap_len + length);
++	if (!skb)
++		return -ENOMEM;
++	skb_reserve(skb, rtap_len);
++	skb_put_data(skb, frame, length);
++	rtap = skb_push(skb, rtap_len);
++	memset(rtap, 0, rtap_len);
++	rtap->it_len = cpu_to_le16(rtap_len);
++	skb_reset_mac_header(skb);
++	skb->dev = core->ndev;
++	skb->ip_summed = CHECKSUM_UNNECESSARY;
++	skb->pkt_type = PACKET_OTHERHOST;
++	skb->protocol = htons(ETH_P_802_2);
++	core->ndev->stats.rx_packets++;
++	core->ndev->stats.rx_bytes += skb->len;
++	core->rx_frames++;
++	netif_rx(skb);
++	return 0;
++}
++
+ static int aic8800_rx_data(struct aic8800_core *core, const u8 *frame,
+ 			   size_t length)
+ {
+@@ -1002,15 +1379,30 @@ static int aic8800_rx_data(struct aic8800_core *core, const u8 *frame,
+ 
+ 	if (!core->ndev || length < sizeof(struct ieee80211_hdr))
+ 		return -EINVAL;
++	if (core->ndev->ieee80211_ptr &&
++	    core->ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_MONITOR)
++		return aic8800_rx_monitor(core, frame, length);
+ 	skb = netdev_alloc_skb_ip_align(core->ndev, length);
+ 	if (!skb)
+ 		return -ENOMEM;
+ 	skb_put_data(skb, frame, length);
+-	if (ieee80211_data_to_8023(skb, core->ndev->dev_addr,
+-				   NL80211_IFTYPE_STATION)) {
+-		dev_kfree_skb_any(skb);
+-		return -EINVAL;
++	{
++		struct ieee80211_hdr *hdr = (struct ieee80211_hdr *)skb->data;
++		u8 data_offset = 0;
++		if (ieee80211_has_protected(hdr->frame_control))
++			data_offset = 8;
++		if (ieee80211_data_to_8023_exthdr(skb, NULL,
++						 core->ndev->dev_addr,
++						 NL80211_IFTYPE_STATION,
++						 data_offset, false)) {
++			core->rx_decap_failures++;
++			dev_kfree_skb_any(skb);
++			return -EINVAL;
++		}
+ 	}
++	if (skb->len >= ETH_HLEN &&
++	    get_unaligned_be16(skb->data + 12) == ETH_P_PAE)
++		core->eapol_rx++;
+ 	skb->dev = core->ndev;
+ 	skb->protocol = eth_type_trans(skb, core->ndev);
+ 	core->ndev->stats.rx_packets++;
+@@ -1033,6 +1425,12 @@ int aic8800_protocol_rx(struct aic8800_core *core, const u8 *buffer, size_t len)
+ 		size_t advance;
+ 		int ret;
+ 
++		/* SDIO transfers are block-sized and the firmware terminates an
++		 * aggregate with a zero length header before the trailing padding.
++		 */
++		if (!packet_len)
++			break;
++
+ 		if (type == 0x11 || type == 0x12 || type == 0x13) {
+ 			advance = ALIGN(packet_len, 4) + 4;
+ 			if (packet_len > len - offset - 4 || advance > len - offset)
+@@ -1058,40 +1456,144 @@ int aic8800_protocol_rx(struct aic8800_core *core, const u8 *buffer, size_t len)
+ 	return handled;
+ }
+ 
+-int aic8800_protocol_wrap_tx(struct aic8800_core *core, const u8 *frame,
+-			     size_t frame_len, u8 **out, size_t *out_len)
++static int aic8800_build_host_tx(struct aic8800_core *core,
++				 const u8 *payload, size_t payload_len,
++				 u16 flags, u8 tid, u8 station_index,
++				 const u8 *da, const u8 *sa, __be16 ethertype,
++				 u8 access_category, u8 **out, size_t *out_len)
+ {
+-	const struct ethhdr *ethernet = (const void *)frame;
+ 	struct aic_tx_descriptor *descriptor;
+-	size_t payload_len;
+ 	size_t packet_len;
+ 	u8 *buffer;
+ 
+-	if (frame_len < ETH_HLEN || frame_len > U16_MAX)
++	if (!core || !core->protocol || !payload || !payload_len ||
++	    payload_len > U16_MAX)
+ 		return -EINVAL;
+-	payload_len = frame_len - ETH_HLEN;
++
+ 	packet_len = sizeof(*descriptor) + payload_len;
+-	buffer = kzalloc(4 + packet_len, GFP_KERNEL);
++	buffer = kzalloc(packet_len, GFP_ATOMIC);
+ 	if (!buffer)
+ 		return -ENOMEM;
+-	put_unaligned_le16(packet_len, buffer);
+-	buffer[2] = 0x01;
+-	buffer[3] = aic8800_crc8(buffer, 3);
+-	descriptor = (void *)(buffer + 4);
++
++	descriptor = (void *)buffer;
+ 	descriptor->packet_len = cpu_to_le16(payload_len);
+-	memcpy(&descriptor->destination, ethernet->h_dest, ETH_ALEN);
+-	memcpy(&descriptor->source, ethernet->h_source, ETH_ALEN);
+-	descriptor->ethertype = ethernet->h_proto;
+-	descriptor->access_category = 1;
+-	descriptor->tid = 0;
++	descriptor->host_id = 0;
++	if (da)
++		memcpy(&descriptor->destination, da, ETH_ALEN);
++	if (sa)
++		memcpy(&descriptor->source, sa, ETH_ALEN);
++	descriptor->ethertype = ethertype;
++	descriptor->access_category = access_category;
++	descriptor->tid = tid;
+ 	descriptor->vif_index = core->protocol->vif_index;
+-	descriptor->station_index = core->protocol->ap_index;
+-	memcpy(buffer + 4 + sizeof(*descriptor), frame + ETH_HLEN, payload_len);
++	descriptor->station_index = station_index;
++	descriptor->flags = cpu_to_le16(flags);
++	memcpy(buffer + sizeof(*descriptor), payload, payload_len);
++
+ 	*out = buffer;
+-	*out_len = 4 + packet_len;
++	*out_len = packet_len;
+ 	return 0;
+ }
+ 
++static int aic8800_submit_host_tx(struct aic8800_core *core, u8 *buffer,
++				  size_t buffer_len)
++{
++	int ret;
++
++	if (!core->tx_frame) {
++		kfree(buffer);
++		return -EOPNOTSUPP;
++	}
++
++	ret = core->tx_frame(core, buffer, buffer_len);
++	kfree(buffer);
++	return ret;
++}
++
++int aic8800_protocol_wrap_tx(struct aic8800_core *core, const u8 *frame,
++			     size_t frame_len, u8 **out, size_t *out_len)
++{
++	const struct ethhdr *ethernet = (const void *)frame;
++
++	if (frame_len < ETH_HLEN)
++		return -EINVAL;
++	if (ethernet->h_proto == htons(ETH_P_PAE))
++		core->eapol_tx++;
++
++	/* Firmware hardware-queue mapping is BK=0, BE=1, VI=2, VO=3. TID 0
++	 * therefore uses best-effort queue 1, matching the station data path.
++	 */
++	return aic8800_build_host_tx(core, frame + ETH_HLEN,
++				     frame_len - ETH_HLEN, 0, 0,
++				     core->protocol->ap_index,
++				     ethernet->h_dest, ethernet->h_source,
++				     ethernet->h_proto, 1, out, out_len);
++}
++
++int aic8800_protocol_mgmt_tx(struct aic8800_core *core, const u8 *frame,
++			     size_t frame_len, bool no_cck, bool robust)
++{
++	struct ieee80211_hdr *hdr = (void *)frame;
++	u8 *buffer;
++	size_t buffer_len;
++	u16 flags = AIC_TXU_CNTRL_MGMT;
++	int ret;
++
++	if (!frame || frame_len < sizeof(*hdr))
++		return -EINVAL;
++	if (!ieee80211_is_mgmt(hdr->frame_control))
++		return -EINVAL;
++
++	if (no_cck)
++		flags |= AIC_TXU_CNTRL_MGMT_NO_CCK;
++	if (robust)
++		flags |= AIC_TXU_CNTRL_MGMT_ROBUST;
++
++	ret = aic8800_build_host_tx(core, frame, frame_len, flags,
++				    AIC_INVALID_TID, AIC_INVALID_STA,
++				    ieee80211_get_DA(hdr),
++				    ieee80211_get_SA(hdr),
++				    0, AIC_TX_AC_VO, &buffer, &buffer_len);
++	if (ret)
++		return ret;
++
++	return aic8800_submit_host_tx(core, buffer, buffer_len);
++}
++
++/*
++ * Probe path: ship an arbitrary 802.11 MPDU with TXU_CNTRL_MGMT set.
++ * Firmware treats that flag as "host-built MPDU" (vendor raw_frame stub
++ * did the same). Use this from monitor inject to test non-mgmt FC values.
++ */
++int aic8800_protocol_mpdu_tx(struct aic8800_core *core, const u8 *mpdu,
++			     size_t mpdu_len, bool no_cck)
++{
++	struct ieee80211_hdr *hdr = (void *)mpdu;
++	u8 *buffer;
++	size_t buffer_len;
++	u16 flags = AIC_TXU_CNTRL_MGMT;
++	int ret;
++
++	if (!mpdu || mpdu_len < sizeof(*hdr))
++		return -EINVAL;
++
++	if (no_cck)
++		flags |= AIC_TXU_CNTRL_MGMT_NO_CCK;
++
++	dev_dbg(core->dev, "mpdu_tx fc=0x%04x len=%zu flags=0x%x\n",
++		le16_to_cpu(hdr->frame_control), mpdu_len, flags);
++
++	ret = aic8800_build_host_tx(core, mpdu, mpdu_len, flags,
++				    AIC_INVALID_TID, AIC_INVALID_STA,
++				    ieee80211_get_DA(hdr),
++				    ieee80211_get_SA(hdr),
++				    0, AIC_TX_AC_VO, &buffer, &buffer_len);
++	if (ret)
++		return ret;
++
++	return aic8800_submit_host_tx(core, buffer, buffer_len);
++}
++
+ EXPORT_SYMBOL_GPL(aic8800_protocol_init);
+ EXPORT_SYMBOL_GPL(aic8800_protocol_deinit);
+ EXPORT_SYMBOL_GPL(aic8800_protocol_boot);
+diff --git a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.h b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.h
+index 04d457495..7eddcf362 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.h
++++ b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.h
+@@ -6,8 +6,10 @@
+ #define AIC8800_FW_PROTOCOL_H
+ 
+ #include <linux/types.h>
++#include <net/cfg80211.h>
+ 
+ struct aic8800_core;
++struct cfg80211_chan_def;
+ struct cfg80211_connect_params;
+ struct key_params;
+ struct cfg80211_scan_request;
+@@ -18,11 +20,16 @@ int aic8800_protocol_boot(struct aic8800_core *core);
+ int aic8800_protocol_runtime_config(struct aic8800_core *core);
+ int aic8800_protocol_open(struct aic8800_core *core, const u8 *mac);
+ int aic8800_protocol_close(struct aic8800_core *core);
++int aic8800_protocol_change_vif_type(struct aic8800_core *core,
++				     enum nl80211_iftype iftype);
++int aic8800_protocol_set_monitor_channel(struct aic8800_core *core,
++					 struct cfg80211_chan_def *chandef);
+ int aic8800_protocol_scan(struct aic8800_core *core,
+ 			  struct cfg80211_scan_request *request);
+ int aic8800_protocol_connect(struct aic8800_core *core,
+ 			     struct cfg80211_connect_params *sme);
+ int aic8800_protocol_disconnect(struct aic8800_core *core, u16 reason);
++int aic8800_protocol_set_control_port(struct aic8800_core *core, bool opened);
+ int aic8800_protocol_add_key(struct aic8800_core *core, u8 key_index,
+ 			     bool pairwise, const u8 *mac_addr,
+ 			     struct key_params *params);
+@@ -30,5 +37,9 @@ int aic8800_protocol_del_key(struct aic8800_core *core, u8 key_index);
+ int aic8800_protocol_rx(struct aic8800_core *core, const u8 *buf, size_t len);
+ int aic8800_protocol_wrap_tx(struct aic8800_core *core, const u8 *frame,
+ 			     size_t frame_len, u8 **out, size_t *out_len);
++int aic8800_protocol_mgmt_tx(struct aic8800_core *core, const u8 *frame,
++			     size_t frame_len, bool no_cck, bool robust);
++int aic8800_protocol_mpdu_tx(struct aic8800_core *core, const u8 *mpdu,
++			     size_t mpdu_len, bool no_cck);
+ 
+ #endif
+diff --git a/drivers/net/wireless/aicsemi/aic8800/netdev_core.c b/drivers/net/wireless/aicsemi/aic8800/netdev_core.c
+index 4c2557ab8..326a0e31c 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/netdev_core.c
++++ b/drivers/net/wireless/aicsemi/aic8800/netdev_core.c
+@@ -4,8 +4,12 @@
+ 
+ #include <linux/errno.h>
+ #include <linux/etherdevice.h>
++#include <linux/ieee80211.h>
+ #include <linux/netdevice.h>
++#include <linux/rtnetlink.h>
++#include <linux/unaligned.h>
+ #include <net/cfg80211.h>
++#include <net/ieee80211_radiotap.h>
+ #include "fw_protocol.h"
+ #include "netdev_core.h"
+ 
+@@ -23,9 +27,16 @@ static int aic8800_ndo_open(struct net_device *ndev)
+ 		return -ENODEV;
+ 
+ 	netif_carrier_off(ndev);
++	ret = aic8800_protocol_runtime_config(vif->core);
++	if (ret) {
++		netdev_err(ndev, "runtime_config failed: %d\n", ret);
++		return ret;
++	}
+ 	ret = aic8800_protocol_open(vif->core, ndev->dev_addr);
+-	if (ret)
++	if (ret) {
++		netdev_err(ndev, "protocol_open failed: %d\n", ret);
+ 		return ret;
++	}
+ 
+ 	netif_start_queue(ndev);
+ 	return 0;
+@@ -46,17 +57,64 @@ static netdev_tx_t aic8800_ndo_start_xmit(struct sk_buff *skb,
+ 				      struct net_device *ndev)
+ {
+ 	struct aic8800_vif *vif = netdev_priv(ndev);
++	u8 *wrapped = NULL;
++	size_t wrapped_len = 0;
+ 	int ret;
+ 
+-	if (!vif || !vif->core || !vif->core->link_up ||
+-	    !vif->core->tx_frame) {
++	if (!vif || !vif->core || !vif->core->tx_frame) {
+ 		ndev->stats.tx_dropped++;
+ 		dev_kfree_skb_any(skb);
+ 		return NETDEV_TX_OK;
+ 	}
+ 
+-	ret = vif->core->tx_frame(vif->core, skb->data, skb->len);
++	/*
++	 * Monitor inject probe: strip radiotap and push the remaining
++	 * 802.11 MPDU with TXU_CNTRL_MGMT (host-built frame path).
++	 */
++	if (ndev->ieee80211_ptr &&
++	    ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_MONITOR) {
++		unsigned int rtap_len;
++		const u8 *mpdu;
++		size_t mpdu_len;
++
++		if (skb->len < sizeof(struct ieee80211_radiotap_header))
++			goto drop;
++
++		rtap_len = get_unaligned_le16(skb->data + 2);
++		if (rtap_len < sizeof(struct ieee80211_radiotap_header) ||
++		    rtap_len >= skb->len)
++			goto drop;
++
++		mpdu = skb->data + rtap_len;
++		mpdu_len = skb->len - rtap_len;
++		ret = aic8800_protocol_mpdu_tx(vif->core, mpdu, mpdu_len,
++						 true);
++		goto done;
++	}
++
++	if (!vif->core->link_up)
++		goto drop;
++
++	ret = aic8800_protocol_wrap_tx(vif->core, skb->data, skb->len,
++					 &wrapped, &wrapped_len);
++	if (ret)
++		goto drop;
++
++	ret = vif->core->tx_frame(vif->core, wrapped, wrapped_len);
++	kfree(wrapped);
++done:
+ 	if (ret == -ENOSPC) {
++		/*
++		 * Never return NETDEV_TX_BUSY for monitor inject —
++		 * a stopped queue makes AF_PACKET/scapy block forever
++		 * when firmware flow-control is empty.
++		 */
++		if (ndev->ieee80211_ptr &&
++		    ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_MONITOR) {
++			ndev->stats.tx_dropped++;
++			dev_kfree_skb_any(skb);
++			return NETDEV_TX_OK;
++		}
+ 		netif_stop_queue(ndev);
+ 		return NETDEV_TX_BUSY;
+ 	}
+@@ -71,6 +129,11 @@ static netdev_tx_t aic8800_ndo_start_xmit(struct sk_buff *skb,
+ 	ndev->stats.tx_bytes += skb->len;
+ 	dev_kfree_skb_any(skb);
+ 	return NETDEV_TX_OK;
++
++drop:
++	ndev->stats.tx_dropped++;
++	dev_kfree_skb_any(skb);
++	return NETDEV_TX_OK;
+ }
+ 
+ static const struct net_device_ops aic8800_netdev_ops = {
+@@ -111,7 +174,9 @@ int aic8800_netdev_register(struct aic8800_core *core)
+ 	else
+ 		eth_hw_addr_random(ndev);
+ 
++	rtnl_lock();
+ 	ret = cfg80211_register_netdevice(ndev);
++	rtnl_unlock();
+ 	if (ret) {
+ 		free_netdev(ndev);
+ 		return ret;
+@@ -126,6 +191,8 @@ void aic8800_netdev_unregister(struct aic8800_core *core)
+ 	if (!core || !core->ndev)
+ 		return;
+ 
++	rtnl_lock();
+ 	cfg80211_unregister_netdevice(core->ndev);
++	rtnl_unlock();
+ 	core->ndev = NULL;
+ }
+diff --git a/drivers/net/wireless/aicsemi/aic8800/sdio_io.c b/drivers/net/wireless/aicsemi/aic8800/sdio_io.c
+index 317799bc8..69343c3bb 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/sdio_io.c
++++ b/drivers/net/wireless/aicsemi/aic8800/sdio_io.c
+@@ -47,9 +47,38 @@ u8 aic8800_sdio_crc8(const u8 *buf, size_t len)
+ 	return crc;
+ }
+ 
++int aic8800_sdio_readb(struct sdio_func *func, unsigned int addr,
++			 u8 *val)
++{
++	int ret;
++
++	if (!func || !val)
++		return -EINVAL;
++
++	sdio_claim_host(func);
++	*val = sdio_readb(func, addr, &ret);
++	sdio_release_host(func);
++
++	return ret;
++}
++
++int aic8800_sdio_writeb(struct sdio_func *func, unsigned int addr,
++			 u8 val)
++{
++	int ret;
++
++	if (!func)
++		return -EINVAL;
++
++	sdio_claim_host(func);
++	sdio_writeb(func, val, addr, &ret);
++	sdio_release_host(func);
++
++	return ret;
++}
++
+ int aic8800_sdio_io_init(struct sdio_func *func)
+ {
+-	u8 val;
+ 	int ret;
+ 
+ 	if (!func)
+@@ -57,50 +86,49 @@ int aic8800_sdio_io_init(struct sdio_func *func)
+ 
+ 	sdio_claim_host(func);
+ 
++	/* The pad configuration below writes function 0 below 0xf0. */
+ 	func->card->quirks |= MMC_QUIRK_LENIENT_FN0;
+ 
+-	ret = sdio_set_block_size(func, 512);
++	ret = sdio_set_block_size(func, AIC8800_SDIO_BLOCK_SIZE);
+ 	if (ret) {
+ 		sdio_release_host(func);
+ 		return ret;
+ 	}
+ 
+ 	ret = sdio_enable_func(func);
+-	if (ret)
+-		goto out_release;
++	if (ret) {
++		sdio_release_host(func);
++		return ret;
++	}
+ 
+-	sdio_writeb(func, 0x01, 0x07, &ret);
++	/* Device I/O pad drive and delay selection. */
++	sdio_f0_writeb(func, 0x7f, 0xf2, &ret);
+ 	if (ret)
+-		goto out_disable;
++		goto err_disable;
+ 
+-	sdio_writeb(func, 0x11, 0x02, &ret);
++	sdio_f0_writeb(func, 0x80, 0xf1, &ret);
+ 	if (ret)
+-		goto out_disable;
++		goto err_disable;
+ 
+ 	sdio_release_host(func);
+ 
+-	msleep(10);
++	/* Let the pad setting settle before the first register access. */
++	usleep_range(1000, 2000);
+ 
+-	sdio_claim_host(func);
+-	val = sdio_readb(func, 0x01, &ret);
+-	sdio_release_host(func);
+-	if (ret)
+-		goto err_disable;
+-
+-	if (!(val & 0x10)) {
++	/* Select block mode; this driver does not use byte mode. */
++	ret = aic8800_sdio_writeb(func, AIC8800_SDIO_BYTEMODE_ENABLE_REG,
++				  AIC8800_SDIO_BYTEMODE_DISABLE);
++	if (ret) {
+ 		dev_err(&func->dev,
+-			"chip not ready after init (sleep_reg=0x%02x)\n", val);
+-		ret = -ETIMEDOUT;
++			"failed to select SDIO block mode: %d\n", ret);
++		sdio_claim_host(func);
+ 		goto err_disable;
+ 	}
+ 
+ 	return 0;
+ 
+ err_disable:
+-	sdio_claim_host(func);
+-out_disable:
+ 	sdio_disable_func(func);
+-out_release:
+ 	sdio_release_host(func);
+ 	return ret;
+ }
+@@ -115,43 +143,90 @@ void aic8800_sdio_io_deinit(struct sdio_func *func)
+ 	sdio_release_host(func);
+ }
+ 
++int aic8800_sdio_flow_ctrl(struct sdio_func *func, const bool *abort)
++{
++	unsigned int count = 0;
++	u8 fc_reg;
++	int ret;
++
++	if (!func)
++		return -EINVAL;
++
++	for (;;) {
++		ret = aic8800_sdio_readb(func,
++					 AIC8800_SDIO_FLOW_CTRL_Q1_REG,
++					 &fc_reg);
++		if (ret)
++			return ret;
++
++		/* Buffers beyond the reserve are available to us. */
++		if (fc_reg)
++			return fc_reg;
++
++		if (count >= AIC8800_SDIO_FLOW_CTRL_RETRY ||
++		    (abort && *abort))
++			return -EBUSY;
++
++		/* Spin while the firmware is likely to drain quickly,
++		 * then back off to sleeping waits.
++		 */
++		if (count < 30)
++			udelay(200);
++		else if (count < 40)
++			usleep_range(2000, 3000);
++		else
++			usleep_range(10000, 11000);
++		count++;
++	}
++}
++
+ int aic8800_sdio_tx_write(struct sdio_func *func,
+ 			 const u8 *data, size_t len)
+ {
+-	/* TX frame: 4-byte header + payload, padded to 512 blocks
+-	 * [0-1] LE16 len (total payload bytes)
+-	 * [2]   type = 0x01 (data)
+-	 * [3]   CRC8 of bytes 0-2 (8800D80)
++	/*
++	 * Wire format of one frame:
++	 *   [0-1] payload length, little endian, 12 significant bits
++	 *   [2]   0x01, data
++	 *   [3]   CRC8 (polynomial 0x107) over bytes 0-2
++	 *   payload, zero padded to a 4-byte boundary
++	 *   a zero terminator word when the result is not already a
++	 *   whole number of blocks, then zero padding to the block size
+ 	 */
+-	u8 hdr[4];
+-	u16 plen = (u16)len;
++	size_t aligned_len;
+ 	size_t block_len;
++	u8 *buf;
+ 	int ret;
+ 
+ 	if (!func || !data || !len)
+ 		return -EINVAL;
+ 
+-	hdr[0] = plen & 0xFF;
+-	hdr[1] = (plen >> 8) & 0xFF;
+-	hdr[2] = 0x01;
+-	hdr[3] = aic8800_sdio_crc8(hdr, 3);
+-
+-	block_len = roundup(sizeof(hdr) + len, 512);
++	if (len > AIC8800_SDIO_TX_MAX_PAYLOAD)
++		return -EMSGSIZE;
+ 
+-	{
+-		u8 *buf = kzalloc(block_len, GFP_KERNEL);
++	aligned_len = ALIGN(AIC8800_SDIO_TX_HDR_LEN + len,
++			    AIC8800_SDIO_TX_ALIGNMENT);
++	if (aligned_len % AIC8800_SDIO_BLOCK_SIZE)
++		aligned_len += AIC8800_SDIO_TX_TAIL_LEN;
++	block_len = ALIGN(aligned_len, AIC8800_SDIO_BLOCK_SIZE);
+ 
+-		if (!buf)
+-			return -ENOMEM;
++	/* kzalloc supplies both the alignment padding and the zero
++	 * terminator word the firmware uses to end the chain.
++	 */
++	buf = kzalloc(block_len, GFP_KERNEL);
++	if (!buf)
++		return -ENOMEM;
+ 
+-		memcpy(buf, hdr, sizeof(hdr));
+-		memcpy(buf + sizeof(hdr), data, len);
++	buf[0] = len & 0xff;
++	buf[1] = (len >> 8) & 0x0f;
++	buf[2] = 0x01;
++	buf[3] = aic8800_sdio_crc8(buf, 3);
++	memcpy(buf + AIC8800_SDIO_TX_HDR_LEN, data, len);
+ 
+-		sdio_claim_host(func);
+-		ret = sdio_writesb(func, 0x10, buf, block_len);
+-		sdio_release_host(func);
+-		kfree(buf);
+-	}
++	sdio_claim_host(func);
++	ret = sdio_writesb(func, AIC8800_SDIO_WR_FIFO_ADDR, buf,
++			   block_len);
++	sdio_release_host(func);
++	kfree(buf);
+ 
+ 	if (ret)
+ 		dev_err(&func->dev, "TX write failed: %d\n", ret);
+@@ -165,7 +240,7 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
+ 	int frames = 0;
+ 	int ret = 0;
+ 
+-	if (!core || !core->dev)
++	if (!core || !core->sdio_func)
+ 		return -EINVAL;
+ 
+ 	if (!core->protocol)
+@@ -174,51 +249,97 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
+ 	if (budget <= 0)
+ 		budget = 1;
+ 
+-	func = dev_to_sdio_func(core->dev);
+-	if (!func)
+-		return -ENODEV;
++	func = core->sdio_func;
+ 
+ 	while (frames < budget) {
+ 		u8 *frame;
+ 		u8 int_status;
++		u8 block_mask;
+ 		u32 data_len;
+-		bool byte_mode;
++		bool byte_mode = false;
+ 
+-		/* Read V3 MISC_INT_STATUS_REG to determine data size */
+-		sdio_claim_host(func);
+-		ret = sdio_readsb(func, &int_status, 0x04, 1);
+-		sdio_release_host(func);
++		ret = aic8800_sdio_readb(func,
++					 AIC8800_SDIO_MISC_INT_STATUS_REG,
++					 &int_status);
+ 		if (ret) {
+ 			if (ret == -ENOMEDIUM)
+ 				break;
+ 			return ret;
+ 		}
+ 
+-		byte_mode = (int_status == 120);
++		/* A soft interrupt is acknowledged separately, in the
++		 * pending register, and carries no payload of its own.
++		 */
++		if (int_status & AIC8800_SDIO_OTHER_INTERRUPT) {
++			u8 pending;
++
++			ret = aic8800_sdio_readb(func,
++						 AIC8800_SDIO_INTR_PENDING_REG,
++						 &pending);
++			if (ret)
++				return ret;
++
++			pending &= ~AIC8800_SDIO_INTR_PENDING_SOFT;
++			ret = aic8800_sdio_writeb(func,
++						  AIC8800_SDIO_INTR_PENDING_REG,
++						  pending);
++			if (ret)
++				return ret;
++		}
++
++		if (!int_status)
++			break;
++
++		/* The status byte encodes both the source and the size.
++		 * Forcing bit 3 set separates the function 2 range, which
++		 * uses a narrower block count. Either range has a marker
++		 * value that means the length comes from a register in
++		 * units of four bytes instead.
++		 */
++		if ((int_status | BIT(3)) > AIC8800_SDIO_BYTEMODE_MARK_F1) {
++			byte_mode = (int_status | BIT(3)) ==
++				    AIC8800_SDIO_BYTEMODE_MARK_F2;
++			block_mask = AIC8800_SDIO_BLOCK_CNT_MASK_F2;
++		} else {
++			byte_mode = int_status ==
++				    AIC8800_SDIO_BYTEMODE_MARK_F1;
++			block_mask = AIC8800_SDIO_BLOCK_CNT_MASK_F1;
++		}
++
+ 		if (byte_mode) {
+ 			u8 byte_len;
+ 
+-			sdio_claim_host(func);
+-			ret = sdio_readsb(func, &byte_len,
+-					   0x05, 1);
+-			sdio_release_host(func);
++			ret = aic8800_sdio_readb(func,
++						 AIC8800_SDIO_BYTEMODE_LEN_REG,
++						 &byte_len);
+ 			if (ret)
+ 				return ret;
+ 
+ 			data_len = byte_len * 4;
+ 		} else {
+-			data_len = (int_status & 0x7F) * 512;
++			data_len = (int_status & block_mask) *
++				   AIC8800_SDIO_BLOCK_SIZE;
+ 		}
+ 
+-		if (!data_len || data_len > 2304)
++		if (!data_len)
+ 			break;
+ 
++		/* Bounded by the encoding above, but check anyway: the
++		 * length comes from the device.
++		 */
++		if (data_len > AIC8800_SDIO_RX_MAX_LEN)
++			return -EPROTO;
++
+ 		frame = kmalloc(data_len, GFP_KERNEL);
+ 		if (!frame)
+ 			return -ENOMEM;
+ 
++		/* Always drain what the device announced. Leaving bytes
++		 * in the read FIFO wedges it for good.
++		 */
+ 		sdio_claim_host(func);
+-		ret = sdio_readsb(func, frame, 0x0F, data_len);
++		ret = sdio_readsb(func, frame, AIC8800_SDIO_RD_FIFO_ADDR,
++				  data_len);
+ 		sdio_release_host(func);
+ 		if (ret) {
+ 			kfree(frame);
+diff --git a/drivers/net/wireless/aicsemi/aic8800/sdio_io.h b/drivers/net/wireless/aicsemi/aic8800/sdio_io.h
+index bf1cd719d..8a81bb522 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/sdio_io.h
++++ b/drivers/net/wireless/aicsemi/aic8800/sdio_io.h
+@@ -5,15 +5,74 @@
+ #ifndef AIC8800_SDIO_IO_H
+ #define AIC8800_SDIO_IO_H
+ 
++#include <linux/bits.h>
+ #include <linux/mmc/sdio_func.h>
+ #include "core_types.h"
+ 
++/*
++ * AIC8800D80 ("V3") SDIO function register map. All of these are
++ * function-space registers reached with CMD52 single-byte access;
++ * only the two FIFO addresses take CMD53 block/byte transfers.
++ */
++#define AIC8800_SDIO_INTR_ENABLE_REG		0x00
++#define AIC8800_SDIO_INTR_PENDING_REG		0x01
++#define AIC8800_SDIO_INTR_TO_DEVICE_REG		0x02
++#define AIC8800_SDIO_FLOW_CTRL_Q1_REG		0x03
++#define AIC8800_SDIO_MISC_INT_STATUS_REG	0x04
++#define AIC8800_SDIO_BYTEMODE_LEN_REG		0x05
++#define AIC8800_SDIO_BYTEMODE_LEN_MSB_REG	0x06
++#define AIC8800_SDIO_BYTEMODE_ENABLE_REG	0x07
++#define AIC8800_SDIO_MISC_CTRL_REG		0x08
++#define AIC8800_SDIO_FLOW_CTRL_Q2_REG		0x09
++#define AIC8800_SDIO_CLK_TEST_RESULT_REG	0x0a
++#define AIC8800_SDIO_RD_FIFO_ADDR		0x0F
++#define AIC8800_SDIO_WR_FIFO_ADDR		0x10
++
++/* Value written to INTR_ENABLE_REG to arm the data interrupts. */
++#define AIC8800_SDIO_INTR_ENABLE_VAL		0x07
++/* 1 selects block mode, i.e. disables byte mode. */
++#define AIC8800_SDIO_BYTEMODE_DISABLE		0x01
++/* Set in MISC_INT_STATUS for a non-data (soft) interrupt. */
++#define AIC8800_SDIO_OTHER_INTERRUPT		BIT(7)
++/* Device-to-host soft IRQ bit inside INTR_PENDING_REG. */
++#define AIC8800_SDIO_INTR_PENDING_SOFT		BIT(0)
++
++/* MISC_INT_STATUS encodings: byte-mode markers per source. */
++#define AIC8800_SDIO_BYTEMODE_MARK_F1		120
++#define AIC8800_SDIO_BYTEMODE_MARK_F2		127
++#define AIC8800_SDIO_BLOCK_CNT_MASK_F1		0x7f
++#define AIC8800_SDIO_BLOCK_CNT_MASK_F2		0x07
++
++#define AIC8800_SDIO_BLOCK_SIZE			512
++/* Buffer granularity the firmware reports through flow control. */
++#define AIC8800_SDIO_BUFFER_SIZE		1536
++/* Keep this many firmware buffers in reserve before sending. */
++#define AIC8800_SDIO_FLOW_CTRL_THRESH		2
++#define AIC8800_SDIO_FLOW_CTRL_RETRY		50
++/* TX payloads are word aligned and terminated by a zero word. */
++#define AIC8800_SDIO_TX_ALIGNMENT		4
++#define AIC8800_SDIO_TX_TAIL_LEN		4
++#define AIC8800_SDIO_TX_HDR_LEN			4
++/* The header carries a 12-bit payload length. */
++#define AIC8800_SDIO_TX_MAX_PAYLOAD		0x0fff
++/* Largest frame the block-count encoding can describe. */
++#define AIC8800_SDIO_RX_MAX_LEN			\
++	(AIC8800_SDIO_BLOCK_CNT_MASK_F1 * AIC8800_SDIO_BLOCK_SIZE)
++
++int aic8800_sdio_readb(struct sdio_func *func, unsigned int addr,
++			 u8 *val);
++int aic8800_sdio_writeb(struct sdio_func *func, unsigned int addr,
++			 u8 val);
+ int aic8800_sdio_io_init(struct sdio_func *func);
+ void aic8800_sdio_io_deinit(struct sdio_func *func);
+ int aic8800_sdio_tx_write(struct sdio_func *func,
+ 			 const u8 *data, size_t len);
+ int aic8800_sdio_tx_frame(struct aic8800_core *core,
+ 			 const u8 *data, size_t len);
++int aic8800_sdio_tx_command(struct aic8800_core *core,
++			   const u8 *data, size_t len);
++int aic8800_sdio_flow_ctrl(struct sdio_func *func,
++			   const bool *abort);
+ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget);
+ u8 aic8800_sdio_crc8(const u8 *buf, size_t len);
+ 
+diff --git a/drivers/net/wireless/aicsemi/aic8800/sdio_probe.c b/drivers/net/wireless/aicsemi/aic8800/sdio_probe.c
+index 70e19e44d..7c1d783f0 100644
+--- a/drivers/net/wireless/aicsemi/aic8800/sdio_probe.c
++++ b/drivers/net/wireless/aicsemi/aic8800/sdio_probe.c
+@@ -3,21 +3,21 @@
+ // Generated by: generators/generate_aic8800_upstream.py
+ 
+ #include <linux/errno.h>
++#include <linux/atomic.h>
++#include <linux/completion.h>
+ #include <linux/delay.h>
+ #include <linux/debugfs.h>
+ #include <linux/etherdevice.h>
+ #include <linux/fs.h>
+-#include <linux/gpio/consumer.h>
+ #include <linux/interrupt.h>
+ #include <linux/jiffies.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/mmc/card.h>
+ #include <linux/mmc/host.h>
++#include <linux/mmc/sdio.h>
+ #include <linux/mmc/sdio_func.h>
+ #include <linux/netdevice.h>
+-#include <linux/of_irq.h>
+-#include <linux/regulator/consumer.h>
+ #include <linux/skbuff.h>
+ #include <linux/slab.h>
+ #include <linux/seq_file.h>
+@@ -45,17 +45,21 @@ struct aic8800_sdio {
+ 	struct mutex recovery_lock;
+ 	bool tx_reinit_in_progress;
+ 	struct dentry *dbg_dir;
+-	struct regulator *vddio;
+-	struct gpio_desc *reset_gpio;
+ 	bool rx_stopping;
+ 	bool tx_stopping;
+ };
+ 
++/*
++ * Shipped split: aic8800_bsp binds 0x0182 (F2), aic8800_fdrv binds
++ * 0x0082 (F1). Both CIS IDs are present from first enumeration;
++ * runtime must wait for boot start_app before claiming F1.
++ */
++static DECLARE_COMPLETION(aic8800_fw_handoff);
++static atomic_t aic8800_fw_handoff_status = ATOMIC_INIT(0);
++
+ static int aic8800_sdio_tx_recover(struct aic8800_sdio *sdio);
+ static int aic8800_sdio_reinit_transport(struct aic8800_sdio *sdio,
+ 					 bool force);
+-static int aic8800_sdio_power_on(struct aic8800_sdio *sdio);
+-static void aic8800_sdio_power_off(struct aic8800_sdio *sdio);
+ static void aic8800_sdio_rx_purge(struct aic8800_sdio *sdio);
+ static void aic8800_sdio_irq_handler(struct sdio_func *func);
+ 
+@@ -103,6 +107,18 @@ static int aic8800_sdio_dbg_stats_show(struct seq_file *m, void *v)
+ 	seq_printf(m, "tx_reinit_in_progress=%u\n", reinit_in_progress ? 1 : 0);
+ 	seq_printf(m, "tx_reinit_cooldown_ms_left=%u\n", cooldown_left_ms);
+ 	seq_printf(m, "tx_errors=%llu\n", (unsigned long long)core->tx_errors);
++	seq_printf(m, "connect_requests=%llu\n", (unsigned long long)core->connect_requests);
++	seq_printf(m, "connect_cfm_failures=%llu\n", (unsigned long long)core->connect_cfm_failures);
++	seq_printf(m, "connect_indications=%llu\n", (unsigned long long)core->connect_indications);
++	seq_printf(m, "connect_failures=%llu\n", (unsigned long long)core->connect_failures);
++	seq_printf(m, "disconnect_indications=%llu\n", (unsigned long long)core->disconnect_indications);
++	seq_printf(m, "key_add_requests=%llu\n", (unsigned long long)core->key_add_requests);
++	seq_printf(m, "key_add_failures=%llu\n", (unsigned long long)core->key_add_failures);
++	seq_printf(m, "control_port_requests=%llu\n", (unsigned long long)core->control_port_requests);
++	seq_printf(m, "control_port_failures=%llu\n", (unsigned long long)core->control_port_failures);
++	seq_printf(m, "eapol_tx=%llu\n", (unsigned long long)core->eapol_tx);
++	seq_printf(m, "eapol_rx=%llu\n", (unsigned long long)core->eapol_rx);
++	seq_printf(m, "rx_decap_failures=%llu\n", (unsigned long long)core->rx_decap_failures);
+ 	seq_printf(m, "rx_queue_len=%u\n", skb_queue_len(&sdio->rxq));
+ 	seq_printf(m, "tx_queue_len=%u\n", skb_queue_len(&sdio->txq));
+ 	seq_printf(m, "fw_active=%s\n",
+@@ -210,41 +226,6 @@ static void aic8800_sdio_debugfs_deinit(struct aic8800_sdio *sdio)
+ 	sdio->dbg_dir = NULL;
+ }
+ 
+-static int aic8800_sdio_power_on(struct aic8800_sdio *sdio)
+-{
+-	int ret;
+-
+-	if (!sdio)
+-		return -EINVAL;
+-
+-	if (sdio->vddio) {
+-		ret = regulator_enable(sdio->vddio);
+-		if (ret)
+-			return ret;
+-	}
+-
+-	if (sdio->reset_gpio) {
+-		gpiod_set_value_cansleep(sdio->reset_gpio, 1);
+-		msleep(20);
+-		gpiod_set_value_cansleep(sdio->reset_gpio, 0);
+-		msleep(20);
+-	}
+-
+-	return 0;
+-}
+-
+-static void aic8800_sdio_power_off(struct aic8800_sdio *sdio)
+-{
+-	if (!sdio)
+-		return;
+-
+-	if (sdio->reset_gpio)
+-		gpiod_set_value_cansleep(sdio->reset_gpio, 1);
+-
+-	if (sdio->vddio)
+-		regulator_disable(sdio->vddio);
+-}
+-
+ static void aic8800_sdio_rx_submit_work(struct work_struct *work)
+ {
+ 	struct aic8800_sdio *sdio =
+@@ -349,15 +330,13 @@ static void aic8800_sdio_tx_work(struct work_struct *work)
+ 		container_of(work, struct aic8800_sdio, tx_work);
+ 	struct sdio_func *func;
+ 
+-	if (!sdio->core.dev)
++	if (!sdio->core.sdio_func)
+ 		return;
+ 
+-	func = dev_to_sdio_func(sdio->core.dev);
+-	if (!func)
+-		return;
++	func = sdio->core.sdio_func;
+ 
+ 	while (!sdio->tx_stopping) {
+-		u8 fc_reg;
++		int avail;
+ 		int ret;
+ 		int tries = 0;
+ 
+@@ -367,39 +346,19 @@ static void aic8800_sdio_tx_work(struct work_struct *work)
+ 				break;
+ 		}
+ 
+-		/* Flow control: read available TX buffers */
+-		{
+-			int fc_retries = 0;
+-
+-			sdio_claim_host(func);
+-			ret = sdio_readsb(func, &fc_reg, 0x03, 1);
+-			sdio_release_host(func);
+-			if (ret)
+-				break;
+-
+-			while (fc_reg <= 2 && fc_retries < 50 &&
+-			       !sdio->tx_stopping) {
+-				if (fc_retries < 30)
+-					udelay(200);
+-				else if (fc_retries < 40)
+-					msleep(2);
+-				else
+-					msleep(10);
+-				fc_retries++;
+-				sdio_claim_host(func);
+-				ret = sdio_readsb(func, &fc_reg, 0x03, 1);
+-				sdio_release_host(func);
+-				if (ret)
+-					break;
+-			}
+-		}
+-
+-		if (ret || fc_reg <= 2) {
+-			if (ret)
++		/* Wait for the firmware to advertise free TX buffers. */
++		avail = aic8800_sdio_flow_ctrl(func, &sdio->tx_stopping);
++		if (avail < 0) {
++			if (avail != -EBUSY)
+ 				sdio->core.tx_errors++;
+ 			break;
+ 		}
+ 
++		/* Do not start a frame the firmware cannot hold. */
++		if (sdio->tx_skb->len + AIC8800_SDIO_TX_HDR_LEN >
++		    (u32)avail * AIC8800_SDIO_BUFFER_SIZE)
++			break;
++
+ 		do {
+ 			ret = aic8800_sdio_tx_write(func, sdio->tx_skb->data,
+ 						      sdio->tx_skb->len);
+@@ -462,6 +421,65 @@ int aic8800_sdio_tx_frame(struct aic8800_core *core,
+ 	return 0;
+ }
+ 
++/*
++ * Shipped aic8800_bsp.ko cmd_mgr_queue builds the 0x11 host
++ * header once, then pushes the buffer to the bus. Do not wrap
++ * that again with aic8800_sdio_tx_write()'s 0x01 data header —
++ * double-framing is why protocol_boot timed out (-ETIMEDOUT).
++ */
++int aic8800_sdio_tx_command(struct aic8800_core *core,
++			   const u8 *data, size_t len)
++{
++	struct aic8800_sdio *sdio;
++	struct sdio_func *func;
++	size_t aligned_len;
++	size_t block_len;
++	u8 *buf;
++	int avail;
++	int ret;
++
++	if (!core || !core->bus_priv || !data || !len)
++		return -EINVAL;
++
++	sdio = core->bus_priv;
++	if (sdio->tx_stopping)
++		return -ESHUTDOWN;
++
++	if (!sdio->core.sdio_func)
++		return -ENODEV;
++	func = sdio->core.sdio_func;
++
++	avail = aic8800_sdio_flow_ctrl(func, &sdio->tx_stopping);
++	if (avail < 0)
++		return avail;
++
++	aligned_len = ALIGN(len, AIC8800_SDIO_TX_ALIGNMENT);
++	if (aligned_len % AIC8800_SDIO_BLOCK_SIZE)
++		aligned_len += AIC8800_SDIO_TX_TAIL_LEN;
++	block_len = ALIGN(aligned_len, AIC8800_SDIO_BLOCK_SIZE);
++
++	buf = kzalloc(block_len, GFP_KERNEL);
++	if (!buf)
++		return -ENOMEM;
++
++	memcpy(buf, data, len);
++
++	sdio_claim_host(func);
++	ret = sdio_writesb(func, AIC8800_SDIO_WR_FIFO_ADDR, buf,
++			   block_len);
++	sdio_release_host(func);
++	kfree(buf);
++
++	if (ret) {
++		dev_err(core->dev, "TX command write failed: %d\n", ret);
++		core->tx_errors++;
++		return ret;
++	}
++
++	core->tx_frames++;
++	return 0;
++}
++
+ static void aic8800_sdio_tx_flush(struct aic8800_sdio *sdio)
+ {
+ 	sdio->tx_stopping = true;
+@@ -508,12 +526,10 @@ static int aic8800_sdio_reinit_transport(struct aic8800_sdio *sdio,
+ 	if (!sdio || sdio->tx_stopping || sdio->rx_stopping)
+ 		return -EINVAL;
+ 
+-	if (!sdio->core.dev)
++	if (!sdio->core.sdio_func)
+ 		return -ENODEV;
+ 
+-	func = dev_to_sdio_func(sdio->core.dev);
+-	if (!func)
+-		return -ENODEV;
++	func = sdio->core.sdio_func;
+ 
+ 	mutex_lock(&sdio->recovery_lock);
+ 	if (sdio->tx_reinit_in_progress) {
+@@ -571,8 +587,14 @@ static int aic8800_sdio_reinit_transport(struct aic8800_sdio *sdio,
+ 	}
+ 
+ 	sdio_claim_host(func);
+-	sdio_writeb(func, 0x07, 0x00, &ret);
++	sdio_f0_writeb(func, 0x07, SDIO_CCCR_IENx, &ret);
+ 	sdio_release_host(func);
++	if (ret)
++		dev_warn_ratelimited(sdio->core.dev,
++			"CCCR int enable during reinit returned %d\n", ret);
++
++	ret = aic8800_sdio_writeb(func, AIC8800_SDIO_INTR_ENABLE_REG,
++				  AIC8800_SDIO_INTR_ENABLE_VAL);
+ 	if (ret) {
+ 		sdio_claim_host(func);
+ 		sdio_release_irq(func);
+@@ -646,21 +668,16 @@ static void aic8800_sdio_rx_purge(struct aic8800_sdio *sdio)
+ static void aic8800_sdio_irq_handler(struct sdio_func *func)
+ {
+ 	struct aic8800_sdio *sdio = sdio_get_drvdata(func);
+-	u8 pending;
+-	int ret;
+ 
+ 	if (!sdio)
+ 		return;
+ 
+ 	sdio->core.irq_count++;
+ 
+-	/* The SDIO core invokes this handler with the host claimed. */
+-	pending = sdio_readb(func, 0x01, &ret);
+-	if (!ret) {
+-		pending &= ~0x01;
+-		sdio_writeb(func, pending, 0x01, &ret);
+-	}
+-
++	/* The SDIO core calls this with the host claimed, so the
++	 * status read and the FIFO drain are left to the RX work,
++	 * which also acknowledges a soft interrupt if one is set.
++	 */
+ 	if (!sdio->rx_stopping)
+ 		schedule_work(&sdio->rx_work);
+ }
+@@ -680,18 +697,64 @@ static int aic8800_sdio_probe(struct sdio_func *func,
+ 	bound_func = func;
+ 	bootloader_mode = (func->device == 0x0182);
+ 	if (bootloader_mode) {
+-		if (func->num != 2 || !func->card || !func->card->sdio_func[0])
++		/*
++		 * Shipped aic8800_bsp.ko matches only 0x0182 on function 2
++		 * and borrows function 1 (often already 0x0082) as transport.
++		 */
++		if (func->num != 2)
++			return -ENODEV;
++		if (!func->card || !func->card->sdio_func[0])
+ 			return dev_err_probe(&func->dev, -ENODEV,
+ 				"bootloader requires SDIO function 1 transport\n");
+ 		func = func->card->sdio_func[0];
++	} else {
++		int i;
++		bool need_fw_handoff = false;
++
++		/*
++		 * Runtime fullmac matches 0x0082 on function 1, same as
++		 * shipped aic8800_fdrv.ko. If function 2 still has the
++		 * bootloader ID, the boot driver must finish start_app
++		 * and release the function-1 IRQ before we claim it.
++		 *
++		 * Do NOT block here: SDIO probes one function at a time,
++		 * so waiting would deadlock boot forever. Defer instead
++		 * so boot can run; a successful boot probe re-triggers
++		 * deferred probing for runtime.
++		 */
++		if (func->num != 1)
++			return -ENODEV;
++		if (!func->card)
++			return -ENODEV;
++		for (i = 0; i < func->card->sdio_funcs; i++) {
++			struct sdio_func *sib = func->card->sdio_func[i];
++
++			if (sib && sib->device == 0x0182) {
++				need_fw_handoff = true;
++				break;
++			}
++		}
++		if (need_fw_handoff) {
++			if (!completion_done(&aic8800_fw_handoff))
++				return -EPROBE_DEFER;
++			if (atomic_read(&aic8800_fw_handoff_status) <= 0)
++				return -ENODEV;
++		}
+ 	}
+ 
+ 	sdio = devm_kzalloc(&bound_func->dev, sizeof(*sdio), GFP_KERNEL);
+ 	if (!sdio)
+ 		return -ENOMEM;
+ 
+-	sdio->core.dev = &func->dev;
+-	sdio->core.fw_name = "aic8800d80/fmacfw_8800d80.bin";
++/*
++ * Bind-owned device for managed lifetime / firmware cache.
++ * Boot borrows function 1 for I/O; request_firmware() would
++ * otherwise leave a firmware-name devres on function 1 and
++ * block the later 0x0082 probe with "Resources present".
++ */
++	sdio->core.sdio_func = func;
++	sdio->core.dev = &bound_func->dev;
++	sdio->core.fw_name = "aic8800d80/fmacfw_8800d80_u02.bin";
+ 	INIT_WORK(&sdio->rx_work, aic8800_sdio_rx_work);
+ 	INIT_WORK(&sdio->rx_submit_work, aic8800_sdio_rx_submit_work);
+ 	INIT_WORK(&sdio->tx_work, aic8800_sdio_tx_work);
+@@ -715,22 +778,6 @@ static int aic8800_sdio_probe(struct sdio_func *func,
+ 			dev_warn_once(&func->dev,
+ 				"SoC match unavailable, using generic AIC8800 path\n");
+ 
+-		sdio->vddio = devm_regulator_get_optional(&func->dev, "vddio");
+-		if (IS_ERR(sdio->vddio)) {
+-			if (PTR_ERR(sdio->vddio) == -ENODEV)
+-				sdio->vddio = NULL;
+-			else
+-				return PTR_ERR(sdio->vddio);
+-		}
+-
+-		sdio->reset_gpio = devm_gpiod_get_optional(&func->dev, "reset",
+-					       GPIOD_OUT_LOW);
+-		if (IS_ERR(sdio->reset_gpio))
+-			return PTR_ERR(sdio->reset_gpio);
+-
+-		ret = aic8800_sdio_power_on(sdio);
+-		if (ret)
+-			return ret;
+ 		dev_info(&func->dev, "normal mode probe\n");
+ 	} else {
+ 		dev_info(&bound_func->dev,
+@@ -743,53 +790,84 @@ static int aic8800_sdio_probe(struct sdio_func *func,
+ 		sdio_set_drvdata(func, sdio);
+ 	sdio->core.bus_priv = sdio;
+ 	sdio->core.tx_frame = aic8800_sdio_tx_frame;
+-	sdio->core.tx_command = aic8800_sdio_tx_frame;
++	sdio->core.tx_command = aic8800_sdio_tx_command;
+ 	sdio->core.rx_submit = aic8800_sdio_rx_submit;
+ 
+ 	ret = aic8800_sdio_io_init(func);
+-	if (ret)
++	if (ret) {
++		dev_err(&bound_func->dev, "io_init failed: %d\n", ret);
+ 		goto err_drvdata;
++	}
+ 
+ 	sdio_claim_host(func);
+ 	ret = sdio_claim_irq(func, aic8800_sdio_irq_handler);
+ 	sdio_release_host(func);
+-	if (ret)
++	if (ret) {
++		dev_err(&bound_func->dev, "claim_irq failed: %d\n", ret);
+ 		goto err_io;
++	}
+ 
++	/*
++	 * Shipped aic8800_bsp.ko aicwf_sdio_bus_start (chipid==3/D80):
++	 * claim_irq, then sdio_f0_writeb(7, CCCR_IENx=0x04), then
++	 * function INTR_ENABLE=0x07 — including bootloader mode.
++	 */
+ 	sdio_claim_host(func);
+-	sdio_writeb(func, 0x07, 0x00, &ret);
++	sdio_f0_writeb(func, 0x07, SDIO_CCCR_IENx, &ret);
+ 	sdio_release_host(func);
+ 	if (ret)
+-		goto err_irq;
++		dev_warn(&func->dev, "CCCR int enable returned %d\n", ret);
+ 
+-	/* Enable master interrupt on CCCR func0 for 8800D80 */
+-	sdio_claim_host(func);
+-	sdio_f0_writeb(func, 0x07, 0x04, &ret);
+-	sdio_release_host(func);
+-	if (ret)
+-		dev_warn(&func->dev,
+-			"CCCR int enable returned %d\n", ret);
++	ret = aic8800_sdio_writeb(func, AIC8800_SDIO_INTR_ENABLE_REG,
++				  AIC8800_SDIO_INTR_ENABLE_VAL);
++	if (ret) {
++		dev_err(&bound_func->dev, "intr enable failed: %d\n", ret);
++		goto err_irq;
++	}
+ 
+ 	if (bootloader_mode) {
+ 		ret = aic8800_protocol_init(&sdio->core);
+-		if (ret)
++		if (ret) {
++			dev_err(&bound_func->dev,
++				 "protocol_init failed: %d\n", ret);
+ 			goto err_irq;
++		}
+ 
+ 		ret = aic8800_protocol_boot(&sdio->core);
+ 		aic8800_protocol_deinit(&sdio->core);
+-		if (ret)
++		if (ret) {
++			/*
++			 * Firmware lives on the rootfs (or in EXTRA_FIRMWARE).
++			 * If the SDIO card probes before the blob is visible,
++			 * defer so the core retries after root is mounted —
++			 * normal upstream pattern for soldered fullmac Wi-Fi.
++			 */
++			if (ret == -ENOENT || ret == -ENFILE || ret == -EAGAIN)
++				ret = -EPROBE_DEFER;
++			dev_err(&bound_func->dev,
++				 "protocol_boot failed: %d\n", ret);
++			atomic_set(&aic8800_fw_handoff_status, ret);
++			complete_all(&aic8800_fw_handoff);
+ 			goto err_irq;
++		}
+ 
++		/*
++		 * Shipped aic8800_bsp.ko: after start_app, only release
++		 * IRQs on the transport function and leave the 0x0182
++		 * bind in place. Function 1 is already 0x0082 in CIS;
++		 * the fullmac driver binds it once handoff completes.
++		 */
+ 	sdio_claim_host(func);
+ 	sdio_release_irq(func);
+ 	sdio_release_host(func);
++	aic8800_sdio_rx_flush(sdio);
++	aic8800_sdio_tx_flush(sdio);
+ 	aic8800_sdio_io_deinit(func);
+ 	sdio_set_drvdata(func, NULL);
+-	sdio_set_drvdata(bound_func, NULL);
+-	if (func->card && func->card->host)
+-		mmc_detect_change(func->card->host, msecs_to_jiffies(100));
++	atomic_set(&aic8800_fw_handoff_status, 1);
++	complete_all(&aic8800_fw_handoff);
+ 	dev_info(&bound_func->dev,
+-		"firmware started; requested SDIO re-enumeration\n");
++		"firmware started; runtime handoff ready\n");
+ 	return 0;
+ 	}
+ 
+@@ -814,32 +892,41 @@ static int aic8800_sdio_probe(struct sdio_func *func,
+ 	sdio_set_drvdata(func, NULL);
+ 	if (func != bound_func)
+ 		sdio_set_drvdata(bound_func, NULL);
+-	if (!bootloader_mode)
+-		aic8800_sdio_power_off(sdio);
+ 	return ret;
+ }
+ 
+ static void aic8800_sdio_remove(struct sdio_func *func)
+ {
+ 	struct aic8800_sdio *sdio = sdio_get_drvdata(func);
++	struct sdio_func *transport;
+ 
+ 	if (!sdio)
+ 		return;
+ 
+-	sdio_claim_host(func);
+-	sdio_release_irq(func);
+-	sdio_release_host(func);
++	/*
++	 * Boot stays bound to function 2 after FW handoff with no
++	 * live transport. Only clear drvdata.
++	 */
++	if (func->device == 0x0182) {
++		sdio_set_drvdata(func, NULL);
++		return;
++	}
++
++	transport = func;
++
++	sdio_claim_host(transport);
++	sdio_release_irq(transport);
++	sdio_release_host(transport);
+ 	aic8800_sdio_debugfs_deinit(sdio);
+ 	aic8800_sdio_rx_flush(sdio);
+ 	aic8800_sdio_tx_flush(sdio);
+-	aic8800_sdio_io_deinit(func);
++	aic8800_sdio_io_deinit(transport);
+ 	sdio->core.bus_priv = NULL;
+ 	sdio->core.tx_frame = NULL;
+ 	sdio->core.tx_command = NULL;
+ 	sdio->core.rx_submit = NULL;
+ 	aic8800_core_unregister(&sdio->core);
+ 	sdio_set_drvdata(func, NULL);
+-	aic8800_sdio_power_off(sdio);
+ }
+ 
+ static const struct sdio_device_id aic8800_boot_sdio_ids[] = {
+@@ -872,19 +959,25 @@ static int __init aic8800_sdio_init(void)
+ {
+ 	int ret;
+ 
+-	ret = sdio_register_driver(&aic8800_runtime_sdio_driver);
++	reinit_completion(&aic8800_fw_handoff);
++	atomic_set(&aic8800_fw_handoff_status, 0);
++
++	/* Register boot first so firmware download wins over a stale
++	 * per-function runtime CIS id on function 1.
++	 */
++	ret = sdio_register_driver(&aic8800_boot_sdio_driver);
+ 	if (ret)
+ 		return ret;
+-	ret = sdio_register_driver(&aic8800_boot_sdio_driver);
++	ret = sdio_register_driver(&aic8800_runtime_sdio_driver);
+ 	if (ret)
+-		sdio_unregister_driver(&aic8800_runtime_sdio_driver);
++		sdio_unregister_driver(&aic8800_boot_sdio_driver);
+ 	return ret;
+ }
+ 
+ static void __exit aic8800_sdio_exit(void)
+ {
+-	sdio_unregister_driver(&aic8800_boot_sdio_driver);
+ 	sdio_unregister_driver(&aic8800_runtime_sdio_driver);
++	sdio_unregister_driver(&aic8800_boot_sdio_driver);
+ }
+ module_init(aic8800_sdio_init);
+ module_exit(aic8800_sdio_exit);
+diff --git a/drivers/nvmem/sunxi_sid.c b/drivers/nvmem/sunxi_sid.c
+index ba14a7620..ae3d81301 100644
+--- a/drivers/nvmem/sunxi_sid.c
++++ b/drivers/nvmem/sunxi_sid.c
+@@ -214,6 +214,7 @@ static const struct of_device_id sunxi_sid_of_match[] = {
+ 	{ .compatible = "allwinner,sun50i-a64-sid", .data = &sun50i_a64_cfg },
+ 	{ .compatible = "allwinner,sun50i-h5-sid", .data = &sun50i_a64_cfg },
+ 	{ .compatible = "allwinner,sun50i-h6-sid", .data = &sun50i_h6_cfg },
++	{ .compatible = "allwinner,sun60i-a733-sid", .data = &sun50i_h6_cfg },
+ 	{/* sentinel */},
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_sid_of_match);
+diff --git a/drivers/regulator/axp20x-regulator.c b/drivers/regulator/axp20x-regulator.c
+index e211e592b..dccdac77b 100644
+--- a/drivers/regulator/axp20x-regulator.c
++++ b/drivers/regulator/axp20x-regulator.c
+@@ -1805,6 +1805,25 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
+ 		if (axp20x->variant == AXP813_ID && i == AXP813_FLDO3)
+ 			continue;
+ 
++		/*
++		 * AXP8191: only register rails described in DT. Registering
++		 * the full set without always-on lets regulator_init_complete
++		 * disable bootloader-enabled DCDCs after a later rail fails.
++		 */
++		if (axp20x->variant == AXP8191_ID) {
++			struct device_node *regs, *node;
++
++			regs = of_get_child_by_name(pdev->dev.parent->of_node,
++						    "regulators");
++			if (!regs)
++				return 0;
++			node = of_get_child_by_name(regs, desc->name);
++			of_node_put(regs);
++			if (!node)
++				continue;
++			of_node_put(node);
++		}
++
+ 		/*
+ 		 * Regulators DC1SW, DC5LDO and RTCLDO on AXP15060 are
+ 		 * connected internally, so we have to handle their supply
+diff --git a/drivers/thermal/sun8i_thermal.c b/drivers/thermal/sun8i_thermal.c
+index aba10e4ba..bfba474a2 100644
+--- a/drivers/thermal/sun8i_thermal.c
++++ b/drivers/thermal/sun8i_thermal.c
+@@ -465,49 +465,86 @@ static int sun8i_ths_resource_init(struct ths_device *tmdev)
+ 
+ 	if (tmdev->chip->has_bus_clk_reset) {
+ 		tmdev->reset = devm_reset_control_get(dev, NULL);
+-		if (IS_ERR(tmdev->reset))
+-			return PTR_ERR(tmdev->reset);
+-
+-		ret = reset_control_deassert(tmdev->reset);
+-		if (ret)
+-			return ret;
+-
+-		ret = devm_add_action_or_reset(dev, sun8i_ths_reset_control_assert,
+-					       tmdev->reset);
+-		if (ret)
+-			return ret;
++		if (IS_ERR(tmdev->reset)) {
++			ret = PTR_ERR(tmdev->reset);
++			if (ret == -EPROBE_DEFER)
++				return ret;
++			dev_warn(dev, "reset get failed %d, continuing\n", ret);
++			tmdev->reset = NULL;
++		} else {
++			ret = reset_control_deassert(tmdev->reset);
++			if (ret) {
++				if (ret == -EPROBE_DEFER)
++					return ret;
++				dev_warn(dev, "reset deassert failed %d, continuing\n", ret);
++			} else {
++				ret = devm_add_action_or_reset(dev, sun8i_ths_reset_control_assert,
++							       tmdev->reset);
++				if (ret && ret != -EPROBE_DEFER)
++					dev_warn(dev, "reset action add failed %d\n", ret);
++				else if (ret)
++					return ret;
++			}
++		}
+ 
+ 		tmdev->bus_clk = devm_clk_get_enabled(&pdev->dev, "bus");
+-		if (IS_ERR(tmdev->bus_clk))
+-			return PTR_ERR(tmdev->bus_clk);
++		if (IS_ERR(tmdev->bus_clk)) {
++			ret = PTR_ERR(tmdev->bus_clk);
++			if (ret == -EPROBE_DEFER)
++				return ret;
++			dev_warn(dev, "bus clk get failed %d, continuing\n", ret);
++			tmdev->bus_clk = NULL;
++		}
+ 	}
+ 
+ 	if (tmdev->chip->has_mod_clk) {
+ 		tmdev->mod_clk = devm_clk_get_enabled(&pdev->dev, "mod");
+-		if (IS_ERR(tmdev->mod_clk))
+-			return PTR_ERR(tmdev->mod_clk);
++		if (IS_ERR(tmdev->mod_clk)) {
++			ret = PTR_ERR(tmdev->mod_clk);
++			if (ret == -EPROBE_DEFER)
++				return ret;
++			dev_warn(dev, "mod clk get failed %d, continuing\n", ret);
++			tmdev->mod_clk = NULL;
++		}
+ 	}
+ 
+-	ret = clk_set_rate(tmdev->mod_clk, 24000000);
+-	if (ret)
+-		return ret;
++	if (tmdev->mod_clk) {
++		ret = clk_set_rate(tmdev->mod_clk, 24000000);
++		if (ret) {
++			if (ret == -EPROBE_DEFER)
++				return ret;
++			dev_warn(dev, "mod clk set_rate 24M failed %d, continuing\n", ret);
++		}
++	}
+ 
+ 	if (tmdev->chip->needs_sram) {
+ 		struct regmap *regmap;
+ 
+ 		regmap = sun8i_ths_get_sram_regmap(dev->of_node);
+-		if (IS_ERR(regmap))
+-			return PTR_ERR(regmap);
+-		tmdev->sram_regmap_field = devm_regmap_field_alloc(dev,
+-						      regmap,
+-						      sun8i_ths_sram_reg_field);
+-		if (IS_ERR(tmdev->sram_regmap_field))
+-			return PTR_ERR(tmdev->sram_regmap_field);
++		if (IS_ERR(regmap)) {
++			ret = PTR_ERR(regmap);
++			if (ret == -EPROBE_DEFER)
++				return ret;
++			dev_warn(dev, "sram regmap get failed %d\n", ret);
++		} else {
++			tmdev->sram_regmap_field = devm_regmap_field_alloc(dev,
++							      regmap,
++							      sun8i_ths_sram_reg_field);
++			if (IS_ERR(tmdev->sram_regmap_field)) {
++				ret = PTR_ERR(tmdev->sram_regmap_field);
++				if (ret == -EPROBE_DEFER)
++					return ret;
++				dev_warn(dev, "sram field alloc failed %d\n", ret);
++				tmdev->sram_regmap_field = NULL;
++			}
++		}
+ 	}
+ 
+ 	ret = sun8i_ths_calibrate(tmdev);
+-	if (ret)
+-		return ret;
++	if (ret) {
++		dev_warn(tmdev->dev, "calibration failed (%d), continuing with defaults\n", ret);
++		/* Do not fail probe — THS can run with default 0x800 trim */
++	}
+ 
+ 	return 0;
+ }
+diff --git a/include/dt-bindings/clock/sun60i-a733-rtc.h b/include/dt-bindings/clock/sun60i-a733-rtc.h
+index 287aefcf1..39cf911d7 100644
+--- a/include/dt-bindings/clock/sun60i-a733-rtc.h
++++ b/include/dt-bindings/clock/sun60i-a733-rtc.h
+@@ -12,7 +12,10 @@
+ #define CLK_RTC_32K_FANOUT	7
+ #define CLK_RTC_DCXO_WAKEUP	8
+ #define CLK_DCXO		9
++#define CLK_RTC_DCXO_SERDES1	10
++#define CLK_RTC_DCXO_SERDES0	11
++#define CLK_RTC_SPI		12
+ 
+-#define CLK_RTC_NUMBER		(CLK_DCXO + 1)
++#define CLK_RTC_NUMBER		(CLK_RTC_SPI + 1)
+ 
+ #endif /* _DT_BINDINGS_CLK_SUN60I_A733_RTC_H_ */
+diff --git a/init/main.c b/init/main.c
+index 96f93bb06..16e0886a9 100644
+--- a/init/main.c
++++ b/init/main.c
+@@ -1502,16 +1502,21 @@ static void __init do_pre_smp_initcalls(void)
+ static int run_init_process(const char *init_filename)
+ {
+ 	const char *const *p;
++	int ret;
+ 
+ 	argv_init[0] = init_filename;
+ 	pr_info("Run %s as init process\n", init_filename);
+-	pr_debug("  with arguments:\n");
++	pr_info("  with arguments:\n");
+ 	for (p = argv_init; *p; p++)
+-		pr_debug("    %s\n", *p);
+-	pr_debug("  with environment:\n");
++		pr_info("    %s\n", *p);
++	pr_info("  with environment:\n");
+ 	for (p = envp_init; *p; p++)
+-		pr_debug("    %s\n", *p);
+-	return kernel_execve(init_filename, argv_init, envp_init);
++		pr_info("    %s\n", *p);
++	ret = kernel_execve(init_filename, argv_init, envp_init);
++	/* On success this returns 0 and PID1 later enters userspace. */
++	if (ret)
++		pr_err("kernel_execve(%s) returned %d\n", init_filename, ret);
++	return ret;
+ }
+ 
+ static int try_to_run_init_process(const char *init_filename)

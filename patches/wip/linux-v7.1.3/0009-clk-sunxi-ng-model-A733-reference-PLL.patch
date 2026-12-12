@@ -1,0 +1,141 @@
+From 5d7a2a954382b975562a04239db942b38a885e3a Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Mon, 24 Aug 2026 19:03:07 +0300
+Subject: [PATCH 09/18] clk: sunxi-ng: model A733 reference PLL
+
+---
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  |  5 +++
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  3 ++
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 36 ++++++++++---------
+ 3 files changed, 27 insertions(+), 17 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+index 66ebda862..f6f3e6c9c 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -72,6 +72,11 @@ wifi_pwrseq: pwrseq {
+ 	};
+ };
+ 
++/* The board's HOSC is 26 MHz; PLL_REF normalizes it to 24 MHz. */
++&osc24M {
++	clock-frequency = <26000000>;
++};
++
+ &pio {
+ 	/*
+ 	 * PF (SD card) stays on the fixed 3.3 V board rail. PG (Wi-Fi SDIO)
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+index 216ca186c..2e5415bd1 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+@@ -47,6 +47,7 @@ static struct ccu_nkmp pll_cpu_l_clk = {
+ 	.lock		= BIT(28),
+ 	.p_reg		= 0x101c,
+ 	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
++	.m		= _SUNXI_CCU_DIV(0, 0),
+ 	.p		= _SUNXI_CCU_DIV(16, 2),
+ 	.max_rate	= 2256000000,
+ 	.common		= {
+@@ -63,6 +64,7 @@ static struct ccu_nkmp pll_cpu_b_clk = {
+ 	.lock		= BIT(28),
+ 	.p_reg		= 0x201c,
+ 	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
++	.m		= _SUNXI_CCU_DIV(0, 0),
+ 	.p		= _SUNXI_CCU_DIV(16, 2),
+ 	.max_rate	= 2256000000,
+ 	.common		= {
+@@ -79,6 +81,7 @@ static struct ccu_nkmp pll_cpu_dsu_clk = {
+ 	.lock		= BIT(28),
+ 	.p_reg		= 0x301c,
+ 	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
++	.m		= _SUNXI_CCU_DIV(0, 0),
+ 	.p		= _SUNXI_CCU_DIV(16, 2),
+ 	.max_rate	= 2256000000,
+ 	.common		= {
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index 95886ef3c..0421cb3c2 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -117,17 +117,16 @@ static const struct clk_ops sun60i_key_gate_ops = {
+ 	.recalc_rate	= sun60i_key_gate_recalc_rate,
+ };
+ 
+-static struct ccu_nm pll_ref_clk = {
+-	.enable		= BIT(31),
++static struct ccu_nkmp pll_ref_clk = {
++	.enable		= BIT(27),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 80, 116),
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 1, 0),
+ 	.m		= _SUNXI_CCU_DIV(16, 7),
+-	.min_rate	= 15000000,
+-	.max_rate	= 2800000000,
++	.p		= _SUNXI_CCU_DIV(1, 1),
+ 	.common		= {
+ 		.reg		= 0x000,
+-		.hw.init	= CLK_HW_INIT("pll-ref", "dcxo", &ccu_nm_ops,
+-					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
++		.hw.init	= CLK_HW_INIT("pll-ref", "hosc", &ccu_nkmp_ops,
++					      CLK_SET_RATE_GATE),
+ 	},
+ };
+ 
+@@ -146,28 +145,24 @@ static struct ccu_nm pll_ddr_clk = {
+ static struct ccu_nm pll_peri0_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 53, 105),
+-	.m		= _SUNXI_CCU_DIV(0, 0),
+-	.min_rate	= 1272000000,
+-	.max_rate	= 2520000000,
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 11, 0),
++	.m		= _SUNXI_CCU_DIV(1, 1),
+ 	.common		= {
+ 		.reg		= 0x0a0,
+ 		.hw.init	= CLK_HW_INIT("pll-peri0", "pll-ref", &ccu_nm_ops,
+-					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
++					      CLK_SET_RATE_GATE),
+ 	},
+ };
+ 
+ static struct ccu_nm pll_peri1_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+-	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 53, 105),
+-	.m		= _SUNXI_CCU_DIV(0, 0),
+-	.min_rate	= 1272000000,
+-	.max_rate	= 2520000000,
++	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 1, 11, 0),
++	.m		= _SUNXI_CCU_DIV(1, 1),
+ 	.common		= {
+ 		.reg		= 0x0c0,
+ 		.hw.init	= CLK_HW_INIT("pll-peri1", "pll-ref", &ccu_nm_ops,
+-					      CLK_SET_RATE_UNGATE | CLK_IGNORE_UNUSED),
++					      CLK_SET_RATE_GATE),
+ 	},
+ };
+ 
+@@ -2043,8 +2038,12 @@ static struct ccu_common *sun60i_a733_ccu_clks[] = {
+ static struct clk_hw_onecell_data sun60i_a733_ccu_hw_clks = {
+ 	.num	= CLK_NUMBER,
+ 	.hws	= {
++	[CLK_PLL_REF]	= &pll_ref_clk.common.hw,
+ 	[CLK_PLL_DDR]	= &pll_ddr_clk.common.hw,
+ 	[CLK_PLL_PERI0]	= &pll_peri0_clk.common.hw,
++	[CLK_PLL_PERI0_2X]	= &pll_peri0_2x_clk.common.hw,
++	[CLK_PLL_PERI0_800M]	= &pll_peri0_800m_clk.common.hw,
++	[CLK_PLL_PERI0_480M]	= &pll_peri0_480m_clk.common.hw,
+ 	[CLK_PLL_PERI0_600M]	= &pll_peri0_600m_clk.hw,
+ 	[CLK_PLL_PERI0_400M]	= &pll_peri0_400m_clk.hw,
+ 	[CLK_PLL_PERI0_300M]	= &pll_peri0_300m_clk.hw,
+@@ -2052,6 +2051,9 @@ static struct clk_hw_onecell_data sun60i_a733_ccu_hw_clks = {
+ 	[CLK_PLL_PERI0_160M]	= &pll_peri0_160m_clk.hw,
+ 	[CLK_PLL_PERI0_150M]	= &pll_peri0_150m_clk.hw,
+ 	[CLK_PLL_PERI1]	= &pll_peri1_clk.common.hw,
++	[CLK_PLL_PERI1_2X]	= &pll_peri1_2x_clk.common.hw,
++	[CLK_PLL_PERI1_800M]	= &pll_peri1_800m_clk.common.hw,
++	[CLK_PLL_PERI1_480M]	= &pll_peri1_480m_clk.common.hw,
+ 	[CLK_PLL_PERI1_600M]	= &pll_peri1_600m_clk.hw,
+ 	[CLK_PLL_PERI1_400M]	= &pll_peri1_400m_clk.hw,
+ 	[CLK_PLL_PERI1_300M]	= &pll_peri1_300m_clk.hw,

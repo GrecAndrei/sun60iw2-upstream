@@ -1,0 +1,53 @@
+From 215ddda0a0509434e14c5184090d2ba9c45d9afa Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 29 Jul 2026 18:30:29 +0300
+Subject: [PATCH 03/18] arm64: configs: enable AIC8800 SDIO modules for A733
+
+Need NETDEVICES/WLAN/CFG80211 so the experimental aic8800_sdio module
+can bind the enumerated c8a1:0182 Wi-Fi functions.
+
+Co-authored-by: Cursor <cursoragent@cursor.com>
+---
+ arch/arm64/configs/sun60iw2_defconfig | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
+index 380290b8a..ef582d155 100644
+--- a/arch/arm64/configs/sun60iw2_defconfig
++++ b/arch/arm64/configs/sun60iw2_defconfig
+@@ -50,6 +50,7 @@ CONFIG_PINCTRL_SUN50I_A64=y
+ CONFIG_PINCTRL_SUN50I_H6=y
+ CONFIG_PINCTRL_SUN50I_H616=y
+ CONFIG_PINCTRL_SUN55I_A523=y
++CONFIG_PINCTRL_SUN55I_A523_R=y
+ CONFIG_PINCTRL_SUN60I_A733=y
+ CONFIG_PINCTRL_SUNXI=y
+ 
+@@ -59,13 +60,13 @@ CONFIG_MMC_BLOCK=y
+ CONFIG_MMC_SUNXI=y
+ CONFIG_PWRSEQ_SIMPLE=y
+ CONFIG_REGULATOR=y
++CONFIG_REGULATOR_FIXED_VOLTAGE=y
+ 
+-# I2C (for AXP8191 PMIC on s_twi0)
++# I2C + AXP8191 (s_twi0 @ 0x7083000 → PMU @ 0x36).
++# A733 R_TWI is TWI-v101 — use i2c-sunxi, not mv64xxx (wrong ADDR vs DATA).
+ CONFIG_I2C=y
+-CONFIG_I2C_CHARDEV=y
+ CONFIG_I2C_SUNXI=y
+-
+-# AXP8191 PMIC (powers WiFi chip via bldo5/cldo1)
++CONFIG_MFD_AXP20X=y
+ CONFIG_MFD_AXP20X_I2C=y
+ CONFIG_REGULATOR_AXP20X=y
+ 
+@@ -99,3 +100,9 @@ CONFIG_DEBUG_LL=y
+ CONFIG_DYNAMIC_DEBUG=y
+ CONFIG_EARLY_PRINTK=y
+ CONFIG_PRINTK_TIME=y
++CONFIG_NETDEVICES=y
++CONFIG_WLAN=y
++CONFIG_CFG80211=y
++CONFIG_WLAN_VENDOR_AICSEMI=y
++CONFIG_AIC8800_CORE=m
++CONFIG_AIC8800_SDIO=m

@@ -1,0 +1,37 @@
+From 47440541a72d7199852b79bfcf9930789c43c5e9 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Mon, 24 Aug 2026 19:49:52 +0300
+Subject: [PATCH 11/18] clk: omit absent A733 CPU PLL M dividers
+
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c | 3 ---
+ 1 file changed, 3 deletions(-)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+index 2e5415bd1..216ca186c 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+@@ -47,7 +47,6 @@ static struct ccu_nkmp pll_cpu_l_clk = {
+ 	.lock		= BIT(28),
+ 	.p_reg		= 0x101c,
+ 	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
+-	.m		= _SUNXI_CCU_DIV(0, 0),
+ 	.p		= _SUNXI_CCU_DIV(16, 2),
+ 	.max_rate	= 2256000000,
+ 	.common		= {
+@@ -64,7 +63,6 @@ static struct ccu_nkmp pll_cpu_b_clk = {
+ 	.lock		= BIT(28),
+ 	.p_reg		= 0x201c,
+ 	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
+-	.m		= _SUNXI_CCU_DIV(0, 0),
+ 	.p		= _SUNXI_CCU_DIV(16, 2),
+ 	.max_rate	= 2256000000,
+ 	.common		= {
+@@ -81,7 +79,6 @@ static struct ccu_nkmp pll_cpu_dsu_clk = {
+ 	.lock		= BIT(28),
+ 	.p_reg		= 0x301c,
+ 	.n		= _SUNXI_CCU_MULT_OFFSET_MIN_MAX(8, 8, 0, 28, 94),
+-	.m		= _SUNXI_CCU_DIV(0, 0),
+ 	.p		= _SUNXI_CCU_DIV(16, 2),
+ 	.max_rate	= 2256000000,
+ 	.common		= {

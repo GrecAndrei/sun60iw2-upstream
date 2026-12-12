@@ -1,0 +1,36 @@
+From 326195f5f4700c2280dd5c0eb131dd72839f8e3f Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Mon, 24 Aug 2026 17:54:37 +0300
+Subject: [PATCH 05/18] clk: sunxi-ng: export A733 peripheral PLL clocks
+
+---
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+index 95886ef3c..8c760ab9b 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
+@@ -2043,8 +2043,12 @@ static struct ccu_common *sun60i_a733_ccu_clks[] = {
+ static struct clk_hw_onecell_data sun60i_a733_ccu_hw_clks = {
+ 	.num	= CLK_NUMBER,
+ 	.hws	= {
++	[CLK_PLL_REF]	= &pll_ref_clk.common.hw,
+ 	[CLK_PLL_DDR]	= &pll_ddr_clk.common.hw,
+ 	[CLK_PLL_PERI0]	= &pll_peri0_clk.common.hw,
++	[CLK_PLL_PERI0_2X]	= &pll_peri0_2x_clk.common.hw,
++	[CLK_PLL_PERI0_800M]	= &pll_peri0_800m_clk.common.hw,
++	[CLK_PLL_PERI0_480M]	= &pll_peri0_480m_clk.common.hw,
+ 	[CLK_PLL_PERI0_600M]	= &pll_peri0_600m_clk.hw,
+ 	[CLK_PLL_PERI0_400M]	= &pll_peri0_400m_clk.hw,
+ 	[CLK_PLL_PERI0_300M]	= &pll_peri0_300m_clk.hw,
+@@ -2052,6 +2056,9 @@ static struct clk_hw_onecell_data sun60i_a733_ccu_hw_clks = {
+ 	[CLK_PLL_PERI0_160M]	= &pll_peri0_160m_clk.hw,
+ 	[CLK_PLL_PERI0_150M]	= &pll_peri0_150m_clk.hw,
+ 	[CLK_PLL_PERI1]	= &pll_peri1_clk.common.hw,
++	[CLK_PLL_PERI1_2X]	= &pll_peri1_2x_clk.common.hw,
++	[CLK_PLL_PERI1_800M]	= &pll_peri1_800m_clk.common.hw,
++	[CLK_PLL_PERI1_480M]	= &pll_peri1_480m_clk.common.hw,
+ 	[CLK_PLL_PERI1_600M]	= &pll_peri1_600m_clk.hw,
+ 	[CLK_PLL_PERI1_400M]	= &pll_peri1_400m_clk.hw,
+ 	[CLK_PLL_PERI1_300M]	= &pll_peri1_300m_clk.hw,

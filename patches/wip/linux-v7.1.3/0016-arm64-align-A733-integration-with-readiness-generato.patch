@@ -1,0 +1,603 @@
+From c59d1537aea7f2278c13a05c9ca6fe621c458873 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 7 Oct 2026 21:17:38 +0300
+Subject: [PATCH 16/18] arm64: align A733 integration with readiness generators
+
+Resolve CPU PLL oscillator and auxiliary parents through DT inputs, align boot/userspace configs and thermal calibration wiring, and propagate required A733 calibration errors. Default to the userspace governor pending broader DVFS validation.
+---
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi |  28 ++--
+ arch/arm64/configs/sun60iw2_defconfig         |  44 +++++--
+ arch/arm64/configs/sun60iw2_minimal_defconfig |  68 ++++++----
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  32 +++--
+ drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c      |   4 +
+ drivers/thermal/sun8i_thermal.c               | 123 +++++++-----------
+ 6 files changed, 166 insertions(+), 133 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+index 1dccbc227..efd26d22e 100644
+--- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
+@@ -189,8 +189,8 @@ rtc_ccu: rtc@7090000 {
+ 		cpupll_ccu: clock-controller@8870000 {
+ 			compatible = "allwinner,sun60i-a733-cpupll-ccu";
+ 			reg = <0x08870000 0x4000>;
+-			clocks = <&osc24M>;
+-			clock-names = "dcxo";
++			clocks = <&osc24M>, <&ccu CLK_PLL_PERIPH0_2X>;
++			clock-names = "dcxo", "pll-periph0-2x";
+ 			#clock-cells = <1>;
+ 			#reset-cells = <1>;
+ 		};
+@@ -363,6 +363,8 @@ ths: thermal-sensor@2522000 {
+ 			clocks = <&ccu CLK_BUS_THS0>, <&ccu CLK_GPADC0_24M>;
+ 			clock-names = "bus", "mod";
+ 			resets = <&ccu RST_BUS_THS0>;
++			nvmem-cells = <&ths_calibration>;
++			nvmem-cell-names = "calibration";
+ 			#thermal-sensor-cells = <1>;
+ 		};
+ 
+@@ -694,21 +696,21 @@ gmac1_phy0: ethernet-phy@1 {
+ 
+ 	thermal-zones {
+ 		cpu-l-thermal {
+-			polling-delay-passive = <500>;
++			polling-delay-passive = <100>;
+ 			polling-delay = <1000>;
+ 			thermal-sensors = <&ths 3>;
+ 			sustainable-power = <756>;
+ 
+ 			trips {
+ 				cpu_l_threshold: cpu-l-trip-0 {
+-					temperature = <60000>;
++					temperature = <70000>;
+ 					type = "passive";
+-					hysteresis = <0>;
++					hysteresis = <2000>;
+ 				};
+ 				cpu_l_target: cpu-l-trip-1 {
+-					temperature = <70000>;
++					temperature = <90000>;
+ 					type = "passive";
+-					hysteresis = <0>;
++					hysteresis = <2000>;
+ 				};
+ 				cpu_l_crit: cpu-l-trip-2 {
+ 					temperature = <110000>;
+@@ -726,26 +728,27 @@ map0 {
+ 							 <&cpu3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+ 							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+ 							 <&cpu5 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++					contribution = <1024>;
+ 				};
+ 			};
+ 		};
+ 
+ 		cpu-b-thermal {
+-			polling-delay-passive = <500>;
++			polling-delay-passive = <100>;
+ 			polling-delay = <1000>;
+ 			thermal-sensors = <&ths 0>;
+ 			sustainable-power = <914>;
+ 
+ 			trips {
+ 				cpu_b_threshold: cpu-b-trip-0 {
+-					temperature = <60000>;
++					temperature = <70000>;
+ 					type = "passive";
+-					hysteresis = <0>;
++					hysteresis = <2000>;
+ 				};
+ 				cpu_b_target: cpu-b-trip-1 {
+-					temperature = <70000>;
++					temperature = <90000>;
+ 					type = "passive";
+-					hysteresis = <0>;
++					hysteresis = <2000>;
+ 				};
+ 				cpu_b_crit: cpu-b-trip-2 {
+ 					temperature = <110000>;
+@@ -759,6 +762,7 @@ map0 {
+ 					trip = <&cpu_b_target>;
+ 					cooling-device = <&cpu6 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+ 							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++					contribution = <1024>;
+ 				};
+ 			};
+ 		};
+diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
+index ef582d155..ae7d21742 100644
+--- a/arch/arm64/configs/sun60iw2_defconfig
++++ b/arch/arm64/configs/sun60iw2_defconfig
+@@ -1,7 +1,7 @@
+ # Automatically generated defconfig
+ # Board: Orange Pi 4 Pro
+ # SoC: Allwinner A733 (sun60iw2)
+-# Purpose: Initial bringup - UART, SD, USB
++# Purpose: A733 board integration - boot, PMIC, thermals, and Wi-Fi
+ 
+ # ARCHITECTURE
+ CONFIG_64BIT=y
+@@ -13,8 +13,10 @@ CONFIG_ARM64_VA_BITS_39=y
+ # CPU
+ CONFIG_ARM_PSCI=y
+ CONFIG_ARM_SUN50I_CPUFREQ_NVMEM=y
++CONFIG_CPUFREQ_DT=y
++CONFIG_CPUFREQ_DT_PLATDEV=y
+ CONFIG_CPU_FREQ=y
+-CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
++CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y
+ CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
+ CONFIG_CPU_FREQ_GOV_ONDEMAND=y
+ CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
+@@ -24,6 +26,21 @@ CONFIG_CPU_FREQ_GOV_USERSPACE=y
+ CONFIG_NR_CPUS=8
+ CONFIG_SMP=y
+ 
++# THERMAL
++CONFIG_CPU_THERMAL=y
++CONFIG_NVMEM=y
++CONFIG_NVMEM_SUNXI_SID=y
++CONFIG_SUN8I_THERMAL=y
++CONFIG_THERMAL=y
++CONFIG_THERMAL_GOV_STEP_WISE=y
++CONFIG_THERMAL_OF=y
++
++# USERSPACE
++CONFIG_BINFMT_ELF=y
++CONFIG_BINFMT_SCRIPT=y
++CONFIG_CGROUPS=y
++CONFIG_FHANDLE=y
++
+ # SERIAL
+ CONFIG_SERIAL_8250=y
+ CONFIG_SERIAL_8250_CONSOLE=y
+@@ -62,8 +79,7 @@ CONFIG_PWRSEQ_SIMPLE=y
+ CONFIG_REGULATOR=y
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+ 
+-# I2C + AXP8191 (s_twi0 @ 0x7083000 → PMU @ 0x36).
+-# A733 R_TWI is TWI-v101 — use i2c-sunxi, not mv64xxx (wrong ADDR vs DATA).
++# I2C_PMIC
+ CONFIG_I2C=y
+ CONFIG_I2C_SUNXI=y
+ CONFIG_MFD_AXP20X=y
+@@ -71,8 +87,19 @@ CONFIG_MFD_AXP20X_I2C=y
+ CONFIG_REGULATOR_AXP20X=y
+ 
+ # NETWORK
++CONFIG_AIC8800_CORE=m
++CONFIG_AIC8800_SDIO=m
++CONFIG_CFG80211=y
++CONFIG_INET=y
++CONFIG_IPV6=y
+ CONFIG_MODULES=y
++CONFIG_MODULE_UNLOAD=y
+ CONFIG_NET=y
++CONFIG_NETDEVICES=y
++CONFIG_PACKET=y
++CONFIG_UNIX=y
++CONFIG_WLAN=y
++CONFIG_WLAN_VENDOR_AICSEMI=y
+ 
+ # USB
+ CONFIG_USB=y
+@@ -97,12 +124,9 @@ CONFIG_VFAT_FS=y
+ CONFIG_DEBUG_FS=y
+ CONFIG_DEBUG_KERNEL=y
+ CONFIG_DEBUG_LL=y
++CONFIG_DEVMEM=y
+ CONFIG_DYNAMIC_DEBUG=y
+ CONFIG_EARLY_PRINTK=y
++CONFIG_IKCONFIG=y
++CONFIG_IKCONFIG_PROC=y
+ CONFIG_PRINTK_TIME=y
+-CONFIG_NETDEVICES=y
+-CONFIG_WLAN=y
+-CONFIG_CFG80211=y
+-CONFIG_WLAN_VENDOR_AICSEMI=y
+-CONFIG_AIC8800_CORE=m
+-CONFIG_AIC8800_SDIO=m
+diff --git a/arch/arm64/configs/sun60iw2_minimal_defconfig b/arch/arm64/configs/sun60iw2_minimal_defconfig
+index 1f5d0ee76..ca12e8c91 100644
+--- a/arch/arm64/configs/sun60iw2_minimal_defconfig
++++ b/arch/arm64/configs/sun60iw2_minimal_defconfig
+@@ -1,35 +1,49 @@
+-CONFIG_LOCALVERSION="-a733"
+-# CONFIG_LOCALVERSION_AUTO is not set
+-CONFIG_BLK_DEV_INITRD=y
++# Minimal defconfig for Orange Pi 4 Pro UART bringup
++# This is the smallest config that can boot to a shell prompt
++
+ CONFIG_ARCH_SUNXI=y
++CONFIG_64BIT=y
++CONFIG_ARM64=y
++
++# CPU
++CONFIG_SMP=y
+ CONFIG_NR_CPUS=8
+-CONFIG_MODULES=y
+-# CONFIG_IOSCHED_BFQ is not set
+-CONFIG_NET=y
+-CONFIG_CFG80211=y
+-CONFIG_RFKILL=y
+-CONFIG_DEVTMPFS=y
+-CONFIG_DEVTMPFS_MOUNT=y
+-CONFIG_DRIVER_DEFERRED_PROBE_TIMEOUT=0
+-CONFIG_NETDEVICES=y
+-CONFIG_AIC8800_CORE=m
+-CONFIG_AIC8800_SDIO=m
++CONFIG_ARM_PSCI=y
++
++# Serial - CRITICAL for bringup
+ CONFIG_SERIAL_8250=y
+ CONFIG_SERIAL_8250_CONSOLE=y
+ CONFIG_SERIAL_8250_DW=y
+ CONFIG_SERIAL_OF_PLATFORM=y
+-CONFIG_HW_RANDOM=y
+-CONFIG_I2C=y
+-CONFIG_I2C_CHARDEV=y
+-CONFIG_I2C_SUNXI=y
+-# CONFIG_PTP_1588_CLOCK is not set
+-CONFIG_MFD_AXP20X_I2C=y
+-CONFIG_REGULATOR=y
+-CONFIG_REGULATOR_FIXED_VOLTAGE=y
+-CONFIG_REGULATOR_AXP20X=y
+-CONFIG_MMC=y
+-CONFIG_MMC_SUNXI=y
+-CONFIG_EXT4_FS=y
++
++# Clocks
++CONFIG_COMMON_CLK=y
++CONFIG_SUNXI_CCU=y
++CONFIG_SUN60I_A733_CCU=y
++
++# Pinctrl
++CONFIG_PINCTRL=y
++CONFIG_PINCTRL_SUNXI=y
++CONFIG_PINCTRL_SUN60I_A733=y
++
++# Timer
++CONFIG_TIMER_OF=y
++
++# Basic kernel features
++CONFIG_BLOCK=y
++CONFIG_BLK_DEV=y
++CONFIG_BLK_DEV_INITRD=y
++CONFIG_RD_GZIP=y
++
++# Filesystems for initrd
++CONFIG_PROC_FS=y
++CONFIG_SYSFS=y
+ CONFIG_TMPFS=y
+-CONFIG_EFIVAR_FS=y
++CONFIG_DEVTMPFS=y
++CONFIG_DEVTMPFS_MOUNT=y
++
++# Debug
++CONFIG_PRINTK=y
++CONFIG_EARLY_PRINTK=y
++CONFIG_DEBUG_LL=y
+ CONFIG_PRINTK_TIME=y
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+index 216ca186c..9c352189e 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
+@@ -4,7 +4,7 @@
+  *
+  * GENERATED FILE - DO NOT EDIT MANUALLY
+  * Generated by: generators/generate_ccu.py --domain cpupll
+- * Source data:  projects/sun60iw2-upstream/generators/data/ccu-cpupll-extracted.json
++ * Source data:  generators/data/ccu-cpupll-extracted.json
+  */
+ 
+ #include <linux/clk-provider.h>
+@@ -26,6 +26,10 @@
+ #include "ccu_nkmp.h"
+ #include "ccu_mux.h"
+ 
++static const struct clk_parent_data pll_cpu_back_parents[] = {
++	{ .fw_name = "dcxo" },
++};
++
+ static struct ccu_nm pll_cpu_back_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+@@ -37,11 +41,15 @@ static struct ccu_nm pll_cpu_back_clk = {
+ 		.reg		= 0x000,
+ 		.features	= CCU_FEATURE_CLEAR_MOD,
+ 		.clear		= BIT(26),
+-		.hw.init	= CLK_HW_INIT("pll-cpu-back", "dcxo", &ccu_nm_ops,
++		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-back", pll_cpu_back_parents, &ccu_nm_ops,
+ 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+ 
++static const struct clk_parent_data pll_cpu_l_parents[] = {
++	{ .fw_name = "dcxo" },
++};
++
+ static struct ccu_nkmp pll_cpu_l_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+@@ -53,11 +61,15 @@ static struct ccu_nkmp pll_cpu_l_clk = {
+ 		.reg		= 0x1000,
+ 		.features	= CCU_FEATURE_CLEAR_MOD,
+ 		.clear		= BIT(26),
+-		.hw.init	= CLK_HW_INIT("pll-cpu-l", "dcxo", &ccu_nkmp_ops,
++		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-l", pll_cpu_l_parents, &ccu_nkmp_ops,
+ 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+ 
++static const struct clk_parent_data pll_cpu_b_parents[] = {
++	{ .fw_name = "dcxo" },
++};
++
+ static struct ccu_nkmp pll_cpu_b_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+@@ -69,11 +81,15 @@ static struct ccu_nkmp pll_cpu_b_clk = {
+ 		.reg		= 0x2000,
+ 		.features	= CCU_FEATURE_CLEAR_MOD,
+ 		.clear		= BIT(26),
+-		.hw.init	= CLK_HW_INIT("pll-cpu-b", "dcxo", &ccu_nkmp_ops,
++		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-b", pll_cpu_b_parents, &ccu_nkmp_ops,
+ 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+ 
++static const struct clk_parent_data pll_cpu_dsu_parents[] = {
++	{ .fw_name = "dcxo" },
++};
++
+ static struct ccu_nkmp pll_cpu_dsu_clk = {
+ 	.enable		= BIT(31),
+ 	.lock		= BIT(28),
+@@ -85,7 +101,7 @@ static struct ccu_nkmp pll_cpu_dsu_clk = {
+ 		.reg		= 0x3000,
+ 		.features	= CCU_FEATURE_CLEAR_MOD,
+ 		.clear		= BIT(26),
+-		.hw.init	= CLK_HW_INIT("pll-cpu-dsu", "dcxo", &ccu_nkmp_ops,
++		.hw.init	= CLK_HW_INIT_PARENTS_DATA("pll-cpu-dsu", pll_cpu_dsu_parents, &ccu_nkmp_ops,
+ 					      CLK_SET_RATE_UNGATE | CLK_IS_CRITICAL),
+ 	},
+ };
+@@ -95,7 +111,7 @@ static const struct clk_parent_data cpu_b_parents[] = {
+ 	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .hw = &pll_cpu_b_clk.common.hw },
+-	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
++	{ .fw_name = "pll-periph0-2x", .name = "pll-periph0-2x" },
+ 	{ .hw = &pll_cpu_back_clk.common.hw },
+ };
+ 
+@@ -104,7 +120,7 @@ static const struct clk_parent_data cpu_dsu_parents[] = {
+ 	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .hw = &pll_cpu_dsu_clk.common.hw },
+-	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
++	{ .fw_name = "pll-periph0-2x", .name = "pll-periph0-2x" },
+ 	{ .hw = &pll_cpu_back_clk.common.hw },
+ };
+ 
+@@ -113,7 +129,7 @@ static const struct clk_parent_data cpu_l_parents[] = {
+ 	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .fw_name = "dcxo", .name = "dcxo" },
+ 	{ .hw = &pll_cpu_l_clk.common.hw },
+-	{ .fw_name = "pll-peri0-2x", .name = "pll-peri0-2x" },
++	{ .fw_name = "pll-periph0-2x", .name = "pll-periph0-2x" },
+ 	{ .hw = &pll_cpu_back_clk.common.hw },
+ };
+ static SUNXI_CCU_MUX_DATA(cpu_l_clk, "cpu_l", cpu_l_parents, 0x101c, 24, 3, CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
+index a56cd3edf..48db9417c 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
+@@ -1,4 +1,8 @@
+ // SPDX-License-Identifier: GPL-2.0-only
++/*
++ * GENERATED FILE - DO NOT EDIT MANUALLY
++ * Imported from the upstream A733 CCU v2 series: ccu-sun60i-a733-r.c
++ */
+ /*
+  * Copyright (C) 2023 rengaomin@allwinnertech.com
+  * Copyright (C) 2026 Junhui Liu <junhui.liu@pigmoral.tech>
+diff --git a/drivers/thermal/sun8i_thermal.c b/drivers/thermal/sun8i_thermal.c
+index bfba474a2..494e839d8 100644
+--- a/drivers/thermal/sun8i_thermal.c
++++ b/drivers/thermal/sun8i_thermal.c
+@@ -68,6 +68,7 @@ struct tsensor {
+ struct ths_thermal_chip {
+ 	bool            has_mod_clk;
+ 	bool            has_bus_clk_reset;
++	bool            calibration_required;
+ 	bool		needs_sram;
+ 	int		sensor_num;
+ 	int		offset;
+@@ -226,14 +227,14 @@ static int sun60i_a733_ths_calibrate(struct ths_device *tmdev,
+ {
+ 	struct device *dev = tmdev->dev;
+ 	u32 ths_cal[3];
+-	int i, ft_temp;
++	int i, ft_temp, ret;
+ 
+-	if (!caldata[0] || callen < 12)
++	if (callen < 12 || !caldata[0])
+ 		return -EINVAL;
+ 
+-	ths_cal[0] = caldata[0] | (caldata[1] << 16);
+-	ths_cal[1] = caldata[2] | (caldata[3] << 16);
+-	ths_cal[2] = caldata[4] | (caldata[5] << 16);
++	ths_cal[0] = caldata[0] | ((u32)caldata[1] << 16);
++	ths_cal[1] = caldata[2] | ((u32)caldata[3] << 16);
++	ths_cal[2] = caldata[4] | ((u32)caldata[5] << 16);
+ 
+ 	ft_temp = ths_cal[0] & FT_TEMP_MASK;
+ 	if (!ft_temp)
+@@ -267,15 +268,17 @@ static int sun60i_a733_ths_calibrate(struct ths_device *tmdev,
+ 		cdata = CALIBRATE_DEFAULT -
+ 			((sensor_temp - ft_temp * 100) / SUN60I_A733_SCALE_BELOW);
+ 		if (cdata & ~TEMP_CALIB_MASK) {
+-			dev_warn(dev, "sensor%d is not calibrated.\n", i);
+-			continue;
++			dev_err(dev, "sensor%d calibration is out of range\n", i);
++			return -ERANGE;
+ 		}
+ 
+ 		offset = (i % 2) * 16;
+-		regmap_update_bits(tmdev->regmap,
+-				   SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
+-				   TEMP_CALIB_MASK << offset,
+-				   cdata << offset);
++		ret = regmap_update_bits(tmdev->regmap,
++					 SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
++					 TEMP_CALIB_MASK << offset,
++					 cdata << offset);
++		if (ret)
++			return ret;
+ 	}
+ 
+ 	return 0;
+@@ -386,6 +389,8 @@ static int sun8i_ths_calibrate(struct ths_device *tmdev)
+ 	if (IS_ERR(calcell)) {
+ 		if (PTR_ERR(calcell) == -EPROBE_DEFER)
+ 			return -EPROBE_DEFER;
++		if (tmdev->chip->calibration_required)
++			return PTR_ERR(calcell);
+ 		/*
+ 		 * Even if the external calibration data stored in sid is
+ 		 * not accessible, the THS hardware can still work, although
+@@ -408,7 +413,9 @@ static int sun8i_ths_calibrate(struct ths_device *tmdev)
+ 		goto out;
+ 	}
+ 
+-	tmdev->chip->calibrate(tmdev, caldata, callen);
++	ret = tmdev->chip->calibrate(tmdev, caldata, callen);
++	if (!tmdev->chip->calibration_required)
++		ret = 0;
+ 
+ 	kfree(caldata);
+ out:
+@@ -465,86 +472,49 @@ static int sun8i_ths_resource_init(struct ths_device *tmdev)
+ 
+ 	if (tmdev->chip->has_bus_clk_reset) {
+ 		tmdev->reset = devm_reset_control_get(dev, NULL);
+-		if (IS_ERR(tmdev->reset)) {
+-			ret = PTR_ERR(tmdev->reset);
+-			if (ret == -EPROBE_DEFER)
+-				return ret;
+-			dev_warn(dev, "reset get failed %d, continuing\n", ret);
+-			tmdev->reset = NULL;
+-		} else {
+-			ret = reset_control_deassert(tmdev->reset);
+-			if (ret) {
+-				if (ret == -EPROBE_DEFER)
+-					return ret;
+-				dev_warn(dev, "reset deassert failed %d, continuing\n", ret);
+-			} else {
+-				ret = devm_add_action_or_reset(dev, sun8i_ths_reset_control_assert,
+-							       tmdev->reset);
+-				if (ret && ret != -EPROBE_DEFER)
+-					dev_warn(dev, "reset action add failed %d\n", ret);
+-				else if (ret)
+-					return ret;
+-			}
+-		}
++		if (IS_ERR(tmdev->reset))
++			return PTR_ERR(tmdev->reset);
++
++		ret = reset_control_deassert(tmdev->reset);
++		if (ret)
++			return ret;
++
++		ret = devm_add_action_or_reset(dev, sun8i_ths_reset_control_assert,
++					       tmdev->reset);
++		if (ret)
++			return ret;
+ 
+ 		tmdev->bus_clk = devm_clk_get_enabled(&pdev->dev, "bus");
+-		if (IS_ERR(tmdev->bus_clk)) {
+-			ret = PTR_ERR(tmdev->bus_clk);
+-			if (ret == -EPROBE_DEFER)
+-				return ret;
+-			dev_warn(dev, "bus clk get failed %d, continuing\n", ret);
+-			tmdev->bus_clk = NULL;
+-		}
++		if (IS_ERR(tmdev->bus_clk))
++			return PTR_ERR(tmdev->bus_clk);
+ 	}
+ 
+ 	if (tmdev->chip->has_mod_clk) {
+ 		tmdev->mod_clk = devm_clk_get_enabled(&pdev->dev, "mod");
+-		if (IS_ERR(tmdev->mod_clk)) {
+-			ret = PTR_ERR(tmdev->mod_clk);
+-			if (ret == -EPROBE_DEFER)
+-				return ret;
+-			dev_warn(dev, "mod clk get failed %d, continuing\n", ret);
+-			tmdev->mod_clk = NULL;
+-		}
++		if (IS_ERR(tmdev->mod_clk))
++			return PTR_ERR(tmdev->mod_clk);
+ 	}
+ 
+-	if (tmdev->mod_clk) {
+-		ret = clk_set_rate(tmdev->mod_clk, 24000000);
+-		if (ret) {
+-			if (ret == -EPROBE_DEFER)
+-				return ret;
+-			dev_warn(dev, "mod clk set_rate 24M failed %d, continuing\n", ret);
+-		}
+-	}
++	ret = clk_set_rate(tmdev->mod_clk, 24000000);
++	if (ret)
++		return ret;
+ 
+ 	if (tmdev->chip->needs_sram) {
+ 		struct regmap *regmap;
+ 
+ 		regmap = sun8i_ths_get_sram_regmap(dev->of_node);
+-		if (IS_ERR(regmap)) {
+-			ret = PTR_ERR(regmap);
+-			if (ret == -EPROBE_DEFER)
+-				return ret;
+-			dev_warn(dev, "sram regmap get failed %d\n", ret);
+-		} else {
+-			tmdev->sram_regmap_field = devm_regmap_field_alloc(dev,
+-							      regmap,
+-							      sun8i_ths_sram_reg_field);
+-			if (IS_ERR(tmdev->sram_regmap_field)) {
+-				ret = PTR_ERR(tmdev->sram_regmap_field);
+-				if (ret == -EPROBE_DEFER)
+-					return ret;
+-				dev_warn(dev, "sram field alloc failed %d\n", ret);
+-				tmdev->sram_regmap_field = NULL;
+-			}
+-		}
++		if (IS_ERR(regmap))
++			return PTR_ERR(regmap);
++		tmdev->sram_regmap_field = devm_regmap_field_alloc(dev,
++						      regmap,
++						      sun8i_ths_sram_reg_field);
++		if (IS_ERR(tmdev->sram_regmap_field))
++			return PTR_ERR(tmdev->sram_regmap_field);
+ 	}
+ 
+ 	ret = sun8i_ths_calibrate(tmdev);
+-	if (ret) {
+-		dev_warn(tmdev->dev, "calibration failed (%d), continuing with defaults\n", ret);
+-		/* Do not fail probe — THS can run with default 0x800 trim */
+-	}
++	if (ret)
++		return ret;
+ 
+ 	return 0;
+ }
+@@ -736,6 +706,7 @@ static const struct ths_thermal_chip sun60i_a733_ths = {
+ 	.sensor_num = 5,
+ 	.has_bus_clk_reset = true,
+ 	.has_mod_clk = true,
++	.calibration_required = true,
+ 	.ft_deviation = 0,
+ 	.temp_data_base = SUN50I_H6_THS_TEMP_DATA,
+ 	.calibrate = sun60i_a733_ths_calibrate,

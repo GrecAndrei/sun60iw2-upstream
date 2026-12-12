@@ -48,11 +48,16 @@ git -C references/orangepi-vendor-linux-6.6 worktree add \
     ../orangepi-vendor-linux-5.15 orange-pi-5.15-sun60iw2
 ```
 
-The active source branch is `wip/a733-powervr-offline`, not `main`:
+The active source branch is `wip/a733-powervr-offline`, not `main`. It is also
+the GitHub default branch, so a plain `git clone` lands on current code; the
+explicit checkout below is still the safe habit:
 
 ```bash
 git -C projects/sun60iw2-upstream checkout wip/a733-powervr-offline
 ```
+
+Contributors: start from [`CONTRIBUTING.md`](../../CONTRIBUTING.md) at the
+repository root.
 
 The workspace-level `AGENTS.md`, `README.md`, `.config`, and the `wifi-up.sh`
 symlink are **not** tracked by any repository. Copy them from the original

@@ -40,7 +40,9 @@ python3 scripts/refresh-documentation.py --check
 ```
 
 Read [`docs/README.md`](docs/README.md) for the documentation contract and
-[`AGENTS.md`](AGENTS.md) before editing generated files.
+[`AGENTS.md`](AGENTS.md) before editing generated files. For contribution
+branching, validation, and PR requirements, see
+[`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Core rules
 

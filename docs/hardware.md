@@ -157,6 +157,10 @@ The [2026-12-13 hardware spinlock record](archive/2026-12-13-hwspinlock.md)
 adds the 32-lock `hwlock@3005000` (sun6i-compatible) with a mainline
 `sun6i_hwspinlock` clock/reset lookup fix; all 32 locks pass on
 `7.2.9-a733-trial-20261212T223116-00040-g56a501019e7e`.
+The [2026-12-13 R-domain PWM record](archive/2026-12-13-r-pwm.md) adds
+`r_pwm@7023000` on the same driver (32/32 register-level checks across all
+three controllers on `7.2.9-a733-trial-20261212T223635-00042-gf9b2a3ed0658`;
+pin output implemented, not hardware-tested).
 
 ## Trees
 

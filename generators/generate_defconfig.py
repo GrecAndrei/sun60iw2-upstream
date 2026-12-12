@@ -241,6 +241,10 @@ DEFCONFIG_SPEC = {
         "CONFIG_IIO": "y",
         "CONFIG_SUN20I_GPADC": "m",
     },
+    "pwm": {
+        "CONFIG_PWM": "y",
+        "CONFIG_PWM_SUN20I": "m",
+    },
     "audio": {
         "CONFIG_SOUND": "y",
         "CONFIG_SND": "m",

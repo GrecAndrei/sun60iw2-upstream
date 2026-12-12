@@ -260,6 +260,13 @@ A successful compile is not hardware validation.
 
 - No kernel branch is published to a writable remote; the tracked patch
   exports are the only clone-independent copy of the kernel deltas.
+- Hardware testing by others does not need this workspace's `artifacts/`:
+  [`hardware-testing.md`](hardware-testing.md) defines the static, Tier A
+  (kernel boot), and Tier B (full runtime) procedures, the downloadable
+  `hw-test-kit-20261212` release payloads, and the official vendor-image
+  bootstrap. Tier B still needs the owner's Arch rootfs copy; recreating
+  that rootfs from the public upstream tarball alone is not yet documented
+  end-to-end.
 - `patches/wip/` is an inventory of WIP exports and drafts, not a reproducible
   active upstream series. Do not submit it as one.
 - The `a733-debug` and `mainline-v7` checkpoints are older experimental states

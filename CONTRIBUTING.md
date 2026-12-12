@@ -59,6 +59,14 @@ is not hardware validation: if you claim hardware behaviour, your PR must
 include the exact Image/DTB SHA-256, the commands run, and a captured UART
 log. If you did not test on hardware, say so explicitly in the PR template.
 
+No board? You can still run the static tier (layout/factory/readiness
+checks, hermetic regressions, patch replay, skeleton compiles). With an
+Orange Pi 4 Pro you can run the full hardware tiers using the downloadable
+proven/sealed boot kit in the `hw-test-kit-20261212` release — see
+[`docs/guides/hardware-testing.md`](docs/guides/hardware-testing.md) for
+equipment, the vendor-image bootstrap, control boot, candidate trial, and
+rollback procedure.
+
 ## Kernel changes
 
 The integration kernel trees under `kernels/` are shallow local checkouts with

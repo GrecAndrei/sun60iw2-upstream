@@ -1,10 +1,10 @@
-From 26d6c4b81ba7ba6ab2a84509ed41e3ffd01e3d93 Mon Sep 17 00:00:00 2001
+From 427a15c9026b3dfa9596f0299b65691337a96a05 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:16:06 +0200
+Date: Sun, 13 Dec 2026 00:24:57 +0200
 Subject: [PATCH 13/31] watchdog: sunxi: prioritize A733 hardware watchdog
  restart over PSCI
 
-Reconstructed boot split of integration 41db842d7db80a0145e636ac3e3719fc97960181.
+Reconstructed boot split of integration 11757ab487b0d763ef6f71895b37b941a7dc6dc2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

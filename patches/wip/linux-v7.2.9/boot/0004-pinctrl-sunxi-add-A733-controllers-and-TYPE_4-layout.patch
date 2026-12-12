@@ -1,9 +1,9 @@
-From e07dceb394c1b0aa9043a997d2b2a1712a0a2076 Mon Sep 17 00:00:00 2001
+From 72cbf11d0cf3f7cd54dbb0b8c27ed3d0fa71026e Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:16:06 +0200
+Date: Sun, 13 Dec 2026 00:24:57 +0200
 Subject: [PATCH 04/31] pinctrl: sunxi: add A733 controllers and TYPE_4 layout
 
-Reconstructed boot split of integration 41db842d7db80a0145e636ac3e3719fc97960181.
+Reconstructed boot split of integration 11757ab487b0d763ef6f71895b37b941a7dc6dc2.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -11,10 +11,10 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/pinctrl/sunxi/Kconfig                 |   10 +
  drivers/pinctrl/sunxi/Makefile                |    2 +
  drivers/pinctrl/sunxi/pinctrl-sun60i-a733-r.c |   56 +
- drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c   | 1663 +++++++++++++++++
+ drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c   | 1662 +++++++++++++++++
  drivers/pinctrl/sunxi/pinctrl-sunxi.c         |   91 +-
  drivers/pinctrl/sunxi/pinctrl-sunxi.h         |   59 +-
- 6 files changed, 1846 insertions(+), 35 deletions(-)
+ 6 files changed, 1845 insertions(+), 35 deletions(-)
  create mode 100644 drivers/pinctrl/sunxi/pinctrl-sun60i-a733-r.c
  create mode 100644 drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
 
@@ -113,10 +113,10 @@ index 0000000000000000000000000000000000000000..ae35894b8b9751aa8580316047d4a8ee
 +builtin_platform_driver(a733_r_pinctrl_driver);
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..c9b36e744ce1fc562c1eea98806cd2072d138aa6
+index 0000000000000000000000000000000000000000..8c374b8866f1de6df9b923339d21d7085fba017d
 --- /dev/null
 +++ b/drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c
-@@ -0,0 +1,1663 @@
+@@ -0,0 +1,1662 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Allwinner A733 SoC pinctrl driver.
@@ -1779,7 +1779,6 @@ index 0000000000000000000000000000000000000000..c9b36e744ce1fc562c1eea98806cd207
 +	},
 +};
 +builtin_platform_driver(a733_pinctrl_driver);
-+
 diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.c b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
 index 31cd142ce0f798e70f5af09ee283c49fb083eba9..4d64f7735ebf6d7459e40b9b842708f33bb9c95e 100644
 --- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c

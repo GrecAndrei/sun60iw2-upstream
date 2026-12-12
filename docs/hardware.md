@@ -153,6 +153,11 @@ regression set; analog jacks remain unverified. The same record adds the
 yet observed). Analog jacks and PWM pin output are classified
 **implemented, not hardware-tested**.
 
+The [2026-12-13 hardware spinlock record](archive/2026-12-13-hwspinlock.md)
+adds the 32-lock `hwlock@3005000` (sun6i-compatible) with a mainline
+`sun6i_hwspinlock` clock/reset lookup fix; all 32 locks pass on
+`7.2.9-a733-trial-20261212T223116-00040-g56a501019e7e`.
+
 ## Trees
 
 | Tree | Role |

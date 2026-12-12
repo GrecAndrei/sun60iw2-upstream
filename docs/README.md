@@ -30,6 +30,6 @@ python3 scripts/refresh-documentation.py --check
 comparison. They are explicitly non-authoritative and must not be cited as
 current status or operating instructions.
 
-The workspace layout is documented at
-[`../../README.md`](../../README.md): source and wiki live in `projects/`,
+The workspace layout is documented in
+[`guides/workspace.md`](guides/workspace.md): source and wiki live in `projects/`,
 kernel worktrees in `kernels/`, and comparison inputs in `references/`.

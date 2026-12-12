@@ -819,6 +819,15 @@
 			status = "disabled";
 		};
 
+		hwlock: hwlock@3005000 {
+			compatible = "allwinner,sun60i-a733-hwspinlock",
+				     "allwinner,sun6i-a31-hwspinlock";
+			reg = <0x03005000 0x1000>;
+			clocks = <&ccu CLK_BUS_SPINLOCK>;
+			resets = <&ccu RST_BUS_SPINLOCK>;
+			#hwlock-cells = <1>;
+		};
+
 		rproc_e902: remoteproc@7032000 {
 			compatible = "allwinner,sun60i-a733-rproc";
 			reg = <0x07032000 0x400>,

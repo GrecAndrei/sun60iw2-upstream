@@ -16,7 +16,7 @@ Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](ar
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `wip/a733-mainline-aic8800-checkpoint-20261212` at `d831dffac`; 0 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | `wip/a733-debug-checkpoint-20261212` at `9e1325a71`; 1 working-tree change(s) |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |
-| `projects/sun60iw2-upstream.wiki/` | canonical local wiki checkout | `master` at `72ed3ad`; 0 working-tree change(s) |
+| `projects/sun60iw2-upstream.wiki/` | canonical local wiki checkout | `master` at `9e67a04`; 0 working-tree change(s) |
 
 The source checkout's revision and Git-change list are intentionally omitted: committing this generated file must not make it stale by changing the state it reports.
 

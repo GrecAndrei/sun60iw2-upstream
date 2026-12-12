@@ -249,7 +249,8 @@ if __name__ == "__main__":
                 sys.exit(1)
 
             pinmux_output = pinmux_emitter.emit_pinmux_section(pinmux_data, mode="c")
-            print(generate_pinctrl_c(data, pinmux_output))
+            # The template already ends with a newline.
+            sys.stdout.write(generate_pinctrl_c(data, pinmux_output))
         except Exception as exc:
             print(f"/* ERROR generating pinmux: {exc} */", file=sys.stderr)
             sys.exit(1)

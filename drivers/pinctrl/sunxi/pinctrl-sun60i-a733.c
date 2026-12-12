@@ -1660,4 +1660,3 @@ static struct platform_driver a733_pinctrl_driver = {
 	},
 };
 builtin_platform_driver(a733_pinctrl_driver);
-

@@ -14,6 +14,8 @@ HOST=${A733_HOST:-auto}
 USER=${A733_USER:-root}
 PORT=${A733_PORT:-22}
 IDENTITY_FILE=${A733_IDENTITY_FILE:-"$HOME/.ssh/id_ed25519_a733"}
+KNOWN_HOSTS=${A733_KNOWN_HOSTS:-"$PROJECT_DIR/../../artifacts/config/a733-known-hosts"}
+HOST_KEY_ALIAS=${A733_HOST_KEY_ALIAS:-a733-board}
 REBOOT=0
 BUILD=0
 SELF_TEST=0
@@ -41,7 +43,10 @@ Options:
   -h, --help        Show this help
 
 The script deliberately never stores an SSH password. Configure an SSH key for
-unattended updates; otherwise ssh/scp will prompt normally.
+unattended updates; otherwise ssh/scp will prompt normally.  The host key
+is checked strictly against A733_KNOWN_HOSTS (default: workspace
+artifacts/config/a733-known-hosts) under the alias A733_HOST_KEY_ALIAS
+(default: a733-board); unknown keys are refused, never accepted.
 EOF
 }
 
@@ -154,10 +159,17 @@ if [[ $HOST == auto ]]; then
 	echo "Discovered A733 at $HOST"
 fi
 
+[[ -f $KNOWN_HOSTS ]] || {
+	echo "pinned A733 host key file not found: $KNOWN_HOSTS" >&2
+	echo "Set A733_KNOWN_HOSTS to the UART-verified known-hosts file." >&2
+	exit 1
+}
 SSH=(ssh -i "$IDENTITY_FILE" -o IdentitiesOnly=yes -p "$PORT" \
-	-o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
+	-o ConnectTimeout=10 -o HostKeyAlias="$HOST_KEY_ALIAS" -o UserKnownHostsFile="$KNOWN_HOSTS" \
+	-o StrictHostKeyChecking=yes)
 SCP=(scp -i "$IDENTITY_FILE" -o IdentitiesOnly=yes -P "$PORT" \
-	-o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new)
+	-o ConnectTimeout=10 -o HostKeyAlias="$HOST_KEY_ALIAS" -o UserKnownHostsFile="$KNOWN_HOSTS" \
+	-o StrictHostKeyChecking=yes)
 TARGET=$USER@$HOST
 "${SSH[@]}" "$TARGET" 'test "$(findmnt -n -o UUID /)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf' || {
 	echo "target root UUID is not the authorized A733 development card" >&2

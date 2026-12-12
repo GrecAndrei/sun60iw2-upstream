@@ -246,8 +246,8 @@ DEFCONFIG_SPEC = {
         "CONFIG_SND": "m",
         "CONFIG_SND_SOC": "m",
         "CONFIG_SND_SUN4I_I2S": "m",
-        "CONFIG_SND_SOC_ES8328": "m",
-        "CONFIG_SND_SOC_ES8328_I2C": "m",
+        # TWI7 codec reads chip ID 0x83/0x89 at 0xfd/0xfe: ES8389.
+        "CONFIG_SND_SOC_ES8389": "m",
         "CONFIG_SND_SIMPLE_CARD": "m",
         "CONFIG_SND_SIMPLE_CARD_UTILS": "m",
     },

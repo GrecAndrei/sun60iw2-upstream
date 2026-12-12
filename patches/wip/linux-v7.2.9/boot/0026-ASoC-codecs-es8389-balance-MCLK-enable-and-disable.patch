@@ -1,0 +1,97 @@
+From 75603f67c9741cab9e0049aad323cfc37e1d4952 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sun, 13 Dec 2026 00:16:06 +0200
+Subject: [PATCH 26/31] ASoC: codecs: es8389: balance MCLK enable and disable
+
+Reconstructed boot split of integration 41db842d7db80a0145e636ac3e3719fc97960181.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ sound/soc/codecs/es8389.c | 47 ++++++++++++++++++++++++++-------------
+ 1 file changed, 32 insertions(+), 15 deletions(-)
+
+diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
+index 3484c87853cb402b9a33bfe80206a09142dedafb..5e033e361276c43b913eb6ff78a6933ef0180cab 100644
+--- a/sound/soc/codecs/es8389.c
++++ b/sound/soc/codecs/es8389.c
+@@ -644,9 +644,25 @@ static int es8389_pcm_hw_params(struct snd_pcm_substream *substream,
+ 	return 0;
+ }
+ 
++static void es8389_power_down(struct es8389_private *es8389)
++{
++	regmap_update_bits(es8389->regmap, ES8389_ADC_HPF1, 0x0f, 0x04);
++	regmap_update_bits(es8389->regmap, ES8389_ADC_HPF2, 0x0f, 0x04);
++	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0xD4);
++	usleep_range(70000, 72000);
++	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x59);
++	regmap_write(es8389->regmap, ES8389_ADC_EN, 0x00);
++	regmap_write(es8389->regmap, ES8389_CLK_OFF1, 0x00);
++	regmap_write(es8389->regmap, ES8389_RESET, 0x3E);
++	regmap_update_bits(es8389->regmap, ES8389_DAC_INV, 0x80, 0x80);
++	usleep_range(8000, 8500);
++	regmap_update_bits(es8389->regmap, ES8389_DAC_INV, 0x80, 0x00);
++}
++
+ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 			enum snd_soc_bias_level level)
+ {
++	struct snd_soc_dapm_context *dapm = snd_soc_component_to_dapm(component);
+ 	int ret;
+ 	struct es8389_private *es8389 = snd_soc_component_get_drvdata(component);
+ 
+@@ -666,18 +682,15 @@ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 	case SND_SOC_BIAS_PREPARE:
+ 		break;
+ 	case SND_SOC_BIAS_STANDBY:
+-		regmap_update_bits(es8389->regmap, ES8389_ADC_HPF1, 0x0f, 0x04);
+-		regmap_update_bits(es8389->regmap, ES8389_ADC_HPF2, 0x0f, 0x04);
+-		regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0xD4);
+-		usleep_range(70000, 72000);
+-		regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x59);
+-		regmap_write(es8389->regmap, ES8389_ADC_EN, 0x00);
+-		regmap_write(es8389->regmap, ES8389_CLK_OFF1, 0x00);
+-		regmap_write(es8389->regmap, ES8389_RESET, 0x3E);
+-		regmap_update_bits(es8389->regmap, ES8389_DAC_INV, 0x80, 0x80);
+-		usleep_range(8000, 8500);
+-		regmap_update_bits(es8389->regmap, ES8389_DAC_INV, 0x80, 0x00);
+-
++		/*
++		 * MCLK is enabled only on the PREPARE -> ON transition, so
++		 * release it only when coming back down from PREPARE. The
++		 * initial OFF -> STANDBY transition must not touch it.
++		 */
++		if (snd_soc_dapm_get_bias_level(dapm) != SND_SOC_BIAS_PREPARE)
++			break;
++
++		es8389_power_down(es8389);
+ 		clk_disable_unprepare(es8389->mclk);
+ 		break;
+ 	case SND_SOC_BIAS_OFF:
+@@ -863,10 +876,13 @@ static int es8389_resume(struct snd_soc_component *component)
+ 	regmap_read(es8389->regmap, ES8389_RESET, &regv);
+ 	regcache_cache_bypass(es8389->regmap, false);
+ 
++	/*
++	 * A codec that lost power needs the full init sequence; otherwise
++	 * the register cache restores the state saved at suspend. Bias
++	 * transitions, and the MCLK reference they hold, stay with DAPM.
++	 */
+ 	if (regv == 0xff)
+ 		es8389_init(component);
+-	else
+-		es8389_set_bias_level(component, SND_SOC_BIAS_ON);
+ 
+ 	regcache_sync(es8389->regmap);
+ 
+@@ -914,7 +930,8 @@ static int es8389_probe(struct snd_soc_component *component)
+ 	}
+ 
+ 	es8389_init(component);
+-	es8389_set_bias_level(component, SND_SOC_BIAS_STANDBY);
++	es8389_power_down(es8389);
++	clk_disable_unprepare(es8389->mclk);
+ 
+ 	return 0;
+ }

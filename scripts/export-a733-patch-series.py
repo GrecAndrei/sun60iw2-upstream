@@ -47,6 +47,8 @@ GROUPS = [
     ("boot", "net: phy: motorcomm: fix A733 YT8531 resume handling", ["drivers/net/phy/"]),
     ("boot", "net: stmmac: add A733 GMAC210 glue support", ["drivers/net/ethernet/"]),
     ("boot", "drm/imagination: add A733 PowerVR power sequencing", ["drivers/gpu/drm/imagination/"]),
+    ("boot", "pwm: add Allwinner D1-style PWM driver for A733", ["drivers/pwm/"]),
+    ("boot", "ASoC: codecs: es8389: balance MCLK enable and disable", ["sound/soc/codecs/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [
         "tools/testing/a733-"]),

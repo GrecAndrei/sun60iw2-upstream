@@ -1,23 +1,23 @@
-From 44607d575039515fd9df30e6e0a6e72e69133494 Mon Sep 17 00:00:00 2001
+From 801bf176f23c9629fdf2419125e73f14d90c7e23 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 6 Dec 2026 21:09:27 +0200
-Subject: [PATCH 25/29] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Sun, 13 Dec 2026 00:16:06 +0200
+Subject: [PATCH 27/31] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 5530a41f30541d43946ec76f4d0ee0a4e8c559a2.
+Reconstructed boot split of integration 41db842d7db80a0145e636ac3e3719fc97960181.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |    3 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 +++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    |  597 ++++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  605 ++++++++++
  .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   13 +
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |   69 ++
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |    6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1044 +++++++++++++++++
- 8 files changed, 2088 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1066 +++++++++++++++++
+ 8 files changed, 2118 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -360,10 +360,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c7084f465e93fb7820afbcc31e1cde14a6ec812
+index 0000000000000000000000000000000000000000..eebbb0552147166368d6125a5ee65768cf42bf32
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,597 @@
+@@ -0,0 +1,605 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -459,7 +459,7 @@ index 0000000000000000000000000000000000000000..2c7084f465e93fb7820afbcc31e1cde1
 +
 +	analog_sound: sound {
 +		compatible = "simple-audio-card";
-+		simple-audio-card,name = "orangepi-4-pro-es8388";
++		simple-audio-card,name = "orangepi-4-pro-es8389";
 +		simple-audio-card,format = "i2s";
 +		simple-audio-card,mclk-fs = <256>;
 +		simple-audio-card,bitclock-master = <&sound_cpu>;
@@ -468,21 +468,17 @@ index 0000000000000000000000000000000000000000..2c7084f465e93fb7820afbcc31e1cde1
 +			"Headphone", "Headphone Jack",
 +			"Microphone", "Microphone Jack";
 +		simple-audio-card,routing =
-+			"Headphone Jack", "LOUT1",
-+			"Headphone Jack", "ROUT1",
-+			"Headphone Jack", "LOUT2",
-+			"Headphone Jack", "ROUT2",
-+			"LINPUT1", "Microphone Jack",
-+			"RINPUT1", "Microphone Jack",
-+			"LINPUT2", "Microphone Jack",
-+			"RINPUT2", "Microphone Jack";
++			"Headphone Jack", "HPOL",
++			"Headphone Jack", "HPOR",
++			"INPUT1", "Microphone Jack",
++			"INPUT2", "Microphone Jack";
 +
 +		sound_cpu: simple-audio-card,cpu {
 +			sound-dai = <&i2s4>;
 +		};
 +
 +		simple-audio-card,codec {
-+			sound-dai = <&es8388>;
++			sound-dai = <&es8389>;
 +		};
 +	};
 +};
@@ -670,7 +666,7 @@ index 0000000000000000000000000000000000000000..2c7084f465e93fb7820afbcc31e1cde1
 +				regulator-always-on;
 +			};
 +
-+			/* ES8388 DVDD and TWI7 pull-ups (schematic: VCC-1V8-AUDIO). */
++			/* ES8389 VDDD and TWI7 pull-ups (schematic: VCC-1V8-AUDIO). */
 +			reg_bldo4: bldo4 {
 +				regulator-name = "axp8191-bldo4";
 +				regulator-min-microvolt = <1800000>;
@@ -812,14 +808,14 @@ index 0000000000000000000000000000000000000000..2c7084f465e93fb7820afbcc31e1cde1
 +	clock-frequency = <400000>;
 +	status = "okay";
 +
-+	es8388: audio-codec@10 {
-+		compatible = "everest,es8388", "everest,es8328";
++	/* Chip ID registers 0xfd/0xfe/0xff read 0x83/0x89/0x01. */
++	es8389: audio-codec@10 {
++		compatible = "everest,es8389";
 +		reg = <0x10>;
 +		clocks = <&ccu CLK_I2SPCM4>;
-+		DVDD-supply = <&reg_bldo4>;
-+		AVDD-supply = <&reg_dc1sw2>;
-+		PVDD-supply = <&reg_dc1sw2>;
-+		HPVDD-supply = <&reg_dc1sw2>;
++		clock-names = "mclk";
++		vddd-supply = <&reg_bldo4>;
++		vdda-supply = <&reg_dc1sw2>;
 +		#sound-dai-cells = <0>;
 +	};
 +};
@@ -868,6 +864,18 @@ index 0000000000000000000000000000000000000000..2c7084f465e93fb7820afbcc31e1cde1
 +	channel@7 {
 +		reg = <7>;
 +	};
++};
++
++/*
++ * No on-board PWM consumer is fitted; the controllers are enabled without
++ * pin muxing so channels can be exercised through the sysfs interface.
++ */
++&pwm0 {
++	status = "okay";
++};
++
++&pwm1 {
++	status = "okay";
 +};
 +
 +&uart1 {
@@ -1116,10 +1124,10 @@ index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd52
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba8570cd8dd34031aa68e4bfbe6e3dee4b034ad4
+index 0000000000000000000000000000000000000000..10ef3331876b4f7e6f8f1ba51fc587ecdf231f9e
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1044 @@
+@@ -0,0 +1,1066 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1645,6 +1653,28 @@ index 0000000000000000000000000000000000000000..ba8570cd8dd34031aa68e4bfbe6e3dee
 +			interrupts = <GIC_SPI 18 IRQ_TYPE_LEVEL_HIGH>;
 +			clocks = <&ccu CLK_BUS_I2C7>;
 +			resets = <&ccu RST_BUS_I2C7>;
++			status = "disabled";
++		};
++
++		pwm0: pwm@2527000 {
++			compatible = "allwinner,sun60i-a733-pwm";
++			reg = <0x02527000 0x400>;
++			interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_PWM0>, <&osc24M>;
++			clock-names = "bus", "hosc";
++			resets = <&ccu RST_BUS_PWM0>;
++			#pwm-cells = <3>;
++			status = "disabled";
++		};
++
++		pwm1: pwm@2528000 {
++			compatible = "allwinner,sun60i-a733-pwm";
++			reg = <0x02528000 0x400>;
++			interrupts = <GIC_SPI 36 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_PWM1>, <&osc24M>;
++			clock-names = "bus", "hosc";
++			resets = <&ccu RST_BUS_PWM1>;
++			#pwm-cells = <3>;
 +			status = "disabled";
 +		};
 +

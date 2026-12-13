@@ -161,6 +161,10 @@ The [2026-12-13 R-domain PWM record](archive/2026-12-13-r-pwm.md) adds
 `r_pwm@7023000` on the same driver (32/32 register-level checks across all
 three controllers on `7.2.9-a733-trial-20261212T223635-00042-gf9b2a3ed0658`;
 pin output implemented, not hardware-tested).
+The [2026-12-13 TWI5/TWI8/TWI9 record](archive/2026-12-13-twi5-8-9.md)
+adds three more I2C controllers (pinmux, adapter and clean-NAK sweep on
+`7.2.9-a733-trial-20261213T152743-00043-g50aad248dae0`; no slave device
+tested; SCL decodes to 300/300/75 kHz, below the DT targets).
 
 ## Trees
 

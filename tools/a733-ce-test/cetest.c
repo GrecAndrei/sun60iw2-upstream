@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /* Lab test for the A733 sun60i-ce engine: hw vs software AES in-kernel. */
+#include <crypto/aead.h>
 #include <crypto/hash.h>
 #include <crypto/internal/hash.h>
 #include <crypto/skcipher.h>
@@ -33,6 +34,8 @@ module_param(hash, int, 0);
 module_param(ctr, int, 0);
 static int xts = 1;
 module_param(xts, int, 0);
+static int gcm = 1;
+module_param(gcm, int, 0);
 module_param(hiters, int, 0);
 
 #define FAIL(fmt, ...) do { pr_err("cetest: FAIL " fmt "\n", ##__VA_ARGS__); fails++; } while (0)
@@ -508,6 +511,146 @@ out:
 		crypto_free_shash(sw);
 }
 
+/* ---- AEAD: gcm-aes-sun60i-ce vs the software gcm(aes) ---- */
+
+static int aead_do(struct crypto_aead *tfm, bool enc, u8 *src, u8 *dst, unsigned int assoclen, unsigned int len,
+		   u8 *iv, bool split)
+{
+	struct aead_request *req = aead_request_alloc(tfm, GFP_KERNEL);
+	unsigned int total = assoclen + len + crypto_aead_authsize(tfm);
+	struct scatterlist ss[3], ds[3];
+	DECLARE_CRYPTO_WAIT(wait);
+	u8 ivc[12];
+	int ret;
+
+	if (!req)
+		return -ENOMEM;
+	memcpy(ivc, iv, 12);
+	/* split: three entries at random points of the buffer */
+	if (split && total >= 3) {
+		unsigned int a = 1 + get_random_u32_below(total - 2), b = a + 1 + get_random_u32_below(total - a - 1);
+
+		sg_init_table(ss, 3);
+		sg_set_buf(&ss[0], src, a);
+		sg_set_buf(&ss[1], src + a, b - a);
+		sg_set_buf(&ss[2], src + b, total - b);
+		sg_init_table(ds, 3);
+		sg_set_buf(&ds[0], dst, b);
+		sg_set_buf(&ds[1], dst + b, 1);
+		sg_set_buf(&ds[2], dst + b + 1, total + 16 - b - 1);
+	} else {
+		sg_init_one(ss, src, total ? total : 1);
+		sg_init_one(ds, dst, total + 16);
+	}
+	aead_request_set_callback(req, CRYPTO_TFM_REQ_MAY_BACKLOG | CRYPTO_TFM_REQ_MAY_SLEEP, crypto_req_done, &wait);
+	aead_request_set_crypt(req, ss, src == dst ? ss : ds, enc ? len : len + crypto_aead_authsize(tfm), ivc);
+	aead_request_set_ad(req, assoclen);
+	ret = crypto_wait_req(enc ? crypto_aead_encrypt(req) : crypto_aead_decrypt(req), &wait);
+	aead_request_free(req);
+	return ret;
+}
+
+static void aeadone(struct crypto_aead *hw, struct crypto_aead *sw, unsigned int klen, unsigned int as,
+		    unsigned int assoclen, unsigned int len, bool inplace, bool split)
+{
+	unsigned int tot = assoclen + len + as;
+	u8 *p = kmalloc(tot + 32, GFP_KERNEL), *c1 = kmalloc(tot + 32, GFP_KERNEL);
+	u8 *c2 = kmalloc(tot + 32, GFP_KERNEL), *d = kmalloc(tot + 32, GFP_KERNEL);
+	u8 key[32], iv[12];
+	int ret, which;
+
+	atomic_inc(&total);
+	if (!p || !c1 || !c2 || !d) {
+		FAIL("gcm alloc len=%u", len);
+		goto out;
+	}
+	get_random_bytes(key, sizeof(key));
+	get_random_bytes(iv, sizeof(iv));
+	get_random_bytes(p, tot);
+	ret = crypto_aead_setkey(hw, key, klen) ?: crypto_aead_setkey(sw, key, klen) ?:
+	      crypto_aead_setauthsize(hw, as) ?: crypto_aead_setauthsize(sw, as);
+	if (ret) {
+		FAIL("gcm setkey/authsize klen=%u as=%u ret=%d", klen, as, ret);
+		goto out;
+	}
+	/* encrypt on both, compare ciphertext and tag */
+	memcpy(c1, p, tot);
+	memcpy(c2, p, tot);
+	ret = aead_do(hw, true, c1, inplace ? c1 : d, assoclen, len, iv, split);
+	if (!inplace && !ret)
+		memcpy(c1 + assoclen, d + assoclen, len + as);
+	if (ret || aead_do(sw, true, c2, c2, assoclen, len, iv, false)) {
+		FAIL("gcm enc klen=%u as=%u ad=%u len=%u ret=%d", klen, as, assoclen, len, ret);
+		goto out;
+	}
+	if (memcmp(c1 + assoclen, c2 + assoclen, len + as)) {
+		FAIL("gcm enc klen=%u as=%u ad=%u len=%u inplace=%d split=%d output differs", klen, as, assoclen,
+		     len, inplace, split);
+		goto out;
+	}
+	/* decrypt the software output on the engine */
+	memcpy(c1, c2, tot);
+	ret = aead_do(hw, false, c1, inplace ? c1 : d, assoclen, len, iv, split);
+	if (!inplace && !ret)
+		memcpy(c1 + assoclen, d + assoclen, len);
+	if (ret || memcmp(c1 + assoclen, p + assoclen, len)) {
+		FAIL("gcm dec klen=%u as=%u ad=%u len=%u inplace=%d split=%d ret=%d", klen, as, assoclen, len,
+		     inplace, split, ret);
+		goto out;
+	}
+	/* a changed tag, ciphertext or AAD byte must be rejected */
+	which = get_random_u32_below(3);
+	if (which == 1 && !len)
+		which = 0;
+	if (which == 2 && !assoclen)
+		which = 0;
+	memcpy(c1, c2, tot);
+	c1[which == 0 ? assoclen + len + get_random_u32_below(as) :
+	   which == 1 ? assoclen + get_random_u32_below(len) : get_random_u32_below(assoclen)] ^=
+		1 << get_random_u32_below(8);
+	ret = aead_do(hw, false, c1, inplace ? c1 : d, assoclen, len, iv, split);
+	if (ret != -EBADMSG)
+		FAIL("gcm tamper(%d) klen=%u as=%u ad=%u len=%u ret=%d (want -EBADMSG)", which, klen, as, assoclen,
+		     len, ret);
+out:
+	kfree(p);
+	kfree(c1);
+	kfree(c2);
+	kfree(d);
+}
+
+static void gcm_run(void)
+{
+	static const unsigned int lens[] = { 0, 1, 15, 16, 17, 31, 32, 33, 255, 4095, 4096, 4097, 65536, 70000 };
+	static const unsigned int ads[] = { 0, 1, 16, 20, 31, 256 };
+	static const unsigned int ass[] = { 4, 8, 12, 13, 14, 15, 16 };
+	struct crypto_aead *hw = crypto_alloc_aead("gcm-aes-sun60i-ce", 0, 0);
+	struct crypto_aead *sw = crypto_alloc_aead("gcm(aes)", 0, CRYPTO_ALG_ASYNC);
+	unsigned int i, j, before = fails;
+
+	if (IS_ERR(hw) || IS_ERR(sw)) {
+		FAIL("alloc gcm hw=%d sw=%d", PTR_ERR_OR_ZERO(hw), PTR_ERR_OR_ZERO(sw));
+		goto out;
+	}
+	pr_info("cetest: gcm-aes-sun60i-ce -> %s, sw -> %s\n", crypto_aead_driver_name(hw),
+		crypto_aead_driver_name(sw));
+	for (i = 0; i < ARRAY_SIZE(lens); i++)
+		for (j = 0; j < ARRAY_SIZE(ads); j++)
+			aeadone(hw, sw, 16 + 8 * ((i + j) % 3), ass[(i + j) % ARRAY_SIZE(ass)], ads[j], lens[i],
+				(i + j) & 1, (i + j) & 2);
+	for (i = 0; i < hiters; i++)
+		aeadone(hw, sw, 16 + 8 * (i % 3), ass[i % ARRAY_SIZE(ass)], get_random_u32_below(300),
+			get_random_u32_below(20000), i & 1, i & 2);
+	/* over the hardware limit: the fallback */
+	aeadone(hw, sw, 32, 16, 64, (1 << 20) + 100, true, false);
+	pr_info("cetest: gcm done, fails=%d\n", fails - before);
+out:
+	if (!IS_ERR_OR_NULL(hw))
+		crypto_free_aead(hw);
+	if (!IS_ERR_OR_NULL(sw))
+		crypto_free_aead(sw);
+}
+
 static void hash_run(void)
 {
 	static const unsigned int edge[] = { 0, 1, 55, 56, 63, 64, 65, 111, 112, 127, 128, 129, 191, 192, 4095, 4096,
@@ -548,6 +691,11 @@ static void hash_run(void)
 
 static int __init cetest_init(void)
 {
+	if (gcm == 2) {
+		gcm_run();
+		pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);
+		return 0;
+	}
 	if (hash == 2) {
 		hash_run();
 		pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);
@@ -660,6 +808,8 @@ static int __init cetest_init(void)
 		if (!IS_ERR(c.sw))
 			crypto_free_skcipher(c.sw);
 	}
+	if (gcm)
+		gcm_run();
 	if (hash)
 		hash_run();
 	pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);

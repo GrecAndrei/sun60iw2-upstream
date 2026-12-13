@@ -191,6 +191,10 @@ The [2026-12-13 crypto HMAC record](archive/2026-12-13-crypto-hmac.md) runs the
 `7.2.9-a733-trial-20261213T170026-00058-gd66af9dfeb1e`). It uses the standard
 hash export format and the engine's state byte order, established on the
 board.
+The [2026-12-13 crypto GCM record](archive/2026-12-13-crypto-gcm.md) adds
+`gcm(aes)` (self-tests pass on
+`7.2.9-a733-trial-20261213T173219-00059-g97942c6e94af`); it documents the
+measured AAD word-alignment rule of the engine.
 
 ## Trees
 

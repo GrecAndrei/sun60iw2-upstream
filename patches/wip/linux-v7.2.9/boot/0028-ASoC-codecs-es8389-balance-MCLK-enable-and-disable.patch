@@ -1,9 +1,9 @@
-From a583389209b8342d605fa51ddfca83492875dde7 Mon Sep 17 00:00:00 2001
+From 02bc9a46c7e3809d62d73149652eba4c33e2f949 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 18:13:37 +0200
+Date: Sun, 13 Dec 2026 18:25:26 +0200
 Subject: [PATCH 28/33] ASoC: codecs: es8389: balance MCLK enable and disable
 
-Reconstructed boot split of integration c576213d773c167fc28b55e8d1d34a26e27fefe4.
+Reconstructed boot split of integration fdf9af64ce7e3d71033b7318e4ae526689d0525e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

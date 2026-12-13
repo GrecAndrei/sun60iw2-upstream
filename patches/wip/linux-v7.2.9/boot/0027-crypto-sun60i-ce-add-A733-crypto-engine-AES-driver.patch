@@ -1,9 +1,9 @@
-From 3bd5a4e036142826642512e3d26d0f0fb92f50c5 Mon Sep 17 00:00:00 2001
+From 783fbfc5232bd39f86a03e2b3ad3e2c34e874e2e Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 18:13:37 +0200
+Date: Sun, 13 Dec 2026 18:25:26 +0200
 Subject: [PATCH 27/33] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration c576213d773c167fc28b55e8d1d34a26e27fefe4.
+Reconstructed boot split of integration fdf9af64ce7e3d71033b7318e4ae526689d0525e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -11,8 +11,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/crypto/allwinner/Kconfig              |  12 +
  drivers/crypto/allwinner/Makefile             |   1 +
  drivers/crypto/allwinner/sun60i-ce/Makefile   |   1 +
- .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 907 ++++++++++++++++++
- 4 files changed, 921 insertions(+)
+ .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 989 ++++++++++++++++++
+ 4 files changed, 1003 insertions(+)
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/Makefile
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 
@@ -54,10 +54,10 @@ index 0000000000000000000000000000000000000000..3030920785b7055f7242eea8e02306bb
 +obj-$(CONFIG_CRYPTO_DEV_SUN60I_CE) += sun60i-ce.o
 diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b36e6ff246
+index 0000000000000000000000000000000000000000..97a4965f418abee88632bc97e7e66b730ee7e3cf
 --- /dev/null
 +++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
-@@ -0,0 +1,907 @@
+@@ -0,0 +1,989 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * sun60i-ce - Allwinner A733 crypto engine
@@ -84,6 +84,7 @@ index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b3
 +#include <linux/io.h>
 +#include <linux/hw_random.h>
 +#include <linux/module.h>
++#include <linux/unaligned.h>
 +#include <linux/mutex.h>
 +#include <linux/of.h>
 +#include <linux/platform_device.h>
@@ -121,6 +122,9 @@ index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b3
 +#define CE_SYM_MODE_SHIFT	8
 +#define CE_MODE_ECB		0
 +#define CE_MODE_CBC		1
++#define CE_MODE_CTR		2
++#define CE_SYM_CTR_SIZE_SHIFT	2
++#define CE_CTR_SIZE_128		3
 +#define CE_COMM_DIR_DEC		1
 +
 +#define CE_SG_PER_TASK		8
@@ -428,7 +432,7 @@ index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b3
 +
 +	if (!req->cryptlen)
 +		return 0;
-+	if (req->cryptlen % AES_BLOCK_SIZE)
++	if (req->cryptlen % crypto_skcipher_blocksize(tfm))
 +		return -EINVAL;
 +
 +	rctx->decrypt = decrypt;
@@ -485,16 +489,92 @@ index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b3
 +	kfree_sensitive(op->key);
 +}
 +
++
++/*
++ * CTR: any length, counter is the full 128-bit big-endian block, read from
++ * the task's IV address (the separate counter address was observed to be
++ * ignored: the engine then used an all-zero counter). The engine
++ * only takes whole blocks, so the data is staged in a zero-padded bounce
++ * buffer and only the requested bytes are returned.
++ */
++static int sun60i_ce_ctr_do(struct crypto_engine *engine, struct skcipher_request *req)
++{
++	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(crypto_skcipher_reqtfm(req));
++	struct sun60i_ce *ce = op->ce;
++	struct device *dev = ce->dev;
++	struct sun60i_ce_task *t = ce->task;
++	unsigned int len = req->cryptlen, plen = round_up(len, AES_BLOCK_SIZE);
++	dma_addr_t key_dma, ctr_dma, dma;
++	u8 *ctr, *buf;
++	u32 keysel = op->keylen == AES_KEYSIZE_256 ? 2 : op->keylen == AES_KEYSIZE_192 ? 1 : 0;
++	int ret = -ENOMEM;
++
++	ctr = kmemdup(req->iv, AES_BLOCK_SIZE, GFP_KERNEL);
++	buf = kzalloc(plen, GFP_KERNEL);
++	if (!ctr || !buf)
++		goto free;
++	sg_copy_to_buffer(req->src, sg_nents_for_len(req->src, len), buf, len);
++
++	key_dma = dma_map_single(dev, op->key, op->keylen, DMA_TO_DEVICE);
++	if (dma_mapping_error(dev, key_dma))
++		goto free;
++	ctr_dma = dma_map_single(dev, ctr, AES_BLOCK_SIZE, DMA_TO_DEVICE);
++	if (dma_mapping_error(dev, ctr_dma))
++		goto unmap_key;
++	dma = dma_map_single(dev, buf, plen, DMA_BIDIRECTIONAL);
++	if (dma_mapping_error(dev, dma))
++		goto unmap_ctr;
++
++	memset(t, 0, sizeof(*t));
++	t->comm_ctl = cpu_to_le32(CE_COMM_INT | CE_METHOD_AES);
++	t->sym_ctl = cpu_to_le32((CE_MODE_CTR << CE_SYM_MODE_SHIFT) |
++				 (CE_CTR_SIZE_128 << CE_SYM_CTR_SIZE_SHIFT) | keysel);
++	sun60i_ce_addr(t->key, key_dma);
++	sun60i_ce_addr(t->iv, ctr_dma);
++	t->data_len = cpu_to_le32(plen);
++	sun60i_ce_addr(t->sg[0].src, dma);
++	sun60i_ce_addr(t->sg[0].dst, dma);
++	t->sg[0].src_len = cpu_to_le32(plen);
++	t->sg[0].dst_len = cpu_to_le32(plen);
++	ret = sun60i_ce_run(ce, CE_TLR_SYMM);
++
++	dma_unmap_single(dev, dma, plen, DMA_BIDIRECTIONAL);
++	if (!ret) {
++		u64 hi = get_unaligned_be64(req->iv), lo = get_unaligned_be64(req->iv + 8);
++		u64 n = plen / AES_BLOCK_SIZE;
++
++		sg_copy_from_buffer(req->dst, sg_nents_for_len(req->dst, len), buf, len);
++		lo += n;
++		if (lo < n)
++			hi++;
++		put_unaligned_be64(hi, req->iv);
++		put_unaligned_be64(lo, req->iv + 8);
++	}
++unmap_ctr:
++	dma_unmap_single(dev, ctr_dma, AES_BLOCK_SIZE, DMA_TO_DEVICE);
++unmap_key:
++	dma_unmap_single(dev, key_dma, op->keylen, DMA_TO_DEVICE);
++free:
++	kfree_sensitive(buf);
++	kfree_sensitive(ctr);
++	crypto_finalize_skcipher_request(engine, req, ret);
++	return 0;
++}
++
 +static int sun60i_ce_skcipher_run(struct crypto_engine *engine, void *areq)
 +{
 +	struct skcipher_request *req = container_of(areq, struct skcipher_request, base);
-+	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(crypto_skcipher_reqtfm(req));
++	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
++	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(tfm);
++	struct sun60i_ce_alg *alg = container_of(crypto_skcipher_alg(tfm), struct sun60i_ce_alg, alg.base);
 +
 +	guard(mutex)(&op->ce->lock);
++	if (alg->mode == CE_MODE_CTR)
++		return sun60i_ce_ctr_do(engine, req);
 +	return sun60i_ce_skcipher_do(engine, areq);
 +}
 +
-+#define SUN60I_CE_ALG(_name, _driver, _mode, _ivsize) {				\
++#define SUN60I_CE_ALG(_name, _driver, _mode, _ivsize, _bs) {				\
 +	.alg.base = {								\
 +		.base = {							\
 +			.cra_name = _name,					\
@@ -502,13 +582,14 @@ index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b3
 +			.cra_priority = 300,					\
 +			.cra_flags = CRYPTO_ALG_ASYNC |				\
 +				     CRYPTO_ALG_ALLOCATES_MEMORY,		\
-+			.cra_blocksize = AES_BLOCK_SIZE,			\
++			.cra_blocksize = _bs,					\
 +			.cra_ctxsize = sizeof(struct sun60i_ce_tfm_ctx),	\
 +			.cra_module = THIS_MODULE,				\
 +		},								\
 +		.min_keysize = AES_MIN_KEY_SIZE,				\
 +		.max_keysize = AES_MAX_KEY_SIZE,				\
 +		.ivsize = _ivsize,						\
++		.chunksize = AES_BLOCK_SIZE,					\
 +		.setkey = sun60i_ce_setkey,					\
 +		.encrypt = sun60i_ce_encrypt,					\
 +		.decrypt = sun60i_ce_decrypt,					\
@@ -520,8 +601,9 @@ index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b3
 +}
 +
 +static struct sun60i_ce_alg sun60i_ce_algs[] = {
-+	SUN60I_CE_ALG("ecb(aes)", "ecb-aes-sun60i-ce", CE_MODE_ECB, 0),
-+	SUN60I_CE_ALG("cbc(aes)", "cbc-aes-sun60i-ce", CE_MODE_CBC, AES_BLOCK_SIZE),
++	SUN60I_CE_ALG("ecb(aes)", "ecb-aes-sun60i-ce", CE_MODE_ECB, 0, AES_BLOCK_SIZE),
++	SUN60I_CE_ALG("cbc(aes)", "cbc-aes-sun60i-ce", CE_MODE_CBC, AES_BLOCK_SIZE, AES_BLOCK_SIZE),
++	SUN60I_CE_ALG("ctr(aes)", "ctr-aes-sun60i-ce", CE_MODE_CTR, AES_BLOCK_SIZE, 1),
 +};
 +
 +

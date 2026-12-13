@@ -1,26 +1,26 @@
-From 8ecb1fb13bb8d7bfb4f178a81044606d8900527c Mon Sep 17 00:00:00 2001
+From ecfc9891a2e2c89072a8ed51d69c88e74c3036ea Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 18:13:37 +0200
+Date: Sun, 13 Dec 2026 18:25:26 +0200
 Subject: [PATCH 33/33] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration c576213d773c167fc28b55e8d1d34a26e27fefe4.
+Reconstructed integration split of integration fdf9af64ce7e3d71033b7318e4ae526689d0525e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 261 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 262 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++
- 2 files changed, 310 insertions(+)
+ 2 files changed, 311 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..8a5ca3663b6b00ee2ac7a777d9375a8e140b7497
+index 0000000000000000000000000000000000000000..2bafaf249e5880652c0584cf0ca3e6688605ee99
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,262 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -250,6 +250,7 @@ index 0000000000000000000000000000000000000000..8a5ca3663b6b00ee2ac7a777d9375a8e
 +# CRYPTO-ENGINE
 +CONFIG_CRYPTO_AES=m
 +CONFIG_CRYPTO_CBC=m
++CONFIG_CRYPTO_CTR=m
 +CONFIG_CRYPTO_DEV_SUN60I_CE=m
 +CONFIG_CRYPTO_MD5=m
 +CONFIG_CRYPTO_SHA1=m

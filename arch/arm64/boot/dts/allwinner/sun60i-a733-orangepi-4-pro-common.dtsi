@@ -145,6 +145,14 @@
 		drive-strength = <10>;
 		bias-pull-up;
 	};
+
+	uart6_pins: uart6-pins {
+		pins = "PI6", "PI7";
+		allwinner,pinmux = <2>;
+		function = "uart6";
+		drive-strength = <10>;
+		bias-pull-up;
+	};
 };
 
 &r_pio {
@@ -541,6 +549,18 @@
 
 &r_pwm {
 	status = "okay";
+};
+
+/*
+ * Vendor 1.0.6 DTB (d49dfb0b...) enables uart@2506000 on PI6/PI7 with fake
+ * (PIO-only) DMA channels, so drop DMA as for the other 8250 ports.
+ */
+&uart6 {
+	status = "okay";
+	pinctrl-0 = <&uart6_pins>;
+	pinctrl-names = "default";
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
 };
 
 &uart1 {

@@ -1,9 +1,9 @@
-From fdd341eded73f392a1ffd8656678e4d52c76af07 Mon Sep 17 00:00:00 2001
+From ade857e8c7ba3eaac812ec3166695d38dec6eb03 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 17:54:12 +0200
+Date: Sun, 13 Dec 2026 18:06:32 +0200
 Subject: [PATCH 23/33] net: stmmac: add A733 GMAC210 glue support
 
-Reconstructed boot split of integration b694752efe6501a00a5a9e52c7d0e89aa0bf640e.
+Reconstructed boot split of integration 6782911ee0ca11f06c61a1a4231524a5567912be.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,26 +1,26 @@
-From 9c2fd824fde21da0c44b24612fd8256d8831bafa Mon Sep 17 00:00:00 2001
+From 626f803b4da03726ae92a457996588d87de783b4 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 17:54:12 +0200
+Date: Sun, 13 Dec 2026 18:06:32 +0200
 Subject: [PATCH 27/33] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration b694752efe6501a00a5a9e52c7d0e89aa0bf640e.
+Reconstructed boot split of integration 6782911ee0ca11f06c61a1a4231524a5567912be.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/crypto/allwinner/Kconfig              |  10 +
+ drivers/crypto/allwinner/Kconfig              |  11 +
  drivers/crypto/allwinner/Makefile             |   1 +
  drivers/crypto/allwinner/sun60i-ce/Makefile   |   1 +
- .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 540 ++++++++++++++++++
- 4 files changed, 552 insertions(+)
+ .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 838 ++++++++++++++++++
+ 4 files changed, 851 insertions(+)
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/Makefile
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 
 diff --git a/drivers/crypto/allwinner/Kconfig b/drivers/crypto/allwinner/Kconfig
-index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..a94e35406e918794707a03740b5f77302f12380f 100644
+index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..ffb3657df20cb14304c9e783e6f1399b9f25da96 100644
 --- a/drivers/crypto/allwinner/Kconfig
 +++ b/drivers/crypto/allwinner/Kconfig
-@@ -113,3 +113,13 @@ config CRYPTO_DEV_SUN8I_SS_HASH
+@@ -113,3 +113,14 @@ config CRYPTO_DEV_SUN8I_SS_HASH
  	select CRYPTO_SHA256
  	help
  	  Say y to enable support for hash algorithms.
@@ -31,6 +31,7 @@ index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..a94e35406e918794707a03740b5f7730
 +	depends on HAS_DMA
 +	select CRYPTO_ENGINE
 +	select CRYPTO_SKCIPHER
++	select CRYPTO_HASH
 +	help
 +	  Select this to build the driver for the A733 crypto engine.
 +	  This engine is not compatible with the sun8i-ce family.
@@ -52,23 +53,28 @@ index 0000000000000000000000000000000000000000..3030920785b7055f7242eea8e02306bb
 +obj-$(CONFIG_CRYPTO_DEV_SUN60I_CE) += sun60i-ce.o
 diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82ee0173e2d
+index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb85751c9c2
 --- /dev/null
 +++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
-@@ -0,0 +1,540 @@
+@@ -0,0 +1,838 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * sun60i-ce - Allwinner A733 crypto engine
 + *
 + * The register interface and task descriptor are those of the "v5" engine
 + * found in the shipping vendor kernel for this SoC; they are not compatible
-+ * with sun8i-ce. Block-aligned AES-ECB and AES-CBC are exposed through the
-+ * crypto API; each request runs as one single-entry task on flow 0.
++ * with sun8i-ce. Block-aligned AES-ECB and AES-CBC and the MD5/SHA-1/SHA-2
++ * hashes are exposed through the crypto API; each request runs as single-entry
++ * tasks on flow 0.
 + */
 +
 +#include <crypto/aes.h>
 +#include <crypto/engine.h>
++#include <crypto/internal/hash.h>
 +#include <crypto/internal/skcipher.h>
++#include <crypto/md5.h>
++#include <crypto/sha1.h>
++#include <crypto/sha2.h>
 +#include <linux/clk.h>
 +#include <linux/completion.h>
 +#include <linux/dma-mapping.h>
@@ -96,6 +102,14 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +#define CE_ISR_FLOW(f)		(0x3 << (2 * (f)))
 +#define CE_ICR_FLOW(f)		BIT(f)
 +#define CE_TLR_SYMM		BIT(0)
++#define CE_TLR_HASH		BIT(10)
++
++#define CE_HASH_IV_IN		BIT(8)
++#define CE_HASH_LAST		BIT(12)
++#define CE_HASH_XBUF		SZ_32K
++#define CE_HASH_SCR_IN		CE_HASH_XBUF
++#define CE_HASH_SCR_OUT		(CE_HASH_XBUF + 128)
++#define CE_HASH_SCR_SIZE	(CE_HASH_XBUF + 256)
 +
 +#define CE_COMM_INT		BIT(31)
 +#define CE_COMM_DIR_SHIFT	8
@@ -133,6 +147,21 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	__le32 reserved[3];
 +} __packed;
 +
++/* Hash and RNG tasks use a different descriptor from the cipher tasks. */
++struct sun60i_ce_htask {
++	__le32 comm_ctl;
++	__le32 main_cmd;
++	u8 data_len[5];
++	u8 key[5];
++	u8 iv[5];
++	u8 pad;
++	struct sun60i_ce_sg sg[CE_SG_PER_TASK];
++	u8 next_sg[5];
++	u8 next_task[5];
++	u8 pad2[2];
++	__le32 reserved[3];
++} __packed;
++
 +struct sun60i_ce {
 +	struct device *dev;
 +	void __iomem *base;
@@ -142,6 +171,8 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	struct sun60i_ce_task *task;
 +	dma_addr_t task_dma;
 +	struct crypto_engine *engine;
++	u8 *xbuf;
++	dma_addr_t xbuf_dma;
 +};
 +
 +struct sun60i_ce_alg {
@@ -187,7 +218,7 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +}
 +
 +/* Run the task already built in ce->task on flow 0 and wait for it. */
-+static int sun60i_ce_run(struct sun60i_ce *ce)
++static int sun60i_ce_run(struct sun60i_ce *ce, u32 tlr)
 +{
 +	u32 err;
 +
@@ -197,7 +228,7 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	writel(CE_ICR_FLOW(0), ce->base + CE_ICR);
 +	writel(lower_32_bits(ce->task_dma), ce->base + CE_TSK0);
 +	writel(upper_32_bits(ce->task_dma), ce->base + CE_TSK1);
-+	writel(CE_TLR_SYMM, ce->base + CE_TLR);
++	writel(tlr, ce->base + CE_TLR);
 +
 +	if (!wait_for_completion_timeout(&ce->done, HZ)) {
 +		dev_err(ce->dev, "timeout: ISR=%#x TSR=%#x ERR=%#x\n",
@@ -255,7 +286,7 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	sun60i_ce_addr(ce->task->sg[0].dst, sg_dma_address(req->dst));
 +	ce->task->sg[0].src_len = cpu_to_le32(len);
 +	ce->task->sg[0].dst_len = cpu_to_le32(len);
-+	ret = sun60i_ce_run(ce);
++	ret = sun60i_ce_run(ce, CE_TLR_SYMM);
 +unmap:
 +	if (in_place) {
 +		dma_unmap_sg(dev, req->src, nsrc, DMA_BIDIRECTIONAL);
@@ -289,7 +320,7 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	sun60i_ce_addr(t->sg[0].dst, dma);
 +	t->sg[0].src_len = cpu_to_le32(len);
 +	t->sg[0].dst_len = cpu_to_le32(len);
-+	ret = sun60i_ce_run(ce);
++	ret = sun60i_ce_run(ce, CE_TLR_SYMM);
 +	dma_unmap_single(dev, dma, len, DMA_BIDIRECTIONAL);
 +	if (!ret)
 +		sg_copy_from_buffer(req->dst, sg_nents_for_len(req->dst, len), buf, len);
@@ -477,11 +508,259 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	SUN60I_CE_ALG("cbc(aes)", "cbc-aes-sun60i-ce", CE_MODE_CBC, AES_BLOCK_SIZE),
 +};
 +
++
++/* ---- hashes ---- */
++
++struct sun60i_ce_hash_alg {
++	struct ahash_engine_alg alg;
++	u32 method;
++	u32 blksize;
++	u32 statesize;	/* chaining state written by a non-final packet */
++	u32 digestsize;
++	struct sun60i_ce *ce;
++};
++
++struct sun60i_ce_hash_state {
++	u8 state[64];
++	u8 buf[SHA512_BLOCK_SIZE];
++	u32 buflen;
++	u64 total;		/* bytes already folded into @state */
++	bool have_state;
++};
++
++struct sun60i_ce_hash_rctx {
++	struct sun60i_ce_hash_state st;
++	unsigned int len;	/* new bytes carried by this request */
++	bool final;
++};
++
++static struct sun60i_ce_hash_alg *sun60i_ce_hash_alg_of(struct crypto_ahash *tfm)
++{
++	struct ahash_alg *a = crypto_ahash_alg(tfm);
++	struct ahash_engine_alg *ea = container_of(a, struct ahash_engine_alg, base);
++
++	return container_of(ea, struct sun60i_ce_hash_alg, alg);
++}
++
++/*
++ * One hash packet from ce->xbuf. A non-final packet takes whole blocks and
++ * writes the chaining state; the final packet takes any tail (including none)
++ * and the engine pads it from the total length.
++ */
++static int sun60i_ce_hash_packet(struct sun60i_ce *ce, struct sun60i_ce_hash_alg *ha,
++				 struct sun60i_ce_hash_state *st, u32 len, bool last, u8 *digest)
++{
++	struct sun60i_ce_htask *t = (void *)ce->task;
++	u64 bits = (u64)len * 8;
++	u64 total = (st->total + (last ? len : 0)) * 8;
++	u32 comm = BIT(16) | (last ? CE_HASH_LAST : 0);
++	int ret;
++
++	memset(t, 0, sizeof(*t));
++	if (st->have_state) {
++		memcpy(ce->xbuf + CE_HASH_SCR_IN, st->state, ha->statesize);
++		comm |= CE_HASH_IV_IN;
++		sun60i_ce_addr(t->iv, ce->xbuf_dma + CE_HASH_SCR_IN);
++	}
++	t->comm_ctl = cpu_to_le32(comm);
++	t->main_cmd = cpu_to_le32(ha->method);
++	memcpy(t->data_len, &bits, 5);
++	if (len) {
++		sun60i_ce_addr(t->sg[0].src, ce->xbuf_dma);
++		t->sg[0].src_len = cpu_to_le32(len);
++	}
++	sun60i_ce_addr(t->sg[0].dst, ce->xbuf_dma + CE_HASH_SCR_OUT);
++	t->sg[0].dst_len = cpu_to_le32(last ? ha->digestsize : ha->statesize);
++	t->reserved[2] = cpu_to_le32(lower_32_bits(total));
++	t->reserved[1] = cpu_to_le32(upper_32_bits(total));
++
++	ret = sun60i_ce_run(ce, CE_TLR_HASH);
++	if (ret)
++		return ret;
++
++	if (last) {
++		memcpy(digest, ce->xbuf + CE_HASH_SCR_OUT, ha->digestsize);
++	} else {
++		memcpy(st->state, ce->xbuf + CE_HASH_SCR_OUT, ha->statesize);
++		st->have_state = true;
++		st->total += len;
++	}
++	return 0;
++}
++
++static int sun60i_ce_hash_run(struct crypto_engine *engine, void *areq)
++{
++	struct ahash_request *req = ahash_request_cast(areq);
++	struct crypto_ahash *tfm = crypto_ahash_reqtfm(req);
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(tfm);
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++	struct sun60i_ce_hash_state *st = &rctx->st;
++	struct sun60i_ce *ce = ha->ce;
++	unsigned int remaining = rctx->len, srcoff = 0;
++	int ret = 0;
++
++	for (;;) {
++		unsigned int n = st->buflen, take;
++		bool more;
++
++		memcpy(ce->xbuf, st->buf, n);
++		st->buflen = 0;
++		take = min(remaining, CE_HASH_XBUF - n);
++		if (take)
++			sg_pcopy_to_buffer(req->src, sg_nents(req->src),
++					   ce->xbuf + n, take, srcoff);
++		n += take;
++		srcoff += take;
++		remaining -= take;
++		more = remaining > 0;
++
++		if (rctx->final && !more) {
++			ret = sun60i_ce_hash_packet(ce, ha, st, n, true,
++						    req->result);
++			break;
++		}
++
++		/* Whole blocks go to the engine; the rest waits for more data. */
++		take = n - n % ha->blksize;
++		if (take) {
++			ret = sun60i_ce_hash_packet(ce, ha, st, take, false,
++						    NULL);
++			if (ret)
++				break;
++		}
++		memcpy(st->buf, ce->xbuf + take, n - take);
++		st->buflen = n - take;
++		if (!more)
++			break;
++	}
++
++	crypto_finalize_hash_request(engine, req, ret);
++	return 0;
++}
++
++static int sun60i_ce_hash_queue(struct ahash_request *req, unsigned int len,
++				bool final)
++{
++	struct crypto_ahash *tfm = crypto_ahash_reqtfm(req);
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(tfm);
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++
++	rctx->len = len;
++	rctx->final = final;
++	return crypto_transfer_hash_request_to_engine(ha->ce->engine, req);
++}
++
++static int sun60i_ce_hash_init(struct ahash_request *req)
++{
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++
++	memset(rctx, 0, sizeof(*rctx));
++	return 0;
++}
++
++static int sun60i_ce_hash_update(struct ahash_request *req)
++{
++	struct crypto_ahash *tfm = crypto_ahash_reqtfm(req);
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(tfm);
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++	struct sun60i_ce_hash_state *st = &rctx->st;
++
++	if (!req->nbytes)
++		return 0;
++	/* Short updates only fill the staging buffer. */
++	if (st->buflen + req->nbytes < ha->blksize) {
++		sg_pcopy_to_buffer(req->src, sg_nents(req->src),
++				   st->buf + st->buflen, req->nbytes, 0);
++		st->buflen += req->nbytes;
++		return 0;
++	}
++	return sun60i_ce_hash_queue(req, req->nbytes, false);
++}
++
++static int sun60i_ce_hash_final(struct ahash_request *req)
++{
++	return sun60i_ce_hash_queue(req, 0, true);
++}
++
++static int sun60i_ce_hash_finup(struct ahash_request *req)
++{
++	return sun60i_ce_hash_queue(req, req->nbytes, true);
++}
++
++static int sun60i_ce_hash_digest(struct ahash_request *req)
++{
++	sun60i_ce_hash_init(req);
++	return sun60i_ce_hash_finup(req);
++}
++
++static int sun60i_ce_hash_export(struct ahash_request *req, void *out)
++{
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++
++	memcpy(out, &rctx->st, sizeof(rctx->st));
++	return 0;
++}
++
++static int sun60i_ce_hash_import(struct ahash_request *req, const void *in)
++{
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++
++	memset(rctx, 0, sizeof(*rctx));
++	memcpy(&rctx->st, in, sizeof(rctx->st));
++	return 0;
++}
++
++static int sun60i_ce_hash_init_tfm(struct crypto_ahash *tfm)
++{
++	crypto_ahash_set_reqsize(tfm, sizeof(struct sun60i_ce_hash_rctx));
++	return 0;
++}
++
++#define SUN60I_CE_HASH(_name, _driver, _method, _blk, _state, _dig) {		\
++	.alg.base = {								\
++		.init = sun60i_ce_hash_init,					\
++		.update = sun60i_ce_hash_update,				\
++		.final = sun60i_ce_hash_final,					\
++		.finup = sun60i_ce_hash_finup,					\
++		.digest = sun60i_ce_hash_digest,				\
++		.export = sun60i_ce_hash_export,				\
++		.import = sun60i_ce_hash_import,				\
++		.init_tfm = sun60i_ce_hash_init_tfm,				\
++		.halg = {							\
++			.digestsize = _dig,					\
++			.statesize = sizeof(struct sun60i_ce_hash_state),	\
++			.base = {						\
++				.cra_name = _name,				\
++				.cra_driver_name = _driver,			\
++				.cra_priority = 300,				\
++				.cra_flags = CRYPTO_ALG_ASYNC |			\
++					     CRYPTO_ALG_ALLOCATES_MEMORY,	\
++				.cra_blocksize = _blk,				\
++				.cra_module = THIS_MODULE,			\
++			},							\
++		},								\
++	},									\
++	.alg.op.do_one_request = sun60i_ce_hash_run,				\
++	.method = _method,							\
++	.blksize = _blk,							\
++	.statesize = _state,							\
++	.digestsize = _dig,							\
++}
++
++static struct sun60i_ce_hash_alg sun60i_ce_hashes[] = {
++	SUN60I_CE_HASH("md5", "md5-sun60i-ce", 0, MD5_HMAC_BLOCK_SIZE, 16, MD5_DIGEST_SIZE),
++	SUN60I_CE_HASH("sha1", "sha1-sun60i-ce", 1, SHA1_BLOCK_SIZE, 20, SHA1_DIGEST_SIZE),
++	SUN60I_CE_HASH("sha224", "sha224-sun60i-ce", 2, SHA224_BLOCK_SIZE, 32, SHA224_DIGEST_SIZE),
++	SUN60I_CE_HASH("sha256", "sha256-sun60i-ce", 3, SHA256_BLOCK_SIZE, 32, SHA256_DIGEST_SIZE),
++	SUN60I_CE_HASH("sha384", "sha384-sun60i-ce", 4, SHA384_BLOCK_SIZE, 64, SHA384_DIGEST_SIZE),
++	SUN60I_CE_HASH("sha512", "sha512-sun60i-ce", 5, SHA512_BLOCK_SIZE, 64, SHA512_DIGEST_SIZE),
++};
++
 +static int sun60i_ce_probe(struct platform_device *pdev)
 +{
 +	struct device *dev = &pdev->dev;
 +	struct sun60i_ce *ce;
-+	int irq, ret, i, registered = 0;
++	int irq, ret, i, registered = 0, hregistered = 0;
 +
 +	ce = devm_kzalloc(dev, sizeof(*ce), GFP_KERNEL);
 +	if (!ce)
@@ -513,6 +792,11 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	ce->task = dmam_alloc_coherent(dev, sizeof(*ce->task), &ce->task_dma,
 +				       GFP_KERNEL);
 +	if (!ce->task)
++		return -ENOMEM;
++
++	ce->xbuf = dmam_alloc_coherent(dev, CE_HASH_SCR_SIZE, &ce->xbuf_dma,
++				       GFP_KERNEL);
++	if (!ce->xbuf)
 +		return -ENOMEM;
 +
 +	irq = platform_get_irq_byname(pdev, "ns");
@@ -553,8 +837,21 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +		}
 +		registered++;
 +	}
++	for (i = 0; i < ARRAY_SIZE(sun60i_ce_hashes); i++) {
++		sun60i_ce_hashes[i].ce = ce;
++		ret = crypto_engine_register_ahash(&sun60i_ce_hashes[i].alg);
++		if (ret) {
++			dev_err(dev, "failed to register %s: %d\n",
++				sun60i_ce_hashes[i].alg.base.halg.base.cra_name, ret);
++			goto err_hashes;
++		}
++		hregistered++;
++	}
 +	return 0;
 +
++err_hashes:
++	while (hregistered--)
++		crypto_engine_unregister_ahash(&sun60i_ce_hashes[hregistered].alg);
 +err_algs:
 +	while (registered--)
 +		crypto_engine_unregister_skcipher(&sun60i_ce_algs[registered].alg);
@@ -571,6 +868,8 @@ index 0000000000000000000000000000000000000000..3b2a472b20977d73b9250b945dd2b82e
 +	struct sun60i_ce *ce = platform_get_drvdata(pdev);
 +	int i;
 +
++	for (i = 0; i < ARRAY_SIZE(sun60i_ce_hashes); i++)
++		crypto_engine_unregister_ahash(&sun60i_ce_hashes[i].alg);
 +	for (i = 0; i < ARRAY_SIZE(sun60i_ce_algs); i++)
 +		crypto_engine_unregister_skcipher(&sun60i_ce_algs[i].alg);
 +	crypto_engine_exit(ce->engine);

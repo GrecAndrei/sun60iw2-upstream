@@ -18,6 +18,8 @@ static int iters = 150;
 static int align = 0;
 static int same = 0;
 static int probe = 0;
+static int ctr = 1;
+static bool ctrmode;
 static int hash = 1;
 static int hiters = 200;
 module_param(threads, int, 0);
@@ -26,6 +28,7 @@ module_param(align, int, 0);
 module_param(same, int, 0);
 module_param(probe, int, 0);
 module_param(hash, int, 0);
+module_param(ctr, int, 0);
 module_param(hiters, int, 0);
 
 #define FAIL(fmt, ...) do { pr_err("cetest: FAIL " fmt "\n", ##__VA_ARGS__); fails++; } while (0)
@@ -89,6 +92,8 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 	int r1, r2;
 
 	atomic_inc(&total);
+	nsrc = min(nsrc, len);
+	ndst = min(ndst, len);
 	if (!in || !hw || !sw || !rt) {
 		FAIL("%s alloc", tag);
 		goto out;
@@ -96,6 +101,11 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 	get_random_bytes(key, keylen);
 	get_random_bytes(in, len);
 	get_random_bytes(iv, 16);
+	if (ctrmode && (get_random_u32() & 1)) {
+		/* counter close to a 64-bit (and sometimes 128-bit) carry */
+		memset(iv + (get_random_u32() & 1 ? 0 : 8), 0xff, 8);
+		iv[15] = 0xff - get_random_u32_below(4);
+	}
 	memcpy(ivhw, iv, 16);
 	memcpy(ivsw, iv, 16);
 	if (crypto_skcipher_setkey(c->hw, key, keylen) || crypto_skcipher_setkey(c->sw, key, keylen)) {
@@ -127,6 +137,8 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 		if (!inplace)
 			for (i2 = 0; i2 < ndst && p < 150; i2++)
 				p += scnprintf(lb + p, sizeof(lb) - p, "%u,", d1[i2].length);
+		if (ctrmode)
+			pr_err("cetest: ctr dbg key=%*phN iv=%*phN in=%*phN hw=%*phN sw=%*phN\n", keylen, key, 16, iv, min(len, 16U), in, min(len, 16U), hw, min(len, 16U), sw);
 		FAIL("%s enc len=%u nsrc=%u ndst=%u inplace=%d r=%d/%d first_diff=%u sg=%s", tag, len, nsrc, ndst, inplace, r1, r2, k, lb);
 		goto out;
 	}
@@ -146,7 +158,7 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 		r1 = run(c->hw, s3, d3, len, cbc ? ivd : NULL, false);
 		if (r1 || memcmp(rt, in, len))
 			FAIL("%s dec round trip len=%u r=%d", tag, len, r1);
-		else if (cbc && memcmp(ivd, hw + len - 16, 16))
+		else if (cbc && !ctrmode && memcmp(ivd, hw + len - 16, 16))
 			FAIL("%s dec output IV wrong", tag);
 		kfree(s3);
 	}
@@ -415,6 +427,34 @@ static int __init cetest_init(void)
 		crypto_free_skcipher(w[i].c.sw);
 	}
 	kfree(w);
+
+	if (ctr) {
+		static const unsigned int clens[] = { 1, 15, 16, 17, 31, 33, 100, 255, 4095, 4097, 65537 };
+
+		c.hw = crypto_alloc_skcipher("ctr-aes-sun60i-ce", 0, 0);
+		c.sw = crypto_alloc_skcipher("ctr(aes-lib)", 0, 0);
+		if (IS_ERR(c.hw) || IS_ERR(c.sw)) {
+			FAIL("alloc ctr hw=%d sw=%d", PTR_ERR_OR_ZERO(c.hw), PTR_ERR_OR_ZERO(c.sw));
+		} else {
+			int k;
+
+			ctrmode = true;
+			pr_info("cetest: ctr-aes-sun60i-ce -> %s, sw -> %s\n", crypto_skcipher_driver_name(c.hw),
+				crypto_skcipher_driver_name(c.sw));
+			for (k = 0; k < 40; k++)
+				for (i = 0; i < ARRAY_SIZE(clens); i++)
+					one(&c, "ctr", 16 + 8 * (k % 3), clens[i], 1 + k % 5, 1 + k % 4, true, k & 1 && !(k & 2));
+			c.cbc = true;
+			for (i = 0; i < 400; i++)
+				one(&c, "ctr", 16 + 8 * (i % 3), 1 + get_random_u32_below(20000), 1 + get_random_u32_below(8),
+				    1 + get_random_u32_below(8), true, i & 1);
+			ctrmode = false;
+		}
+		if (!IS_ERR(c.hw))
+			crypto_free_skcipher(c.hw);
+		if (!IS_ERR(c.sw))
+			crypto_free_skcipher(c.sw);
+	}
 	if (hash)
 		hash_run();
 	pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);

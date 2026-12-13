@@ -10,7 +10,7 @@
 - Status: AES-ECB and AES-CBC **hardware-tested** (kernel self-tests and an
   in-kernel hardware-versus-software cross-check). Hashes were added later
   (see [the hash record](2026-12-13-crypto-hash.md)). **Not implemented here:**
-  HMAC, other AES modes (CTR, XTS, GCM), DES/3DES/SM4, RSA/ECC, TRNG/DRBG, the
+  HMAC, other AES modes (CTR is in [its own record](2026-12-13-crypto-ctr.md); XTS, GCM), DES/3DES/SM4, RSA/ECC, TRNG/DRBG, the
   secure window, and the low-power and key-ladder features.
 
 ## Evidence

@@ -179,6 +179,9 @@ adds MD5, SHA-1 and SHA-2 hashes (self-tests and a 3,314-case cross-check on
 The [2026-12-13 crypto TRNG record](archive/2026-12-13-crypto-trng.md) adds the engine's
 TRNG as a `hwrng` (function and basic statistics only; entropy quality is not
 characterised and no entropy is credited).
+The [2026-12-13 crypto CTR record](archive/2026-12-13-crypto-ctr.md) adds `ctr(aes)`; the
+engine takes the counter from the IV address and the built-in self-test did
+not catch a wrong counter, the cross-check did.
 
 ## Trees
 

@@ -1,26 +1,26 @@
-From 626f803b4da03726ae92a457996588d87de783b4 Mon Sep 17 00:00:00 2001
+From 3bd5a4e036142826642512e3d26d0f0fb92f50c5 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 18:06:32 +0200
+Date: Sun, 13 Dec 2026 18:13:37 +0200
 Subject: [PATCH 27/33] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration 6782911ee0ca11f06c61a1a4231524a5567912be.
+Reconstructed boot split of integration c576213d773c167fc28b55e8d1d34a26e27fefe4.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/crypto/allwinner/Kconfig              |  11 +
+ drivers/crypto/allwinner/Kconfig              |  12 +
  drivers/crypto/allwinner/Makefile             |   1 +
  drivers/crypto/allwinner/sun60i-ce/Makefile   |   1 +
- .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 838 ++++++++++++++++++
- 4 files changed, 851 insertions(+)
+ .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 907 ++++++++++++++++++
+ 4 files changed, 921 insertions(+)
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/Makefile
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 
 diff --git a/drivers/crypto/allwinner/Kconfig b/drivers/crypto/allwinner/Kconfig
-index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..ffb3657df20cb14304c9e783e6f1399b9f25da96 100644
+index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..065d0d8873dbbb879db28960f9bdba4e876f1714 100644
 --- a/drivers/crypto/allwinner/Kconfig
 +++ b/drivers/crypto/allwinner/Kconfig
-@@ -113,3 +113,14 @@ config CRYPTO_DEV_SUN8I_SS_HASH
+@@ -113,3 +113,15 @@ config CRYPTO_DEV_SUN8I_SS_HASH
  	select CRYPTO_SHA256
  	help
  	  Say y to enable support for hash algorithms.
@@ -32,6 +32,7 @@ index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..ffb3657df20cb14304c9e783e6f1399b
 +	select CRYPTO_ENGINE
 +	select CRYPTO_SKCIPHER
 +	select CRYPTO_HASH
++	select HW_RANDOM
 +	help
 +	  Select this to build the driver for the A733 crypto engine.
 +	  This engine is not compatible with the sun8i-ce family.
@@ -53,10 +54,10 @@ index 0000000000000000000000000000000000000000..3030920785b7055f7242eea8e02306bb
 +obj-$(CONFIG_CRYPTO_DEV_SUN60I_CE) += sun60i-ce.o
 diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb85751c9c2
+index 0000000000000000000000000000000000000000..a37fd9216740cfc8ca5e400aeede86b36e6ff246
 --- /dev/null
 +++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
-@@ -0,0 +1,838 @@
+@@ -0,0 +1,907 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * sun60i-ce - Allwinner A733 crypto engine
@@ -75,12 +76,15 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +#include <crypto/md5.h>
 +#include <crypto/sha1.h>
 +#include <crypto/sha2.h>
++#include <linux/cleanup.h>
 +#include <linux/clk.h>
 +#include <linux/completion.h>
 +#include <linux/dma-mapping.h>
 +#include <linux/interrupt.h>
 +#include <linux/io.h>
++#include <linux/hw_random.h>
 +#include <linux/module.h>
++#include <linux/mutex.h>
 +#include <linux/of.h>
 +#include <linux/platform_device.h>
 +#include <linux/reset.h>
@@ -173,6 +177,9 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +	struct crypto_engine *engine;
 +	u8 *xbuf;
 +	dma_addr_t xbuf_dma;
++	struct mutex lock;	/* the single task buffer and flow */
++	struct hwrng rng;
++	char rng_name[32];
 +};
 +
 +struct sun60i_ce_alg {
@@ -328,7 +335,7 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +	return ret;
 +}
 +
-+static int sun60i_ce_skcipher_run(struct crypto_engine *engine, void *areq)
++static int sun60i_ce_skcipher_do(struct crypto_engine *engine, void *areq)
 +{
 +	struct skcipher_request *req = container_of(areq, struct skcipher_request, base);
 +	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
@@ -478,6 +485,15 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +	kfree_sensitive(op->key);
 +}
 +
++static int sun60i_ce_skcipher_run(struct crypto_engine *engine, void *areq)
++{
++	struct skcipher_request *req = container_of(areq, struct skcipher_request, base);
++	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(crypto_skcipher_reqtfm(req));
++
++	guard(mutex)(&op->ce->lock);
++	return sun60i_ce_skcipher_do(engine, areq);
++}
++
 +#define SUN60I_CE_ALG(_name, _driver, _mode, _ivsize) {				\
 +	.alg.base = {								\
 +		.base = {							\
@@ -588,7 +604,7 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +	return 0;
 +}
 +
-+static int sun60i_ce_hash_run(struct crypto_engine *engine, void *areq)
++static int sun60i_ce_hash_do(struct crypto_engine *engine, void *areq)
 +{
 +	struct ahash_request *req = ahash_request_cast(areq);
 +	struct crypto_ahash *tfm = crypto_ahash_reqtfm(req);
@@ -636,6 +652,15 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +
 +	crypto_finalize_hash_request(engine, req, ret);
 +	return 0;
++}
++
++static int sun60i_ce_hash_run(struct crypto_engine *engine, void *areq)
++{
++	struct ahash_request *req = ahash_request_cast(areq);
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(crypto_ahash_reqtfm(req));
++
++	guard(mutex)(&ha->ce->lock);
++	return sun60i_ce_hash_do(engine, areq);
 +}
 +
 +static int sun60i_ce_hash_queue(struct ahash_request *req, unsigned int len,
@@ -756,6 +781,42 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +	SUN60I_CE_HASH("sha512", "sha512-sun60i-ce", 5, SHA512_BLOCK_SIZE, 64, SHA512_DIGEST_SIZE),
 +};
 +
++
++/* ---- true random number generator ---- */
++
++#define CE_RNG_METHOD_TRNG	(2 << 8)
++#define CE_RNG_HASH_SHA256	3
++#define CE_RNG_CHUNK		32	/* the engine produces whole 32-byte blocks */
++#define CE_RNG_MAX		SZ_4K
++
++static int sun60i_ce_rng_read(struct hwrng *rng, void *data, size_t max, bool wait)
++{
++	struct sun60i_ce *ce = container_of(rng, struct sun60i_ce, rng);
++	struct sun60i_ce_htask *t = (void *)ce->task;
++	size_t len = min_t(size_t, round_up(max, CE_RNG_CHUNK), CE_RNG_MAX);
++	int ret;
++
++	if (!wait && !mutex_trylock(&ce->lock))
++		return 0;
++	if (wait)
++		mutex_lock(&ce->lock);
++
++	memset(t, 0, sizeof(*t));
++	t->comm_ctl = cpu_to_le32(CE_HASH_LAST | BIT(16));
++	t->main_cmd = cpu_to_le32(CE_RNG_METHOD_TRNG | CE_RNG_HASH_SHA256);
++	sun60i_ce_addr(t->sg[0].dst, ce->xbuf_dma);
++	t->sg[0].dst_len = cpu_to_le32(len);
++	ret = sun60i_ce_run(ce, CE_TLR_HASH);
++	if (!ret) {
++		len = min(len, max);
++		memcpy(data, ce->xbuf, len);
++		memzero_explicit(ce->xbuf, CE_RNG_MAX);
++		ret = len;
++	}
++	mutex_unlock(&ce->lock);
++	return ret;
++}
++
 +static int sun60i_ce_probe(struct platform_device *pdev)
 +{
 +	struct device *dev = &pdev->dev;
@@ -789,6 +850,7 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +		return ret;
 +
 +	init_completion(&ce->done);
++	mutex_init(&ce->lock);
 +	ce->task = dmam_alloc_coherent(dev, sizeof(*ce->task), &ce->task_dma,
 +				       GFP_KERNEL);
 +	if (!ce->task)
@@ -847,6 +909,14 @@ index 0000000000000000000000000000000000000000..fa62df39541d25bd66fe66c585659fb8
 +		}
 +		hregistered++;
 +	}
++
++	snprintf(ce->rng_name, sizeof(ce->rng_name), "%s-trng", dev_name(dev));
++	ce->rng.name = ce->rng_name;
++	ce->rng.read = sun60i_ce_rng_read;
++	/* quality stays 0: the entropy has not been characterised, so it is not credited */
++	ret = devm_hwrng_register(dev, &ce->rng);
++	if (ret)
++		dev_warn(dev, "failed to register the TRNG: %d\n", ret);
 +	return 0;
 +
 +err_hashes:

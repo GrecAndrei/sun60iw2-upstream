@@ -1,26 +1,26 @@
-From 424452ca573521b0d7be3a41f10112a8bc9f9c81 Mon Sep 17 00:00:00 2001
+From dc14424b1f732578d66d1538652814adcad6ec54 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 19:32:11 +0200
+Date: Sun, 13 Dec 2026 19:44:50 +0200
 Subject: [PATCH 27/33] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration 97942c6e94af82961db826ca464416441c49d83e.
+Reconstructed boot split of integration 7ec3c2dd5cdf6321492f51ff6664fabf0590df8b.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/crypto/allwinner/Kconfig              |   14 +
+ drivers/crypto/allwinner/Kconfig              |   15 +
  drivers/crypto/allwinner/Makefile             |    1 +
  drivers/crypto/allwinner/sun60i-ce/Makefile   |    1 +
- .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1621 +++++++++++++++++
- 4 files changed, 1637 insertions(+)
+ .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1685 +++++++++++++++++
+ 4 files changed, 1702 insertions(+)
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/Makefile
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 
 diff --git a/drivers/crypto/allwinner/Kconfig b/drivers/crypto/allwinner/Kconfig
-index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..54a77dc8d071db9f94b25456e70dc0b974df5f2a 100644
+index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..abe6bb7a622e92c67cb7a7fbb933dcf9b4561135 100644
 --- a/drivers/crypto/allwinner/Kconfig
 +++ b/drivers/crypto/allwinner/Kconfig
-@@ -113,3 +113,17 @@ config CRYPTO_DEV_SUN8I_SS_HASH
+@@ -113,3 +113,18 @@ config CRYPTO_DEV_SUN8I_SS_HASH
  	select CRYPTO_SHA256
  	help
  	  Say y to enable support for hash algorithms.
@@ -34,6 +34,7 @@ index d86ae005fbe2ed2ec35771d60ad8bf28458ce6c5..54a77dc8d071db9f94b25456e70dc0b9
 +	select CRYPTO_HASH
 +	select CRYPTO_AEAD
 +	select CRYPTO_GCM
++	select CRYPTO_DES
 +	select HW_RANDOM
 +	help
 +	  Select this to build the driver for the A733 crypto engine.
@@ -56,10 +57,10 @@ index 0000000000000000000000000000000000000000..3030920785b7055f7242eea8e02306bb
 +obj-$(CONFIG_CRYPTO_DEV_SUN60I_CE) += sun60i-ce.o
 diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99ba2294ba
+index 0000000000000000000000000000000000000000..55a05dc1a0cf5d7f6447b42490ac834de74feb10
 --- /dev/null
 +++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
-@@ -0,0 +1,1621 @@
+@@ -0,0 +1,1685 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * sun60i-ce - Allwinner A733 crypto engine
@@ -73,8 +74,10 @@ index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99
 +
 +#include <crypto/aes.h>
 +#include <crypto/engine.h>
++#include <crypto/des.h>
 +#include <crypto/gcm.h>
 +#include <crypto/internal/aead.h>
++#include <crypto/internal/des.h>
 +#include <crypto/internal/hash.h>
 +#include <crypto/internal/skcipher.h>
 +#include <crypto/xts.h>
@@ -125,6 +128,8 @@ index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99
 +#define CE_COMM_INT		BIT(31)
 +#define CE_COMM_DIR_SHIFT	8
 +#define CE_METHOD_AES		0
++#define CE_METHOD_DES		1
++#define CE_METHOD_3DES		2
 +#define CE_METHOD_RAES		0x30	/* XTS runs on a separate AES unit */
 +#define CE_SYM_MODE_SHIFT	8
 +#define CE_MODE_ECB		0
@@ -200,6 +205,7 @@ index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99
 +struct sun60i_ce_alg {
 +	struct skcipher_engine_alg alg;
 +	u32 mode;
++	u32 method;
 +	struct sun60i_ce *ce;
 +};
 +
@@ -370,17 +376,14 @@ index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99
 +	int ret = 0;
 +	u32 keysel;
 +
-+	switch (op->keylen) {
-+	case AES_KEYSIZE_192:
-+		keysel = 1;
-+		break;
-+	case AES_KEYSIZE_256:
-+		keysel = 2;
-+		break;
-+	default:
++	if (alg->method != CE_METHOD_AES)
 +		keysel = 0;
-+		break;
-+	}
++	else if (op->keylen == AES_KEYSIZE_192)
++		keysel = 1;
++	else if (op->keylen == AES_KEYSIZE_256)
++		keysel = 2;
++	else
++		keysel = 0;
 +
 +	key_dma = dma_map_single(dev, op->key, op->keylen, DMA_TO_DEVICE);
 +	if (dma_mapping_error(dev, key_dma)) {
@@ -405,7 +408,7 @@ index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99
 +	}
 +
 +	memset(t, 0, sizeof(*t));
-+	t->comm_ctl = cpu_to_le32(CE_COMM_INT | CE_METHOD_AES |
++	t->comm_ctl = cpu_to_le32(CE_COMM_INT | alg->method |
 +				  ((rctx->decrypt ? CE_COMM_DIR_DEC : 0) << CE_COMM_DIR_SHIFT));
 +	t->sym_ctl = cpu_to_le32((alg->mode << CE_SYM_MODE_SHIFT) | keysel);
 +	sun60i_ce_addr(t->key, key_dma);
@@ -482,6 +485,34 @@ index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99
 +	if (!op->key)
 +		return -ENOMEM;
 +	return 0;
++}
++
++static int sun60i_ce_des_setkey(struct crypto_skcipher *tfm, const u8 *key,
++				unsigned int keylen)
++{
++	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(tfm);
++	int ret = verify_skcipher_des_key(tfm, key);
++
++	if (ret)
++		return ret;
++	kfree_sensitive(op->key);
++	op->keylen = keylen;
++	op->key = kmemdup(key, keylen, GFP_KERNEL | GFP_DMA);
++	return op->key ? 0 : -ENOMEM;
++}
++
++static int sun60i_ce_des3_setkey(struct crypto_skcipher *tfm, const u8 *key,
++				 unsigned int keylen)
++{
++	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(tfm);
++	int ret = verify_skcipher_des3_key(tfm, key);
++
++	if (ret)
++		return ret;
++	kfree_sensitive(op->key);
++	op->keylen = keylen;
++	op->key = kmemdup(key, keylen, GFP_KERNEL | GFP_DMA);
++	return op->key ? 0 : -ENOMEM;
 +}
 +
 +static int sun60i_ce_init_tfm(struct crypto_skcipher *tfm)
@@ -617,10 +648,44 @@ index 0000000000000000000000000000000000000000..f5f4e99ce06a44e10aeded82ff190a99
 +	.mode = _mode,								\
 +}
 +
++#define SUN60I_CE_DES_ALG(_name, _driver, _mode, _ivsize, _method, _keysize, _setkey) {	\
++	.alg.base = {								\
++		.base = {							\
++			.cra_name = _name,					\
++			.cra_driver_name = _driver,				\
++			.cra_priority = 300,					\
++			.cra_flags = CRYPTO_ALG_ASYNC |				\
++				     CRYPTO_ALG_ALLOCATES_MEMORY,		\
++			.cra_blocksize = DES_BLOCK_SIZE,			\
++			.cra_ctxsize = sizeof(struct sun60i_ce_tfm_ctx),	\
++			.cra_module = THIS_MODULE,				\
++		},								\
++		.min_keysize = _keysize,					\
++		.max_keysize = _keysize,					\
++		.ivsize = _ivsize,						\
++		.setkey = _setkey,						\
++		.encrypt = sun60i_ce_encrypt,					\
++		.decrypt = sun60i_ce_decrypt,					\
++		.init = sun60i_ce_init_tfm,					\
++		.exit = sun60i_ce_exit_tfm,					\
++	},									\
++	.alg.op.do_one_request = sun60i_ce_skcipher_run,			\
++	.mode = _mode,								\
++	.method = _method,							\
++}
++
 +static struct sun60i_ce_alg sun60i_ce_algs[] = {
 +	SUN60I_CE_ALG("ecb(aes)", "ecb-aes-sun60i-ce", CE_MODE_ECB, 0, AES_BLOCK_SIZE),
 +	SUN60I_CE_ALG("cbc(aes)", "cbc-aes-sun60i-ce", CE_MODE_CBC, AES_BLOCK_SIZE, AES_BLOCK_SIZE),
 +	SUN60I_CE_ALG("ctr(aes)", "ctr-aes-sun60i-ce", CE_MODE_CTR, AES_BLOCK_SIZE, 1),
++	SUN60I_CE_DES_ALG("ecb(des)", "ecb-des-sun60i-ce", CE_MODE_ECB, 0, CE_METHOD_DES,
++			  DES_KEY_SIZE, sun60i_ce_des_setkey),
++	SUN60I_CE_DES_ALG("cbc(des)", "cbc-des-sun60i-ce", CE_MODE_CBC, DES_BLOCK_SIZE, CE_METHOD_DES,
++			  DES_KEY_SIZE, sun60i_ce_des_setkey),
++	SUN60I_CE_DES_ALG("ecb(des3_ede)", "ecb-des3-sun60i-ce", CE_MODE_ECB, 0, CE_METHOD_3DES,
++			  DES3_EDE_KEY_SIZE, sun60i_ce_des3_setkey),
++	SUN60I_CE_DES_ALG("cbc(des3_ede)", "cbc-des3-sun60i-ce", CE_MODE_CBC, DES_BLOCK_SIZE, CE_METHOD_3DES,
++			  DES3_EDE_KEY_SIZE, sun60i_ce_des3_setkey),
 +};
 +
 +

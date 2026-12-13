@@ -814,19 +814,21 @@ static int __init cetest_init(void)
 	if (des) {
 		static const struct {
 			const char *hw, *sw;
-			unsigned int klen;
+			unsigned int klen, blk;
 			bool cbc;
 		} dl[] = {
-			{ "ecb-des-sun60i-ce", "ecb(des)", 8, false },
-			{ "cbc-des-sun60i-ce", "cbc(des)", 8, true },
-			{ "ecb-des3-sun60i-ce", "ecb(des3_ede)", 24, false },
-			{ "cbc-des3-sun60i-ce", "cbc(des3_ede)", 24, true },
+			{ "ecb-des-sun60i-ce", "ecb(des)", 8, 8, false },
+			{ "cbc-des-sun60i-ce", "cbc(des)", 8, 8, true },
+			{ "ecb-des3-sun60i-ce", "ecb(des3_ede)", 24, 8, false },
+			{ "cbc-des3-sun60i-ce", "cbc(des3_ede)", 24, 8, true },
+			{ "ecb-sm4-sun60i-ce", "ecb(sm4)", 16, 16, false },
+			{ "cbc-sm4-sun60i-ce", "cbc(sm4)", 16, 16, true },
 		};
 		static const unsigned int ll[] = { 8, 16, 24, 32, 64, 256, 4096, 4104, 8192, 65536 };
 		unsigned int a, k;
 
-		blk = 8;
 		for (a = 0; a < ARRAY_SIZE(dl); a++) {
+			blk = dl[a].blk;
 			c.hw = crypto_alloc_skcipher(dl[a].hw, 0, 0);
 			c.sw = crypto_alloc_skcipher(dl[a].sw, 0, CRYPTO_ALG_ASYNC);
 			if (IS_ERR(c.hw) || IS_ERR(c.sw)) {
@@ -836,9 +838,9 @@ static int __init cetest_init(void)
 					crypto_skcipher_driver_name(c.sw));
 				for (k = 0; k < 20; k++)
 					for (i = 0; i < ARRAY_SIZE(ll); i++)
-						one(&c, dl[a].sw, dl[a].klen, ll[i], 1 + k % 4, 1 + k % 3, dl[a].cbc, k & 1);
+						one(&c, dl[a].sw, dl[a].klen, round_up(ll[i], blk), 1 + k % 4, 1 + k % 3, dl[a].cbc, k & 1);
 				for (i = 0; i < 200; i++)
-					one(&c, dl[a].sw, dl[a].klen, 8 * (1 + get_random_u32_below(2500)),
+					one(&c, dl[a].sw, dl[a].klen, blk * (1 + get_random_u32_below(2500 / (blk / 8))),
 					    1 + get_random_u32_below(8), 1 + get_random_u32_below(8), dl[a].cbc, i & 1);
 			}
 			if (!IS_ERR(c.hw))

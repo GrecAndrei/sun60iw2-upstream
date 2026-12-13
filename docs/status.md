@@ -36,12 +36,10 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 60
+- Exact file matches: 61
 - Integrated fragment checks: 2
-- Different files: 1
+- Different files: 0
 - Missing integration files: 0
-- Different source/integration files:
-  - `drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c`
 
 ## Defconfig capabilities
 

@@ -195,6 +195,9 @@ The [2026-12-13 crypto GCM record](archive/2026-12-13-crypto-gcm.md) adds
 `gcm(aes)` (self-tests pass on
 `7.2.9-a733-trial-20261213T173219-00059-g97942c6e94af`); it documents the
 measured AAD word-alignment rule of the engine.
+The [2026-12-13 crypto DES record](archive/2026-12-13-crypto-des.md) adds
+ECB/CBC DES and 3DES (self-tests pass on
+`7.2.9-a733-trial-20261213T174450-00060-g7ec3c2dd5cdf`).
 
 ## Trees
 

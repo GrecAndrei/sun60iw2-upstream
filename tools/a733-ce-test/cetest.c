@@ -23,6 +23,7 @@ static int probe = 0;
 static int ctr = 1;
 static bool ctrmode;
 static bool xtsmode;
+static unsigned int blk = 16;
 static int hash = 1;
 static int hiters = 200;
 module_param(threads, int, 0);
@@ -32,6 +33,8 @@ module_param(same, int, 0);
 module_param(probe, int, 0);
 module_param(hash, int, 0);
 module_param(ctr, int, 0);
+static int des = 1;
+module_param(des, int, 0);
 static int xts = 1;
 module_param(xts, int, 0);
 static int gcm = 1;
@@ -149,7 +152,7 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 		FAIL("%s enc len=%u nsrc=%u ndst=%u inplace=%d r=%d/%d first_diff=%u sg=%s", tag, len, nsrc, ndst, inplace, r1, r2, k, lb);
 		goto out;
 	}
-	if (cbc && memcmp(ivhw, ivsw, 16)) {
+	if (cbc && memcmp(ivhw, ivsw, blk)) {
 		FAIL("%s enc output IV differs", tag);
 		goto out;
 	}
@@ -165,7 +168,7 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 		r1 = run(c->hw, s3, d3, len, cbc ? ivd : NULL, false);
 		if (r1 || memcmp(rt, in, len))
 			FAIL("%s dec round trip len=%u r=%d", tag, len, r1);
-		else if (cbc && !ctrmode && !xtsmode && memcmp(ivd, hw + len - 16, 16))
+		else if (cbc && !ctrmode && !xtsmode && memcmp(ivd, hw + len - blk, blk))
 			FAIL("%s dec output IV wrong", tag);
 		kfree(s3);
 	}
@@ -807,6 +810,43 @@ static int __init cetest_init(void)
 			crypto_free_skcipher(c.hw);
 		if (!IS_ERR(c.sw))
 			crypto_free_skcipher(c.sw);
+	}
+	if (des) {
+		static const struct {
+			const char *hw, *sw;
+			unsigned int klen;
+			bool cbc;
+		} dl[] = {
+			{ "ecb-des-sun60i-ce", "ecb(des)", 8, false },
+			{ "cbc-des-sun60i-ce", "cbc(des)", 8, true },
+			{ "ecb-des3-sun60i-ce", "ecb(des3_ede)", 24, false },
+			{ "cbc-des3-sun60i-ce", "cbc(des3_ede)", 24, true },
+		};
+		static const unsigned int ll[] = { 8, 16, 24, 32, 64, 256, 4096, 4104, 8192, 65536 };
+		unsigned int a, k;
+
+		blk = 8;
+		for (a = 0; a < ARRAY_SIZE(dl); a++) {
+			c.hw = crypto_alloc_skcipher(dl[a].hw, 0, 0);
+			c.sw = crypto_alloc_skcipher(dl[a].sw, 0, CRYPTO_ALG_ASYNC);
+			if (IS_ERR(c.hw) || IS_ERR(c.sw)) {
+				FAIL("alloc %s hw=%d sw=%d", dl[a].hw, PTR_ERR_OR_ZERO(c.hw), PTR_ERR_OR_ZERO(c.sw));
+			} else {
+				pr_info("cetest: %s -> %s, sw -> %s\n", dl[a].hw, crypto_skcipher_driver_name(c.hw),
+					crypto_skcipher_driver_name(c.sw));
+				for (k = 0; k < 20; k++)
+					for (i = 0; i < ARRAY_SIZE(ll); i++)
+						one(&c, dl[a].sw, dl[a].klen, ll[i], 1 + k % 4, 1 + k % 3, dl[a].cbc, k & 1);
+				for (i = 0; i < 200; i++)
+					one(&c, dl[a].sw, dl[a].klen, 8 * (1 + get_random_u32_below(2500)),
+					    1 + get_random_u32_below(8), 1 + get_random_u32_below(8), dl[a].cbc, i & 1);
+			}
+			if (!IS_ERR(c.hw))
+				crypto_free_skcipher(c.hw);
+			if (!IS_ERR(c.sw))
+				crypto_free_skcipher(c.sw);
+		}
+		blk = 16;
 	}
 	if (gcm)
 		gcm_run();

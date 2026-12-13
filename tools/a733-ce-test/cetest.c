@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-2.0
+/* Lab test for the A733 sun60i-ce engine: hw vs software AES in-kernel. */
+#include <crypto/skcipher.h>
+#include <linux/crypto.h>
+#include <linux/err.h>
+#include <linux/kthread.h>
+#include <linux/module.h>
+#include <linux/random.h>
+#include <linux/scatterlist.h>
+#include <linux/slab.h>
+#include <linux/completion.h>
+
+static int fails;
+static atomic_t total = ATOMIC_INIT(0);
+static int threads = 4;
+static int iters = 150;
+static int align = 0;
+static int same = 0;
+static int probe = 0;
+module_param(threads, int, 0);
+module_param(iters, int, 0);
+module_param(align, int, 0);
+module_param(same, int, 0);
+module_param(probe, int, 0);
+
+#define FAIL(fmt, ...) do { pr_err("cetest: FAIL " fmt "\n", ##__VA_ARGS__); fails++; } while (0)
+
+struct ctx {
+	struct crypto_skcipher *hw, *sw;
+	bool cbc;
+};
+
+static int run(struct crypto_skcipher *tfm, struct scatterlist *src, struct scatterlist *dst,
+	       unsigned int len, u8 *iv, bool enc)
+{
+	struct skcipher_request *req;
+	DECLARE_CRYPTO_WAIT(wait);
+	int ret;
+
+	req = skcipher_request_alloc(tfm, GFP_KERNEL);
+	if (!req)
+		return -ENOMEM;
+	skcipher_request_set_callback(req, CRYPTO_TFM_REQ_MAY_BACKLOG | CRYPTO_TFM_REQ_MAY_SLEEP,
+				      crypto_req_done, &wait);
+	skcipher_request_set_crypt(req, src, dst, len, iv);
+	ret = crypto_wait_req(enc ? crypto_skcipher_encrypt(req) : crypto_skcipher_decrypt(req), &wait);
+	skcipher_request_free(req);
+	return ret;
+}
+
+/* Build a scatterlist over buf with the given chunk lengths (last takes the rest). */
+static int mksg(struct scatterlist **out, u8 *buf, unsigned int len, unsigned int nchunks)
+{
+	struct scatterlist *sg;
+	unsigned int i, off = 0, n = nchunks ? nchunks : 1;
+
+	sg = kmalloc_array(n, sizeof(*sg), GFP_KERNEL);
+	if (!sg)
+		return -ENOMEM;
+	sg_init_table(sg, n);
+	for (i = 0; i < n; i++) {
+		unsigned int l = i == n - 1 ? len - off : max(1U, get_random_u32_below(len - off - (n - 1 - i)));
+
+		if (i != n - 1 && l > len - off - (n - 1 - i))
+			l = len - off - (n - 1 - i);
+		if (align && i != n - 1) {
+			l = max(16U, l & ~15U);
+			if (l > len - off - 16 * (n - 1 - i))
+				l = len - off - 16 * (n - 1 - i);
+		}
+		sg_set_buf(&sg[i], buf + off, l);
+		off += l;
+	}
+	*out = sg;
+	return 0;
+}
+
+static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned int len,
+		unsigned int nsrc, unsigned int ndst, bool cbc, bool inplace)
+{
+	u8 key[32], iv[16], ivhw[16], ivsw[16];
+	u8 *in = kmalloc(len, GFP_KERNEL), *hw = kmalloc(len, GFP_KERNEL), *sw = kmalloc(len, GFP_KERNEL), *rt = kmalloc(len, GFP_KERNEL);
+	struct scatterlist *s1 = NULL, *d1 = NULL, *s2 = NULL, *d2 = NULL;
+	int r1, r2;
+
+	atomic_inc(&total);
+	if (!in || !hw || !sw || !rt) {
+		FAIL("%s alloc", tag);
+		goto out;
+	}
+	get_random_bytes(key, keylen);
+	get_random_bytes(in, len);
+	get_random_bytes(iv, 16);
+	memcpy(ivhw, iv, 16);
+	memcpy(ivsw, iv, 16);
+	if (crypto_skcipher_setkey(c->hw, key, keylen) || crypto_skcipher_setkey(c->sw, key, keylen)) {
+		FAIL("%s setkey", tag);
+		goto out;
+	}
+	if (inplace)
+		memcpy(hw, in, len);
+	mksg(&s1, inplace ? hw : in, len, nsrc);
+	mksg(&d1, hw, len, inplace ? nsrc : ndst);
+	if (inplace) {
+		kfree(d1);
+		d1 = s1;
+	}
+	mksg(&s2, in, len, 1);
+	mksg(&d2, sw, len, 1);
+	r1 = run(c->hw, s1, d1, len, cbc ? ivhw : NULL, true);
+	r2 = run(c->sw, s2, d2, len, cbc ? ivsw : NULL, true);
+	if (r1 || r2 || memcmp(hw, sw, len)) {
+		unsigned int k = 0, i2;
+		char lb[160];
+		int p = 0;
+
+		while (k < len && hw[k] == sw[k])
+			k++;
+		for (i2 = 0; i2 < (inplace ? nsrc : nsrc) && p < 120; i2++)
+			p += scnprintf(lb + p, sizeof(lb) - p, "%u,", s1[i2].length);
+		p += scnprintf(lb + p, sizeof(lb) - p, "|");
+		if (!inplace)
+			for (i2 = 0; i2 < ndst && p < 150; i2++)
+				p += scnprintf(lb + p, sizeof(lb) - p, "%u,", d1[i2].length);
+		FAIL("%s enc len=%u nsrc=%u ndst=%u inplace=%d r=%d/%d first_diff=%u sg=%s", tag, len, nsrc, ndst, inplace, r1, r2, k, lb);
+		goto out;
+	}
+	if (cbc && memcmp(ivhw, ivsw, 16)) {
+		FAIL("%s enc output IV differs", tag);
+		goto out;
+	}
+	/* decrypt hw output with hw and compare to input */
+	{
+		struct scatterlist *s3, *d3;
+		u8 ivd[16];
+
+		memcpy(ivd, iv, 16);
+		memcpy(rt, hw, len);
+		mksg(&s3, rt, len, nsrc);
+		d3 = s3;
+		r1 = run(c->hw, s3, d3, len, cbc ? ivd : NULL, false);
+		if (r1 || memcmp(rt, in, len))
+			FAIL("%s dec round trip len=%u r=%d", tag, len, r1);
+		else if (cbc && memcmp(ivd, hw + len - 16, 16))
+			FAIL("%s dec output IV wrong", tag);
+		kfree(s3);
+	}
+out:
+	if (d1 != s1)
+		kfree(d1);
+	kfree(s1);
+	kfree(s2);
+	kfree(d2);
+	kfree(in);
+	kfree(hw);
+	kfree(sw);
+	kfree(rt);
+}
+
+static int worker(void *arg)
+{
+	struct ctx *c = arg;
+	int i;
+
+	for (i = 0; i < iters; i++) {
+		static const unsigned int kl[] = { 16, 24, 32 };
+		bool cbc = c->cbc;
+		unsigned int len = 16 * (1 + get_random_u32_below(512));
+		unsigned int n = 1 + get_random_u32_below(12);
+
+		/* each worker has its own tfm pair, set below */
+		one(c, cbc ? "cbc" : "ecb", kl[get_random_u32_below(3)], len, n, 1 + get_random_u32_below(12), cbc,
+		    get_random_u32() & 1);
+	}
+	return 0;
+}
+
+struct wk {
+	struct ctx c;
+	struct completion done;
+	struct task_struct *t;
+};
+
+static int wk_fn(void *arg)
+{
+	struct wk *w = arg;
+
+	worker(&w->c);
+	complete(&w->done);
+	return 0;
+}
+
+
+static void do_probe(void)
+{
+	struct crypto_skcipher *hw = crypto_alloc_skcipher("ecb-aes-sun60i-ce", 0, 0);
+	struct crypto_skcipher *sw = crypto_alloc_skcipher("ecb(aes-lib)", 0, 0);
+	u8 key[16], *in = kmalloc(4096, GFP_KERNEL), *o1 = kmalloc(4096, GFP_KERNEL), *o2 = kmalloc(4096, GFP_KERNEL);
+	char map[300];
+	struct scatterlist s[2], d[2], ss, dd;
+	unsigned int x, p = 0;
+
+	get_random_bytes(key, 16);
+	get_random_bytes(in, 4096);
+	crypto_skcipher_setkey(hw, key, 16);
+	crypto_skcipher_setkey(sw, key, 16);
+	sg_init_one(&ss, in, 4096);
+	sg_init_one(&dd, o2, 4096);
+	run(sw, &ss, &dd, 4096, NULL, true);
+	for (x = 16; x < 4096; x += 16) {
+		sg_init_table(s, 2);
+		sg_init_table(d, 2);
+		sg_set_buf(&s[0], in, x);
+		sg_set_buf(&s[1], in + x, 4096 - x);
+		sg_set_buf(&d[0], o1, x);
+		sg_set_buf(&d[1], o1 + x, 4096 - x);
+		memset(o1, 0, 4096);
+		run(hw, s, d, 4096, NULL, true);
+		map[p++] = memcmp(o1, o2, 4096) ? 'F' : '.';
+		if (p == 128 || x + 16 >= 4096) {
+			map[p] = 0;
+			pr_info("cetest: probe x=%u..: %s\n", x - (p - 1) * 16, map);
+			p = 0;
+		}
+	}
+	kfree(in);
+	kfree(o1);
+	kfree(o2);
+	crypto_free_skcipher(hw);
+	crypto_free_skcipher(sw);
+}
+
+static int __init cetest_init(void)
+{
+	if (probe) {
+		do_probe();
+		return 0;
+	}
+	static const unsigned int lens[] = { 16, 32, 48, 256, 4096, 65536, 1 << 20 };
+	struct ctx c;
+	struct wk *w;
+	int i, j;
+
+	for (int mode = 0; mode < 2; mode++) {
+		const char *hwn = mode ? "cbc-aes-sun60i-ce" : "ecb-aes-sun60i-ce";
+		const char *swn = mode ? "cbc(aes-lib)" : "ecb(aes-lib)";
+
+		c.hw = crypto_alloc_skcipher(hwn, 0, 0);
+		c.sw = crypto_alloc_skcipher(swn, 0, 0);
+		if (IS_ERR(c.hw) || IS_ERR(c.sw)) {
+			pr_err("cetest: FAIL alloc %s=%ld %s=%ld\n", hwn, PTR_ERR_OR_ZERO(c.hw), swn, PTR_ERR_OR_ZERO(c.sw));
+			return -ENODEV;
+		}
+		pr_info("cetest: %s -> %s, sw %s -> %s\n", hwn, crypto_skcipher_driver_name(c.hw), swn,
+			crypto_skcipher_driver_name(c.sw));
+		for (i = 0; i < ARRAY_SIZE(lens); i++)
+			for (j = 0; j < 3; j++)
+				one(&c, mode ? "cbc" : "ecb", 16 + 8 * j, lens[i], 1, 1, mode, false);
+		/* odd splits, >8 entries (bounce path), in-place */
+		one(&c, mode ? "cbc" : "ecb", 32, 4096, 5, 7, mode, false);
+		one(&c, mode ? "cbc" : "ecb", 32, 4096, 12, 12, mode, false);
+		one(&c, mode ? "cbc" : "ecb", 16, 8192, 20, 3, mode, false);
+		one(&c, mode ? "cbc" : "ecb", 24, 4096, 7, 7, mode, true);
+		crypto_free_skcipher(c.hw);
+		crypto_free_skcipher(c.sw);
+	}
+
+	/* concurrent threads, each with its own tfms */
+	w = kcalloc(threads, sizeof(*w), GFP_KERNEL);
+	for (i = 0; i < threads; i++) {
+		bool cbc = i & 1;
+
+		w[i].c.cbc = cbc;
+		w[i].c.hw = crypto_alloc_skcipher(cbc ? "cbc-aes-sun60i-ce" : "ecb-aes-sun60i-ce", 0, 0);
+		w[i].c.sw = crypto_alloc_skcipher(cbc ? "cbc(aes-lib)" : "ecb(aes-lib)", 0, 0);
+		init_completion(&w[i].done);
+	}
+	/* workers pick cbc/ecb randomly; give each a cbc pair via the mode in worker tag */
+	for (i = 0; i < threads; i++)
+		w[i].t = kthread_run(wk_fn, &w[i], "cetest/%d", i);
+	for (i = 0; i < threads; i++) {
+		wait_for_completion(&w[i].done);
+		crypto_free_skcipher(w[i].c.hw);
+		crypto_free_skcipher(w[i].c.sw);
+	}
+	kfree(w);
+	pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);
+	return 0;
+}
+
+static void __exit cetest_exit(void)
+{
+}
+
+module_init(cetest_init);
+module_exit(cetest_exit);
+MODULE_LICENSE("GPL");

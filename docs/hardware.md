@@ -169,6 +169,11 @@ The [2026-12-13 UART6 record](archive/2026-12-13-uart6.md) enables
 `uart@2506000` on `PI6`/`PI7` (internal-loopback data path, IRQ and pinmux
 ownership on `7.2.9-a733-trial-20261213T153409-00044-g7a8e5065d2fa`; pads
 and external devices not tested).
+The [2026-12-13 crypto engine record](archive/2026-12-13-crypto-engine.md)
+adds the `sun60i-ce` driver for `crypto@4603000` (AES-ECB/CBC; kernel
+self-tests and a 2,500-case hardware-vs-software cross-check on
+`7.2.9-a733-trial-20261213T155422-00051-gb694752efe65`; hashes, other modes
+and the TRNG are not implemented).
 
 ## Trees
 

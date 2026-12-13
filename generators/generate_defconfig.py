@@ -254,6 +254,7 @@ DEFCONFIG_SPEC = {
         "CONFIG_CRYPTO_SHA1": "m",
         "CONFIG_CRYPTO_SHA256": "m",
         "CONFIG_CRYPTO_SHA512": "m",
+        "CONFIG_HW_RANDOM": "m",
     },
     "hwspinlock": {
         "CONFIG_HWSPINLOCK": "y",

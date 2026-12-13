@@ -603,6 +603,20 @@
 			status = "disabled";
 		};
 
+		crypto: crypto@4603000 {
+			compatible = "allwinner,sun60i-a733-crypto";
+			reg = <0x04603000 0xa0>, <0x04603800 0xa0>;
+			reg-names = "ns", "s";
+			interrupts = <GIC_SPI 168 IRQ_TYPE_EDGE_RISING>,
+				     <GIC_SPI 169 IRQ_TYPE_EDGE_RISING>;
+			interrupt-names = "ns", "s";
+			clocks = <&ccu CLK_BUS_CE>, <&ccu CLK_CE>,
+				 <&ccu CLK_MBUS_CE>, <&ccu CLK_BUS_CE_SYS>;
+			clock-names = "bus", "mod", "ram", "sys";
+			resets = <&ccu RST_BUS_CE>;
+			status = "disabled";
+		};
+
 		pwm0: pwm@2527000 {
 			compatible = "allwinner,sun60i-a733-pwm";
 			reg = <0x02527000 0x400>;

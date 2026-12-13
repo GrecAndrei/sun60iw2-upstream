@@ -547,6 +547,10 @@
 	status = "okay";
 };
 
+&crypto {
+	status = "okay";
+};
+
 &r_pwm {
 	status = "okay";
 };

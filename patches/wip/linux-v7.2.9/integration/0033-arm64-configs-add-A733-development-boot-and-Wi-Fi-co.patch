@@ -1,26 +1,26 @@
-From ecfc9891a2e2c89072a8ed51d69c88e74c3036ea Mon Sep 17 00:00:00 2001
+From e9dba7253ecf114458baf875be2b548af708d815 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 18:25:26 +0200
+Date: Sun, 13 Dec 2026 18:32:00 +0200
 Subject: [PATCH 33/33] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration fdf9af64ce7e3d71033b7318e4ae526689d0525e.
+Reconstructed integration split of integration 9d7ed352e8c79264301a072effb20e3e3d1f712f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 262 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 266 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 ++++
- 2 files changed, 311 insertions(+)
+ 2 files changed, 315 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..2bafaf249e5880652c0584cf0ca3e6688605ee99
+index 0000000000000000000000000000000000000000..1dd3a62d23811e64aa29d6f0543828a48ce3a1b8
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,266 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -253,10 +253,14 @@ index 0000000000000000000000000000000000000000..2bafaf249e5880652c0584cf0ca3e668
 +CONFIG_CRYPTO_CTR=m
 +CONFIG_CRYPTO_DEV_SUN60I_CE=m
 +CONFIG_CRYPTO_MD5=m
++CONFIG_CRYPTO_SELFTESTS=y
++CONFIG_CRYPTO_SELFTESTS_FULL=y
 +CONFIG_CRYPTO_SHA1=m
 +CONFIG_CRYPTO_SHA256=m
 +CONFIG_CRYPTO_SHA512=m
 +CONFIG_CRYPTO_USER_API_SKCIPHER=m
++CONFIG_CRYPTO_XTS=m
++CONFIG_EXPERT=y
 +CONFIG_HW_RANDOM=m
 +
 +# HWSPINLOCK

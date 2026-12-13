@@ -480,27 +480,19 @@ static void sun60i_ce_exit_tfm(struct crypto_skcipher *tfm)
  * only takes whole blocks, so the data is staged in a zero-padded bounce
  * buffer and only the requested bytes are returned.
  */
-static int sun60i_ce_ctr_do(struct crypto_engine *engine, struct skcipher_request *req)
+/* Run one CTR segment of whole blocks in place in buf. */
+static int sun60i_ce_ctr_seg(struct sun60i_ce *ce, struct sun60i_ce_tfm_ctx *op, bool sm4,
+			     u8 *ctr, u8 *buf, unsigned int plen)
 {
-	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(crypto_skcipher_reqtfm(req));
-	struct sun60i_ce *ce = op->ce;
 	struct device *dev = ce->dev;
 	struct sun60i_ce_task *t = ce->task;
-	unsigned int len = req->cryptlen, plen = round_up(len, AES_BLOCK_SIZE);
-	dma_addr_t key_dma, ctr_dma, dma;
-	u8 *ctr, *buf;
 	u32 keysel = op->keylen == AES_KEYSIZE_256 ? 2 : op->keylen == AES_KEYSIZE_192 ? 1 : 0;
+	dma_addr_t key_dma, ctr_dma, dma;
 	int ret = -ENOMEM;
-
-	ctr = kmemdup(req->iv, AES_BLOCK_SIZE, GFP_KERNEL);
-	buf = kzalloc(plen, GFP_KERNEL);
-	if (!ctr || !buf)
-		goto free;
-	sg_copy_to_buffer(req->src, sg_nents_for_len(req->src, len), buf, len);
 
 	key_dma = dma_map_single(dev, op->key, op->keylen, DMA_TO_DEVICE);
 	if (dma_mapping_error(dev, key_dma))
-		goto free;
+		return ret;
 	ctr_dma = dma_map_single(dev, ctr, AES_BLOCK_SIZE, DMA_TO_DEVICE);
 	if (dma_mapping_error(dev, ctr_dma))
 		goto unmap_key;
@@ -509,9 +501,10 @@ static int sun60i_ce_ctr_do(struct crypto_engine *engine, struct skcipher_reques
 		goto unmap_ctr;
 
 	memset(t, 0, sizeof(*t));
-	t->comm_ctl = cpu_to_le32(CE_COMM_INT | CE_METHOD_AES);
+	t->comm_ctl = cpu_to_le32(CE_COMM_INT | (sm4 ? CE_METHOD_SM4 : CE_METHOD_AES));
 	t->sym_ctl = cpu_to_le32((CE_MODE_CTR << CE_SYM_MODE_SHIFT) |
-				 (CE_CTR_SIZE_128 << CE_SYM_CTR_SIZE_SHIFT) | keysel);
+				 (CE_CTR_SIZE_128 << CE_SYM_CTR_SIZE_SHIFT) |
+				 (sm4 ? 0 : keysel));
 	sun60i_ce_addr(t->key, key_dma);
 	sun60i_ce_addr(t->iv, ctr_dma);
 	t->data_len = cpu_to_le32(plen);
@@ -520,23 +513,57 @@ static int sun60i_ce_ctr_do(struct crypto_engine *engine, struct skcipher_reques
 	t->sg[0].src_len = cpu_to_le32(plen);
 	t->sg[0].dst_len = cpu_to_le32(plen);
 	ret = sun60i_ce_run(ce, CE_TLR_SYMM);
+	/*
+	 * After an SM4 CTR operation the engine's output path stays one
+	 * block out of step and every later operation returns stale data;
+	 * a reset of the engine clears it.
+	 */
+	if (sm4 && !ret)
+		sun60i_ce_reset(ce);
 
 	dma_unmap_single(dev, dma, plen, DMA_BIDIRECTIONAL);
-	if (!ret) {
-		u64 hi = get_unaligned_be64(req->iv), lo = get_unaligned_be64(req->iv + 8);
-		u64 n = plen / AES_BLOCK_SIZE;
-
-		sg_copy_from_buffer(req->dst, sg_nents_for_len(req->dst, len), buf, len);
-		lo += n;
-		if (lo < n)
-			hi++;
-		put_unaligned_be64(hi, req->iv);
-		put_unaligned_be64(lo, req->iv + 8);
-	}
 unmap_ctr:
 	dma_unmap_single(dev, ctr_dma, AES_BLOCK_SIZE, DMA_TO_DEVICE);
 unmap_key:
 	dma_unmap_single(dev, key_dma, op->keylen, DMA_TO_DEVICE);
+	return ret;
+}
+
+static void sun60i_ce_ctr_add(u8 *ctr, u64 n)
+{
+	u64 hi = get_unaligned_be64(ctr), lo = get_unaligned_be64(ctr + 8);
+
+	lo += n;
+	if (lo < n)
+		hi++;
+	put_unaligned_be64(hi, ctr);
+	put_unaligned_be64(lo, ctr + 8);
+}
+
+static int sun60i_ce_ctr_do(struct crypto_engine *engine, struct skcipher_request *req)
+{
+	struct crypto_skcipher *tfm = crypto_skcipher_reqtfm(req);
+	struct sun60i_ce_tfm_ctx *op = crypto_skcipher_ctx(tfm);
+	struct sun60i_ce_alg *alg = container_of(crypto_skcipher_alg(tfm), struct sun60i_ce_alg, alg.base);
+	bool sm4 = alg->method == CE_METHOD_SM4;
+	unsigned int len = req->cryptlen, plen = round_up(len, AES_BLOCK_SIZE);
+	u8 *ctr, *buf;
+	int ret = -ENOMEM;
+
+	ctr = kmemdup(req->iv, AES_BLOCK_SIZE, GFP_KERNEL);
+	buf = kzalloc(plen, GFP_KERNEL);
+	if (!ctr || !buf)
+		goto free;
+	sg_copy_to_buffer(req->src, sg_nents_for_len(req->src, len), buf, len);
+
+	ret = sun60i_ce_ctr_seg(op->ce, op, sm4, ctr, buf, plen);
+	if (!ret)
+		sun60i_ce_ctr_add(ctr, plen / AES_BLOCK_SIZE);
+
+	if (!ret) {
+		sg_copy_from_buffer(req->dst, sg_nents_for_len(req->dst, len), buf, len);
+		memcpy(req->iv, ctr, AES_BLOCK_SIZE);
+	}
 free:
 	kfree_sensitive(buf);
 	kfree_sensitive(ctr);
@@ -646,6 +673,7 @@ static struct sun60i_ce_alg sun60i_ce_algs[] = {
 	SUN60I_CE_ALG("ctr(aes)", "ctr-aes-sun60i-ce", CE_MODE_CTR, AES_BLOCK_SIZE, 1),
 	SUN60I_CE_SM4_ALG("ecb(sm4)", "ecb-sm4-sun60i-ce", CE_MODE_ECB, 0, SM4_BLOCK_SIZE),
 	SUN60I_CE_SM4_ALG("cbc(sm4)", "cbc-sm4-sun60i-ce", CE_MODE_CBC, SM4_BLOCK_SIZE, SM4_BLOCK_SIZE),
+	SUN60I_CE_SM4_ALG("ctr(sm4)", "ctr-sm4-sun60i-ce", CE_MODE_CTR, SM4_BLOCK_SIZE, 1),
 	SUN60I_CE_DES_ALG("ecb(des)", "ecb-des-sun60i-ce", CE_MODE_ECB, 0, CE_METHOD_DES,
 			  DES_KEY_SIZE, sun60i_ce_des_setkey),
 	SUN60I_CE_DES_ALG("cbc(des)", "cbc-des-sun60i-ce", CE_MODE_CBC, DES_BLOCK_SIZE, CE_METHOD_DES,

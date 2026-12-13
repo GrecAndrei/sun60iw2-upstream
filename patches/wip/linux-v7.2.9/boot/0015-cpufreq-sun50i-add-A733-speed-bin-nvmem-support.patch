@@ -1,9 +1,9 @@
-From 018da2a3d40ee5edd9ce51a0b5a2bac01dab6580 Mon Sep 17 00:00:00 2001
+From fba200b99a94beb44a99a59f9e7ee798dd9ae329 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 17:33:59 +0200
-Subject: [PATCH 15/32] cpufreq: sun50i: add A733 speed-bin nvmem support
+Date: Sun, 13 Dec 2026 17:54:12 +0200
+Subject: [PATCH 15/33] cpufreq: sun50i: add A733 speed-bin nvmem support
 
-Reconstructed boot split of integration 7a8e5065d2fabff64177cd34a629a42b9a4beff7.
+Reconstructed boot split of integration b694752efe6501a00a5a9e52c7d0e89aa0bf640e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

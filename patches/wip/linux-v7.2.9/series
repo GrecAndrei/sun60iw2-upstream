@@ -24,9 +24,10 @@ boot/0023-net-stmmac-add-A733-GMAC210-glue-support.patch
 boot/0024-drm-imagination-add-A733-PowerVR-power-sequencing.patch
 boot/0025-pwm-add-Allwinner-D1-style-PWM-driver-for-A733.patch
 boot/0026-hwspinlock-sun6i-request-the-clock-and-reset-without.patch
-boot/0027-ASoC-codecs-es8389-balance-MCLK-enable-and-disable.patch
-boot/0028-arm64-dts-add-A733-Orange-Pi-4-Pro-board-and-OPP-dec.patch
-integration/0029-testing-exercise-A733-laboratory-USB-clock-ownership.patch
-aic8800/0030-wifi-add-separate-AIC8800-SDIO-integration-draft.patch
-aic8800/0031-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch
-integration/0032-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch
+boot/0027-crypto-sun60i-ce-add-A733-crypto-engine-AES-driver.patch
+boot/0028-ASoC-codecs-es8389-balance-MCLK-enable-and-disable.patch
+boot/0029-arm64-dts-add-A733-Orange-Pi-4-Pro-board-and-OPP-dec.patch
+integration/0030-testing-exercise-A733-laboratory-USB-clock-ownership.patch
+aic8800/0031-wifi-add-separate-AIC8800-SDIO-integration-draft.patch
+aic8800/0032-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch
+integration/0033-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch

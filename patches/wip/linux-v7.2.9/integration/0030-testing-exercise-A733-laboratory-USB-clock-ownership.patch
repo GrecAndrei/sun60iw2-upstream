@@ -1,10 +1,10 @@
-From c4d68fa8e6481f28db88843f7e22267bf9316143 Mon Sep 17 00:00:00 2001
+From 3e8ac59e0904eab9555607ee1de1035fd86dccc3 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 17:33:59 +0200
-Subject: [PATCH 29/32] testing: exercise A733 laboratory USB clock ownership
+Date: Sun, 13 Dec 2026 17:54:12 +0200
+Subject: [PATCH 30/33] testing: exercise A733 laboratory USB clock ownership
  and handoff
 
-Reconstructed integration split of integration 7a8e5065d2fabff64177cd34a629a42b9a4beff7.
+Reconstructed integration split of integration b694752efe6501a00a5a9e52c7d0e89aa0bf640e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

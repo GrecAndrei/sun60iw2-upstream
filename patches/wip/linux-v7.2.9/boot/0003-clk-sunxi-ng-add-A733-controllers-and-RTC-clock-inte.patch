@@ -1,10 +1,10 @@
-From 43809006b581074a97774ed2ffb6b3606d54deb5 Mon Sep 17 00:00:00 2001
+From 7e643773d4d1c7dabc9cab20ad10b58bf57c4dde Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 17:33:59 +0200
-Subject: [PATCH 03/32] clk: sunxi-ng: add A733 controllers and RTC clock
+Date: Sun, 13 Dec 2026 17:54:12 +0200
+Subject: [PATCH 03/33] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration 7a8e5065d2fabff64177cd34a629a42b9a4beff7.
+Reconstructed boot split of integration b694752efe6501a00a5a9e52c7d0e89aa0bf640e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

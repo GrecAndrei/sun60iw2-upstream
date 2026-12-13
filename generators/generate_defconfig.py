@@ -245,6 +245,12 @@ DEFCONFIG_SPEC = {
         "CONFIG_PWM": "y",
         "CONFIG_PWM_SUN20I": "m",
     },
+    "crypto-engine": {
+        "CONFIG_CRYPTO_DEV_SUN60I_CE": "m",
+        "CONFIG_CRYPTO_AES": "m",
+        "CONFIG_CRYPTO_CBC": "m",
+        "CONFIG_CRYPTO_USER_API_SKCIPHER": "m",
+    },
     "hwspinlock": {
         "CONFIG_HWSPINLOCK": "y",
         "CONFIG_HWSPINLOCK_SUN6I": "m",

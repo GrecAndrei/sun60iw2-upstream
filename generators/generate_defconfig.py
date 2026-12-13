@@ -250,6 +250,10 @@ DEFCONFIG_SPEC = {
         "CONFIG_CRYPTO_AES": "m",
         "CONFIG_CRYPTO_CBC": "m",
         "CONFIG_CRYPTO_USER_API_SKCIPHER": "m",
+        "CONFIG_CRYPTO_MD5": "m",
+        "CONFIG_CRYPTO_SHA1": "m",
+        "CONFIG_CRYPTO_SHA256": "m",
+        "CONFIG_CRYPTO_SHA512": "m",
     },
     "hwspinlock": {
         "CONFIG_HWSPINLOCK": "y",

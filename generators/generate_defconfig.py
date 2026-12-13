@@ -249,6 +249,7 @@ DEFCONFIG_SPEC = {
         "CONFIG_CRYPTO_DEV_SUN60I_CE": "m",
         "CONFIG_CRYPTO_AES": "m",
         "CONFIG_CRYPTO_CBC": "m",
+        "CONFIG_CRYPTO_CTR": "m",
         "CONFIG_CRYPTO_USER_API_SKCIPHER": "m",
         "CONFIG_CRYPTO_MD5": "m",
         "CONFIG_CRYPTO_SHA1": "m",

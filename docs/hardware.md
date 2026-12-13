@@ -165,6 +165,10 @@ The [2026-12-13 TWI5/TWI8/TWI9 record](archive/2026-12-13-twi5-8-9.md)
 adds three more I2C controllers (pinmux, adapter and clean-NAK sweep on
 `7.2.9-a733-trial-20261213T152743-00043-g50aad248dae0`; no slave device
 tested; SCL decodes to 300/300/75 kHz, below the DT targets).
+The [2026-12-13 UART6 record](archive/2026-12-13-uart6.md) enables
+`uart@2506000` on `PI6`/`PI7` (internal-loopback data path, IRQ and pinmux
+ownership on `7.2.9-a733-trial-20261213T153409-00044-g7a8e5065d2fa`; pads
+and external devices not tested).
 
 ## Trees
 

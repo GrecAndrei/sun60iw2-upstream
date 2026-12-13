@@ -40,6 +40,8 @@ module_param(xts, int, 0);
 static int gcm = 1;
 module_param(gcm, int, 0);
 module_param(hiters, int, 0);
+static int sm4ctr = 1;
+module_param(sm4ctr, int, 0);
 
 #define FAIL(fmt, ...) do { pr_err("cetest: FAIL " fmt "\n", ##__VA_ARGS__); fails++; } while (0)
 
@@ -93,7 +95,7 @@ static int mksg(struct scatterlist **out, u8 *buf, unsigned int len, unsigned in
 	return 0;
 }
 
-static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned int len,
+static noinline_for_stack void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned int len,
 		unsigned int nsrc, unsigned int ndst, bool cbc, bool inplace)
 {
 	u8 key[32], iv[16], ivhw[16], ivsw[16];
@@ -692,6 +694,54 @@ static void hash_run(void)
 	kfree(buf);
 }
 
+static noinline_for_stack void sm4ctr_run(void)
+{
+	struct ctx c;
+	unsigned int i;
+	/*
+	 * ctr(sm4), any length and counters near a carry. Each case is
+	 * followed by an ecb(aes) case on the same engine, because an
+	 * SM4 CTR operation leaves the engine needing a reset.
+	 */
+	struct { struct crypto_skcipher *hw, *sw; } aes;
+	struct { struct crypto_skcipher *hw, *sw; } sm4;
+	static const unsigned int sl[] = { 1, 15, 16, 17, 31, 32, 33, 64, 100, 256, 1000, 4096, 4097, 65536 };
+	unsigned int k;
+
+	sm4.hw = crypto_alloc_skcipher("ctr-sm4-sun60i-ce", 0, 0);
+	sm4.sw = crypto_alloc_skcipher("ctr(sm4)", 0, CRYPTO_ALG_ASYNC);
+	aes.hw = crypto_alloc_skcipher("ecb-aes-sun60i-ce", 0, 0);
+	aes.sw = crypto_alloc_skcipher("ecb(aes-lib)", 0, 0);
+	if (IS_ERR(sm4.hw) || IS_ERR(sm4.sw) || IS_ERR(aes.hw) || IS_ERR(aes.sw)) {
+		FAIL("alloc ctr-sm4 %d %d %d %d", PTR_ERR_OR_ZERO(sm4.hw), PTR_ERR_OR_ZERO(sm4.sw),
+		     PTR_ERR_OR_ZERO(aes.hw), PTR_ERR_OR_ZERO(aes.sw));
+	} else {
+		pr_info("cetest: ctr-sm4-sun60i-ce -> %s, sw -> %s\n", crypto_skcipher_driver_name(sm4.hw),
+			crypto_skcipher_driver_name(sm4.sw));
+		for (k = 0; k < 40; k++) {
+			for (i = 0; i < ARRAY_SIZE(sl); i++) {
+				c.hw = sm4.hw;
+				c.sw = sm4.sw;
+				ctrmode = true;
+				one(&c, "ctr-sm4", 16, sl[i], 1 + k % 5, 1 + k % 4, true, k & 1);
+				ctrmode = false;
+				c.hw = aes.hw;
+				c.sw = aes.sw;
+				one(&c, "aes-after-sm4ctr", 16 + 8 * (k % 3), 16 * (1 + i), 1, 1, false, false);
+			}
+		}
+	}
+	if (!IS_ERR(sm4.hw))
+		crypto_free_skcipher(sm4.hw);
+	if (!IS_ERR(sm4.sw))
+		crypto_free_skcipher(sm4.sw);
+	if (!IS_ERR(aes.hw))
+		crypto_free_skcipher(aes.hw);
+	if (!IS_ERR(aes.sw))
+		crypto_free_skcipher(aes.sw);
+	
+}
+
 static int __init cetest_init(void)
 {
 	if (gcm == 2) {
@@ -713,6 +763,8 @@ static int __init cetest_init(void)
 	struct wk *w;
 	int i, j;
 
+	if (sm4ctr == 2)
+		goto sm4ctr_only;
 	for (int mode = 0; mode < 2; mode++) {
 		const char *hwn = mode ? "cbc-aes-sun60i-ce" : "ecb-aes-sun60i-ce";
 		const char *swn = mode ? "cbc(aes-lib)" : "ecb(aes-lib)";
@@ -850,9 +902,12 @@ static int __init cetest_init(void)
 		}
 		blk = 16;
 	}
-	if (gcm)
+sm4ctr_only:
+	if (sm4ctr)
+		sm4ctr_run();
+	if (gcm && sm4ctr != 2)
 		gcm_run();
-	if (hash)
+	if (hash && sm4ctr != 2)
 		hash_run();
 	pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);
 	return 0;

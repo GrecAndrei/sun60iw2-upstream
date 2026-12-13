@@ -200,8 +200,9 @@ ECB/CBC DES and 3DES (self-tests pass on
 `7.2.9-a733-trial-20261213T174450-00060-g7ec3c2dd5cdf`).
 The [2026-12-13 crypto SM4 record](archive/2026-12-13-crypto-sm4.md) adds
 ECB/CBC SM4 (self-tests pass on
-`7.2.9-a733-trial-20261213T175441-00061-g44ff75891a5f`); CTR on the engine is
-not offered because it disturbs later operations.
+`7.2.9-a733-trial-20261213T175441-00061-g44ff75891a5f`); the
+[SM4 CTR record](archive/2026-12-13-crypto-sm4-ctr.md) adds CTR (needs an
+engine reset after each operation; `…T184238-00062-g0dc6b3e03064`).
 The [2026-12-13 AES mode sweep](archive/2026-12-13-crypto-modes.md) found OFB
 and CFB1 modes on the engine but adds nothing, because the kernel has no
 software OFB/CFB to test them against or consume them.

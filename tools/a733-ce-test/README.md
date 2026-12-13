@@ -15,6 +15,7 @@ running kernel, then load on the board:
     insmod cetest.ko [threads=4 iters=150 align=0|1]
     insmod cetest.ko hash=0|1|2  # 1 = AES then hashes (default), 2 = hashes only; hiters=N
     insmod cetest.ko ctr=0 xts=0  # skip the CTR / XTS sections
+    insmod cetest.ko sm4ctr=2     # only the ctr(sm4) section (sm4ctr=0 skips it)
     insmod cetest.ko probe=1     # two-entry split sweep (hardware quirk map)
 
 Results are printed to the kernel log as `cetest: RESULT cases=N fails=M`.

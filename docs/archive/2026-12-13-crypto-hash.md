@@ -6,7 +6,8 @@
   `md5`, `sha1`, `sha224`, `sha256`, `sha384` and `sha512` (priority 300,
   driver names `<alg>-sun60i-ce`). Status: **hardware-tested** with the kernel
   self-tests and an in-kernel hardware-versus-software cross-check.
-- **Not implemented:** HMAC, SM3, SHA-3, other AES modes, TRNG/DRBG, RSA/ECC.
+- **Not implemented:** HMAC, SM3, SHA-3, other AES modes, DRBG, RSA/ECC (the
+  TRNG came later; see [its record](2026-12-13-crypto-trng.md)).
   See [the AES record](2026-12-13-crypto-engine.md) for the engine background.
 
 ## How the hash task was worked out

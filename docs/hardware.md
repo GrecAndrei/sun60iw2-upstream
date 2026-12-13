@@ -176,6 +176,9 @@ self-tests and a 2,500-case hardware-vs-software cross-check on
 TRNG are not implemented). The [2026-12-13 crypto hash record](archive/2026-12-13-crypto-hash.md)
 adds MD5, SHA-1 and SHA-2 hashes (self-tests and a 3,314-case cross-check on
 `7.2.9-a733-trial-20261213T160651-00053-g6782911ee0ca`; HMAC is not implemented).
+The [2026-12-13 crypto TRNG record](archive/2026-12-13-crypto-trng.md) adds the engine's
+TRNG as a `hwrng` (function and basic statistics only; entropy quality is not
+characterised and no entropy is credited).
 
 ## Trees
 

@@ -436,6 +436,33 @@
 	no-sd;
 };
 
+/*
+ * Vendor 1.0.6 DTB (d49dfb0b...) enables these three buses with these pin
+ * groups and bus speeds. No on-board slave is described: twi5 carries the
+ * vendor's optional Goodix touchscreen connector (0x14), which is not
+ * declared here because no panel is attached.
+ */
+&twi5 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&twi5_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&twi8 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&twi8_pins>;
+	clock-frequency = <400000>;
+	status = "okay";
+};
+
+&twi9 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&twi9_pins>;
+	clock-frequency = <100000>;
+	status = "okay";
+};
+
 &twi7 {
 	pinctrl-names = "default";
 	pinctrl-0 = <&twi7_pins>;

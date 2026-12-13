@@ -254,6 +254,7 @@ DEFCONFIG_SPEC = {
         "CONFIG_CRYPTO_HMAC": "m",
         "CONFIG_CRYPTO_GCM": "m",
         "CONFIG_CRYPTO_DES": "m",
+        "CONFIG_CRYPTO_SM4_GENERIC": "m",
         "CONFIG_EXPERT": "y",
         "CONFIG_CRYPTO_SELFTESTS": "y",
         "CONFIG_CRYPTO_SELFTESTS_FULL": "y",

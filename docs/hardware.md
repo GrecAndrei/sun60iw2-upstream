@@ -186,6 +186,11 @@ on the engine's separate AES unit and enables the full kernel crypto
 self-tests: all eleven engine algorithms pass them on
 `7.2.9-a733-trial-20261213T164548-00057-g6d9afe507501`, plus a 3,614-case
 cross-check.
+The [2026-12-13 crypto HMAC record](archive/2026-12-13-crypto-hmac.md) runs the
+`hmac` template over the engine hashes (all six pass the self-tests on
+`7.2.9-a733-trial-20261213T170026-00058-gd66af9dfeb1e`). It uses the standard
+hash export format and the engine's state byte order, established on the
+board.
 
 ## Trees
 

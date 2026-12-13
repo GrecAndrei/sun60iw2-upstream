@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0
 /* Lab test for the A733 sun60i-ce engine: hw vs software AES in-kernel. */
 #include <crypto/hash.h>
+#include <crypto/internal/hash.h>
 #include <crypto/skcipher.h>
 #include <linux/crypto.h>
 #include <linux/err.h>
@@ -334,6 +335,179 @@ out:
 	kfree(state);
 }
 
+/*
+ * Move a partial hash between the engine and the software shash in the
+ * standard export format, in both directions, and check the result. Also
+ * compare the core state after a block-aligned prefix.
+ */
+static void hxfer(struct crypto_ahash *hw, struct crypto_shash *sw, const char *tag, u8 *buf, unsigned int l1,
+		  unsigned int len)
+{
+	unsigned int ds = crypto_ahash_digestsize(hw), ss = crypto_ahash_statesize(hw);
+	struct ahash_request *req = ahash_request_alloc(hw, GFP_KERNEL);
+	u8 *s1 = kzalloc(ss, GFP_KERNEL), *s2 = kzalloc(ss, GFP_KERNEL);
+	SHASH_DESC_ON_STACK(desc, sw);
+	DECLARE_CRYPTO_WAIT(wait);
+	struct scatterlist sg;
+	u8 ref[64], d[64];
+	int ret;
+
+	atomic_inc(&total);
+	desc->tfm = sw;
+	if (!req || !s1 || !s2) {
+		FAIL("%s xfer alloc", tag);
+		goto out;
+	}
+	if (ss != crypto_shash_statesize(sw)) {
+		FAIL("%s statesize hw=%u sw=%u", tag, ss, crypto_shash_statesize(sw));
+		goto out;
+	}
+	ahash_request_set_callback(req, CRYPTO_TFM_REQ_MAY_BACKLOG | CRYPTO_TFM_REQ_MAY_SLEEP, crypto_req_done,
+				   &wait);
+	crypto_shash_digest(desc, buf, len, ref);
+
+	/* engine -> software */
+	sg_init_one(&sg, buf, l1 ? l1 : 1);
+	ahash_request_set_crypt(req, &sg, NULL, l1);
+	ret = hwait(req, crypto_ahash_init(req), &wait) ?: hwait(req, crypto_ahash_update(req), &wait) ?:
+	      crypto_ahash_export(req, s1);
+	if (!ret) {
+		ret = crypto_shash_import(desc, s1) ?: crypto_shash_finup(desc, buf + l1, len - l1, d);
+		if (!ret && memcmp(d, ref, ds))
+			FAIL("%s hw->sw l1=%u len=%u digest differs", tag, l1, len);
+	}
+	if (ret)
+		FAIL("%s hw->sw l1=%u len=%u ret=%d", tag, l1, len, ret);
+
+	/* software -> engine */
+	ret = crypto_shash_init(desc) ?: crypto_shash_update(desc, buf, l1) ?: crypto_shash_export(desc, s2);
+	if (!ret) {
+		if (memcmp(s1, s2, ss))
+			FAIL("%s l1=%u exported state differs", tag, l1);
+		memset(d, 0xcc, sizeof(d));
+		sg_init_one(&sg, buf + l1, len - l1 ? len - l1 : 1);
+		ahash_request_set_crypt(req, &sg, d, len - l1);
+		ret = crypto_ahash_import(req, s2) ?: hwait(req, crypto_ahash_finup(req), &wait);
+		if (!ret && memcmp(d, ref, ds))
+			FAIL("%s sw->hw l1=%u len=%u digest differs", tag, l1, len);
+	}
+	if (ret)
+		FAIL("%s sw->hw l1=%u len=%u ret=%d", tag, l1, len, ret);
+
+	/* core state after a block-aligned prefix */
+	if (l1 % crypto_ahash_blocksize(hw) == 0) {
+		memset(s1, 0, ss);
+		memset(s2, 0, ss);
+		sg_init_one(&sg, buf, l1 ? l1 : 1);
+		ahash_request_set_crypt(req, &sg, NULL, l1);
+		ret = hwait(req, crypto_ahash_init(req), &wait) ?: hwait(req, crypto_ahash_update(req), &wait) ?:
+		      crypto_ahash_export_core(req, s1) ?: crypto_shash_init(desc) ?:
+		      crypto_shash_update(desc, buf, l1) ?: crypto_shash_export_core(desc, s2);
+		if (ret)
+			FAIL("%s core l1=%u ret=%d", tag, l1, ret);
+		else if (memcmp(s1, s2, ss))
+			FAIL("%s core l1=%u state differs", tag, l1);
+	}
+out:
+	ahash_request_free(req);
+	kfree(s1);
+	kfree(s2);
+}
+
+/* hmac(<engine hash>) against the software hmac of the same hash. */
+static void hmacone(struct crypto_ahash *hw, struct crypto_shash *sw, const char *tag, u8 *buf, unsigned int len,
+		    unsigned int klen, bool pieces)
+{
+	unsigned int ds = crypto_ahash_digestsize(hw), l1 = pieces ? get_random_u32_below(len + 1) : 0;
+	struct ahash_request *req = ahash_request_alloc(hw, GFP_KERNEL);
+	SHASH_DESC_ON_STACK(desc, sw);
+	DECLARE_CRYPTO_WAIT(wait);
+	struct scatterlist sg;
+	u8 key[300], d1[64], d2[64];
+	int ret;
+
+	atomic_inc(&total);
+	if (!req) {
+		FAIL("%s hmac alloc", tag);
+		return;
+	}
+	get_random_bytes(key, klen);
+	ahash_request_set_callback(req, CRYPTO_TFM_REQ_MAY_BACKLOG | CRYPTO_TFM_REQ_MAY_SLEEP, crypto_req_done,
+				   &wait);
+	memset(d1, 0xcc, sizeof(d1));
+	ret = crypto_ahash_setkey(hw, key, klen) ?: crypto_shash_setkey(sw, key, klen);
+	if (!ret && !pieces) {
+		sg_init_one(&sg, buf, len ? len : 1);
+		ahash_request_set_crypt(req, &sg, d1, len);
+		ret = hwait(req, crypto_ahash_digest(req), &wait);
+	} else if (!ret) {
+		sg_init_one(&sg, buf, l1 ? l1 : 1);
+		ahash_request_set_crypt(req, &sg, d1, l1);
+		ret = hwait(req, crypto_ahash_init(req), &wait) ?: hwait(req, crypto_ahash_update(req), &wait);
+		if (!ret) {
+			sg_init_one(&sg, buf + l1, len - l1 ? len - l1 : 1);
+			ahash_request_set_crypt(req, &sg, d1, len - l1);
+			ret = hwait(req, crypto_ahash_finup(req), &wait);
+		}
+	}
+	if (!ret) {
+		desc->tfm = sw;
+		ret = crypto_shash_digest(desc, buf, len, d2);
+	}
+	if (ret)
+		FAIL("%s hmac klen=%u len=%u l1=%u ret=%d", tag, klen, len, l1, ret);
+	else if (memcmp(d1, d2, ds))
+		FAIL("%s hmac klen=%u len=%u l1=%u digest differs", tag, klen, len, l1);
+	ahash_request_free(req);
+}
+
+static void hash_xfer_hmac(const char *alg, const char *drv, u8 *buf)
+{
+	static const unsigned int kls[] = { 0, 1, 20, 63, 64, 65, 127, 128, 129, 299 };
+	char hn[64], sn[64];
+	struct crypto_ahash *hw = crypto_alloc_ahash(drv, 0, 0);
+	struct crypto_shash *sw = crypto_alloc_shash(alg, 0, 0);
+	unsigned int bs, i;
+
+	if (IS_ERR(hw) || IS_ERR(sw)) {
+		FAIL("alloc %s hw=%d sw=%d", alg, PTR_ERR_OR_ZERO(hw), PTR_ERR_OR_ZERO(sw));
+		goto out;
+	}
+	bs = crypto_ahash_blocksize(hw);
+	{
+		const unsigned int l1s[] = { 0, 1, bs - 1, bs, bs + 1, 2 * bs, 3 * bs - 1, 1000, 32768, 40000 };
+
+		for (i = 0; i < ARRAY_SIZE(l1s); i++)
+			hxfer(hw, sw, alg, buf, l1s[i], l1s[i] + get_random_u32_below(3000));
+	}
+	crypto_free_ahash(hw);
+	crypto_free_shash(sw);
+
+	snprintf(hn, sizeof(hn), "hmac(%s)", drv);
+	snprintf(sn, sizeof(sn), "hmac(%s)", alg);
+	hw = crypto_alloc_ahash(hn, 0, 0);
+	sw = crypto_alloc_shash(sn, 0, 0);
+	if (IS_ERR(hw) || IS_ERR(sw)) {
+		FAIL("alloc %s hw=%d sw=%d", hn, PTR_ERR_OR_ZERO(hw), PTR_ERR_OR_ZERO(sw));
+		hw = NULL;
+		sw = NULL;
+		goto out;
+	}
+	pr_info("cetest: %s -> %s, sw -> %s\n", hn, crypto_ahash_driver_name(hw), crypto_shash_driver_name(sw));
+	for (i = 0; i < ARRAY_SIZE(kls); i++) {
+		hmacone(hw, sw, hn, buf, get_random_u32_below(5000), kls[i], false);
+		hmacone(hw, sw, hn, buf, get_random_u32_below(5000), kls[i], true);
+	}
+	for (i = 0; i < hiters / 4; i++)
+		hmacone(hw, sw, hn, buf + get_random_u32_below(1 << 10), get_random_u32_below(1 << 16),
+			get_random_u32_below(300), i & 1);
+out:
+	if (!IS_ERR_OR_NULL(hw))
+		crypto_free_ahash(hw);
+	if (!IS_ERR_OR_NULL(sw))
+		crypto_free_shash(sw);
+}
+
 static void hash_run(void)
 {
 	static const unsigned int edge[] = { 0, 1, 55, 56, 63, 64, 65, 111, 112, 127, 128, 129, 191, 192, 4095, 4096,
@@ -364,9 +538,10 @@ static void hash_run(void)
 
 			hone(hw, sw, halgs[a].alg, buf + get_random_u32_below(1 << 10), len, i & 1);
 		}
-		pr_info("cetest: %s done, fails=%d\n", halgs[a].alg, fails - before);
 		crypto_free_ahash(hw);
 		crypto_free_shash(sw);
+		hash_xfer_hmac(halgs[a].alg, halgs[a].drv, buf);
+		pr_info("cetest: %s done, fails=%d\n", halgs[a].alg, fails - before);
 	}
 	kfree(buf);
 }

@@ -1,9 +1,9 @@
-From 47d1007eae4c30e692ea4ac9bc01fc5126d22554 Mon Sep 17 00:00:00 2001
+From 23c2eba574bf9b13873b91a057fad40ffaae10fb Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 18:32:00 +0200
+Date: Sun, 13 Dec 2026 19:00:18 +0200
 Subject: [PATCH 27/33] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration 9d7ed352e8c79264301a072effb20e3e3d1f712f.
+Reconstructed boot split of integration d66af9dfeb1ee0ca5f3dd7ceb625b9af16446405.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -11,8 +11,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/crypto/allwinner/Kconfig              |   12 +
  drivers/crypto/allwinner/Makefile             |    1 +
  drivers/crypto/allwinner/sun60i-ce/Makefile   |    1 +
- .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1172 +++++++++++++++++
- 4 files changed, 1186 insertions(+)
+ .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1337 +++++++++++++++++
+ 4 files changed, 1351 insertions(+)
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/Makefile
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 
@@ -54,10 +54,10 @@ index 0000000000000000000000000000000000000000..3030920785b7055f7242eea8e02306bb
 +obj-$(CONFIG_CRYPTO_DEV_SUN60I_CE) += sun60i-ce.o
 diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..4058cecdcdda7cd03e27b7a7de3bc72bf1683efe
+index 0000000000000000000000000000000000000000..5ddd24b9e3719daa9d01206ab7e4adc6fb2036f4
 --- /dev/null
 +++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
-@@ -0,0 +1,1172 @@
+@@ -0,0 +1,1337 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * sun60i-ce - Allwinner A733 crypto engine
@@ -784,12 +784,63 @@ index 0000000000000000000000000000000000000000..4058cecdcdda7cd03e27b7a7de3bc72b
 +
 +/* ---- hashes ---- */
 +
++/*
++ * Layout of the software library context (md5_ctx, sha1_ctx, __sha256_ctx,
++ * __sha512_ctx). export/import use the same format as the software shash so
++ * that the state can move to and from the fallback and the hmac template.
++ */
++struct sun60i_ce_hash_layout {
++	u16 ctxsize;
++	u16 count_off;
++	u16 buf_off;
++	u8 wordsize;
++	bool be;	/* engine chaining state holds big-endian words */
++};
++
++#define SUN60I_CE_LAYOUT(_ctx, _count, _ws, _be) {			\
++	.ctxsize = sizeof(struct _ctx),					\
++	.count_off = offsetof(struct _ctx, _count),			\
++	.buf_off = offsetof(struct _ctx, buf),				\
++	.wordsize = _ws,						\
++	.be = _be,							\
++}
++
++static const struct sun60i_ce_hash_layout sun60i_ce_md5_layout =
++	SUN60I_CE_LAYOUT(md5_ctx, bytecount, 4, false);
++static const struct sun60i_ce_hash_layout sun60i_ce_sha1_layout =
++	SUN60I_CE_LAYOUT(sha1_ctx, bytecount, 4, true);
++static const struct sun60i_ce_hash_layout sun60i_ce_sha256_layout =
++	SUN60I_CE_LAYOUT(__sha256_ctx, bytecount, 4, true);
++static const struct sun60i_ce_hash_layout sun60i_ce_sha512_layout =
++	SUN60I_CE_LAYOUT(__sha512_ctx, bytecount_lo, 8, true);
++
++static const u32 sun60i_ce_md5_iv[] = { MD5_H0, MD5_H1, MD5_H2, MD5_H3 };
++static const u32 sun60i_ce_sha1_iv[] = { SHA1_H0, SHA1_H1, SHA1_H2, SHA1_H3, SHA1_H4 };
++static const u32 sun60i_ce_sha224_iv[] = {
++	SHA224_H0, SHA224_H1, SHA224_H2, SHA224_H3,
++	SHA224_H4, SHA224_H5, SHA224_H6, SHA224_H7,
++};
++static const u32 sun60i_ce_sha256_iv[] = {
++	SHA256_H0, SHA256_H1, SHA256_H2, SHA256_H3,
++	SHA256_H4, SHA256_H5, SHA256_H6, SHA256_H7,
++};
++static const u64 sun60i_ce_sha384_iv[] = {
++	SHA384_H0, SHA384_H1, SHA384_H2, SHA384_H3,
++	SHA384_H4, SHA384_H5, SHA384_H6, SHA384_H7,
++};
++static const u64 sun60i_ce_sha512_iv[] = {
++	SHA512_H0, SHA512_H1, SHA512_H2, SHA512_H3,
++	SHA512_H4, SHA512_H5, SHA512_H6, SHA512_H7,
++};
++
 +struct sun60i_ce_hash_alg {
 +	struct ahash_engine_alg alg;
 +	u32 method;
 +	u32 blksize;
 +	u32 statesize;	/* chaining state written by a non-final packet */
 +	u32 digestsize;
++	const struct sun60i_ce_hash_layout *layout;
++	const void *iv;	/* initial words, in the library's word size */
 +	struct sun60i_ce *ce;
 +};
 +
@@ -975,30 +1026,134 @@ index 0000000000000000000000000000000000000000..4058cecdcdda7cd03e27b7a7de3bc72b
 +	return sun60i_ce_hash_finup(req);
 +}
 +
++/* Write the library context (state words and block-aligned byte count). */
++static void sun60i_ce_hash_put(struct sun60i_ce_hash_alg *ha,
++			       const struct sun60i_ce_hash_state *st, u8 *out)
++{
++	const struct sun60i_ce_hash_layout *l = ha->layout;
++	unsigned int i, ws = l->wordsize, nw = ha->statesize / ws;
++	u64 count = st->total;
++
++	memset(out, 0, l->buf_off);
++	for (i = 0; i < nw; i++) {
++		const u8 *hw = st->state + i * ws;
++
++		if (ws == 4) {
++			u32 w = !st->have_state ? ((const u32 *)ha->iv)[i] :
++				l->be ? get_unaligned_be32(hw) : get_unaligned_le32(hw);
++
++			memcpy(out + i * 4, &w, 4);
++		} else {
++			u64 w = !st->have_state ? ((const u64 *)ha->iv)[i] :
++				l->be ? get_unaligned_be64(hw) : get_unaligned_le64(hw);
++
++			memcpy(out + i * 8, &w, 8);
++		}
++	}
++	memcpy(out + l->count_off, &count, sizeof(count));
++}
++
++static int sun60i_ce_hash_get(struct sun60i_ce_hash_alg *ha,
++			      struct sun60i_ce_hash_state *st, const u8 *in)
++{
++	const struct sun60i_ce_hash_layout *l = ha->layout;
++	unsigned int i, ws = l->wordsize, nw = ha->statesize / ws;
++	u64 count;
++
++	memcpy(&count, in + l->count_off, sizeof(count));
++	if (count % ha->blksize)
++		return -EINVAL;
++	if (ws == 8) {
++		u64 hi;
++
++		memcpy(&hi, in + l->count_off + 8, sizeof(hi));
++		if (hi)
++			return -EINVAL;
++	}
++
++	memset(st, 0, sizeof(*st));
++	for (i = 0; i < nw; i++) {
++		u8 *hw = st->state + i * ws;
++
++		if (ws == 4) {
++			u32 w;
++
++			memcpy(&w, in + i * 4, 4);
++			if (l->be)
++				put_unaligned_be32(w, hw);
++			else
++				put_unaligned_le32(w, hw);
++		} else {
++			u64 w;
++
++			memcpy(&w, in + i * 8, 8);
++			if (l->be)
++				put_unaligned_be64(w, hw);
++			else
++				put_unaligned_le64(w, hw);
++		}
++	}
++	st->total = count;
++	st->have_state = true;
++	return 0;
++}
++
 +static int sun60i_ce_hash_export(struct ahash_request *req, void *out)
 +{
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(crypto_ahash_reqtfm(req));
 +	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++	const struct sun60i_ce_hash_layout *l = ha->layout;
++	u8 *p = out;
 +
-+	memcpy(out, &rctx->st, sizeof(rctx->st));
++	sun60i_ce_hash_put(ha, &rctx->st, p);
++	memset(p + l->buf_off, 0, ha->blksize);
++	memcpy(p + l->buf_off, rctx->st.buf, rctx->st.buflen);
++	p[l->ctxsize] = rctx->st.buflen;
 +	return 0;
 +}
 +
 +static int sun60i_ce_hash_import(struct ahash_request *req, const void *in)
 +{
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(crypto_ahash_reqtfm(req));
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++	const struct sun60i_ce_hash_layout *l = ha->layout;
++	const u8 *p = in;
++	u8 partial = p[l->ctxsize];
++	int ret;
++
++	if (partial >= ha->blksize)
++		return -EINVAL;
++	memset(rctx, 0, sizeof(*rctx));
++	ret = sun60i_ce_hash_get(ha, &rctx->st, p);
++	if (ret)
++		return ret;
++	memcpy(rctx->st.buf, p + l->buf_off, partial);
++	rctx->st.buflen = partial;
++	return 0;
++}
++
++static int sun60i_ce_hash_export_core(struct ahash_request *req, void *out)
++{
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(crypto_ahash_reqtfm(req));
++	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
++
++	/* The core state has no partial block. */
++	if (rctx->st.buflen)
++		return -EINVAL;
++	sun60i_ce_hash_put(ha, &rctx->st, out);
++	return 0;
++}
++
++static int sun60i_ce_hash_import_core(struct ahash_request *req, const void *in)
++{
++	struct sun60i_ce_hash_alg *ha = sun60i_ce_hash_alg_of(crypto_ahash_reqtfm(req));
 +	struct sun60i_ce_hash_rctx *rctx = ahash_request_ctx(req);
 +
 +	memset(rctx, 0, sizeof(*rctx));
-+	memcpy(&rctx->st, in, sizeof(rctx->st));
-+	return 0;
++	return sun60i_ce_hash_get(ha, &rctx->st, in);
 +}
 +
-+static int sun60i_ce_hash_init_tfm(struct crypto_ahash *tfm)
-+{
-+	crypto_ahash_set_reqsize(tfm, sizeof(struct sun60i_ce_hash_rctx));
-+	return 0;
-+}
-+
-+#define SUN60I_CE_HASH(_name, _driver, _method, _blk, _state, _dig) {		\
++#define SUN60I_CE_HASH(_name, _driver, _method, _blk, _state, _dig, _ctx, _layout, _iv) { \
 +	.alg.base = {								\
 +		.init = sun60i_ce_hash_init,					\
 +		.update = sun60i_ce_hash_update,				\
@@ -1007,10 +1162,11 @@ index 0000000000000000000000000000000000000000..4058cecdcdda7cd03e27b7a7de3bc72b
 +		.digest = sun60i_ce_hash_digest,				\
 +		.export = sun60i_ce_hash_export,				\
 +		.import = sun60i_ce_hash_import,				\
-+		.init_tfm = sun60i_ce_hash_init_tfm,				\
++		.export_core = sun60i_ce_hash_export_core,			\
++		.import_core = sun60i_ce_hash_import_core,			\
 +		.halg = {							\
 +			.digestsize = _dig,					\
-+			.statesize = sizeof(struct sun60i_ce_hash_state),	\
++			.statesize = sizeof(struct _ctx) + 1,			\
 +			.base = {						\
 +				.cra_name = _name,				\
 +				.cra_driver_name = _driver,			\
@@ -1018,6 +1174,7 @@ index 0000000000000000000000000000000000000000..4058cecdcdda7cd03e27b7a7de3bc72b
 +				.cra_flags = CRYPTO_ALG_ASYNC |			\
 +					     CRYPTO_ALG_ALLOCATES_MEMORY,	\
 +				.cra_blocksize = _blk,				\
++				.cra_reqsize = sizeof(struct sun60i_ce_hash_rctx), \
 +				.cra_module = THIS_MODULE,			\
 +			},							\
 +		},								\
@@ -1027,15 +1184,23 @@ index 0000000000000000000000000000000000000000..4058cecdcdda7cd03e27b7a7de3bc72b
 +	.blksize = _blk,							\
 +	.statesize = _state,							\
 +	.digestsize = _dig,							\
++	.layout = &(_layout),							\
++	.iv = (_iv),								\
 +}
 +
 +static struct sun60i_ce_hash_alg sun60i_ce_hashes[] = {
-+	SUN60I_CE_HASH("md5", "md5-sun60i-ce", 0, MD5_HMAC_BLOCK_SIZE, 16, MD5_DIGEST_SIZE),
-+	SUN60I_CE_HASH("sha1", "sha1-sun60i-ce", 1, SHA1_BLOCK_SIZE, 20, SHA1_DIGEST_SIZE),
-+	SUN60I_CE_HASH("sha224", "sha224-sun60i-ce", 2, SHA224_BLOCK_SIZE, 32, SHA224_DIGEST_SIZE),
-+	SUN60I_CE_HASH("sha256", "sha256-sun60i-ce", 3, SHA256_BLOCK_SIZE, 32, SHA256_DIGEST_SIZE),
-+	SUN60I_CE_HASH("sha384", "sha384-sun60i-ce", 4, SHA384_BLOCK_SIZE, 64, SHA384_DIGEST_SIZE),
-+	SUN60I_CE_HASH("sha512", "sha512-sun60i-ce", 5, SHA512_BLOCK_SIZE, 64, SHA512_DIGEST_SIZE),
++	SUN60I_CE_HASH("md5", "md5-sun60i-ce", 0, MD5_HMAC_BLOCK_SIZE, 16, MD5_DIGEST_SIZE,
++		       md5_ctx, sun60i_ce_md5_layout, sun60i_ce_md5_iv),
++	SUN60I_CE_HASH("sha1", "sha1-sun60i-ce", 1, SHA1_BLOCK_SIZE, 20, SHA1_DIGEST_SIZE,
++		       sha1_ctx, sun60i_ce_sha1_layout, sun60i_ce_sha1_iv),
++	SUN60I_CE_HASH("sha224", "sha224-sun60i-ce", 2, SHA224_BLOCK_SIZE, 32, SHA224_DIGEST_SIZE,
++		       __sha256_ctx, sun60i_ce_sha256_layout, sun60i_ce_sha224_iv),
++	SUN60I_CE_HASH("sha256", "sha256-sun60i-ce", 3, SHA256_BLOCK_SIZE, 32, SHA256_DIGEST_SIZE,
++		       __sha256_ctx, sun60i_ce_sha256_layout, sun60i_ce_sha256_iv),
++	SUN60I_CE_HASH("sha384", "sha384-sun60i-ce", 4, SHA384_BLOCK_SIZE, 64, SHA384_DIGEST_SIZE,
++		       __sha512_ctx, sun60i_ce_sha512_layout, sun60i_ce_sha384_iv),
++	SUN60I_CE_HASH("sha512", "sha512-sun60i-ce", 5, SHA512_BLOCK_SIZE, 64, SHA512_DIGEST_SIZE,
++		       __sha512_ctx, sun60i_ce_sha512_layout, sun60i_ce_sha512_iv),
 +};
 +
 +

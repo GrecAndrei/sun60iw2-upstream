@@ -1,9 +1,9 @@
-From c05e2af88be5102939b169298588e41ecea8789a Mon Sep 17 00:00:00 2001
+From 7cc454e7fe01d2eb2a5ed91ae25d1c7ef1c90d29 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 18:32:00 +0200
+Date: Sun, 13 Dec 2026 19:00:18 +0200
 Subject: [PATCH 25/33] pwm: add Allwinner D1-style PWM driver for A733
 
-Reconstructed boot split of integration 9d7ed352e8c79264301a072effb20e3e3d1f712f.
+Reconstructed boot split of integration d66af9dfeb1ee0ca5f3dd7ceb625b9af16446405.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

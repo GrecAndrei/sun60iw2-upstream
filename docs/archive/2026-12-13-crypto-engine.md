@@ -7,7 +7,7 @@
   compatible with mainline `sun8i-ce`: register map, task descriptor and
   windows differ. It registers `ecb(aes)` and `cbc(aes)` (128/192/256-bit
   keys) as asynchronous skciphers through a crypto engine.
-- Status: AES-ECB and AES-CBC **hardware-tested** (kernel self-tests and an
+- Status: AES-ECB and AES-CBC **hardware-tested** (an
   in-kernel hardware-versus-software cross-check). Hashes were added later
   (see [the hash record](2026-12-13-crypto-hash.md)). **Not implemented here:**
   HMAC, other AES modes (CTR is in [its own record](2026-12-13-crypto-ctr.md); XTS, GCM), DES/3DES/SM4, RSA/ECC, TRNG/DRBG, the
@@ -45,8 +45,8 @@ Rollback was the previously promoted `…00050-g016af3e1c676` pair; root UUID
 Results:
 
 - `/proc/crypto`: `cbc-aes-sun60i-ce` and `ecb-aes-sun60i-ce`, priority 300,
-  `selftest : passed` (the kernel's own known-answer vectors run at
-  registration).
+  `selftest : passed` (**not evidence**: the self-tests were not compiled in;
+  see the correction below).
 - In-kernel cross-check against software `aes-lib`: 1,250 cases per run, two
   runs (aligned and unaligned scatterlist chunking), **0 failures**. Cases:
   key sizes 128/192/256, sizes 16 B to 1 MiB, multi-segment source and
@@ -73,3 +73,5 @@ Results:
   multi-segment requests.
 - No UART adapter was present on the host; evidence is SSH-only.
 - These results apply only to the exact artifacts above.
+
+**Correction (2026-12-13, [XTS record](2026-12-13-crypto-xts.md)):** `CONFIG_CRYPTO_SELFTESTS` was not enabled on this trial, so `selftest : passed` here means no self-test ran; it is not evidence. Only the cross-check below is. The real self-tests for these algorithms first ran and passed on `7.2.9-a733-trial-20261213T164548-00057-g6d9afe507501`.

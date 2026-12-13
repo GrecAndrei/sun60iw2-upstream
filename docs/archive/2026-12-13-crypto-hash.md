@@ -4,8 +4,7 @@
 
 - `sun60i-ce` now also registers asynchronous `ahash` implementations of
   `md5`, `sha1`, `sha224`, `sha256`, `sha384` and `sha512` (priority 300,
-  driver names `<alg>-sun60i-ce`). Status: **hardware-tested** with the kernel
-  self-tests and an in-kernel hardware-versus-software cross-check.
+  driver names `<alg>-sun60i-ce`). Status: **hardware-tested** with an in-kernel hardware-versus-software cross-check.
 - **Not implemented:** HMAC, SM3, SHA-3, other AES modes, DRBG, RSA/ECC (the
   TRNG came later; see [its record](2026-12-13-crypto-trng.md)).
   See [the AES record](2026-12-13-crypto-engine.md) for the engine background.
@@ -63,7 +62,8 @@ trial was promoted.
 Results:
 
 - `/proc/crypto`: all six `*-sun60i-ce` entries, `async : yes`,
-  `selftest : passed`.
+  `selftest : passed` (**not evidence**: the self-tests were not compiled in;
+  see the correction below).
 - `tools/a733-ce-test/cetest.c`, hash section, compared with the software
   shash of the same name: one run of 2,064 cases and a combined AES+hash run
   of 3,314 cases, **0 failures**. Hash cases cover boundary lengths
@@ -78,3 +78,5 @@ Results:
   throughput.
 - Only the exact artifacts above were tested. No UART adapter was present on
   the host; evidence is SSH-only.
+
+**Correction (2026-12-13, [XTS record](2026-12-13-crypto-xts.md)):** `CONFIG_CRYPTO_SELFTESTS` was not enabled on this trial, so `selftest : passed` here means no self-test ran; it is not evidence. Only the cross-check below is. The real self-tests for these algorithms first ran and passed on `7.2.9-a733-trial-20261213T164548-00057-g6d9afe507501`.

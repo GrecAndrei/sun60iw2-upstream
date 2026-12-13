@@ -10,8 +10,8 @@
 ## Finding: the counter comes from the IV address
 
 The vendor source puts the counter at the task's separate counter address.
-The first build did that and the kernel's built-in self-test reported
-`selftest : passed`, but the cross-check against software failed for **all 840
+The first build did that. `/proc/crypto` reported `selftest : passed`, but
+the self-tests were not compiled in (see the correction below), and the cross-check against software failed for **all 840
 CTR cases** (the log is kept as evidence:
 `artifacts/logs/uart/ctr-trial-20261213T162258.log`, release
 `…00056-gf612f6693d23`). Decrypting the hardware keystream with the key showed
@@ -21,9 +21,8 @@ counter fixed every case, with or without also filling the counter address, so
 the driver uses only the IV address. This follows the observed behaviour of
 this board, not the vendor source.
 
-The self-test therefore cannot be relied on for CTR here (it passed with the
-wrong counter); the random-IV cross-check is what caught it. Why the vectors
-passed was not investigated.
+The random-IV cross-check is what caught it. An earlier version of this record
+said the self-test had passed with the wrong counter; it had not run at all.
 
 ## Driver behaviour
 
@@ -50,7 +49,8 @@ Rollback was the promoted `…00056-gf612f6693d23` pair (which contains the
 broken counter handling, but boots); root UUID `6d825ed9…` verified; `/boot`
 Image and DTB equal the table (promoted).
 
-Results: `ecb`, `cbc` and `ctr` self-tests pass; two runs of 2,954 cases
+Results: `selftest : passed` is printed but is not evidence (not compiled
+in); two runs of 2,954 cases
 (AES-ECB/CBC, 840 CTR cases and the hashes), **0 failures**, the second with
 the TRNG test running concurrently. CTR cases cover lengths 1…65,537 bytes and
 random lengths to 20,000, split and in-place scatterlists, 128/192/256-bit
@@ -61,3 +61,5 @@ after the request is compared too). No failed systemd units.
 
 Only the exact artifacts above were tested; evidence is SSH-only (no UART
 adapter on the host).
+
+**Correction (2026-12-13, [XTS record](2026-12-13-crypto-xts.md)):** `CONFIG_CRYPTO_SELFTESTS` was not enabled on this trial, so `selftest : passed` here means no self-test ran; it is not evidence. Only the cross-check below is. The real self-tests for these algorithms first ran and passed on `7.2.9-a733-trial-20261213T164548-00057-g6d9afe507501`.

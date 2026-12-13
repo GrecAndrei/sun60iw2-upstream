@@ -1,7 +1,7 @@
 # A733 crypto engine in-kernel test
 
-`cetest.c` is an out-of-tree module that cross-checks the `sun60i-ce` AES-ECB
-and AES-CBC algorithms, and the MD5/SHA-1/SHA-2 hashes, against the software
+`cetest.c` is an out-of-tree module that cross-checks the `sun60i-ce` AES-ECB,
+AES-CBC, AES-CTR and AES-XTS algorithms, and the MD5/SHA-1/SHA-2 hashes, against the software
 implementations inside the kernel. It is needed because AF_ALG only exposes algorithms that are
 synchronous and do not allocate memory, so the asynchronous engine is not
 reachable from userspace.
@@ -13,8 +13,14 @@ running kernel, then load on the board:
         LOCALVERSION="$LOCALVERSION" M=$PWD/tools/a733-ce-test modules
     insmod cetest.ko [threads=4 iters=150 align=0|1]
     insmod cetest.ko hash=0|1|2  # 1 = AES then hashes (default), 2 = hashes only; hiters=N
+    insmod cetest.ko ctr=0 xts=0  # skip the CTR / XTS sections
     insmod cetest.ko probe=1     # two-entry split sweep (hardware quirk map)
 
 Results are printed to the kernel log as `cetest: RESULT cases=N fails=M`.
 `align=1` chunks scatterlists on 16-byte boundaries. Run only on the
 designated development board.
+
+The kernel's own `selftest : passed` in `/proc/crypto` is only meaningful when
+`CONFIG_CRYPTO_SELFTESTS` is enabled (look for `alg: full crypto tests enabled`
+in the boot log); without it no vectors run. `trngtest.py` checks `/dev/hwrng`
+statistics and can run alongside `cetest` as a concurrency load.

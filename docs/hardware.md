@@ -170,18 +170,22 @@ The [2026-12-13 UART6 record](archive/2026-12-13-uart6.md) enables
 ownership on `7.2.9-a733-trial-20261213T153409-00044-g7a8e5065d2fa`; pads
 and external devices not tested).
 The [2026-12-13 crypto engine record](archive/2026-12-13-crypto-engine.md)
-adds the `sun60i-ce` driver for `crypto@4603000` (AES-ECB/CBC; kernel
-self-tests and a 2,500-case hardware-vs-software cross-check on
+adds the `sun60i-ce` driver for `crypto@4603000` (AES-ECB/CBC; a 2,500-case hardware-vs-software cross-check on
 `7.2.9-a733-trial-20261213T155422-00051-gb694752efe65`; other modes and the
 TRNG are not implemented). The [2026-12-13 crypto hash record](archive/2026-12-13-crypto-hash.md)
-adds MD5, SHA-1 and SHA-2 hashes (self-tests and a 3,314-case cross-check on
+adds MD5, SHA-1 and SHA-2 hashes (a 3,314-case cross-check on
 `7.2.9-a733-trial-20261213T160651-00053-g6782911ee0ca`; HMAC is not implemented).
 The [2026-12-13 crypto TRNG record](archive/2026-12-13-crypto-trng.md) adds the engine's
 TRNG as a `hwrng` (function and basic statistics only; entropy quality is not
 characterised and no entropy is credited).
 The [2026-12-13 crypto CTR record](archive/2026-12-13-crypto-ctr.md) adds `ctr(aes)`; the
-engine takes the counter from the IV address and the built-in self-test did
-not catch a wrong counter, the cross-check did.
+engine takes the counter from the IV address; the cross-check caught a wrong
+counter. The self-tests were not compiled into these three trials.
+The [2026-12-13 crypto XTS record](archive/2026-12-13-crypto-xts.md) adds `xts(aes)`
+on the engine's separate AES unit and enables the full kernel crypto
+self-tests: all eleven engine algorithms pass them on
+`7.2.9-a733-trial-20261213T164548-00057-g6d9afe507501`, plus a 3,614-case
+cross-check.
 
 ## Trees
 

@@ -20,6 +20,7 @@ static int same = 0;
 static int probe = 0;
 static int ctr = 1;
 static bool ctrmode;
+static bool xtsmode;
 static int hash = 1;
 static int hiters = 200;
 module_param(threads, int, 0);
@@ -29,6 +30,8 @@ module_param(same, int, 0);
 module_param(probe, int, 0);
 module_param(hash, int, 0);
 module_param(ctr, int, 0);
+static int xts = 1;
+module_param(xts, int, 0);
 module_param(hiters, int, 0);
 
 #define FAIL(fmt, ...) do { pr_err("cetest: FAIL " fmt "\n", ##__VA_ARGS__); fails++; } while (0)
@@ -137,7 +140,7 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 		if (!inplace)
 			for (i2 = 0; i2 < ndst && p < 150; i2++)
 				p += scnprintf(lb + p, sizeof(lb) - p, "%u,", d1[i2].length);
-		if (ctrmode)
+		if (ctrmode || xtsmode)
 			pr_err("cetest: ctr dbg key=%*phN iv=%*phN in=%*phN hw=%*phN sw=%*phN\n", keylen, key, 16, iv, min(len, 16U), in, min(len, 16U), hw, min(len, 16U), sw);
 		FAIL("%s enc len=%u nsrc=%u ndst=%u inplace=%d r=%d/%d first_diff=%u sg=%s", tag, len, nsrc, ndst, inplace, r1, r2, k, lb);
 		goto out;
@@ -158,7 +161,7 @@ static void one(struct ctx *c, const char *tag, unsigned int keylen, unsigned in
 		r1 = run(c->hw, s3, d3, len, cbc ? ivd : NULL, false);
 		if (r1 || memcmp(rt, in, len))
 			FAIL("%s dec round trip len=%u r=%d", tag, len, r1);
-		else if (cbc && !ctrmode && memcmp(ivd, hw + len - 16, 16))
+		else if (cbc && !ctrmode && !xtsmode && memcmp(ivd, hw + len - 16, 16))
 			FAIL("%s dec output IV wrong", tag);
 		kfree(s3);
 	}
@@ -449,6 +452,33 @@ static int __init cetest_init(void)
 				one(&c, "ctr", 16 + 8 * (i % 3), 1 + get_random_u32_below(20000), 1 + get_random_u32_below(8),
 				    1 + get_random_u32_below(8), true, i & 1);
 			ctrmode = false;
+		}
+		if (!IS_ERR(c.hw))
+			crypto_free_skcipher(c.hw);
+		if (!IS_ERR(c.sw))
+			crypto_free_skcipher(c.sw);
+	}
+
+	if (xts) {
+		static const unsigned int xl[] = { 16, 32, 48, 512, 4096, 4112, 65536, 17, 31, 33, 100, 4097 };
+
+		c.hw = crypto_alloc_skcipher("xts-aes-sun60i-ce", 0, 0);
+		c.sw = crypto_alloc_skcipher("xts(aes)", 0, CRYPTO_ALG_ASYNC);
+		if (IS_ERR(c.hw) || IS_ERR(c.sw)) {
+			FAIL("alloc xts hw=%d sw=%d", PTR_ERR_OR_ZERO(c.hw), PTR_ERR_OR_ZERO(c.sw));
+		} else {
+			int k;
+
+			xtsmode = true;
+			pr_info("cetest: xts-aes-sun60i-ce -> %s, sw -> %s\n", crypto_skcipher_driver_name(c.hw),
+				crypto_skcipher_driver_name(c.sw));
+			for (k = 0; k < 30; k++)
+				for (i = 0; i < ARRAY_SIZE(xl); i++)
+					one(&c, "xts", 32 + 16 * (k % 3), xl[i], 1 + k % 3, 1 + k % 4, true, !(k % 3));
+			for (i = 0; i < 300; i++)
+				one(&c, "xts", 32 + 16 * (i % 3), 16 + get_random_u32_below(20000), 1 + get_random_u32_below(6),
+				    1 + get_random_u32_below(6), true, i & 2);
+			xtsmode = false;
 		}
 		if (!IS_ERR(c.hw))
 			crypto_free_skcipher(c.hw);

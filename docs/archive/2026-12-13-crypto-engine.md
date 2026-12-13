@@ -8,7 +8,8 @@
   windows differ. It registers `ecb(aes)` and `cbc(aes)` (128/192/256-bit
   keys) as asynchronous skciphers through a crypto engine.
 - Status: AES-ECB and AES-CBC **hardware-tested** (kernel self-tests and an
-  in-kernel hardware-versus-software cross-check). **Not implemented:** hash,
+  in-kernel hardware-versus-software cross-check). Hashes were added later
+  (see [the hash record](2026-12-13-crypto-hash.md)). **Not implemented here:**
   HMAC, other AES modes (CTR, XTS, GCM), DES/3DES/SM4, RSA/ECC, TRNG/DRBG, the
   secure window, and the low-power and key-ladder features.
 

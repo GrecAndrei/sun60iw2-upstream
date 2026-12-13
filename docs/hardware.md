@@ -172,8 +172,10 @@ and external devices not tested).
 The [2026-12-13 crypto engine record](archive/2026-12-13-crypto-engine.md)
 adds the `sun60i-ce` driver for `crypto@4603000` (AES-ECB/CBC; kernel
 self-tests and a 2,500-case hardware-vs-software cross-check on
-`7.2.9-a733-trial-20261213T155422-00051-gb694752efe65`; hashes, other modes
-and the TRNG are not implemented).
+`7.2.9-a733-trial-20261213T155422-00051-gb694752efe65`; other modes and the
+TRNG are not implemented). The [2026-12-13 crypto hash record](archive/2026-12-13-crypto-hash.md)
+adds MD5, SHA-1 and SHA-2 hashes (self-tests and a 3,314-case cross-check on
+`7.2.9-a733-trial-20261213T160651-00053-g6782911ee0ca`; HMAC is not implemented).
 
 ## Trees
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /* Lab test for the A733 sun60i-ce engine: hw vs software AES in-kernel. */
+#include <crypto/hash.h>
 #include <crypto/skcipher.h>
 #include <linux/crypto.h>
 #include <linux/err.h>
@@ -17,11 +18,15 @@ static int iters = 150;
 static int align = 0;
 static int same = 0;
 static int probe = 0;
+static int hash = 1;
+static int hiters = 200;
 module_param(threads, int, 0);
 module_param(iters, int, 0);
 module_param(align, int, 0);
 module_param(same, int, 0);
 module_param(probe, int, 0);
+module_param(hash, int, 0);
+module_param(hiters, int, 0);
 
 #define FAIL(fmt, ...) do { pr_err("cetest: FAIL " fmt "\n", ##__VA_ARGS__); fails++; } while (0)
 
@@ -230,8 +235,134 @@ static void do_probe(void)
 	crypto_free_skcipher(sw);
 }
 
+/* ---- hashes: hw ahash vs the software shash of the same algorithm ---- */
+
+static const struct { const char *alg, *drv; } halgs[] = {
+	{ "md5", "md5-sun60i-ce" }, { "sha1", "sha1-sun60i-ce" }, { "sha224", "sha224-sun60i-ce" },
+	{ "sha256", "sha256-sun60i-ce" }, { "sha384", "sha384-sun60i-ce" }, { "sha512", "sha512-sun60i-ce" },
+};
+
+static int hwait(struct ahash_request *req, int ret, struct crypto_wait *w)
+{
+	return crypto_wait_req(ret, w);
+}
+
+/*
+ * Hash @buf[0..len) on the engine in 1..4 chunks using a random mix of
+ * update/finup/final, with an export/import round trip in the middle, and
+ * compare to the software digest.
+ */
+static void hone(struct crypto_ahash *hw, struct crypto_shash *sw, const char *tag, u8 *buf, unsigned int len,
+		 bool pieces)
+{
+	unsigned int ds = crypto_ahash_digestsize(hw), off = 0, nchunks = pieces ? 1 + get_random_u32_below(4) : 0;
+	u8 d1[64], d2[64];
+	struct ahash_request *req = ahash_request_alloc(hw, GFP_KERNEL);
+	void *state = kmalloc(crypto_ahash_statesize(hw), GFP_KERNEL);
+	DECLARE_CRYPTO_WAIT(wait);
+	struct scatterlist sg;
+	int ret;
+
+	atomic_inc(&total);
+	if (!req || !state) {
+		FAIL("%s alloc", tag);
+		goto out;
+	}
+	ahash_request_set_callback(req, CRYPTO_TFM_REQ_MAY_BACKLOG | CRYPTO_TFM_REQ_MAY_SLEEP, crypto_req_done,
+				   &wait);
+	memset(d1, 0xcc, sizeof(d1));
+	if (!pieces) {
+		sg_init_one(&sg, buf, len ? len : 1);
+		ahash_request_set_crypt(req, &sg, d1, len);
+		ret = hwait(req, crypto_ahash_digest(req), &wait);
+	} else {
+		ret = hwait(req, crypto_ahash_init(req), &wait);
+		while (!ret && nchunks) {
+			bool lastchunk = nchunks == 1;
+			unsigned int l = lastchunk ? len - off : get_random_u32_below(len - off + 1);
+			bool use_finup = lastchunk && (get_random_u32() & 1);
+
+			nchunks--;
+			sg_init_one(&sg, buf + off, l ? l : 1);
+			ahash_request_set_crypt(req, &sg, d1, l);
+			if (use_finup)
+				ret = hwait(req, crypto_ahash_finup(req), &wait);
+			else
+				ret = hwait(req, crypto_ahash_update(req), &wait);
+			off += l;
+			if (ret)
+				break;
+			if (lastchunk && !use_finup) {
+				ahash_request_set_crypt(req, NULL, d1, 0);
+				ret = hwait(req, crypto_ahash_final(req), &wait);
+			} else if (!lastchunk && (get_random_u32() & 1)) {
+				ret = crypto_ahash_export(req, state);
+				if (!ret)
+					ret = crypto_ahash_import(req, state);
+			}
+		}
+	}
+	if (ret) {
+		FAIL("%s len=%u pieces=%d ret=%d", tag, len, pieces, ret);
+		goto out;
+	}
+	{
+		SHASH_DESC_ON_STACK(desc, sw);
+
+		desc->tfm = sw;
+		crypto_shash_digest(desc, buf, len, d2);
+	}
+	if (memcmp(d1, d2, ds))
+		FAIL("%s len=%u pieces=%d digest differs", tag, len, pieces);
+out:
+	ahash_request_free(req);
+	kfree(state);
+}
+
+static void hash_run(void)
+{
+	static const unsigned int edge[] = { 0, 1, 55, 56, 63, 64, 65, 111, 112, 127, 128, 129, 191, 192, 4095, 4096,
+					     32704, 32767, 32768, 32769, 65536, 70000 };
+	u8 *buf = kmalloc(1 << 17, GFP_KERNEL);
+	int a, i;
+
+	if (!buf)
+		return;
+	for (a = 0; a < ARRAY_SIZE(halgs); a++) {
+		struct crypto_ahash *hw = crypto_alloc_ahash(halgs[a].drv, 0, 0);
+		struct crypto_shash *sw = crypto_alloc_shash(halgs[a].alg, 0, 0);
+		int before = fails;
+
+		if (IS_ERR(hw) || IS_ERR(sw)) {
+			FAIL("alloc %s hw=%d sw=%d", halgs[a].alg, PTR_ERR_OR_ZERO(hw), PTR_ERR_OR_ZERO(sw));
+			continue;
+		}
+		pr_info("cetest: %s -> %s, sw -> %s\n", halgs[a].drv, crypto_ahash_driver_name(hw),
+			crypto_shash_driver_name(sw));
+		get_random_bytes(buf, 1 << 17);
+		for (i = 0; i < ARRAY_SIZE(edge); i++) {
+			hone(hw, sw, halgs[a].alg, buf, edge[i], false);
+			hone(hw, sw, halgs[a].alg, buf, edge[i], true);
+		}
+		for (i = 0; i < hiters; i++) {
+			unsigned int len = get_random_u32_below(1 << 16);
+
+			hone(hw, sw, halgs[a].alg, buf + get_random_u32_below(1 << 10), len, i & 1);
+		}
+		pr_info("cetest: %s done, fails=%d\n", halgs[a].alg, fails - before);
+		crypto_free_ahash(hw);
+		crypto_free_shash(sw);
+	}
+	kfree(buf);
+}
+
 static int __init cetest_init(void)
 {
+	if (hash == 2) {
+		hash_run();
+		pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);
+		return 0;
+	}
 	if (probe) {
 		do_probe();
 		return 0;
@@ -248,7 +379,7 @@ static int __init cetest_init(void)
 		c.hw = crypto_alloc_skcipher(hwn, 0, 0);
 		c.sw = crypto_alloc_skcipher(swn, 0, 0);
 		if (IS_ERR(c.hw) || IS_ERR(c.sw)) {
-			pr_err("cetest: FAIL alloc %s=%ld %s=%ld\n", hwn, PTR_ERR_OR_ZERO(c.hw), swn, PTR_ERR_OR_ZERO(c.sw));
+			pr_err("cetest: FAIL alloc %s=%d %s=%d\n", hwn, PTR_ERR_OR_ZERO(c.hw), swn, PTR_ERR_OR_ZERO(c.sw));
 			return -ENODEV;
 		}
 		pr_info("cetest: %s -> %s, sw %s -> %s\n", hwn, crypto_skcipher_driver_name(c.hw), swn,
@@ -284,6 +415,8 @@ static int __init cetest_init(void)
 		crypto_free_skcipher(w[i].c.sw);
 	}
 	kfree(w);
+	if (hash)
+		hash_run();
 	pr_info("cetest: RESULT cases=%d fails=%d\n", atomic_read(&total), fails);
 	return 0;
 }

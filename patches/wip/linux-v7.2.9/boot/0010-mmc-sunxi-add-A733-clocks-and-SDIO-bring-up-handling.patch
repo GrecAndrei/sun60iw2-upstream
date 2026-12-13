@@ -1,9 +1,9 @@
-From 423f972546948e649cda666ebaee9103a3c9c671 Mon Sep 17 00:00:00 2001
+From 51bbd6f10fc01a38285f8ff2af2c518523962a7d Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:36:27 +0200
+Date: Sun, 13 Dec 2026 17:27:02 +0200
 Subject: [PATCH 10/32] mmc: sunxi: add A733 clocks and SDIO bring-up handling
 
-Reconstructed boot split of integration f9b2a3ed06581fb095249707254b30ea35c0dea9.
+Reconstructed boot split of integration 50aad248dae01ef9718f689cd749440986482d2f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

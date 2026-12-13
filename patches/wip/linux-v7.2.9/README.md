@@ -1,7 +1,7 @@
 # Linux 7.2.9 maintained WIP integration series
 
 Exported by `scripts/export-a733-patch-series.py`; do not hand-edit patches.
-Base: `5fce161649b4d779d1b76d9fcd52dc77779774b8` (`v7.2.9`). Integration tip: `f9b2a3ed06581fb095249707254b30ea35c0dea9`.
+Base: `5fce161649b4d779d1b76d9fcd52dc77779774b8` (`v7.2.9`). Integration tip: `50aad248dae01ef9718f689cd749440986482d2f`.
 
 Apply paths in `series` order with `git am` to that exact clean base.
 `boot/` is the platform draft; `aic8800/` remains a separate driver draft.

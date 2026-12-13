@@ -1,9 +1,9 @@
-From 75dd8ccef99f4b2af2f6cd3f031a0142ac7a8d49 Mon Sep 17 00:00:00 2001
+From 215a34e3a1306f2a9003cba103afe29527681c80 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 00:36:27 +0200
+Date: Sun, 13 Dec 2026 17:27:02 +0200
 Subject: [PATCH 14/32] nvmem: sunxi: add A733 SID support
 
-Reconstructed boot split of integration f9b2a3ed06581fb095249707254b30ea35c0dea9.
+Reconstructed boot split of integration 50aad248dae01ef9718f689cd749440986482d2f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

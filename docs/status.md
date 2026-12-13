@@ -12,10 +12,10 @@ Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](ar
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `wip/a733-powervr-offline`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `5530a41f3`; 0 working-tree change(s) |
-| `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `wip/a733-mainline-aic8800-checkpoint-20261212` at `d831dffac`; 0 working-tree change(s) |
-| `kernels/a733-debug/` | experimental worktree only | `wip/a733-debug-checkpoint-20261212` at `9e1325a71`; 1 working-tree change(s) |
-| `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `8a9be72c9`; 0 working-tree change(s) |
+| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `f9b2a3ed0`; 0 working-tree change(s) |
+| `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96`; 0 working-tree change(s) |
+| `kernels/a733-debug/` | experimental worktree only | missing or not a Git checkout |
+| `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`; 0 working-tree change(s) |
 | `projects/sun60iw2-upstream.wiki/` | canonical local wiki checkout | `master` at `9e67a04`; 0 working-tree change(s) |
 
 The source checkout's revision and Git-change list are intentionally omitted: committing this generated file must not make it stale by changing the state it reports.
@@ -36,7 +36,7 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 57
+- Exact file matches: 59
 - Integrated fragment checks: 2
 - Different files: 0
 - Missing integration files: 0
@@ -54,28 +54,28 @@ The active `.config` is local build state. Reproducible integration depends on t
 
 ## Integration build artifacts (`a733-v7.2.9`)
 
-- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: 14,055,936 bytes; modified 2026-12-06T21:09+02:00
-- `kernels/a733-v7.2.9/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 31,238 bytes; modified 2026-12-06T21:09+02:00
+- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: 14,121,472 bytes; modified 2026-12-13T00:36+02:00
+- `kernels/a733-v7.2.9/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 31,922 bytes; modified 2026-12-13T00:36+02:00
 
 ## Debug build artifacts (experimental)
 
-- `kernels/a733-debug/arch/arm64/boot/Image`: 10,353,152 bytes; modified 2026-07-15T22:14+03:00
-- `kernels/a733-debug/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 17,721 bytes; modified 2026-06-16T21:08+03:00
+- `kernels/a733-debug/arch/arm64/boot/Image`: missing
+- `kernels/a733-debug/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: missing
 - Artifact presence and timestamps only prove a local build output exists; they do not prove the image was booted successfully.
 
 ## Current Device Tree declarations
 
 | Declaration | Source repository | Integration tree | Debug tree |
 |---|---:|---:|---:|
-| `mmc1 enabled` | yes | yes | yes |
-| `AXP8191 node (`x-powers,axp8191`)` | yes | yes | yes |
+| `mmc1 enabled` | yes | yes | no |
+| `AXP8191 node (`x-powers,axp8191`)` | yes | yes | no |
 | `AXP DCDC3 (big CPU supply)` | yes | yes | no |
 | `AXP DCDC5 (little CPU supply)` | yes | yes | no |
 | `CPU OPP tables (`sun60i-a733-cpu-opp.dtsi`)` | yes | yes | no |
 | `THS nvmem calibration reference` | yes | yes | no |
 | `CPU thermal policy (70/90 passive)` | yes | yes | no |
-| `R-TWI0 enabled` | yes | yes | yes |
-| `R-PIO PL supply declared` | no | no | yes |
+| `R-TWI0 enabled` | yes | yes | no |
+| `R-PIO PL supply declared` | no | no | no |
 
 These rows describe DTS text only. They do not establish driver availability, electrical behavior, or hardware success. Subsystem guides record validated runtime steps.
 
@@ -88,7 +88,7 @@ These rows describe DTS text only. They do not establish driver availability, el
 - No source or integration changes outside documentation/generated artifacts.
 
 ### Debug worktree
-- `?? Image`
+- No source or integration changes outside documentation/generated artifacts.
 
 ## Documentation contract
 

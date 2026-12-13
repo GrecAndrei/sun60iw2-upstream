@@ -1,23 +1,23 @@
-From 096fa5fa036cc21bc86a8d15c527126478c38ace Mon Sep 17 00:00:00 2001
+From dcc31424b0c0a9227fa2a3ef589e4008d4df273b Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 17:27:02 +0200
+Date: Sun, 13 Dec 2026 17:33:59 +0200
 Subject: [PATCH 28/32] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 50aad248dae01ef9718f689cd749440986482d2f.
+Reconstructed boot split of integration 7a8e5065d2fabff64177cd34a629a42b9a4beff7.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |    3 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 +++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    |  636 +++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  656 ++++++++++
  .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   13 +
  .../sun60i-a733-orangepi-4-pro-usb.dtsi       |   69 +
  .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |    6 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
  .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1152 +++++++++++++++++
- 8 files changed, 2235 insertions(+)
+ 8 files changed, 2255 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -360,10 +360,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..e5d0a7bb587626b2c89ffab3aceef18b389483f7
+index 0000000000000000000000000000000000000000..69d1ec52baf6d06525a7183fe3270b9f2efd71ac
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,636 @@
+@@ -0,0 +1,656 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -508,6 +508,14 @@ index 0000000000000000000000000000000000000000..e5d0a7bb587626b2c89ffab3aceef18b
 +		pins = "PG6", "PG7", "PG8", "PG9";
 +		allwinner,pinmux = <2>;
 +		function = "uart1";
++		drive-strength = <10>;
++		bias-pull-up;
++	};
++
++	uart6_pins: uart6-pins {
++		pins = "PI6", "PI7";
++		allwinner,pinmux = <2>;
++		function = "uart6";
 +		drive-strength = <10>;
 +		bias-pull-up;
 +	};
@@ -907,6 +915,18 @@ index 0000000000000000000000000000000000000000..e5d0a7bb587626b2c89ffab3aceef18b
 +
 +&r_pwm {
 +	status = "okay";
++};
++
++/*
++ * Vendor 1.0.6 DTB (d49dfb0b...) enables uart@2506000 on PI6/PI7 with fake
++ * (PIO-only) DMA channels, so drop DMA as for the other 8250 ports.
++ */
++&uart6 {
++	status = "okay";
++	pinctrl-0 = <&uart6_pins>;
++	pinctrl-names = "default";
++	/delete-property/ dmas;
++	/delete-property/ dma-names;
 +};
 +
 +&uart1 {

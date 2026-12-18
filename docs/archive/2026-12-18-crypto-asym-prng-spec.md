@@ -3,7 +3,7 @@
 Follow-up to the [crypto engine records](2026-12-13-crypto-engine.md). The
 `sun60i-ce` driver covers the symmetric ciphers, hashes and TRNG. This record
 characterises the rest of the engine from hardware measurements, so that a
-decision about drivers rests on evidence. Status: **lab-measured** (SSH-only
+decision about drivers rests on evidence. Status: **lab-measured, all units mapped except SM2 op 2 and the DRBG** (SSH-only
 evidence, no UART adapter on the host). **No driver changes.**
 
 ## Sources and method
@@ -20,6 +20,9 @@ evidence, no UART adapter on the host). **No driver changes.**
   Every hint was treated as unverified until measured. Some turned out to be
   wrong or incomplete (operand order, and op 6 below). No vendor code or APIs
   were copied.
+- The vendor U-Boot source (`drivers/sunxi_crypto/sunxi_crypto_3.0.c`,
+  `sunxi_ecc_format`) gave the ECDSA verify operand list. It was used the same
+  way: as a hypothesis, tested on hardware (op 7 below).
 - Probing used a lab-only debugfs node,
   [`tools/a733-ce-test/lab/`](../../tools/a733-ce-test/lab/README.md). It runs
   one caller-built task descriptor with every DMA address confined to
@@ -91,22 +94,96 @@ Common rules:
   base points.
 - Scalars 1, 2 and n−1 are correct.
 - k = n (the point at infinity) returns (0, 0) with no flag.
-- Invalid or random inputs can hang the unit until the driver's timeout path
-  resets it.
+- **The destination length must equal the op's output size exactly.** A
+  destination one slot longer stalls even a valid task until the driver's
+  timeout resets the engine. A shorter one ends with an error. Some earlier
+  "invalid inputs hang" results were this harness effect. Genuinely invalid
+  inputs can still hang the unit.
 - Timing, including about 1.7 ms of userspace raw-path overhead:
   - P-256 multiply: low-weight scalar 4.87 ms, high-weight 5.94 ms. **Not
     constant time.**
   - Medians: P-192 about 4.2 ms, P-256 about 6.5 ms, P-384 about 14.7 ms.
 - The kernel's software ECDH on the same CPU takes 3.2 / 7.6 / 17.6 ms for
   P-192 / P-256 / P-384. It uses a regularised scalar.
-- Op 6 (the vendor tree's "sign") writes two field elements. None of the
-  5,040 operand orders tried produced a valid signature:
-  - the orders were `p` followed by every permutation of `a, n, Gx, Gy, d, k,
-    e`;
-  - each output was checked by an ECDSA verifier built from ops 0 and 2;
-  - the verifier accepted a real signature and rejected a forged one.
 
-  Sign and verify (op 7) remain **unmapped**.
+Ops 4 to 7, measured on P-192, P-256 and P-384 (`eccsm2spec.py`):
+
+| op | Inputs (in order) | Output |
+|---|---|---|
+| 4 | `k, p, a, Gx, Gy, Qx, Qy, m` | EC ElGamal (Menezes–Vanstone) encrypt: `C1 = k·G` (x, y), then `c = m · x(k·Q) mod p` |
+| 5 | `d, p, a, C1x, C1y, c` | decrypt: `m = c / x(d·C1) mod p` |
+| 6 | `k, p, a, Gx, Gy, n, d, e` | ECDSA sign: `r = x(k·G) mod n`, `s = k⁻¹(e + r·d) mod n` |
+| 7 | `n, s, e, r, p, a, Gx, Gy, Qx, Qy, n, r` | ECDSA verify: 1 in every 32-bit word if valid, 0 if not |
+
+- Op 4 matched the formula in 24/24 cases. Op 5 recovered `m` from the
+  hardware op 4 output in 24/24 cases, and a wrong key never did.
+- Op 6 matched the formula in 24/24 cases, and an independent ECDSA verifier
+  accepted every signature. The earlier 5,040-order search failed because op 6
+  takes `n` as well as `p`, which the search did not include.
+  - Slot 5 is the reduction modulus for `r`. A base point with x ≥ n gives
+    `r = x mod n`.
+  - **`e` is not reduced.** `e + n` gives a different `s`, so callers must
+    reduce the digest first.
+  - k = 0 returns (0, 0) with no error.
+  - **The run time leaks the nonce weight**: 3.7 ms for a low-weight `k`
+    vs 4.8 ms for a high-weight one (P-256, median of 15). A nonce leak of this
+    kind is enough for lattice key recovery, so op 6 must not sign with a real
+    key.
+- Op 7 accepted 24/24 valid signatures and rejected 96/96 forgeries
+  (s+1, e+1, r+1, wrong key) and 24/24 random `(r, s)`.
+  - It also rejected `r + n`, `s + n`, `e + n`, an off-curve `Q` and a wrong
+    `r` in either `r` slot. It accepts the malleable `n − s`, as ECDSA allows.
+  - The second `n` (slot 10) has no measured effect. Slot 0 is the one used.
+  - **It accepts `(r, s) = (0, 0)` for any message and any key** (24/24 in the
+    evidence run, 30/30 earlier). Zero `r` with random `s`, random `r` with
+    zero `s`, and random `(r, s)` are all rejected. This is the same flaw class
+    as CVE-2022-21449. The vendor U-Boot rejects all-zero `r`/`s` in software
+    before it calls the engine. Any user would have to do the same.
+  - Run time about 11.6 ms, independent of the scalar slots.
+
+### SM2 (method 0x22)
+
+The unit is generic over the curve: the same ops work on SM2, P-256 and
+brainpoolP256r1 when that curve's parameters are passed.
+
+| op | Inputs (in order) | Output |
+|---|---|---|
+| 0 | `k, p, a, Gx, Gy, h, PBx, PBy` | SM2 encrypt core: `C1 = k·G`, `k·PB`, then a flag word: 1 in every 32-bit word if `h·PB` is the point at infinity |
+| 1 | `p, a, Gx, Gy, –, –, k` | `k·G` and a zero word (slots 4 and 5 ignored) |
+| 3 | `p, r, s, a, Gx, Gy, p, Qx, Qy, n, e, r` | SM2 verify: 2 in every 32-bit word if valid, 0 if not |
+| 4 | `n, x1, rA, dA, h, p, a, RBx, RBy, –, PBx, PBy` | SM2 key exchange: `U = [h·tA](PB + [x̄(RB)]RB)` with `tA = dA + x̄(x1)·rA mod n`, then a flag word (2 per word if U is infinity) |
+
+`x̄(x) = 2^w + (x mod 2^w)` with `w = ⌈⌈log2 n⌉/2⌉ − 1` (127 for 256-bit `n`), as
+in GB/T 32918.3.
+
+- Ops 0, 1 and 4 matched their oracles in 8/8 cases on each of the three
+  curves. For op 4, the initiator's `U` equals the responder's `V`, so it
+  produces a working shared point. The KDF and hash steps stay in software.
+- Op 0 needs exactly 8 inputs and 5 outputs. Op 4 needs 12 inputs and 3
+  outputs. Other sizes end with engine error 0x31.
+- Op 3 matched in the vendor tree's layout, which also says the success value
+  is 2.
+  - **It rejects every valid signature with `r + s ≥ n`**, about half of all
+    signatures.
+    - SM2, P-256 and P-192: 0 of 64 such signatures accepted, against 74 of 74
+      with `r + s < n`.
+    - brainpoolP256r1: `n ≤ r + s < 2^256` was accepted 0/16, `r + s < n`
+      35/35, `r + s ≥ 2^256` 0/9. ECDSA op 7 on the same curve passed 10/10.
+    - The evidence run repeats this on three curves (0/36 vs 36/36).
+
+    The unit apparently computes `t = r + s` without reducing it mod n. Feeding
+    a pre-reduced or wrapped `t`, or `r − n`, did not work around it. So op 3
+    cannot be used as an SM2 verifier.
+  - It rejects forgeries (s+1, 0/72), `t = 0`, a non-canonical `r + n` and
+    mismatched `r` slots.
+  - `(0, 0)` returns 1 in every word, a third value that is neither accept nor
+    reject.
+  - Its run time depends on the weight of `s`: 8.4 vs 10.0 ms.
+- Op 2 completed in no configuration tried. Up to 20 inputs with 1 to 3
+  outputs end in engine error 0x31, 4 or more outputs time out, and about 5,700
+  orderings of decrypt-like and sign-like operand sets never completed. It
+  stays **unmapped**. Ops 5 to 7 are rejected at once with engine error 0x1,
+  so they do not exist.
 
 ## PRNG (hash/RNG task, method 1)
 
@@ -117,47 +194,45 @@ never writes anything back to the key or IV.
 
 Measured model (`prngspec.py`):
 
-- The engine holds a 20-byte state `S`. An engine reset clears it to zero.
-- Every task starts with `x0 = SHA-1(seed XOR S)`.
-  - After a reset this is `SHA-1(seed)`, as seen earlier.
-  - The earlier "depends on engine history" result is this state.
-- After a task, `S` = the last 20-byte block it produced.
-- Main-command bit 31 ("reload") with offset field bits 30:16 sets the step
-  between blocks inside one task. With offset 0, each further block is
-  `x_j = SHA-1(x_(j-1))`, and the seed is not used again.
-- The default mode (bit 31 clear) gives exactly the same output as reload
-  with offset **169**. It is the only offset in 0 to 32767 that does. Every
-  offset gives a different stream.
-- Requests must be a multiple of 20 bytes. A 10- or 21-byte request times
-  out and writes nothing. (A few 1- and 19-byte requests did return bytes of
-  block 0. That path was not explored further.)
+- The engine holds a 20-byte state `S` and a 15-bit register `R`. An engine
+  reset sets `S = 0` and `R = 169`.
+- `R` is a Fibonacci LFSR with feedback `x^15 + x^14 + 1` (period 32767):
+  `R' = ((R << 1) & 0x7fff) | (((R >> 14) ^ (R >> 13)) & 1)`. It is clocked
+  160 times per 20-byte block. The 160 feedback bits, packed LSB first into 20
+  bytes, form that block's mask `M`.
+- Main-command bit 31 ("reload") loads `R` from bits 30:16 when the task
+  starts. Without it, `R` continues from where the previous task left it.
+- A task producing `N` blocks computes:
+  - `x0 = SHA-1(seed XOR S)`;
+  - `x_j = SHA-1(x_(j-1) XOR M_(j-1))`, where `M_(j-1)` is the mask clocked out
+    during block `j−1`, starting from `R` at task start.
+- After the task, `S` = the last block, and `R` has advanced 160 clocks per
+  block produced.
+- That explains the earlier observations:
+  - the default mode equals reload with offset 169 only right after a reset,
+    because 169 is the reset value of `R`;
+  - offset 0 is the LFSR's fixed point, so its mask is zero and the chain is
+    `x_j = SHA-1(x_(j-1))`;
+  - "depends on engine history" is `S` and `R`.
+- Requests must be a multiple of 20 bytes. A 10-byte request times out and
+  writes nothing.
 
 The model reproduced the hardware byte for byte:
-- 232 of 232 task outputs in 60 random sequences;
-- 2 to 6 tasks per sequence;
-- random seeds;
-- 20-byte normal-mode tasks, plus 20- to 120-byte reload/offset-0 tasks.
+- 246 of 246 task outputs in random sequences, 221 of them multi-block, with
+  random seeds, random reload offsets, default-mode tasks continuing `R`, and
+  AES self-tests interleaved;
+- the first five blocks after a reset for every one of the 32768 reload
+  offsets (`--scan`).
 
-Negative control: the same model without state feedback matched only the 60
-tasks that followed a reset.
+Negative controls, each of which had to fail and did:
+- no mask: 18/246;
+- 159 clocks per block instead of 160: 25/246;
+- no state feedback: 60/246.
 
-**Still open:** the in-task step for non-zero offsets, including the default
-169. With zero seed and zero state it is not `SHA-1(x)`, and it depends on
-the seed. Many hypotheses were rejected:
-- FIPS 186-2 XKEY/XSEED updates, with linear combinations of seed and block
-  in four byte/word orders;
-- counters, and bit/byte/word rotations and shifts by the offset;
-- sliding windows over concatenated registers;
-- writing the block into a 64-byte SHA-1 message buffer at the offset;
-- reuse of the in-place SHA-1 message schedule;
-- iterated and keyed hashes.
-
-Each search was checked with a planted rule that it found.
-
-So the PRNG is fully reproducible in two configurations: 20-byte requests,
-and reload offset 0. Both are only SHA-1 chains of the seed XOR the previous
-output. With a known seed, all output is predictable. It is not a source of
-randomness.
+So the PRNG is fully specified. All of its output follows from the seed and
+two small registers that start from fixed values. With a known seed it is
+completely predictable. The LFSR mask adds no secret: it is a fixed 32767-step
+sequence. It is a deterministic expander, not a source of randomness.
 
 ## DRBG (method 3)
 
@@ -178,12 +253,17 @@ very probably not implemented here.
 - **No RSA `akcipher`.** Public operations are about 70× slower than Python on
   the same CPU. Private operations leak the exponent through timing, and an
   even modulus fails silently.
-- **No ECDH/ECDSA.** Scalar multiplication leaks the scalar through timing.
-  At best it matches the kernel's constant-time software path, and signing is
-  unmapped.
+- **No ECDH/ECDSA/SM2.** The ops are now mapped, but they are not safe:
+  - scalar multiplication and ECDSA signing leak the scalar or nonce through
+    timing;
+  - ECDSA verify accepts `(0, 0)` for any message;
+  - SM2 verify rejects about half of all valid signatures;
+  - at best they match the kernel's constant-time software paths.
+  A verify-only use would need software pre-checks (`0 < r, s < n`) and would
+  gain nothing over software. Ops 4/5 (EC ElGamal) have no kernel consumer.
 - **No PRNG or DRBG `rng`.** The PRNG is a deterministic SHA-1 chain with
   one shared state per engine, so any other engine user changes it. Its
-  default in-task step is still unidentified. The kernel already has better
+  only other input is a 15-bit LFSR. The kernel already has better
   DRBGs in software. The DRBG produced no output. The TRNG `hwrng` stays the
   only random source.
 
@@ -225,15 +305,28 @@ Release `7.2.9-a733-trial-20261213T184238-00062-g0dc6b3e03064`
 | Lab `sun60i-ce.ko` | `715952f46d531c98027506d1be268670c93f872e7abe9ce1b35214a44eb77af4` |
 | `sun60i-ce-lab.c` | `41be81ea80a08c31bc9d629969d35fa3c542364a5dc02e25105ab6258c47ad8a` |
 | `asymspec.py` | `3d0b28510e2946567b294cda427007e9df863ab51b64871ecf55761220344bf7` |
-| `prngspec.py` | `fb88b5d2a6c98e5b265bbabe9e9d1b4e6bee90a8d04cdd37056bf8f3d420f229` |
+| `prngspec.py` | `cf6085588cedabd61aedbbdd83a44e059da3cd85ff89cf4921dda4858a92e94a` |
+| `eccsm2spec.py` | `d4b7d3635d812a3718c9a352397a7b4a3372c1b74cbccae9c1393c1a5a7d9aff` |
+| `ecc.py` | `afd730f88b5c86a4c1fc6e35eba2efc4f8ebf3300c83601bb37d32b58de34d86` |
+| `celab.py` | `43bb447189734bb4394a383b81c16a6259e976ea61262a4206f88696a240b6b2` |
 
 Logs (workspace `artifacts/logs/uart/`; SSH captures, despite the directory
 name):
 - `ce-asym-spec-20261218T205538.log`: `asymspec.py`, `RESULT fails=0`;
 - `ce-hash-interference-20261218.log`;
-- `ce-prng-model-20261218T232715.log`: `prngspec.py --scan`, `RESULT fails=0`.
+- `ce-prng-model-20261218T232715.log`: the earlier state-only `prngspec.py`
+  (superseded);
+- `ce-prng-lfsr-20261218T214559.log`: the LFSR `prngspec.py --scan`,
+  `RESULT fails=0`;
+- `ce-eccsm2-spec-20261219T002932.log`: `eccsm2spec.py`, 68 checks,
+  `RESULT fails=0`.
+
+After the runs the installed driver was reloaded: module hash as above, 19/19
+self-tests passed, and `cetest hash=2 hiters=20` ran 594 cases with 0
+failures.
 
 Limits:
-- Operand orders and ops are mapped only as far as listed.
+- Operand orders and ops are mapped only as far as listed. SM2 op 2 is
+  unmapped, and the DRBG is presumed absent, not proven absent.
 - The timing figures include Python and debugfs overhead.
 - Nothing here establishes the security properties of the TRNG.

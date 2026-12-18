@@ -208,9 +208,12 @@ and CFB1 modes on the engine but adds nothing, because the kernel has no
 software OFB/CFB to test them against or consume them.
 The [2026-12-18 asymmetric/PRNG record](archive/2026-12-18-crypto-asym-prng-spec.md)
 measures the engine's RSA/ECC unit, PRNG and DRBG with a lab-only raw-task
-interface and adds no driver: the units are slow, not constant time, or not
-fully mapped. The PRNG turns out to be a stateful SHA-1 chain (model predicts
-the hardware byte for byte); the DRBG writes nothing.
+interface and adds no driver. RSA, ECC (including ECDSA sign/verify and EC
+ElGamal) and SM2 (encrypt core, key exchange, verify) are mapped, but they are
+slow, leak scalars through timing, and the verifiers are unsafe: ECDSA verify
+accepts `(0, 0)` and SM2 verify rejects valid signatures with `r + s ≥ n`. The
+PRNG is fully specified as a SHA-1 chain stepped by a 15-bit LFSR (byte-exact
+model); SM2 op 2 stays unmapped and the DRBG writes nothing.
 
 ## Trees
 

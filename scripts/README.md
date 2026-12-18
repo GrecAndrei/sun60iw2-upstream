@@ -76,14 +76,8 @@ before every command that uses `sudo`.
 - `install-a733-modules.py` — **Board write**; install every ordered module from
   a module-root package matching the running designated board. Checks root UUID,
   full vermagic, paths, existing-payload collisions and copied hashes before
-  depmod. Install the controlled USB modprobe policy first; the narrow OTA
-  installer does not automatically install these additional modules.
-- `a733-usb-host.sh` — **Board write**; USB2 initialization after normal
-  16-second watchdog/15-second feeding checks. Host1 precedes bounded host0
-  binding; legacy DTBs without the verified host0 VBUS supply stay host1-only.
-  Used by `configs/a733-usb-host.service` with the module-autoload blocklist in
-  `configs/a733-usb-host-modprobe.conf`; older fallback kernels lacking these
-  modules skip the service.
+  depmod. The narrow OTA installer does not automatically install these
+  additional modules.
 
 ## Installed board assets and diagnostics
 

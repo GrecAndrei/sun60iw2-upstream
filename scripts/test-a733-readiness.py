@@ -314,26 +314,16 @@ class IntegrationDefaultsTests(unittest.TestCase):
         ccu = (ROOT / "generators/data/upstream/ccu-sun60i-a733.c").read_text()
         self.assertIn("{ .index = 1, .div = 2 }", ccu)
 
-    def test_usb_boot_is_watchdog_gated_and_host0_has_verified_vbus(self):
+    def test_usb_hosts_autoload_and_host0_has_verified_vbus(self):
         board = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi").read_text()
         self.assertIn("usb0_vbus-supply = <&reg_usb30_vbus>", board)
         self.assertIn("gpios = <&pio 1 7 GPIO_ACTIVE_LOW>", board)
-        service = (ROOT / "configs/a733-usb-host.service").read_text()
-        self.assertIn("After=network-online.target", service)
-        self.assertIn("ConditionPathExists=|/lib/modules/%v/drivers/usb/host/ehci-platform.ko", service)
-        self.assertIn("ConditionPathExists=|/lib/modules/%v/kernel/drivers/usb/host/ehci-platform.ko", service)
-        script = (ROOT / "scripts/a733-usb-host.sh").read_text()
-        self.assertLess(script.index("/sys/class/watchdog/watchdog0/state"), script.index('modprobe "$module"'))
-        self.assertIn("RuntimeWatchdogUSec --value", script)
-        self.assertIn("foreign host0 driver override", script)
-        self.assertIn("a733-usb-host0-blocked", script)
-        self.assertIn("usb0_vbus-supply", script)
-        self.assertIn("legacy host0 remains blocked", script)
-        self.assertIn("child.wait(timeout=10)", script)
-        self.assertIn('["systemctl", "reboot", "--no-block"]', script)
-        self.assertIn('if link.exists():', script)
-        embedded = script.split("python3 - <<'PY'\n", 1)[1].split("\nPY\n", 1)[0]
-        compile(embedded, "a733-usb-host-inline", "exec")
+        # The USB2 hosts probe through normal module autoload (2026-12-19
+        # trial); the earlier blocklist and gated bind service must not return.
+        for path in ("configs/a733-usb-host-modprobe.conf",
+                     "configs/a733-usb-host.service",
+                     "scripts/a733-usb-host.sh"):
+            self.assertFalse((ROOT / path).exists(), path)
 
     def test_pck600_domain_owner_is_initialized_before_callbacks(self):
         driver = (ROOT / "drivers/pmdomain/sunxi/sun55i-pck600.c").read_text()

@@ -129,6 +129,11 @@ PVR-lab DTBs), superseding the "suspend/resume unvalidated" note above for
 this exact artifact set. The earlier candidates' limitations remain
 historically accurate for those artifacts.
 
+The [2026-12-19 `clk_ignore_unused` trial](archive/2026-12-19-clk-ignore-unused-trial.md)
+booted the same release once without that argument: the validated blocks worked,
+but an s2idle attempt lost the board. That record holds the vendor clock-flag
+comparison, the next-session plan and the remaining-workaround inventory.
+
 The [2026-12-19 USB2 autoload record](archive/2026-12-19-usb2-autoload.md)
 replaces the watchdog-gated USB2 bind service with ordinary module autoload
 on the 2026-12-13 release (three guarded trial boots and one final boot) and

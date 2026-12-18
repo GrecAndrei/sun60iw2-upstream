@@ -206,6 +206,10 @@ engine reset after each operation; `…T184238-00062-g0dc6b3e03064`).
 The [2026-12-13 AES mode sweep](archive/2026-12-13-crypto-modes.md) found OFB
 and CFB1 modes on the engine but adds nothing, because the kernel has no
 software OFB/CFB to test them against or consume them.
+The [2026-12-18 asymmetric/PRNG record](archive/2026-12-18-crypto-asym-prng-spec.md)
+measures the engine's RSA/ECC unit, PRNG and DRBG with a lab-only raw-task
+interface and adds no driver: the units are slow, not constant time, or not
+fully mapped.
 
 ## Trees
 

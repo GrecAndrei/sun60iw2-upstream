@@ -1,0 +1,29 @@
+diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
+index 3f899c429..c33cff347 100644
+--- a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
++++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
+@@ -1579,6 +1579,8 @@ static int sun60i_ce_rng_read(struct hwrng *rng, void *data, size_t max, bool wa
+ 	return ret;
+ }
+ 
++#include "sun60i-ce-lab.c"
++
+ static int sun60i_ce_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -1691,6 +1693,7 @@ static int sun60i_ce_probe(struct platform_device *pdev)
+ 	ret = devm_hwrng_register(dev, &ce->rng);
+ 	if (ret)
+ 		dev_warn(dev, "failed to register the TRNG: %d\n", ret);
++	lab_init(ce);
+ 	return 0;
+ 
+ err_hashes:
+@@ -1713,6 +1716,7 @@ static void sun60i_ce_remove(struct platform_device *pdev)
+ 	struct sun60i_ce *ce = platform_get_drvdata(pdev);
+ 	int i;
+ 
++	lab_exit();
+ 	crypto_engine_unregister_aead(&sun60i_ce_gcm.alg);
+ 	for (i = 0; i < ARRAY_SIZE(sun60i_ce_hashes); i++)
+ 		crypto_engine_unregister_ahash(&sun60i_ce_hashes[i].alg);

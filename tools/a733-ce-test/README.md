@@ -28,3 +28,6 @@ The kernel's own `selftest : passed` in `/proc/crypto` is only meaningful when
 `CONFIG_CRYPTO_SELFTESTS` is enabled (look for `alg: full crypto tests enabled`
 in the boot log); without it no vectors run. `trngtest.py` checks `/dev/hwrng`
 statistics and can run alongside `cetest` as a concurrency load.
+
+`lab/` holds the lab-only raw-task interface used to map the asymmetric unit,
+PRNG and DRBG; see `lab/README.md`.

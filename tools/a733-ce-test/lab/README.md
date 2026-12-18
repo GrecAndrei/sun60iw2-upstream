@@ -14,7 +14,9 @@ integration tree.
 | `ecc.py` | Textbook affine P-192/P-256/P-384 oracle. |
 | `asymspec.py` | Consolidated PASS/FAIL checks with negative controls (the evidence run). |
 | `ecdsa-order-search.py` | Tries every operand order for ECC op 6 (all 5,040 permutations of seven operands after `p`) and validates outputs with an independent ECDSA verifier. |
+| `prngspec.py` | PRNG model check: predicts random multi-task sequences byte for byte; `--scan` finds the reload offset that equals the default mode. |
 | `drbg-grid.py` | 144-configuration DRBG (method 3) grid. |
+| `drbg-vendor-layout.py` | 320-configuration DRBG grid using the four-source layout of the vendor tree. |
 
 Build (integration tree at the running kernel's commit, same release string):
 

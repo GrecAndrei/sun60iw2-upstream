@@ -110,36 +110,68 @@ Common rules:
 
 ## PRNG (hash/RNG task, method 1)
 
-Settings: `main_cmd = (1 << 8) | 1`, `comm = BIT(12) | BIT(16)`, and a 20-byte
-seed at the key address.
+Settings: `main_cmd = (1 << 8) | 1` (SHA-1, method 1), `comm = BIT(12) | BIT(16)`,
+and a 20-byte seed at the key address. The IV address, the bytes after the
+seed, `data_len`, DLAV and the destination contents have no effect. The engine
+never writes anything back to the key or IV.
 
-- Output is deterministic **only if the engine is reset just before the
-  task**. Otherwise it depends on earlier engine activity.
-- The first 20 bytes are SHA-1(seed) (full SHA-1 with padding). This was also
-  confirmed for the zero seed.
-- 1-byte requests return consecutive bytes of that first block.
-- A 20 + 20 byte split differs from one 40-byte request.
-- The rule for block 1 onwards was **not identified**. These candidates were
-  tried and rejected:
-  - FIPS 186-2 G and XKEY updates;
-  - add, xor and sub of seed and output in both byte orders;
-  - SHA-1 chaining;
-  - `sha1(x0)`, `sha1(seed || x0)` and similar.
-- Reference value: block 1 for seed `01..14` is
-  `dc1ff045dd2eb9198b7a738929fd30016848c709`.
-- Control: TRNG output (`main_cmd = (2 << 8) | 3`) differs across resets.
+Measured model (`prngspec.py`):
+
+- The engine holds a 20-byte state `S`. An engine reset clears it to zero.
+- Every task starts with `x0 = SHA-1(seed XOR S)`.
+  - After a reset this is `SHA-1(seed)`, as seen earlier.
+  - The earlier "depends on engine history" result is this state.
+- After a task, `S` = the last 20-byte block it produced.
+- Main-command bit 31 ("reload") with offset field bits 30:16 sets the step
+  between blocks inside one task. With offset 0, each further block is
+  `x_j = SHA-1(x_(j-1))`, and the seed is not used again.
+- The default mode (bit 31 clear) gives exactly the same output as reload
+  with offset **169**. It is the only offset in 0 to 32767 that does. Every
+  offset gives a different stream.
+- Requests must be a multiple of 20 bytes. A 10- or 21-byte request times
+  out and writes nothing. (A few 1- and 19-byte requests did return bytes of
+  block 0. That path was not explored further.)
+
+The model reproduced the hardware byte for byte:
+- 232 of 232 task outputs in 60 random sequences;
+- 2 to 6 tasks per sequence;
+- random seeds;
+- 20-byte normal-mode tasks, plus 20- to 120-byte reload/offset-0 tasks.
+
+Negative control: the same model without state feedback matched only the 60
+tasks that followed a reset.
+
+**Still open:** the in-task step for non-zero offsets, including the default
+169. With zero seed and zero state it is not `SHA-1(x)`, and it depends on
+the seed. Many hypotheses were rejected:
+- FIPS 186-2 XKEY/XSEED updates, with linear combinations of seed and block
+  in four byte/word orders;
+- counters, and bit/byte/word rotations and shifts by the offset;
+- sliding windows over concatenated registers;
+- writing the block into a 64-byte SHA-1 message buffer at the offset;
+- reuse of the in-place SHA-1 message schedule;
+- iterated and keyed hashes.
+
+Each search was checked with a planted rule that it found.
+
+So the PRNG is fully reproducible in two configurations: 20-byte requests,
+and reload offset 0. Both are only SHA-1 chains of the seed XOR the previous
+output. With a known seed, all output is predictable. It is not a source of
+randomness.
 
 ## DRBG (method 3)
 
-144 configurations were tried, all completing with status 0 and **writing no
-output**:
-- hash 1 or 3;
-- source length 0, 32 or 64;
-- data-length-valid bit on or off;
-- key/IV both present, key only, or neither;
-- four sub-command patterns.
+464 configurations were tried, all completing with status 0 and **writing no
+output**. They covered two layouts:
+- the 144-entry grid: hash 1 or 3, source length 0/32/64, DLAV, key/IV
+  combinations, four sub-command patterns;
+- 320 entries in the vendor tree's layout: entropy, nonce, personalization
+  and additional input in source entries 0 to 3, sub-command
+  `2 << 16 | BIT(28)`, hashes 1 to 5, with and without `data_len`/DLAV.
 
-The DRBG's input format is unknown.
+The vendor tree enables its DRBG only for `sun50iw10` (CE v3.2), not for this
+engine generation. That is consistent with the hardware result: the DRBG is
+very probably not implemented here.
 
 ## Decisions
 
@@ -149,10 +181,11 @@ The DRBG's input format is unknown.
 - **No ECDH/ECDSA.** Scalar multiplication leaks the scalar through timing.
   At best it matches the kernel's constant-time software path, and signing is
   unmapped.
-- **No PRNG or DRBG `rng`.** The PRNG stream is not reproducible across engine
-  activity and its update rule is unknown, so it cannot be tested against a
-  reference. The DRBG produced no output. The TRNG `hwrng` stays the only
-  random source.
+- **No PRNG or DRBG `rng`.** The PRNG is a deterministic SHA-1 chain with
+  one shared state per engine, so any other engine user changes it. Its
+  default in-task step is still unidentified. The kernel already has better
+  DRBGs in software. The DRBG produced no output. The TRNG `hwrng` stays the
+  only random source.
 
 ## Hash interference check
 
@@ -192,11 +225,13 @@ Release `7.2.9-a733-trial-20261213T184238-00062-g0dc6b3e03064`
 | Lab `sun60i-ce.ko` | `715952f46d531c98027506d1be268670c93f872e7abe9ce1b35214a44eb77af4` |
 | `sun60i-ce-lab.c` | `41be81ea80a08c31bc9d629969d35fa3c542364a5dc02e25105ab6258c47ad8a` |
 | `asymspec.py` | `3d0b28510e2946567b294cda427007e9df863ab51b64871ecf55761220344bf7` |
+| `prngspec.py` | `fb88b5d2a6c98e5b265bbabe9e9d1b4e6bee90a8d04cdd37056bf8f3d420f229` |
 
 Logs (workspace `artifacts/logs/uart/`; SSH captures, despite the directory
 name):
 - `ce-asym-spec-20261218T205538.log`: `asymspec.py`, `RESULT fails=0`;
-- `ce-hash-interference-20261218.log`.
+- `ce-hash-interference-20261218.log`;
+- `ce-prng-model-20261218T232715.log`: `prngspec.py --scan`, `RESULT fails=0`.
 
 Limits:
 - Operand orders and ops are mapped only as far as listed.

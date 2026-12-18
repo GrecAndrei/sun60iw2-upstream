@@ -209,7 +209,8 @@ software OFB/CFB to test them against or consume them.
 The [2026-12-18 asymmetric/PRNG record](archive/2026-12-18-crypto-asym-prng-spec.md)
 measures the engine's RSA/ECC unit, PRNG and DRBG with a lab-only raw-task
 interface and adds no driver: the units are slow, not constant time, or not
-fully mapped.
+fully mapped. The PRNG turns out to be a stateful SHA-1 chain (model predicts
+the hardware byte for byte); the DRBG writes nothing.
 
 ## Trees
 

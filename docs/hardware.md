@@ -129,6 +129,10 @@ PVR-lab DTBs), superseding the "suspend/resume unvalidated" note above for
 this exact artifact set. The earlier candidates' limitations remain
 historically accurate for those artifacts.
 
+The [2026-12-19 USB2 autoload record](archive/2026-12-19-usb2-autoload.md)
+replaces the watchdog-gated USB2 bind service with ordinary module autoload
+on the 2026-12-13 release (three guarded trial boots and one final boot).
+
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)
 records the guarded promotion of `7.2.9-00040-g5530a41f3054`: sun6i-dma is

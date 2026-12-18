@@ -1,4 +1,4 @@
-# A733 USB2 hosts: normal module autoload replaces the gated service — 2026-12-19
+# A733 USB2 module autoload and USB3 retest — 2026-12-19
 
 ## Result
 
@@ -52,11 +52,42 @@ call trace, or hung-task report:
 `artifacts/logs/uart/a733-uart-20261218T230124Z-usb-autoload.log`
 (SHA256 `135872f5bf147f6b68ab1efbd6a5dcd784f05f3f1edc5651eed4fff8189eb290`).
 
+## USB3 retest on the same release
+
+The owner inserted the Kingston `0951:1666` stick in the upper blue socket
+after the final boot.
+
+- **Link.** Native xHCI linked it at 5000 Mbit/s (`/sys/bus/usb/devices/2-1/speed`).
+- **Read-only throughput.** The disk stayed unmounted. Two direct 256 MiB reads
+  ran at 212 and 215 MB/s, and a 2 GiB direct read at offset 4000 MiB ran at
+  197 MB/s.
+- **First 64 MiB.** Two direct reads gave the same digest, SHA256
+  `8ea8b4d31acee2092acfe3118292f402d8d4ed56b94f7e7efae15ca573031f6a`. This
+  differs from the 2026-11-19 digest because the stick has since been
+  rewritten with an archiso image (iso9660 label `COS_202611`, created
+  2026-11-23).
+- **End-to-end integrity.** A user-space ISO9660 reader read the image's own
+  `arch/x86_64/airootfs.sha512` checksum file and hashed the 2,974,900,224-byte
+  `airootfs.sfs` through the same path. The result was `OK`. The board kernel
+  has no iso9660 support, so the reader was used instead of mounting.
+- **Hotplug.** The owner unplugged and replugged the stick. The disconnect was
+  reported at 324.06 s, and the stick re-enumerated at SuperSpeed (device
+  number 3) at 329.74 s. A read after the replug matched the digest above.
+- No USB, SCSI or xHCI errors and no oops appeared.
+
+Evidence:
+
+| File | SHA256 |
+| --- | --- |
+| `artifacts/logs/uart/a733-uart-20261218T230929Z-usb3-retest.log` | `8457c3c95ac6b70d11e5df97b3a3cdaf412f1db9c93de4c73f4e43d3b6f9d3db` |
+| `artifacts/logs/a733-usb3-hotplug-dmesg-20261219.log` | `9eae34986d3fdd9825496f8685dc38fb0527c2a0cccfa143102b49062a9071bb` |
+| `artifacts/logs/a733-usb3-isock-20261219.py` (reader) | `494008ba86e87313ec5355abf51da26318a291cae68b162eb823ea4339167196` |
+
 ## Limits
 
-- Only host1's hub was attached. No device was in the upper blue socket, so
-  host0 and SuperSpeed enumeration were not re-exercised on this release. The
-  2026-11-19 storage results belong to that earlier artifact set.
+- No USB2-only device was attached to the blue socket, so host0 enumeration was
+  not re-exercised on this release.
+- No media writes were performed, and USB across s2idle was not tested.
 - Bus numbers vary between boots because probing runs in parallel. Use sysfs
   paths, not bus numbers.
 - The removed files are saved on the board in `/root/a733-usb-guard-backup-20261219/`.

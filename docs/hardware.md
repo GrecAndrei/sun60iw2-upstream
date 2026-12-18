@@ -131,7 +131,9 @@ historically accurate for those artifacts.
 
 The [2026-12-19 USB2 autoload record](archive/2026-12-19-usb2-autoload.md)
 replaces the watchdog-gated USB2 bind service with ordinary module autoload
-on the 2026-12-13 release (three guarded trial boots and one final boot).
+on the 2026-12-13 release (three guarded trial boots and one final boot) and
+re-proves USB3 on it: 5000 Mbit/s link, ~200 MB/s direct reads, a 2.97 GB
+checksum-verified read, and hotplug.
 
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)

@@ -3,7 +3,7 @@
 Follow-up to the [crypto engine records](2026-12-13-crypto-engine.md). The
 `sun60i-ce` driver covers the symmetric ciphers, hashes and TRNG. This record
 characterises the rest of the engine from hardware measurements, so that a
-decision about drivers rests on evidence. Status: **lab-measured, all units mapped except SM2 op 2 and the DRBG** (SSH-only
+decision about drivers rests on evidence. Status: **lab-measured; every asymmetric op and the PRNG are mapped, the DRBG produces no output** (SSH-only
 evidence, no UART adapter on the host). **No driver changes.**
 
 ## Sources and method
@@ -150,6 +150,7 @@ brainpoolP256r1 when that curve's parameters are passed.
 |---|---|---|
 | 0 | `k, p, a, Gx, Gy, h, PBx, PBy` | SM2 encrypt core: `C1 = k·G`, `k·PB`, then a flag word: 1 in every 32-bit word if `h·PB` is the point at infinity |
 | 1 | `p, a, Gx, Gy, –, –, k` | `k·G` and a zero word (slots 4 and 5 ignored) |
+| 2 | `k, p, a, Gx, Gy, e, n, d` | SM2 sign: `r = (e + x(k·G)) mod n`, `s = (1 + d)⁻¹(k − r·d) mod n`, then a zero word |
 | 3 | `p, r, s, a, Gx, Gy, p, Qx, Qy, n, e, r` | SM2 verify: 2 in every 32-bit word if valid, 0 if not |
 | 4 | `n, x1, rA, dA, h, p, a, RBx, RBy, –, PBx, PBy` | SM2 key exchange: `U = [h·tA](PB + [x̄(RB)]RB)` with `tA = dA + x̄(x1)·rA mod n`, then a flag word (2 per word if U is infinity) |
 
@@ -179,11 +180,18 @@ in GB/T 32918.3.
   - `(0, 0)` returns 1 in every word, a third value that is neither accept nor
     reject.
   - Its run time depends on the weight of `s`: 8.4 vs 10.0 ms.
-- Op 2 completed in no configuration tried. Up to 20 inputs with 1 to 3
-  outputs end in engine error 0x31, 4 or more outputs time out, and about 5,700
-  orderings of decrypt-like and sign-like operand sets never completed. It
-  stays **unmapped**. Ops 5 to 7 are rejected at once with engine error 0x1,
-  so they do not exist.
+- Op 2 matched the SM2 signature formula in 24/24 cases on the three curves.
+  An independent SM2 verifier accepted every signature and rejected each one
+  for a different message. It needs exactly 8 inputs and 3 outputs. Its run
+  time depends on the nonce weight (5.2 vs 6.2 ms), the same leak as ECDSA op 6.
+  The signer does not retry when `r = 0` or `r + k = n`, as the standard
+  requires; that is left to the caller.
+  - An earlier search missed op 2 because it never tried 8 inputs, and because
+    a stray lab process left running on the board kept submitting tasks that
+    timed out during the later probes. Results from that window were discarded
+    and remeasured after a module reload.
+- Ops 5 to 7 are rejected at once with engine error 0x1, so they do not
+  exist.
 
 ## PRNG (hash/RNG task, method 1)
 
@@ -237,7 +245,8 @@ sequence. It is a deterministic expander, not a source of randomness.
 ## DRBG (method 3)
 
 464 configurations were tried, all completing with status 0 and **writing no
-output**. They covered two layouts:
+output**. Both grids were re-run on 2026-12-19 on a freshly reloaded module with
+nothing else using the engine, with the same result. They covered two layouts:
 - the 144-entry grid: hash 1 or 3, source length 0/32/64, DLAV, key/IV
   combinations, four sub-command patterns;
 - 320 entries in the vendor tree's layout: entropy, nonce, personalization
@@ -254,8 +263,8 @@ very probably not implemented here.
   the same CPU. Private operations leak the exponent through timing, and an
   even modulus fails silently.
 - **No ECDH/ECDSA/SM2.** The ops are now mapped, but they are not safe:
-  - scalar multiplication and ECDSA signing leak the scalar or nonce through
-    timing;
+  - scalar multiplication, ECDSA signing and SM2 signing leak the scalar or
+    nonce through timing;
   - ECDSA verify accepts `(0, 0)` for any message;
   - SM2 verify rejects about half of all valid signatures;
   - at best they match the kernel's constant-time software paths.
@@ -306,7 +315,7 @@ Release `7.2.9-a733-trial-20261213T184238-00062-g0dc6b3e03064`
 | `sun60i-ce-lab.c` | `41be81ea80a08c31bc9d629969d35fa3c542364a5dc02e25105ab6258c47ad8a` |
 | `asymspec.py` | `3d0b28510e2946567b294cda427007e9df863ab51b64871ecf55761220344bf7` |
 | `prngspec.py` | `cf6085588cedabd61aedbbdd83a44e059da3cd85ff89cf4921dda4858a92e94a` |
-| `eccsm2spec.py` | `d4b7d3635d812a3718c9a352397a7b4a3372c1b74cbccae9c1393c1a5a7d9aff` |
+| `eccsm2spec.py` | `57f2b882d04308f5fc1f0ba7d9e5a9393401db26cae958db4acd876892a3bea5` |
 | `ecc.py` | `afd730f88b5c86a4c1fc6e35eba2efc4f8ebf3300c83601bb37d32b58de34d86` |
 | `celab.py` | `43bb447189734bb4394a383b81c16a6259e976ea61262a4206f88696a240b6b2` |
 
@@ -318,15 +327,19 @@ name):
   (superseded);
 - `ce-prng-lfsr-20261218T214559.log`: the LFSR `prngspec.py --scan`,
   `RESULT fails=0`;
-- `ce-eccsm2-spec-20261219T002932.log`: `eccsm2spec.py`, 68 checks,
-  `RESULT fails=0`.
+- `ce-eccsm2-spec-20261219T002932.log`: `eccsm2spec.py` before SM2 op 2,
+  68 checks, `RESULT fails=0`;
+- `ce-eccsm2-spec-20261219T005019.log`: the current `eccsm2spec.py`, 73
+  checks, `RESULT fails=0`;
+- `ce-drbg-recheck-20261219T005034.log`: both DRBG grids, 0 of 464 wrote
+  output.
 
 After the runs the installed driver was reloaded: module hash as above, 19/19
-self-tests passed, and `cetest hash=2 hiters=20` ran 594 cases with 0
-failures.
+self-tests passed (24/24 after the final reload), and `cetest hash=2
+hiters=20` ran 594 cases with 0 failures.
 
 Limits:
-- Operand orders and ops are mapped only as far as listed. SM2 op 2 is
-  unmapped, and the DRBG is presumed absent, not proven absent.
+- Operand orders and ops are mapped only as far as listed. The DRBG is
+  presumed absent, not proven absent.
 - The timing figures include Python and debugfs overhead.
 - Nothing here establishes the security properties of the TRNG.

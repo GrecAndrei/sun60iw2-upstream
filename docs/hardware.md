@@ -209,11 +209,11 @@ software OFB/CFB to test them against or consume them.
 The [2026-12-18 asymmetric/PRNG record](archive/2026-12-18-crypto-asym-prng-spec.md)
 measures the engine's RSA/ECC unit, PRNG and DRBG with a lab-only raw-task
 interface and adds no driver. RSA, ECC (including ECDSA sign/verify and EC
-ElGamal) and SM2 (encrypt core, key exchange, verify) are mapped, but they are
+ElGamal) and SM2 (sign, verify, encrypt core, key exchange) are mapped, but they are
 slow, leak scalars through timing, and the verifiers are unsafe: ECDSA verify
 accepts `(0, 0)` and SM2 verify rejects valid signatures with `r + s ≥ n`. The
 PRNG is fully specified as a SHA-1 chain stepped by a 15-bit LFSR (byte-exact
-model); SM2 op 2 stays unmapped and the DRBG writes nothing.
+model); the DRBG writes nothing.
 
 ## Trees
 

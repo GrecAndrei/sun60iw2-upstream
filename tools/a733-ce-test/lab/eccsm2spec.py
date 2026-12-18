@@ -14,6 +14,7 @@ ECC (method 0x21):
 SM2 (method 0x22):
   op 0  k, p, a, Gx, Gy, h, PBx, PBy    -> kG, kPB, flag (1 per word if h*PB = O)
   op 1  p, a, Gx, Gy, -, -, k           -> kG, 0
+  op 2  k, p, a, Gx, Gy, e, n, d        -> r = (e + x(kG)) mod n, s = (1+d)^-1 (k - r d) mod n, 0
   op 3  p, r, s, a, Gx, Gy, p, Qx, Qy, n, e, r -> 2 per word if valid
   op 4  n, x1, rA, dA, h, p, a, RBx, RBy, -, PBx, PBy -> U, flag (2 per word if U = O)
 """
@@ -90,6 +91,14 @@ def sm2_verify_hw(c, Q, e, r, s):
     if ret:
         return "TO"
     return "accept" if words(v, c["bytes"], 2) else ("reject" if v == 0 else ("one" if words(v, c["bytes"], 1) else hex(v)))
+
+
+def sm2_ok(c, Q, e, r, s):
+    n = c["n"]
+    if not (0 < r < n and 0 < s < n) or (r + s) % n == 0:
+        return False
+    X = ecc.add(ecc.mul(s, G(c), c), ecc.mul((r + s) % n, Q, c), c)
+    return X is not None and (e + X[0]) % n == r
 
 
 def sm2_sign(c, d, e, k):
@@ -186,11 +195,16 @@ for cn in ("sm2", "p256", "bp256"):
           all(v == "one" for v in T["zero"]), str(sorted(set(T["zero"]))))
     w = (n.bit_length() + 1) // 2 - 1
     xbar = lambda xx: (1 << w) + (xx & ((1 << w) - 1))
-    m1 = m0 = kx = agree = 0
+    m1 = m0 = kx = agree = sg = sgv = sgw = 0
     for _ in range(TRIALS):
         k, d, dA, rA, dB, rB = (rnd(c) for _ in range(6))
         P = ecc.mul(d, g, c)
         kG = ecc.mul(k, g, c)
+        e = rnd(c)
+        ret, out, _ = hw(c, 0x22, 2, [k, p, c["a"], g[0], g[1], e, n, d], 3)
+        sg += ret == 0 and out == list(sm2_sign(c, d, e, k)) + [0]
+        sgv += sm2_ok(c, P, e, out[0], out[1])
+        sgw += sm2_ok(c, P, (e + 1) % n, out[0], out[1])
         m1 += hw(c, 0x22, 1, [p, c["a"], g[0], g[1], 0x55, 0x55, k], 3)[1] == [kG[0], kG[1], 0]
         ret, out, _ = hw(c, 0x22, 0, [k, p, c["a"], g[0], g[1], 1, P[0], P[1]], 5)
         kP = ecc.mul(k, P, c)
@@ -201,11 +215,19 @@ for cn in ("sm2", "p256", "bp256"):
         ret2, outB, _ = hw(c, 0x22, 4, [n, RB[0], rB, dB, 1, p, c["a"], RA[0], RA[1], 0, PA[0], PA[1]], 3)
         kx += ret == 0 and outA == [U[0], U[1], 0]
         agree += outA[:2] == outB[:2]
+    check("%s op 2 equals the SM2 signature formula" % cn, sg == TRIALS, "%d/%d" % (sg, TRIALS))
+    check("%s op 2 signatures pass an independent SM2 verifier" % cn, sgv == TRIALS, "%d/%d" % (sgv, TRIALS))
+    check("%s op 2 signatures fail for another message (control)" % cn, sgw == 0, "%d/%d" % (sgw, TRIALS))
     check("%s op 1 equals kG" % cn, m1 == TRIALS, "%d/%d" % (m1, TRIALS))
     check("%s op 0 equals C1 = kG and kPB, flag 0" % cn, m0 == TRIALS, "%d/%d" % (m0, TRIALS))
     check("%s op 4 equals key-exchange U = [tA](PB + [xbar(RB)]RB)" % cn, kx == TRIALS, "%d/%d" % (kx, TRIALS))
     check("%s op 4 initiator U equals responder V" % cn, agree == TRIALS, "%d/%d" % (agree, TRIALS))
 c = SM2; g = G(c); P = ecc.mul(5, g, c)
+d2, e2 = rnd(c), rnd(c)
+tm2 = lambda kv: statistics.median(hw(c, 0x22, 2, [kv, c["p"], c["a"], g[0], g[1], e2, c["n"], d2], 3)[2] for _ in range(15)) * 1e3
+lo, hi = tm2((1 << 255) | 1), tm2(((1 << 256) - 1 - (1 << 200)) % c["n"])
+check("HAZARD: SM2 op 2 run time depends on the nonce weight", hi - lo > 0.5,
+      "low-weight %.2f ms, high-weight %.2f ms" % (lo, hi))
 out = hw(c, 0x22, 0, [7, c["p"], c["a"], g[0], g[1], c["n"], P[0], P[1]], 5)[1]
 check("SM2 op 0 flag is 1 per word when h*PB = O (h = n)", words(out[4], 32, 1))
 out = hw(c, 0x22, 4, [c["n"], 1, 0, 0, 1, c["p"], c["a"], g[0], g[1], 0, g[0], g[1]], 3)[1]

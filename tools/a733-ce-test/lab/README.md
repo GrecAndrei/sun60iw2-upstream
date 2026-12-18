@@ -14,7 +14,7 @@ integration tree.
 | `ecc.py` | Textbook affine P-192/P-256/P-384 oracle. |
 | `asymspec.py` | Consolidated PASS/FAIL checks with negative controls (the evidence run). |
 | `ecdsa-order-search.py` | Tries every operand order for ECC op 6 (all 5,040 permutations of seven operands after `p`) and validates outputs with an independent ECDSA verifier. |
-| `eccsm2spec.py` | ECC ops 4–7 (EC ElGamal, ECDSA sign/verify) and SM2 ops 0/1/3/4 against independent oracles, with forgery/wrong-key controls and the measured hazards as checks. |
+| `eccsm2spec.py` | ECC ops 4–7 (EC ElGamal, ECDSA sign/verify) and SM2 ops 0–4 against independent oracles, with forgery/wrong-key controls and the measured hazards as checks. |
 | `prngspec.py` | PRNG model check (state + 15-bit LFSR mask): predicts random multi-task sequences byte for byte, with three negative-control models; `--scan` checks all 32768 reload offsets. |
 | `drbg-grid.py` | 144-configuration DRBG (method 3) grid. |
 | `drbg-vendor-layout.py` | 320-configuration DRBG grid using the four-source layout of the vendor tree. |
@@ -38,5 +38,7 @@ directory:
 
 The node accepts arbitrary descriptors: invalid asymmetric inputs can hang the
 unit until the driver's timeout resets it. An asymmetric task's destination
-must be exactly the op's output size; a longer one stalls even a valid task. Let the kernel crypto self-tests
+must be exactly the op's output size; a longer one stalls even a valid task.
+Killing the local ssh session does not stop a board-side script: check
+`pgrep -af python3` on the board before a new probe, or results get mixed. Let the kernel crypto self-tests
 finish (about 25 s after insmod) before you start probing.

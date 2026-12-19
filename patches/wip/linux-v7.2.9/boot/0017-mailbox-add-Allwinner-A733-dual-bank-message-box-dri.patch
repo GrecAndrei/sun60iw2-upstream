@@ -1,10 +1,10 @@
-From 00a94ff8ff3f77814c75777554469f26bd25c5db Mon Sep 17 00:00:00 2001
+From 46befc22ad74b1e559fcb826433b5785b08850cd Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 19:05:30 +0200
+Date: Sat, 19 Dec 2026 20:25:46 +0200
 Subject: [PATCH 17/32] mailbox: add Allwinner A733 dual-bank message box
  driver
 
-Reconstructed boot split of integration 435fdaa3229e06d8c72dd7e8707483a8d151921f.
+Reconstructed boot split of integration f421f38ef64e5e794faca692ea92e8e2a90c996a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

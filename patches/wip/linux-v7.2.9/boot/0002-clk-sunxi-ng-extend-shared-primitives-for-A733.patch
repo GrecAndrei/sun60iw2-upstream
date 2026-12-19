@@ -1,9 +1,9 @@
-From a7c5a1f093a00bd57d4ff6974df18a13cbd41048 Mon Sep 17 00:00:00 2001
+From 24dc6d2b0363de75c2e30741924850af381960bb Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 19:05:30 +0200
+Date: Sat, 19 Dec 2026 20:25:46 +0200
 Subject: [PATCH 02/32] clk: sunxi-ng: extend shared primitives for A733
 
-Reconstructed boot split of integration 435fdaa3229e06d8c72dd7e8707483a8d151921f.
+Reconstructed boot split of integration f421f38ef64e5e794faca692ea92e8e2a90c996a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,9 +1,9 @@
-From 584ae36db6dffeef8f529778e672cbcd76de5f0e Mon Sep 17 00:00:00 2001
+From b77407c853d9dd009104b4dc9396cda72270a81b Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 19:05:30 +0200
+Date: Sat, 19 Dec 2026 20:25:46 +0200
 Subject: [PATCH 21/32] firmware: psci: prepare A733 system suspend integration
 
-Reconstructed boot split of integration 435fdaa3229e06d8c72dd7e8707483a8d151921f.
+Reconstructed boot split of integration f421f38ef64e5e794faca692ea92e8e2a90c996a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,9 +1,9 @@
-From 62b03d7eac8519537b6be5e4f660a178517e086f Mon Sep 17 00:00:00 2001
+From 2449d9c4fd74f5c5a0bcd16b5d459756432ccb52 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 19:05:30 +0200
+Date: Sat, 19 Dec 2026 20:25:46 +0200
 Subject: [PATCH 27/32] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration 435fdaa3229e06d8c72dd7e8707483a8d151921f.
+Reconstructed boot split of integration f421f38ef64e5e794faca692ea92e8e2a90c996a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -11,8 +11,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/crypto/allwinner/Kconfig              |   16 +
  drivers/crypto/allwinner/Makefile             |    1 +
  drivers/crypto/allwinner/sun60i-ce/Makefile   |    1 +
- .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1747 +++++++++++++++++
- 4 files changed, 1765 insertions(+)
+ .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1780 +++++++++++++++++
+ 4 files changed, 1798 insertions(+)
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/Makefile
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 
@@ -58,10 +58,10 @@ index 0000000000000000000000000000000000000000..3030920785b7055f7242eea8e02306bb
 +obj-$(CONFIG_CRYPTO_DEV_SUN60I_CE) += sun60i-ce.o
 diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f772af994ad698a252bcd6dbbaf46c66bc3597c6
+index 0000000000000000000000000000000000000000..a6b335b51f4c7e3bce0139aaef7cc0600f5f8b52
 --- /dev/null
 +++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
-@@ -0,0 +1,1747 @@
+@@ -0,0 +1,1780 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * sun60i-ce - Allwinner A733 crypto engine
@@ -201,6 +201,7 @@ index 0000000000000000000000000000000000000000..f772af994ad698a252bcd6dbbaf46c66
 +	u8 *xbuf;
 +	dma_addr_t xbuf_dma;
 +	struct mutex lock;	/* the single task buffer and flow */
++	bool suspended;		/* system sleep: interrupts may be off */
 +	struct hwrng rng;
 +	char rng_name[32];
 +};
@@ -254,6 +255,15 @@ index 0000000000000000000000000000000000000000..f772af994ad698a252bcd6dbbaf46c66
 +static int sun60i_ce_run(struct sun60i_ce *ce, u32 tlr)
 +{
 +	u32 err;
++
++	lockdep_assert_held(&ce->lock);
++
++	/*
++	 * The hwrng fill thread is not frozen for system sleep, and the
++	 * completion interrupt is disabled once devices are suspended.
++	 */
++	if (ce->suspended)
++		return -EBUSY;
 +
 +	wmb();
 +	reinit_completion(&ce->done);
@@ -1797,12 +1807,35 @@ index 0000000000000000000000000000000000000000..f772af994ad698a252bcd6dbbaf46c66
 +};
 +MODULE_DEVICE_TABLE(of, sun60i_ce_of_match);
 +
++static int sun60i_ce_suspend(struct device *dev)
++{
++	struct sun60i_ce *ce = dev_get_drvdata(dev);
++
++	/* Waits for a running task, then refuses new ones until resume. */
++	guard(mutex)(&ce->lock);
++	ce->suspended = true;
++	return 0;
++}
++
++static int sun60i_ce_resume(struct device *dev)
++{
++	struct sun60i_ce *ce = dev_get_drvdata(dev);
++
++	guard(mutex)(&ce->lock);
++	ce->suspended = false;
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(sun60i_ce_pm_ops, sun60i_ce_suspend,
++				sun60i_ce_resume);
++
 +static struct platform_driver sun60i_ce_driver = {
 +	.probe = sun60i_ce_probe,
 +	.remove = sun60i_ce_remove,
 +	.driver = {
 +		.name = "sun60i-ce",
 +		.of_match_table = sun60i_ce_of_match,
++		.pm = pm_sleep_ptr(&sun60i_ce_pm_ops),
 +	},
 +};
 +module_platform_driver(sun60i_ce_driver);

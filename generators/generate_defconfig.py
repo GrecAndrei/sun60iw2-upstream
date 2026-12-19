@@ -112,6 +112,8 @@ DEFCONFIG_SPEC = {
         "CONFIG_RTC_CLASS": "y",
         "CONFIG_RTC_HCTOSYS": "y",
         "CONFIG_RTC_DRV_HYM8563": "y",
+        # SoC RTC; its probe also registers the RTC clock controller.
+        "CONFIG_RTC_DRV_SUN6I": "y",
         "CONFIG_NEW_LEDS": "y",
         "CONFIG_LEDS_CLASS": "y",
         "CONFIG_LEDS_GPIO": "y",
@@ -199,8 +201,6 @@ DEFCONFIG_SPEC = {
         "CONFIG_USB_STORAGE": "m",
         # Register native xHCI before the watchdog-gated legacy hosts bind.
         "CONFIG_SUN55I_PCK600": "y",
-        # Interim SerDes reference until the A733 RTC clocks are registered.
-        "CONFIG_SUN60I_A733_SERDES_REF_LAB": "y",
         "CONFIG_PHY_SUN60I_A733_SERDES": "y",
         "CONFIG_PHY_SUN60I_A733_DWC3_USB2": "y",
         "CONFIG_USB_XHCI_HCD": "y",

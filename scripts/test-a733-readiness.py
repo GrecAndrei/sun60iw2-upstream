@@ -331,35 +331,53 @@ class IntegrationDefaultsTests(unittest.TestCase):
         self.assertLess(driver.index("pd->pck = pck;"),
                         driver.index("pm_genpd_init(&pd->genpd"))
 
-    def test_dwc3_draft_nodes_are_disabled_and_high_speed_only(self):
+    def test_dwc3_soc_nodes_are_disabled_and_high_speed_only(self):
         soc = (ROOT / "arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi").read_text()
-        for label in ("usb3", "dwc3_usb2_phy", "pck600"):
-            block = soc.split(label + ":", 1)[1].split("\n\t\t};", 1)[0]
+        for label in ("usb3", "dwc3_usb2_phy", "pck600", "serdes"):
+            block = soc.split("\t" + label + ":", 1)[1].split("\n\t\t};", 1)[0]
             self.assertIn('status = "disabled";', block)
         self.assertIn('maximum-speed = "high-speed";', soc)
         self.assertIn('power-domains = <&pck600 PD_USB2>;', soc)
-        self.assertIn('clock-names = "system", "msi";', soc)
+        self.assertIn('clock-names = "system", "msi", "hclk", "aclk";', soc)
         self.assertIn('clock-names = "bus_early", "ref", "suspend";', soc)
+        self.assertIn('resets = <&serdes SERDES_RST_USB2_PHY>;', soc)
 
-    def test_dwc3_usb2_draft_preserves_shared_calibration_fields(self):
+    def test_board_usb3_uses_serdes_without_laboratory_handoff(self):
+        dts_dir = ROOT / "arch/arm64/boot/dts/allwinner"
+        board = (dts_dir / "sun60i-a733-orangepi-4-pro.dts").read_text()
+        self.assertIn("<&serdes SERDES_PHY_COMBO0_USB3>", board)
+        self.assertIn("regulator-min-microvolt = <1800000>;", board)
+        self.assertIn("regulator-max-microvolt = <1800000>;", board)
+        for text in [board, (dts_dir / "sun60i-a733.dtsi").read_text()]:
+            for stale in ("utmi-handoff", "CLK_USB2_U3_UTMI", "CLK_USB2_U2_PIPE",
+                          "serdes-usb-bus-lab", "combo0-control-lab",
+                          "combo0-usb3-phy-lab"):
+                self.assertNotIn(stale, text)
+
+    def test_dwc3_usb2_phy_is_released_only_after_programming(self):
         driver = (ROOT / "drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c").read_text()
-        self.assertIn("builtin_platform_driver", driver)
-        self.assertIn(".suppress_bind_attrs = true", driver)
-        self.assertIn("devm_clk_get_enabled", driver)
-        self.assertNotIn("clk_disable", driver)
-        self.assertIn("data->saved_cal_control", driver)
-        self.assertIn("data->saved_cal_trim", driver)
-        # Model the exact masked save/update/restore used by this draft.
-        update = lambda original, mask, value: (original & ~mask) | (value & mask)
-        original = 0x00c81103
-        mask = (1 << 0) | (1 << 10)
-        enabled = update(original, mask, 1 << 10)
-        self.assertEqual(enabled, 0x00c81502)
-        self.assertEqual(enabled & ~mask, original & ~mask)
-        self.assertEqual(update(enabled, mask, original), original)
-        trim = 0xc8c8c800
-        self.assertEqual(update(trim, 0xff00, 0xc800), trim)
-        self.assertEqual(update(update(trim, 0xff00, 0xc800), 0xff00, trim), trim)
+        init = driver.split("static int sun60i_usb2_phy_init(", 1)[1].split("\n}\n", 1)[0]
+        order = [init.index(token) for token in (
+            "clk_prepare_enable(data->clk)",
+            "reset_control_assert(data->reset)",
+            "RESCAL_USB2_TRIM_VAL",
+            "writel(data->tuning, data->base + PHY_TUNE)",
+            "reset_control_deassert(data->reset)")]
+        self.assertEqual(order, sorted(order))
+        exit_ = driver.split("static int sun60i_usb2_phy_exit(", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("clk_disable_unprepare(data->clk)", exit_)
+        self.assertNotIn("suppress_bind_attrs", driver)
+
+    def test_serdes_combo0_init_follows_shipped_order(self):
+        driver = (ROOT / "drivers/phy/allwinner/phy-sun60i-a733-serdes.c").read_text()
+        init = driver.split("static int sun60i_serdes_usb3_init(", 1)[1].split("\n}\n", 1)[0]
+        order = [init.index(token) for token in (
+            "sun60i_serdes_usb3_power_set(serdes, true)",
+            "sun60i_serdes_usb3_clk_set(serdes, true)",
+            "sun60i_serdes_usb3_load_profile(serdes)",
+            "sun60i_serdes_usb3_reset_release(serdes)")]
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn("-EBUSY", driver)
 
     def test_usb_host_driver_dependencies_are_explicit_and_modular(self):
         spec = importlib.util.spec_from_file_location(

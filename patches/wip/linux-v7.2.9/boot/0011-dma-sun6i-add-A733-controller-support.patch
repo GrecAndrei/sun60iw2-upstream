@@ -1,9 +1,9 @@
-From a6ce5c7136e225774ed3cdda6a962853086535fc Mon Sep 17 00:00:00 2001
+From 7d99ec5829ef0bc2ff933ae272072a4e29e86348 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 20:25:35 +0200
-Subject: [PATCH 11/33] dma: sun6i: add A733 controller support
+Date: Sat, 19 Dec 2026 01:59:57 +0200
+Subject: [PATCH 11/32] dma: sun6i: add A733 controller support
 
-Reconstructed boot split of integration 0dc6b3e03064bdf16365a81359e6ab1108b047c3.
+Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

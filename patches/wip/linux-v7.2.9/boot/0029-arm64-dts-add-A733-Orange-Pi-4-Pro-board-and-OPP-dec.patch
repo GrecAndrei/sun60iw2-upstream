@@ -1,42 +1,37 @@
-From 52847640b43cb93e0350091b29517dbd4b78b851 Mon Sep 17 00:00:00 2001
+From ab2ad8466d7121ac877d9ddae9d8a6b330e08499 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 20:25:35 +0200
-Subject: [PATCH 29/33] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Sat, 19 Dec 2026 01:59:57 +0200
+Subject: [PATCH 29/32] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 0dc6b3e03064bdf16365a81359e6ab1108b047c3.
+Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/boot/dts/allwinner/Makefile        |    3 +
+ arch/arm64/boot/dts/allwinner/Makefile        |    2 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 +++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    |  660 ++++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  660 +++++++++
  .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   13 +
- .../sun60i-a733-orangepi-4-pro-usb.dtsi       |   69 +
- .../sun60i-a733-orangepi-4-pro-usb2-trial.dts |    6 +
- .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1166 +++++++++++++++++
- 8 files changed, 2273 insertions(+)
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   57 +
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1187 +++++++++++++++++
+ 6 files changed, 2234 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
- create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
- create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb2-trial.dts
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 
 diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
-index 53e6b701e7d3ad59d69ce00120868598138636c3..b695500902b8440a87a53e2c92fb01d08a1693a7 100644
+index 53e6b701e7d3ad59d69ce00120868598138636c3..e52f0a3e6be27d6dda247c4688d388c2f28a07d9 100644
 --- a/arch/arm64/boot/dts/allwinner/Makefile
 +++ b/arch/arm64/boot/dts/allwinner/Makefile
-@@ -66,3 +66,6 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
+@@ -66,3 +66,5 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-a527-cubie-a5e.dtb
  dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
  dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-avaota-a1.dtb
  dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-orangepi-4a.dtb
 +dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro.dtb
 +dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pvr-lab.dtb
-+dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-usb2-trial.dtb
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
 new file mode 100644
 index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e718a8a8599
@@ -1043,20 +1038,24 @@ index 0000000000000000000000000000000000000000..af8d1101eaf5dc92ac8c90e1da6e342b
 +&gpu {
 +	status = "okay";
 +};
-diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
 new file mode 100644
-index 0000000000000000000000000000000000000000..82ec4c05cb514f5c17268789eda607d3d1262451
+index 0000000000000000000000000000000000000000..3c27206e8389ccb8a0bf20dffcec8722a2fef1c2
 --- /dev/null
-+++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb.dtsi
-@@ -0,0 +1,69 @@
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
+@@ -0,0 +1,57 @@
 +// SPDX-License-Identifier: GPL-2.0-only
-+/* Shared USB fabric and USB2-only PIPE settings. */
++/dts-v1/;
++
++#include "sun60i-a733-orangepi-4-pro-common.dtsi"
 +
 +&pmu0 {
 +	regulators {
-+		reg_serdes_cldo5: cldo5 {
++		/* Shared 1.8 V rail; it also supplies the SerDes. */
++		reg_cldo5: cldo5 {
 +			regulator-name = "axp8191-cldo5";
-+			/* Preserve inherited voltage; the provider verifies 1.8 V. */
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
 +			regulator-boot-on;
 +			regulator-always-on;
 +		};
@@ -1064,125 +1063,50 @@ index 0000000000000000000000000000000000000000..82ec4c05cb514f5c17268789eda607d3
 +};
 +
 +&{/soc} {
-+	serdes_usb_bus_lab: clock-controller@6c00000 {
-+		compatible = "allwinner,sun60i-a733-serdes-usb-bus-lab";
-+		reg = <0x06c00000 0x400>;
-+		#clock-cells = <0>;
-+		clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>;
-+		clock-names = "ahb", "mbus";
-+		resets = <&ccu RST_BUS_SERDES>;
-+		serdes1v8-supply = <&reg_serdes_cldo5>;
-+		allwinner,enable-usb-bus-gates;
-+		allwinner,release-usb2-reset;
-+		allwinner,select-usb2-pipe;
-+		allwinner,select-usb3-utmi;
-+		allwinner,utmi-handoff-controller = <&dwc3>;
-+		allwinner,utmi-handoff-after-hosts = <&ehci0>, <&ohci0>, <&ehci1>, <&ohci1>;
-+	};
-+
-+	serdes_ref_lab: clock-controller@709016c {
++	/*
++	 * Interim SerDes reference gate: the RTC clock controller, which
++	 * describes this gate as CLK_HOSC_SERDES0, is not registered yet.
++	 */
++	serdes_ref: clock-controller@709016c {
 +		compatible = "allwinner,sun60i-a733-serdes-ref-lab";
 +		reg = <0x0709016c 4>;
 +		clocks = <&osc24M>;
 +		clock-names = "hosc";
 +		#clock-cells = <0>;
 +	};
-+
-+	combo0_observe_lab: clock-controller@6c01004 {
-+		compatible = "allwinner,sun60i-a733-combo0-control-lab";
-+		reg = <0x06c01004 4>, <0x06c06100 8>;
-+		clocks = <&serdes_usb_bus_lab>, <&ccu CLK_SERDES_PHY>, <&serdes_ref_lab>;
-+		clock-names = "access", "config", "ref";
-+		#clock-cells = <0>;
-+	};
 +};
 +
-+&usb3 {
++&dwc3 {
++	/* Upper blue Type-A socket: SuperSpeed lanes on combo PHY 0. */
++	phys = <&dwc3_usb2_phy>, <&serdes SERDES_PHY_COMBO0_USB3>;
++	phy-names = "usb2-phy", "usb3-phy";
++	maximum-speed = "super-speed";
++};
++
++&dwc3_usb2_phy {
 +	status = "okay";
-+	clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>,
-+		 <&serdes_usb_bus_lab>, <&ccu CLK_SERDES_PHY>, <&serdes_ref_lab>,
-+		 <&combo0_observe_lab>, <&ccu CLK_USB2_U2_PIPE>, <&ccu CLK_USB2_U3_UTMI>;
-+	clock-names = "system", "msi", "serdes-usb-bus", "serdes-config",
-+		      "serdes-ref", "combo0-observe", "usb2-only-pipe", "usb3-only-utmi";
-+	assigned-clocks = <&ccu CLK_SERDES_PHY>, <&ccu CLK_USB2_U2_PIPE>,
-+			  <&ccu CLK_USB2_U3_UTMI>;
-+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>,
-+				 <&ccu CLK_PLL_PERIPH0_480M>, <&ccu CLK_PLL_PERIPH0_300M>;
-+	assigned-clock-rates = <100000000>, <120000000>, <60000000>;
 +};
 +
 +&pck600 {
 +	status = "okay";
 +};
 +
-+&dwc3_usb2_phy {
++&serdes {
++	clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>,
++		 <&ccu CLK_SERDES_PHY>, <&serdes_ref>;
++	vdd18-supply = <&reg_cldo5>;
 +	status = "okay";
-+};
-diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb2-trial.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb2-trial.dts
-new file mode 100644
-index 0000000000000000000000000000000000000000..19dbe21a7037299e23036ea200384e20b55b4bc6
---- /dev/null
-+++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-usb2-trial.dts
-@@ -0,0 +1,6 @@
-+// SPDX-License-Identifier: GPL-2.0-only
-+/dts-v1/;
-+
-+/* Guarded USB2-only fixture; no SuperSpeed, PMA, coexistence or suspend. */
-+#include "sun60i-a733-orangepi-4-pro-common.dtsi"
-+#include "sun60i-a733-orangepi-4-pro-usb.dtsi"
-diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
-new file mode 100644
-index 0000000000000000000000000000000000000000..f1d74a7b0e0b1f35a8946a69f7bbdd524ab2a14a
---- /dev/null
-+++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
-@@ -0,0 +1,41 @@
-+// SPDX-License-Identifier: GPL-2.0-only
-+/dts-v1/;
-+
-+#include "sun60i-a733-orangepi-4-pro-common.dtsi"
-+#include "sun60i-a733-orangepi-4-pro-usb.dtsi"
-+
-+&serdes_usb_bus_lab {
-+	/* Use the combo0 PMA PIPE, not the USB2-only synthetic PIPE clock. */
-+	/delete-property/ allwinner,select-usb2-pipe;
-+	allwinner,select-usb3-pipe;
 +};
 +
 +&usb3 {
-+	clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>,
-+		 <&serdes_usb_bus_lab>, <&ccu CLK_SERDES_PHY>, <&serdes_ref_lab>,
-+		 <&combo0_observe_lab>, <&ccu CLK_USB2_U3_UTMI>;
-+	clock-names = "system", "msi", "serdes-usb-bus", "serdes-config",
-+		      "serdes-ref", "combo0-observe", "usb3-only-utmi";
-+	assigned-clocks = <&ccu CLK_SERDES_PHY>, <&ccu CLK_USB2_U3_UTMI>;
-+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>, <&ccu CLK_PLL_PERIPH0_300M>;
-+	assigned-clock-rates = <100000000>, <60000000>;
-+};
-+
-+&{/soc} {
-+	combo0_usb3_phy: phy@6c01000 {
-+		compatible = "allwinner,sun60i-a733-combo0-usb3-phy-lab";
-+		/* Disjoint from the bus and combo0 clock providers' resources. */
-+		reg = <0x06c01000 4>, <0x06c01008 4>, <0x06c0100c 4>,
-+		      <0x06c01900 4>, <0x06c06004 4>, <0x06c80000 0x20000>;
-+		reg-names = "reset", "power", "request", "status", "lane-control", "pma";
-+		clocks = <&combo0_observe_lab>, <&serdes_ref_lab>;
-+		clock-names = "control", "ref";
-+		#phy-cells = <0>;
-+	};
-+};
-+
-+&dwc3 {
-+	phys = <&dwc3_usb2_phy>, <&combo0_usb3_phy>;
-+	phy-names = "usb2-phy", "usb3-phy";
-+	maximum-speed = "super-speed";
++	status = "okay";
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7ec206cce62fea33a515c8a630b91628913de11
+index 0000000000000000000000000000000000000000..b915eb95b5a8b395b080101ad3bfed970e64b14d
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1166 @@
+@@ -0,0 +1,1187 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1191,6 +1115,7 @@ index 0000000000000000000000000000000000000000..a7ec206cce62fea33a515c8a630b9162
 +#include <dt-bindings/clock/sun60i-a733-r-ccu.h>
 +#include <dt-bindings/clock/sun6i-rtc.h>
 +#include <dt-bindings/clock/sun60i-a733-cpupll-ccu.h>
++#include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
 +#include <dt-bindings/reset/sun60i-a733-ccu.h>
 +#include <dt-bindings/reset/sun60i-a733-r-ccu.h>
 +#include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
@@ -2010,14 +1935,15 @@ index 0000000000000000000000000000000000000000..a7ec206cce62fea33a515c8a630b9162
 +			#size-cells = <0>;
 +		};
 +
-+		/* Disabled draft: DWC3's direct USB2 path precedes SuperSpeed PHY work. */
 +		usb3: usb3 {
 +			compatible = "allwinner,sun60i-a733-dwc3";
 +			#address-cells = <1>;
 +			#size-cells = <1>;
 +			ranges;
-+			clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>;
-+			clock-names = "system", "msi";
++			clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>,
++				 <&serdes SERDES_CLK_USB3_HCLK>,
++				 <&serdes SERDES_CLK_USB3_ACLK>;
++			clock-names = "system", "msi", "hclk", "aclk";
 +			resets = <&ccu RST_BUS_USB2>;
 +			status = "disabled";
 +
@@ -2049,7 +1975,26 @@ index 0000000000000000000000000000000000000000..a7ec206cce62fea33a515c8a630b9162
 +			reg-names = "phy", "calibration";
 +			clocks = <&ccu CLK_RES_DCAP_24M>;
 +			clock-names = "calibration";
++			resets = <&serdes SERDES_RST_USB2_PHY>;
 +			#phy-cells = <0>;
++			status = "disabled";
++		};
++
++		serdes: phy@6c00000 {
++			compatible = "allwinner,sun60i-a733-serdes";
++			reg = <0x06c00000 0x400>, <0x06c01000 0xa00>,
++			      <0x06c06000 0x2000>, <0x06c80000 0x20000>;
++			reg-names = "sys", "combo0", "common", "combo0-pma";
++			clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>,
++				 <&ccu CLK_SERDES_PHY>, <&rtc_ccu CLK_HOSC_SERDES0>;
++			clock-names = "bus", "mbus", "cfg", "ref";
++			assigned-clocks = <&ccu CLK_SERDES_PHY>;
++			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
++			assigned-clock-rates = <100000000>;
++			resets = <&ccu RST_BUS_SERDES>;
++			#clock-cells = <1>;
++			#phy-cells = <1>;
++			#reset-cells = <1>;
 +			status = "disabled";
 +		};
 +

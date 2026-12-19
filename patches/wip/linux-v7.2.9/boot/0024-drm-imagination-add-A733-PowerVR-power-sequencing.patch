@@ -1,9 +1,9 @@
-From 725742ec3c3589e132606a2143c4d37bc0bb9e14 Mon Sep 17 00:00:00 2001
+From 134121085d3ed3bc1b2d5887c1278884dad5cf24 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 20:25:35 +0200
-Subject: [PATCH 24/33] drm/imagination: add A733 PowerVR power sequencing
+Date: Sat, 19 Dec 2026 01:59:57 +0200
+Subject: [PATCH 24/32] drm/imagination: add A733 PowerVR power sequencing
 
-Reconstructed boot split of integration 0dc6b3e03064bdf16365a81359e6ab1108b047c3.
+Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

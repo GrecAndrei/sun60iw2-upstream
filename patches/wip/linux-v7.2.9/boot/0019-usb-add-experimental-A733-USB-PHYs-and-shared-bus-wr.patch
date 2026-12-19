@@ -1,29 +1,28 @@
-From 926c4175715626546f69260ee434a6ef55e3c3ff Mon Sep 17 00:00:00 2001
+From d0df6e22563b56220733fd4bea7c2dc4f38b6fa0 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sun, 13 Dec 2026 20:25:35 +0200
-Subject: [PATCH 19/33] usb: add experimental A733 USB PHYs and shared-bus
+Date: Sat, 19 Dec 2026 01:59:57 +0200
+Subject: [PATCH 19/32] usb: add experimental A733 USB PHYs and shared-bus
  wrapper
 
-Reconstructed boot split of integration 0dc6b3e03064bdf16365a81359e6ab1108b047c3.
+Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  drivers/phy/allwinner/Kconfig                 |   2 +
- drivers/phy/allwinner/Kconfig.a733            |  26 ++
+ drivers/phy/allwinner/Kconfig.a733            |  23 +
  drivers/phy/allwinner/Makefile                |   2 +
  drivers/phy/allwinner/Makefile.a733           |   3 +
- .../phy-sun60i-a733-combo0-usb3-lab.c         | 308 ++++++++++++++++++
- .../phy-sun60i-a733-combo0-usb3-profile.h     | 236 ++++++++++++++
- .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 162 +++++++++
- drivers/usb/dwc3/core.c                       |  25 ++
+ .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 176 ++++++
+ .../phy-sun60i-a733-serdes-usb3-profile.h     | 236 +++++++++
+ .../phy/allwinner/phy-sun60i-a733-serdes.c    | 500 ++++++++++++++++++
  drivers/usb/dwc3/dwc3-of-simple.c             |   1 +
- 9 files changed, 765 insertions(+)
+ 8 files changed, 943 insertions(+)
  create mode 100644 drivers/phy/allwinner/Kconfig.a733
  create mode 100644 drivers/phy/allwinner/Makefile.a733
- create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c
- create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-profile.h
  create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
+ create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h
+ create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-serdes.c
 
 diff --git a/drivers/phy/allwinner/Kconfig b/drivers/phy/allwinner/Kconfig
 index fb584518b2d0fd9ff7ceeced3f7e6ccd20c57914..c3bc0b3d0d0882d83a065b6234338758130d8442 100644
@@ -37,36 +36,33 @@ index fb584518b2d0fd9ff7ceeced3f7e6ccd20c57914..c3bc0b3d0d0882d83a065b6234338758
 +source "drivers/phy/allwinner/Kconfig.a733"
 diff --git a/drivers/phy/allwinner/Kconfig.a733 b/drivers/phy/allwinner/Kconfig.a733
 new file mode 100644
-index 0000000000000000000000000000000000000000..69231042ae1a0238af889c57a3c5d2868dc7d340
+index 0000000000000000000000000000000000000000..02a83049fcec7a45d5afadaa62718b18842895ab
 --- /dev/null
 +++ b/drivers/phy/allwinner/Kconfig.a733
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,23 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +config PHY_SUN60I_A733_DWC3_USB2
-+	bool "Experimental Allwinner A733 DWC3 USB2 PHY"
++	tristate "Allwinner A733 DWC3 USB2 PHY driver"
 +	depends on ARCH_SUNXI || COMPILE_TEST
 +	depends on HAS_IOMEM && OF
++	depends on RESET_CONTROLLER
 +	select GENERIC_PHY
 +	help
-+	  Build the reconstructed host-only USB2 PHY for A733's DWC3 block.
-+	  This is an experimental draft with shared calibration ownership
-+	  limitations. It is built-in so its held calibration clock cannot
-+	  disappear while the existing USB0/USB1 hosts remain active.
-+	  No PHY register initialization occurs until a consumer calls init.
-+	  Leave disabled until a guarded trial and matching DT binding exist.
++	  Enable this to support the dedicated USB2 PHY of the USB 3.1
++	  (DWC3) controller on Allwinner A733 SoCs. Only host mode is
++	  supported.
 +
-+config PHY_SUN60I_A733_COMBO0_USB3_LAB
-+	bool "Guarded Allwinner A733 combo0 USB3 PHY trial"
++config PHY_SUN60I_A733_SERDES
++	tristate "Allwinner A733 SerDes subsystem and combo PHY driver"
 +	depends on ARCH_SUNXI || COMPILE_TEST
-+	depends on HAS_IOMEM && OF
-+	depends on SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL
++	depends on COMMON_CLK && HAS_IOMEM && OF
++	depends on RESET_CONTROLLER
 +	select GENERIC_PHY
 +	help
-+	  Build the fixed-host combo0 SuperSpeed laboratory PHY reconstructed
-+	  from the shipped Orange Pi 4 Pro image. Requires the board's fixed
-+	  USB3 device tree, exclusive PMA/lane ownership and a 24 MHz reference.
-+	  DisplayPort, PCIe coexistence and suspend are not supported.
-+	  Enabled by the Orange Pi 4 Pro development defconfig.
++	  Enable this to support the SerDes subsystem of Allwinner A733
++	  SoCs. It provides the bus clocks of the USB 3.1 controller, the
++	  reset of its USB2 PHY, and the USB 3 function of combo PHY 0.
++	  DisplayPort and combo PHY 1 are not supported.
 diff --git a/drivers/phy/allwinner/Makefile b/drivers/phy/allwinner/Makefile
 index bd74901a12551e798ab2e2717d5711ba27cb6d22..c5c964df6ab8e620540e580d7c84d0be9aa1b687 100644
 --- a/drivers/phy/allwinner/Makefile
@@ -79,332 +75,200 @@ index bd74901a12551e798ab2e2717d5711ba27cb6d22..c5c964df6ab8e620540e580d7c84d0be
 +include $(srctree)/drivers/phy/allwinner/Makefile.a733
 diff --git a/drivers/phy/allwinner/Makefile.a733 b/drivers/phy/allwinner/Makefile.a733
 new file mode 100644
-index 0000000000000000000000000000000000000000..1fe2971210416ba94de9fa0111f1549e5cba52ce
+index 0000000000000000000000000000000000000000..1fcc7ef68bed8a0f559244d2d69352896e43d65c
 --- /dev/null
 +++ b/drivers/phy/allwinner/Makefile.a733
 @@ -0,0 +1,3 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +obj-$(CONFIG_PHY_SUN60I_A733_DWC3_USB2) += phy-sun60i-a733-dwc3-usb2.o
-+obj-$(CONFIG_PHY_SUN60I_A733_COMBO0_USB3_LAB) += phy-sun60i-a733-combo0-usb3-lab.o
-diff --git a/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c b/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c
++obj-$(CONFIG_PHY_SUN60I_A733_SERDES) += phy-sun60i-a733-serdes.o
+diff --git a/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..303168158576ff5de25037f5d774123b36dedd5c
+index 0000000000000000000000000000000000000000..25708ecfa6ec071d89cf95f01ea447a42fd05e67
 --- /dev/null
-+++ b/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-lab.c
-@@ -0,0 +1,308 @@
++++ b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
+@@ -0,0 +1,176 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * Exclusive, cold-start A733 combo0 USB3 trial. No DP/PCIe coexistence.
-+ * Register facts come from the shipped Image; this is not a BSP port.
-+ * Normal board DTs do not instantiate this driver. Suspend is unsupported.
++ * Allwinner A733 DWC3 USB2 PHY
++ *
++ * The USB 3.1 controller has a dedicated UTMI PHY, separate from the
++ * EHCI/OHCI PHYs. Its reset lives in the SerDes subsystem. The PHY is
++ * programmed while held in reset and released afterwards, so that it
++ * starts with the board tuning and resistor calibration in place.
++ *
++ * Register sequences follow the shipped Orange Pi 4 Pro kernel image
++ * (SHA256 fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a).
 + */
++
++#include <linux/bits.h>
 +#include <linux/clk.h>
-+#include <linux/delay.h>
 +#include <linux/io.h>
-+#include <linux/iopoll.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
 +#include <linux/phy/phy.h>
 +#include <linux/platform_device.h>
-+#include <linux/pm.h>
-+#include <linux/slab.h>
-+#include <linux/suspend.h>
++#include <linux/reset.h>
 +
-+#define A733_PHY_RESET_N		BIT(0)
-+#define A733_PIPE_RESET_N	BIT(4)
-+#define A733_DP_RESET_N		BIT(8)
-+#define A733_ORIENTATION	BIT(12)
-+#define A733_RESET_MASK		(A733_PHY_RESET_N | A733_PIPE_RESET_N | A733_DP_RESET_N)
-+#define A733_CTRL_MASK		(A733_RESET_MASK | A733_ORIENTATION)
-+#define A733_REQUEST_MASK	(GENMASK(9, 4) | BIT(0))
-+#define A733_DP_CONVERSION	0x00000ff1
-+#define A733_PMA_READY		BIT(0)
-+#define A733_PMA_C008		0x18010
++#define PHY_CTRL		0x10
++#define PHY_CTRL_SIDDQ		BIT(3)
++/* Set with SIDDQ cleared by the shipped image; not documented. */
++#define PHY_CTRL_ENABLE		(BIT(10) | BIT(5))
++#define PHY_TUNE		0x18
 +
-+struct a733_pma_setting {
-+	u32 offset;
-+	u16 value;
++/* Resistor calibration, at system-control offset 0x160 */
++#define RESCAL_CTRL		0x0
++#define RESCAL_AUTO_EN		BIT(0)
++#define RESCAL_MANUAL_MASK	GENMASK(5, 4)
++#define RESCAL_USB2_MANUAL	BIT(10)
++#define RESCAL_TRIM		0x8
++#define RESCAL_USB2_TRIM	GENMASK(15, 8)
++#define RESCAL_USB2_TRIM_VAL	0xc800
++
++struct sun60i_dwc3_usb2_phy {
++	void __iomem *base;
++	void __iomem *rescal;
++	struct clk *clk;
++	struct reset_control *reset;
++	u32 tuning;
 +};
 +
-+#include "phy-sun60i-a733-combo0-usb3-profile.h"
-+
-+enum a733_usb3_register {
-+	A733_RESET, A733_POWER, A733_REQUEST, A733_STATUS, A733_LANES, A733_PMA,
-+	A733_REGISTER_COUNT,
-+};
-+
-+struct a733_combo0_usb3 {
-+	struct device *dev;
-+	struct clk_bulk_data clocks[2];
-+	void __iomem *reg[A733_REGISTER_COUNT];
-+	u32 saved_reset, saved_power, saved_request, saved_lanes;
-+	u16 saved_pma[ARRAY_SIZE(a733_usb3_profile)];
-+	u16 saved_c008;
-+	unsigned int written;
-+	bool initialized, poisoned;
-+};
-+
-+static int a733_usb3_update(void __iomem *reg, u32 mask, u32 value)
++static void sun60i_usb2_rmw(void __iomem *reg, u32 clear, u32 set)
 +{
-+	writel((readl(reg) & ~mask) | (value & mask), reg);
-+	return (readl(reg) & mask) == (value & mask) ? 0 : -EIO;
++	writel((readl(reg) & ~clear) | set, reg);
 +}
 +
-+/*
-+ * CDB/XCVRC power overrides expose live input bits 10/8 alongside controls.
-+ * The guarded trial read 8700/8600 after writing 8200. Do not own those
-+ * input bits; verify and restore the control portion, not the live inputs.
-+ */
-+static u16 a733_usb3_pma_mask(u32 offset)
++static int sun60i_usb2_phy_init(struct phy *phy)
 +{
-+	return offset == 0x82 || offset == 0x8e ?
-+		(u16)~(BIT(10) | BIT(8)) : (u16)0xffff;
-+}
-+
-+/* On uncertain cleanup retain access clocks and refuse retries until reset. */
-+static int a733_usb3_poison(struct a733_combo0_usb3 *data)
-+{
-+	data->poisoned = true;
-+	dev_err(data->dev, "A733_USB3_PHY restoration failed; clocks retained, reset required\n");
-+	return -EIO;
-+}
-+
-+static int a733_usb3_restore(struct a733_combo0_usb3 *data)
-+{
-+	u32 status;
-+	int ret = 0;
-+
-+	/* Do not rewrite analog parameters while a lane can still be active. */
-+	if (a733_usb3_update(data->reg[A733_RESET], A733_RESET_MASK, 0) ||
-+	    a733_usb3_update(data->reg[A733_REQUEST], A733_REQUEST_MASK, 0))
-+		return a733_usb3_poison(data);
-+	if (readl_poll_timeout(data->reg[A733_STATUS], status,
-+			       !(status & A733_PMA_READY), 5, 10000))
-+		return a733_usb3_poison(data);
-+
-+	writew(data->saved_c008, data->reg[A733_PMA] + A733_PMA_C008);
-+	if (readw(data->reg[A733_PMA] + A733_PMA_C008) != data->saved_c008)
-+		ret = -EIO;
-+	while (data->written) {
-+		unsigned int i = --data->written;
-+		void __iomem *reg = data->reg[A733_PMA] + a733_usb3_profile[i].offset;
-+		u16 mask = a733_usb3_pma_mask(a733_usb3_profile[i].offset);
-+
-+		writew((readw(reg) & ~mask) | (data->saved_pma[i] & mask), reg);
-+		if ((readw(reg) & mask) != (data->saved_pma[i] & mask))
-+			ret = -EIO;
-+	}
-+	if (a733_usb3_update(data->reg[A733_LANES], A733_DP_CONVERSION,
-+			     data->saved_lanes))
-+		ret = -EIO;
-+	if (a733_usb3_update(data->reg[A733_POWER], GENMASK(1, 0), data->saved_power))
-+		ret = -EIO;
-+	if (a733_usb3_update(data->reg[A733_REQUEST], A733_REQUEST_MASK,
-+			     data->saved_request))
-+		ret = -EIO;
-+	if (a733_usb3_update(data->reg[A733_RESET], A733_CTRL_MASK, data->saved_reset))
-+		ret = -EIO;
-+	if (ret)
-+		return a733_usb3_poison(data);
-+	data->initialized = false;
-+	clk_bulk_disable_unprepare(ARRAY_SIZE(data->clocks), data->clocks);
-+	dev_notice(data->dev, "A733_USB3_PHY restored cold state\n");
-+	return 0;
-+}
-+
-+static int a733_usb3_init(struct phy *phy)
-+{
-+	struct a733_combo0_usb3 *data = phy_get_drvdata(phy);
-+	u32 status;
-+	unsigned int i;
++	struct sun60i_dwc3_usb2_phy *data = phy_get_drvdata(phy);
 +	int ret;
 +
-+	if (data->poisoned)
-+		return -EIO;
-+	ret = clk_bulk_prepare_enable(ARRAY_SIZE(data->clocks), data->clocks);
++	ret = clk_prepare_enable(data->clk);
 +	if (ret)
 +		return ret;
-+	/* This checks the upstream oscillator vote, not a claimed PMA input rate. */
-+	if (clk_get_rate(data->clocks[1].clk) != 24000000) {
-+		ret = -EINVAL;
-+		goto disable;
-+	}
-+	data->saved_reset = readl(data->reg[A733_RESET]) & A733_CTRL_MASK;
-+	data->saved_request = readl(data->reg[A733_REQUEST]) & A733_REQUEST_MASK;
-+	status = readl(data->reg[A733_STATUS]);
-+	if ((data->saved_reset & A733_RESET_MASK) || data->saved_request ||
-+	    (status & A733_PMA_READY)) {
-+		ret = -EBUSY;
-+		goto disable;
-+	}
-+	data->saved_power = readl(data->reg[A733_POWER]) & GENMASK(1, 0);
-+	data->saved_lanes = readl(data->reg[A733_LANES]) & A733_DP_CONVERSION;
-+	data->saved_c008 = readw(data->reg[A733_PMA] + A733_PMA_C008);
-+	data->written = 0;
-+	/* Fixed upper Type-A wiring: NONE/NORMAL orientation. */
-+	ret = a733_usb3_update(data->reg[A733_RESET], A733_ORIENTATION, 0);
-+	if (ret)
-+		goto restore;
-+	ret = a733_usb3_update(data->reg[A733_POWER], GENMASK(1, 0), 0);
-+	if (ret)
-+		goto restore;
-+	/* CTRL1/PIPE map are already held by the separate control clock owner. */
-+	for (i = 0; i < ARRAY_SIZE(a733_usb3_profile); i++) {
-+		void __iomem *reg = data->reg[A733_PMA] + a733_usb3_profile[i].offset;
-+		u16 observed;
-+		u16 mask = a733_usb3_pma_mask(a733_usb3_profile[i].offset);
 +
-+		data->saved_pma[i] = readw(reg);
-+		data->written++;
-+		writew((data->saved_pma[i] & ~mask) | (a733_usb3_profile[i].value & mask), reg);
-+		observed = readw(reg);
-+		if ((observed & mask) != (a733_usb3_profile[i].value & mask)) {
-+			dev_err(data->dev, "PMA offset=%#x expected=%04x observed=%04x\n",
-+				a733_usb3_profile[i].offset,
-+				a733_usb3_profile[i].value, observed);
-+			ret = -EIO;
-+		}
-+	}
++	ret = reset_control_assert(data->reset);
 +	if (ret)
-+		goto restore;
-+	/* Shipped reset release, with fatal rather than warn-only readiness. */
-+	usleep_range(1000, 2000);
-+	ret = a733_usb3_update(data->reg[A733_RESET], A733_PHY_RESET_N, A733_PHY_RESET_N);
++		goto err_disable_clk;
++
++	/* Manual USB2 resistor trim instead of automatic calibration. */
++	sun60i_usb2_rmw(data->rescal + RESCAL_CTRL, RESCAL_AUTO_EN,
++			RESCAL_USB2_MANUAL);
++	sun60i_usb2_rmw(data->rescal + RESCAL_TRIM, 0, RESCAL_USB2_TRIM_VAL);
++
++	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_SIDDQ, PHY_CTRL_ENABLE);
++	writel(data->tuning, data->base + PHY_TUNE);
++
++	ret = reset_control_deassert(data->reset);
 +	if (ret)
-+		goto restore;
-+	ret = a733_usb3_update(data->reg[A733_LANES], A733_DP_CONVERSION,
-+			       A733_DP_CONVERSION);
-+	if (ret)
-+		goto restore;
-+	usleep_range(1000, 2000);
-+	ret = a733_usb3_update(data->reg[A733_RESET], A733_PIPE_RESET_N, A733_PIPE_RESET_N);
-+	if (ret)
-+		goto restore;
-+	ret = a733_usb3_update(data->reg[A733_REQUEST], BIT(0), BIT(0));
-+	if (ret)
-+		goto restore;
-+	ret = a733_usb3_update(data->reg[A733_REQUEST], GENMASK(9, 4), BIT(4));
-+	if (ret)
-+		goto restore;
-+	ret = a733_usb3_update(data->reg[A733_RESET], A733_DP_RESET_N, A733_DP_RESET_N);
-+	if (ret)
-+		goto restore;
-+	if (!(readl(data->reg[A733_STATUS]) & A733_PMA_READY)) {
-+		usleep_range(10000, 11000);
-+		writew(readw(data->reg[A733_PMA] + A733_PMA_C008) & ~GENMASK(11, 8),
-+		       data->reg[A733_PMA] + A733_PMA_C008);
-+	}
-+	ret = readl_poll_timeout(data->reg[A733_STATUS], status,
-+				status & A733_PMA_READY, 5, 5000);
-+	if (ret) {
-+		dev_err(data->dev, "A733_USB3_PHY PMA readiness timed out\n");
-+		goto restore;
-+	}
-+	data->initialized = true;
-+	dev_notice(data->dev, "A733_USB3_PHY ready status=%08x profile=shipped-normal\n", status);
++		goto err_disable_clk;
++
 +	return 0;
-+restore:
-+	if (a733_usb3_restore(data))
-+		return -EIO;
-+	return ret;
-+disable:
-+	clk_bulk_disable_unprepare(ARRAY_SIZE(data->clocks), data->clocks);
++
++err_disable_clk:
++	clk_disable_unprepare(data->clk);
 +	return ret;
 +}
 +
-+static int a733_usb3_exit(struct phy *phy)
++static int sun60i_usb2_phy_exit(struct phy *phy)
 +{
-+	struct a733_combo0_usb3 *data = phy_get_drvdata(phy);
++	struct sun60i_dwc3_usb2_phy *data = phy_get_drvdata(phy);
++	u32 val;
 +
-+	if (data->poisoned)
-+		return -EIO;
-+	return data->initialized ? a733_usb3_restore(data) : 0;
++	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_ENABLE, PHY_CTRL_SIDDQ);
++	reset_control_assert(data->reset);
++
++	/* Return to automatic calibration unless another channel is manual. */
++	val = readl(data->rescal + RESCAL_CTRL);
++	if (!(val & RESCAL_MANUAL_MASK))
++		val |= RESCAL_AUTO_EN;
++	writel(val & ~RESCAL_USB2_MANUAL, data->rescal + RESCAL_CTRL);
++	sun60i_usb2_rmw(data->rescal + RESCAL_TRIM, RESCAL_USB2_TRIM, 0);
++
++	clk_disable_unprepare(data->clk);
++
++	return 0;
 +}
 +
-+static int a733_usb3_set_mode(struct phy *phy, enum phy_mode mode, int submode)
++static int sun60i_usb2_phy_set_mode(struct phy *phy, enum phy_mode mode,
++				    int submode)
 +{
++	/* Only the fixed host wiring is supported. */
 +	return mode == PHY_MODE_USB_HOST ? 0 : -EINVAL;
 +}
 +
-+static const struct phy_ops a733_usb3_ops = {
-+	.init = a733_usb3_init,
-+	.exit = a733_usb3_exit,
-+	.set_mode = a733_usb3_set_mode,
-+	.owner = THIS_MODULE,
++static const struct phy_ops sun60i_usb2_phy_ops = {
++	.init		= sun60i_usb2_phy_init,
++	.exit		= sun60i_usb2_phy_exit,
++	.set_mode	= sun60i_usb2_phy_set_mode,
++	.owner		= THIS_MODULE,
 +};
 +
-+static int a733_usb3_probe(struct platform_device *pdev)
++static int sun60i_usb2_phy_probe(struct platform_device *pdev)
 +{
-+	static const resource_size_t addresses[] = {
-+		0x06c01000, 0x06c01008, 0x06c0100c, 0x06c01900, 0x06c06004, 0x06c80000,
-+	};
 +	struct device *dev = &pdev->dev;
-+	struct a733_combo0_usb3 *data;
++	struct sun60i_dwc3_usb2_phy *data;
 +	struct phy_provider *provider;
 +	struct phy *phy;
-+	unsigned int i;
 +	int ret;
 +
 +	data = devm_kzalloc(dev, sizeof(*data), GFP_KERNEL);
 +	if (!data)
 +		return -ENOMEM;
-+	data->dev = dev;
-+	for (i = 0; i < A733_REGISTER_COUNT; i++) {
-+		struct resource *res = platform_get_resource(pdev, IORESOURCE_MEM, i);
 +
-+		if (!res || res->start != addresses[i] ||
-+		    resource_size(res) != (i == A733_PMA ? 0x20000 : 4))
-+			return -EINVAL;
-+		data->reg[i] = devm_platform_ioremap_resource(pdev, i);
-+		if (IS_ERR(data->reg[i]))
-+			return PTR_ERR(data->reg[i]);
-+	}
-+	data->clocks[0].id = "control";
-+	data->clocks[1].id = "ref";
-+	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(data->clocks), data->clocks);
++	data->base = devm_platform_ioremap_resource_byname(pdev, "phy");
++	if (IS_ERR(data->base))
++		return PTR_ERR(data->base);
++	data->rescal = devm_platform_ioremap_resource_byname(pdev, "calibration");
++	if (IS_ERR(data->rescal))
++		return PTR_ERR(data->rescal);
++
++	data->clk = devm_clk_get(dev, "calibration");
++	if (IS_ERR(data->clk))
++		return dev_err_probe(dev, PTR_ERR(data->clk),
++				     "failed to get calibration clock\n");
++
++	data->reset = devm_reset_control_get_exclusive(dev, NULL);
++	if (IS_ERR(data->reset))
++		return dev_err_probe(dev, PTR_ERR(data->reset),
++				     "failed to get reset\n");
++
++	ret = of_property_read_u32(dev->of_node, "allwinner,phy-tuning",
++				   &data->tuning);
 +	if (ret)
-+		return dev_err_probe(dev, ret, "missing PHY clock owners\n");
-+	phy = devm_phy_create(dev, NULL, &a733_usb3_ops);
++		return dev_err_probe(dev, ret, "missing PHY tuning word\n");
++
++	phy = devm_phy_create(dev, NULL, &sun60i_usb2_phy_ops);
 +	if (IS_ERR(phy))
 +		return PTR_ERR(phy);
 +	phy_set_drvdata(phy, data);
++
 +	provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
 +	return PTR_ERR_OR_ZERO(provider);
 +}
 +
-+static int a733_usb3_suspend(struct device *dev)
-+{
-+	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
-+		return 0;
-+
-+	return -EBUSY;
-+}
-+
-+static DEFINE_SIMPLE_DEV_PM_OPS(a733_usb3_pm, a733_usb3_suspend, NULL);
-+
-+static const struct of_device_id a733_usb3_match[] = {
-+	{ .compatible = "allwinner,sun60i-a733-combo0-usb3-phy-lab" },
-+	{}
++static const struct of_device_id sun60i_usb2_phy_of_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-dwc3-usb2-phy" },
++	{ }
 +};
-+MODULE_DEVICE_TABLE(of, a733_usb3_match);
++MODULE_DEVICE_TABLE(of, sun60i_usb2_phy_of_match);
 +
-+static struct platform_driver a733_usb3_driver = {
-+	.probe = a733_usb3_probe,
++static struct platform_driver sun60i_usb2_phy_driver = {
++	.probe = sun60i_usb2_phy_probe,
 +	.driver = {
-+		.name = "a733-combo0-usb3-phy-lab",
-+		.of_match_table = a733_usb3_match,
-+		.pm = pm_sleep_ptr(&a733_usb3_pm),
-+		.suppress_bind_attrs = true,
++		.name = "sun60i-a733-dwc3-usb2-phy",
++		.of_match_table = sun60i_usb2_phy_of_match,
 +	},
 +};
-+builtin_platform_driver(a733_usb3_driver);
-+MODULE_DESCRIPTION("Exclusive A733 combo0 SuperSpeed PHY trial");
++module_platform_driver(sun60i_usb2_phy_driver);
++
++MODULE_DESCRIPTION("Allwinner A733 DWC3 USB2 PHY driver");
 +MODULE_LICENSE("GPL");
-diff --git a/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-profile.h b/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-profile.h
+diff --git a/drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h b/drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..1aabab0798024ea80d857339d8f7562618527b1f
+index 0000000000000000000000000000000000000000..93a74d079ef2336f9af331305de7e9cdd6e48b64
 --- /dev/null
-+++ b/drivers/phy/allwinner/phy-sun60i-a733-combo0-usb3-profile.h
++++ b/drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h
 @@ -0,0 +1,236 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
@@ -417,7 +281,7 @@ index 0000000000000000000000000000000000000000..1aabab0798024ea80d857339d8f75626
 + * are omitted: the guarded readback trial returned zero for all eight.
 + * RX1/RX2 accepted their timer values. See the 2026-11-12 trial evidence.
 + */
-+static const struct a733_pma_setting a733_usb3_profile[] = {
++static const struct sun60i_serdes_pma_setting sun60i_serdes_usb3_profile[] = {
 +	{ 0x1c00a, 0x0003 },
 +	{ 0x1c00c, 0x1124 },
 +	{ 0x08200, 0x00ff },
@@ -642,210 +506,512 @@ index 0000000000000000000000000000000000000000..1aabab0798024ea80d857339d8f75626
 +	{ 0x00206, 0x007f },
 +	{ 0x00216, 0x007f },
 +};
-diff --git a/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
+diff --git a/drivers/phy/allwinner/phy-sun60i-a733-serdes.c b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..6a9d050705a1adc0301ddcf470b95757bf704dd5
+index 0000000000000000000000000000000000000000..1ec20db6109ccf19d9709abaf0d53b30c485f073
 --- /dev/null
-+++ b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
-@@ -0,0 +1,162 @@
++++ b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
+@@ -0,0 +1,500 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * Experimental A733 DWC3 USB2 PHY, reconstructed from the shipped image.
++ * Allwinner A733 SerDes subsystem
 + *
-+ * Calibration bit 0 is shared with the existing USB0/USB1 PHYs. This draft
-+ * reserves the calibration register window exclusively, saves its state,
-+ * and restores only the fields it changes. The calibration clock is held
-+ * for the built-in driver's lifetime, including while the DWC3 consumer is
-+ * detached. Multi-client calibration requires a separate shared provider
-+ * before this can become an upstream-ready implementation.
++ * The subsystem control block holds the bus gates of the USB 3.1
++ * controller and the reset of its dedicated USB2 PHY; these are exposed
++ * as clock and reset providers. Combo PHY 0 is driven as a fixed-host
++ * USB 3 lane. DisplayPort and the PCIe/USB combo PHY 1 are not supported.
++ *
++ * Register sequences follow the shipped Orange Pi 4 Pro kernel image
++ * (SHA256 fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a).
 + */
-+#include <linux/bitfield.h>
++
++#include <linux/bits.h>
 +#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/delay.h>
 +#include <linux/io.h>
++#include <linux/iopoll.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
 +#include <linux/phy/phy.h>
 +#include <linux/platform_device.h>
-+#include <linux/slab.h>
++#include <linux/pm.h>
++#include <linux/regulator/consumer.h>
++#include <linux/reset.h>
++#include <linux/reset-controller.h>
++#include <linux/spinlock.h>
 +
-+#define A733_PHY_CTRL		0x10
-+#define A733_PHY_TUNE		0x18
-+#define A733_PHY_SIDDQ		BIT(3)
-+#define A733_PHY_VBUS_VALID	BIT(5)
-+#define A733_PHY_OTG_DISABLE	BIT(10)
-+#define A733_PHY_CTRL_MASK	(A733_PHY_SIDDQ | A733_PHY_VBUS_VALID | \
-+				 A733_PHY_OTG_DISABLE)
++#include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
 +
-+/* Offsets within the reserved system-control calibration window. */
-+#define A733_CAL_CTRL		0x0
-+#define A733_CAL_TRIM		0x8
-+#define A733_CAL_ENABLE		BIT(0)
-+#define A733_CAL_USB2_MANUAL	BIT(10)
-+#define A733_CAL_CTRL_MASK	(A733_CAL_ENABLE | A733_CAL_USB2_MANUAL)
-+#define A733_CAL_USB2_TRIM	GENMASK(15, 8)
++/* Subsystem control block */
++#define SYS_USB_CTRL			0x08
++#define SYS_USB2_PHY_RSTN		BIT(4)
++#define SYS_USB3_HCLK_EN		BIT(16)
++#define SYS_USB3_ACLK_EN		BIT(17)
 +
-+struct a733_dwc3_usb2_phy {
-+	void __iomem *base;
-+	void __iomem *calibration;
-+	u32 tuning;
-+	u32 saved_control;
-+	u32 saved_tuning;
-+	u32 saved_cal_control;
-+	u32 saved_cal_trim;
++/* Combo PHY 0 wrapper */
++#define COMBO_RESET			0x000
++#define COMBO_PHY_RSTN			BIT(0)
++#define COMBO_PIPE_RSTN			BIT(4)
++#define COMBO_DP_RSTN			BIT(8)
++#define COMBO_ORIENTATION		BIT(12)
++#define COMBO_CLK_CTRL			0x004
++#define COMBO_USB_CLK_EN		(BIT(24) | BIT(20) | BIT(0))
++#define COMBO_POWER			0x008
++#define COMBO_POWER_DOWN_1		BIT(1)
++#define COMBO_POWER_DOWN_0		BIT(0)
++#define COMBO_REQUEST			0x00c
++#define COMBO_REQUEST_EN		BIT(0)
++#define COMBO_REQUEST_MODE		GENMASK(9, 4)
++#define COMBO_REQUEST_MODE_USB		BIT(4)
++#define COMBO_STATUS			0x900
++#define COMBO_PMA_READY			BIT(0)
++
++/* Common block shared by the combo PHYs */
++#define COMMON_LANE_CTRL		0x004
++#define COMMON_LANE_CTRL_COMBO0		0xff1
++#define COMMON_CLK_DIS0			0x100
++#define COMMON_CLK_DIS1			0x104
++#define COMMON_CLK_DIS_COMBO0		GENMASK(3, 0)
++
++/*
++ * Combo PHY 0 PMA, 16-bit registers at byte offsets. The shipped image
++ * clears this field when the PMA is slow to report ready, and sets it
++ * again on power-down; its meaning is not documented.
++ */
++#define PMA_OVERRIDE			0x18010
++#define PMA_OVERRIDE_FIELD		GENMASK(11, 8)
++
++struct sun60i_serdes_pma_setting {
++	u32 offset;
++	u16 value;
 +};
 +
-+static void a733_usb2_update(void __iomem *reg, u32 mask, u32 value)
-+{
-+	u32 control = readl(reg);
++#include "phy-sun60i-a733-serdes-usb3-profile.h"
 +
-+	writel((control & ~mask) | (value & mask), reg);
++struct sun60i_serdes {
++	struct device *dev;
++	void __iomem *sys;
++	void __iomem *combo0;
++	void __iomem *common;
++	void __iomem *pma0;
++	struct clk *cfg_clk;
++	struct clk *ref_clk;
++	struct phy *usb3_phy;
++	struct reset_controller_dev rcdev;
++	struct clk_hw_onecell_data *clk_data;
++	/* Protects the shared subsystem control register. */
++	spinlock_t lock;
++	u32 saved_usb_ctrl;
++};
++
++static void sun60i_serdes_rmw(void __iomem *reg, u32 clear, u32 set)
++{
++	writel((readl(reg) & ~clear) | set, reg);
 +}
 +
-+static int a733_usb2_init(struct phy *phy)
++/*
++ * Reset controller: the DWC3 USB2 PHY reset is active low in the
++ * subsystem control register.
++ */
++static struct sun60i_serdes *to_serdes(struct reset_controller_dev *rcdev)
 +{
-+	struct a733_dwc3_usb2_phy *data = phy_get_drvdata(phy);
++	return container_of(rcdev, struct sun60i_serdes, rcdev);
++}
 +
-+	/* Generic PHY init counting serializes this single consumer instance. */
-+	data->saved_control = readl(data->base + A733_PHY_CTRL);
-+	data->saved_tuning = readl(data->base + A733_PHY_TUNE);
-+	data->saved_cal_control = readl(data->calibration + A733_CAL_CTRL);
-+	data->saved_cal_trim = readl(data->calibration + A733_CAL_TRIM);
++static int sun60i_serdes_reset_update(struct reset_controller_dev *rcdev,
++				      unsigned long id, bool assert)
++{
++	struct sun60i_serdes *serdes = to_serdes(rcdev);
++	unsigned long flags;
 +
-+	/* REXT mode 2: USB2 manual trim; preserve unrelated channel fields. */
-+	a733_usb2_update(data->calibration + A733_CAL_CTRL,
-+			 A733_CAL_CTRL_MASK, A733_CAL_USB2_MANUAL);
-+	a733_usb2_update(data->calibration + A733_CAL_TRIM,
-+			 A733_CAL_USB2_TRIM,
-+			 FIELD_PREP(A733_CAL_USB2_TRIM, 0xc8));
-+	a733_usb2_update(data->base + A733_PHY_CTRL, A733_PHY_CTRL_MASK,
-+			 A733_PHY_VBUS_VALID | A733_PHY_OTG_DISABLE);
-+	writel(data->tuning, data->base + A733_PHY_TUNE);
++	if (id != SERDES_RST_USB2_PHY)
++		return -EINVAL;
++
++	spin_lock_irqsave(&serdes->lock, flags);
++	sun60i_serdes_rmw(serdes->sys + SYS_USB_CTRL,
++			  assert ? SYS_USB2_PHY_RSTN : 0,
++			  assert ? 0 : SYS_USB2_PHY_RSTN);
++	spin_unlock_irqrestore(&serdes->lock, flags);
 +
 +	return 0;
 +}
 +
-+static int a733_usb2_exit(struct phy *phy)
++static int sun60i_serdes_reset_assert(struct reset_controller_dev *rcdev,
++				      unsigned long id)
 +{
-+	struct a733_dwc3_usb2_phy *data = phy_get_drvdata(phy);
-+
-+	writel(data->saved_tuning, data->base + A733_PHY_TUNE);
-+	a733_usb2_update(data->base + A733_PHY_CTRL, A733_PHY_CTRL_MASK,
-+			 data->saved_control);
-+	a733_usb2_update(data->calibration + A733_CAL_TRIM,
-+			 A733_CAL_USB2_TRIM, data->saved_cal_trim);
-+	a733_usb2_update(data->calibration + A733_CAL_CTRL,
-+			 A733_CAL_CTRL_MASK, data->saved_cal_control);
-+
-+	return 0;
++	return sun60i_serdes_reset_update(rcdev, id, true);
 +}
 +
-+static int a733_usb2_set_mode(struct phy *phy, enum phy_mode mode, int submode)
++static int sun60i_serdes_reset_deassert(struct reset_controller_dev *rcdev,
++					unsigned long id)
 +{
-+	/* This first draft implements only the fixed host wiring of this board. */
-+	return mode == PHY_MODE_USB_HOST ? 0 : -EINVAL;
++	return sun60i_serdes_reset_update(rcdev, id, false);
 +}
 +
-+static const struct phy_ops a733_usb2_ops = {
-+	.init = a733_usb2_init,
-+	.exit = a733_usb2_exit,
-+	.set_mode = a733_usb2_set_mode,
-+	.owner = THIS_MODULE,
++static int sun60i_serdes_reset_status(struct reset_controller_dev *rcdev,
++				      unsigned long id)
++{
++	struct sun60i_serdes *serdes = to_serdes(rcdev);
++
++	if (id != SERDES_RST_USB2_PHY)
++		return -EINVAL;
++
++	return !(readl(serdes->sys + SYS_USB_CTRL) & SYS_USB2_PHY_RSTN);
++}
++
++static const struct reset_control_ops sun60i_serdes_reset_ops = {
++	.assert		= sun60i_serdes_reset_assert,
++	.deassert	= sun60i_serdes_reset_deassert,
++	.status		= sun60i_serdes_reset_status,
 +};
 +
-+static int a733_usb2_probe(struct platform_device *pdev)
++/* Combo PHY 0, USB 3 function */
++static void sun60i_serdes_usb3_clk_set(struct sun60i_serdes *serdes, bool on)
 +{
-+	struct device *dev = &pdev->dev;
-+	struct a733_dwc3_usb2_phy *data;
-+	struct phy_provider *provider;
-+	struct clk *calibration_clk;
-+	struct phy *phy;
++	if (on) {
++		sun60i_serdes_rmw(serdes->combo0 + COMBO_CLK_CTRL, 0,
++				  COMBO_USB_CLK_EN);
++		sun60i_serdes_rmw(serdes->common + COMMON_CLK_DIS0,
++				  COMMON_CLK_DIS_COMBO0, 0);
++		sun60i_serdes_rmw(serdes->common + COMMON_CLK_DIS1,
++				  COMMON_CLK_DIS_COMBO0, 0);
++	} else {
++		sun60i_serdes_rmw(serdes->combo0 + COMBO_CLK_CTRL,
++				  COMBO_USB_CLK_EN, 0);
++		sun60i_serdes_rmw(serdes->common + COMMON_CLK_DIS0, 0,
++				  COMMON_CLK_DIS_COMBO0);
++		sun60i_serdes_rmw(serdes->common + COMMON_CLK_DIS1, 0,
++				  COMMON_CLK_DIS_COMBO0);
++	}
++}
++
++static void sun60i_serdes_usb3_power_set(struct sun60i_serdes *serdes, bool on)
++{
++	/* The two power-down controls are always changed in this order. */
++	if (on) {
++		sun60i_serdes_rmw(serdes->combo0 + COMBO_POWER,
++				  COMBO_POWER_DOWN_1, 0);
++		sun60i_serdes_rmw(serdes->combo0 + COMBO_POWER,
++				  COMBO_POWER_DOWN_0, 0);
++	} else {
++		sun60i_serdes_rmw(serdes->combo0 + COMBO_POWER, 0,
++				  COMBO_POWER_DOWN_1);
++		sun60i_serdes_rmw(serdes->combo0 + COMBO_POWER, 0,
++				  COMBO_POWER_DOWN_0);
++	}
++}
++
++static void sun60i_serdes_usb3_load_profile(struct sun60i_serdes *serdes)
++{
++	unsigned int i;
++
++	/* Fixed Type-A wiring: normal orientation. */
++	sun60i_serdes_rmw(serdes->combo0 + COMBO_RESET, COMBO_ORIENTATION, 0);
++
++	for (i = 0; i < ARRAY_SIZE(sun60i_serdes_usb3_profile); i++)
++		writew(sun60i_serdes_usb3_profile[i].value,
++		       serdes->pma0 + sun60i_serdes_usb3_profile[i].offset);
++}
++
++static int sun60i_serdes_usb3_reset_release(struct sun60i_serdes *serdes)
++{
++	void __iomem *reset = serdes->combo0 + COMBO_RESET;
++	void __iomem *request = serdes->combo0 + COMBO_REQUEST;
++	void __iomem *status = serdes->combo0 + COMBO_STATUS;
++	u32 val;
 +	int ret;
 +
-+	data = devm_kzalloc(dev, sizeof(*data), GFP_KERNEL);
-+	if (!data)
-+		return -ENOMEM;
++	sun60i_serdes_rmw(reset, COMBO_PHY_RSTN, 0);
++	usleep_range(1000, 2000);
++	sun60i_serdes_rmw(reset, 0, COMBO_PHY_RSTN);
 +
-+	data->base = devm_platform_ioremap_resource_byname(pdev, "phy");
-+	if (IS_ERR(data->base))
-+		return PTR_ERR(data->base);
-+	data->calibration = devm_platform_ioremap_resource_byname(pdev, "calibration");
-+	if (IS_ERR(data->calibration))
-+		return PTR_ERR(data->calibration);
-+
-+	ret = of_property_read_u32(dev->of_node, "allwinner,phy-tuning", &data->tuning);
++	sun60i_serdes_rmw(serdes->common + COMMON_LANE_CTRL, 0,
++			  COMMON_LANE_CTRL_COMBO0);
++	ret = readl_poll_timeout(reset, val, val & COMBO_PHY_RSTN, 1, 1000);
 +	if (ret)
-+		return dev_err_probe(dev, ret, "missing PHY tuning word\n");
++		return ret;
++	usleep_range(1000, 2000);
 +
-+	phy = devm_phy_create(dev, NULL, &a733_usb2_ops);
-+	if (IS_ERR(phy))
-+		return PTR_ERR(phy);
-+	phy_set_drvdata(phy, data);
++	sun60i_serdes_rmw(reset, 0, COMBO_PIPE_RSTN);
 +
-+	/* No PHY or calibration register access happens in probe. */
-+	calibration_clk = devm_clk_get_enabled(dev, "calibration");
-+	if (IS_ERR(calibration_clk))
-+		return dev_err_probe(dev, PTR_ERR(calibration_clk),
-+				     "failed to hold shared calibration clock\n");
++	sun60i_serdes_rmw(request, 0, COMBO_REQUEST_EN);
++	ret = readl_poll_timeout(request, val, val & COMBO_REQUEST_EN, 1, 1000);
++	if (ret)
++		return ret;
++	sun60i_serdes_rmw(request, COMBO_REQUEST_MODE, COMBO_REQUEST_MODE_USB);
 +
-+	provider = devm_of_phy_provider_register(dev, of_phy_simple_xlate);
++	sun60i_serdes_rmw(reset, 0, COMBO_DP_RSTN);
++
++	if (!(readl(status) & COMBO_PMA_READY)) {
++		usleep_range(10000, 11000);
++		writew(readw(serdes->pma0 + PMA_OVERRIDE) & ~PMA_OVERRIDE_FIELD,
++		       serdes->pma0 + PMA_OVERRIDE);
++	}
++
++	return readl_poll_timeout(status, val, val & COMBO_PMA_READY, 5, 5000);
++}
++
++static void sun60i_serdes_usb3_reset_assert(struct sun60i_serdes *serdes)
++{
++	void __iomem *reset = serdes->combo0 + COMBO_RESET;
++	void __iomem *request = serdes->combo0 + COMBO_REQUEST;
++
++	sun60i_serdes_rmw(serdes->common + COMMON_LANE_CTRL, 0,
++			  COMMON_LANE_CTRL_COMBO0);
++	usleep_range(1000, 2000);
++
++	sun60i_serdes_rmw(reset, COMBO_PIPE_RSTN, 0);
++	sun60i_serdes_rmw(request, COMBO_REQUEST_EN, 0);
++	sun60i_serdes_rmw(request, COMBO_REQUEST_MODE, 0);
++	sun60i_serdes_rmw(reset, COMBO_DP_RSTN, 0);
++
++	if (!(readl(serdes->combo0 + COMBO_STATUS) & COMBO_PMA_READY)) {
++		usleep_range(10000, 11000);
++		writew(readw(serdes->pma0 + PMA_OVERRIDE) | PMA_OVERRIDE_FIELD,
++		       serdes->pma0 + PMA_OVERRIDE);
++	}
++}
++
++static int sun60i_serdes_usb3_init(struct phy *phy)
++{
++	struct sun60i_serdes *serdes = phy_get_drvdata(phy);
++	int ret;
++
++	ret = clk_prepare_enable(serdes->cfg_clk);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(serdes->ref_clk);
++	if (ret)
++		goto err_disable_cfg;
++
++	sun60i_serdes_usb3_power_set(serdes, true);
++	sun60i_serdes_usb3_clk_set(serdes, true);
++	sun60i_serdes_usb3_load_profile(serdes);
++
++	ret = sun60i_serdes_usb3_reset_release(serdes);
++	if (ret) {
++		dev_err(serdes->dev, "USB3 PMA not ready: %d\n", ret);
++		goto err_power_down;
++	}
++
++	return 0;
++
++err_power_down:
++	sun60i_serdes_usb3_clk_set(serdes, false);
++	sun60i_serdes_usb3_reset_assert(serdes);
++	sun60i_serdes_usb3_power_set(serdes, false);
++	sun60i_serdes_rmw(serdes->combo0 + COMBO_RESET, COMBO_PHY_RSTN, 0);
++	clk_disable_unprepare(serdes->ref_clk);
++err_disable_cfg:
++	clk_disable_unprepare(serdes->cfg_clk);
++	return ret;
++}
++
++static int sun60i_serdes_usb3_exit(struct phy *phy)
++{
++	struct sun60i_serdes *serdes = phy_get_drvdata(phy);
++
++	sun60i_serdes_usb3_clk_set(serdes, false);
++	sun60i_serdes_usb3_reset_assert(serdes);
++	sun60i_serdes_usb3_power_set(serdes, false);
++	sun60i_serdes_rmw(serdes->combo0 + COMBO_RESET, COMBO_PHY_RSTN, 0);
++
++	clk_disable_unprepare(serdes->ref_clk);
++	clk_disable_unprepare(serdes->cfg_clk);
++
++	return 0;
++}
++
++static int sun60i_serdes_usb3_set_mode(struct phy *phy, enum phy_mode mode,
++				       int submode)
++{
++	/* Only the fixed host wiring is supported. */
++	return mode == PHY_MODE_USB_HOST || mode == PHY_MODE_USB_HOST_SS ?
++	       0 : -EINVAL;
++}
++
++static const struct phy_ops sun60i_serdes_usb3_ops = {
++	.init		= sun60i_serdes_usb3_init,
++	.exit		= sun60i_serdes_usb3_exit,
++	.set_mode	= sun60i_serdes_usb3_set_mode,
++	.owner		= THIS_MODULE,
++};
++
++static struct phy *sun60i_serdes_xlate(struct device *dev,
++				       const struct of_phandle_args *args)
++{
++	struct sun60i_serdes *serdes = dev_get_drvdata(dev);
++
++	if (args->args[0] != SERDES_PHY_COMBO0_USB3)
++		return ERR_PTR(-EINVAL);
++
++	return serdes->usb3_phy;
++}
++
++static int sun60i_serdes_register_clocks(struct sun60i_serdes *serdes)
++{
++	static const struct {
++		const char *name;
++		const char *parent;
++		u8 bit;
++	} gates[] = {
++		[SERDES_CLK_USB3_HCLK] = { "serdes-usb3-hclk", "bus", 16 },
++		[SERDES_CLK_USB3_ACLK] = { "serdes-usb3-aclk", "mbus", 17 },
++	};
++	struct device *dev = serdes->dev;
++	unsigned int i;
++
++	serdes->clk_data = devm_kzalloc(dev, struct_size(serdes->clk_data, hws,
++							 ARRAY_SIZE(gates)),
++					GFP_KERNEL);
++	if (!serdes->clk_data)
++		return -ENOMEM;
++	serdes->clk_data->num = ARRAY_SIZE(gates);
++
++	for (i = 0; i < ARRAY_SIZE(gates); i++) {
++		struct clk_parent_data parent = { .fw_name = gates[i].parent };
++		struct clk_hw *hw;
++
++		hw = devm_clk_hw_register_gate_parent_data(dev, gates[i].name,
++							   &parent, 0,
++							   serdes->sys + SYS_USB_CTRL,
++							   gates[i].bit, 0,
++							   &serdes->lock);
++		if (IS_ERR(hw))
++			return PTR_ERR(hw);
++		serdes->clk_data->hws[i] = hw;
++	}
++
++	return devm_of_clk_add_hw_provider(dev, of_clk_hw_onecell_get,
++					   serdes->clk_data);
++}
++
++static int sun60i_serdes_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct phy_provider *provider;
++	struct sun60i_serdes *serdes;
++	struct reset_control *reset;
++	struct clk *clk;
++	int ret;
++
++	serdes = devm_kzalloc(dev, sizeof(*serdes), GFP_KERNEL);
++	if (!serdes)
++		return -ENOMEM;
++	serdes->dev = dev;
++	spin_lock_init(&serdes->lock);
++	platform_set_drvdata(pdev, serdes);
++
++	serdes->sys = devm_platform_ioremap_resource_byname(pdev, "sys");
++	if (IS_ERR(serdes->sys))
++		return PTR_ERR(serdes->sys);
++	serdes->combo0 = devm_platform_ioremap_resource_byname(pdev, "combo0");
++	if (IS_ERR(serdes->combo0))
++		return PTR_ERR(serdes->combo0);
++	serdes->common = devm_platform_ioremap_resource_byname(pdev, "common");
++	if (IS_ERR(serdes->common))
++		return PTR_ERR(serdes->common);
++	serdes->pma0 = devm_platform_ioremap_resource_byname(pdev, "combo0-pma");
++	if (IS_ERR(serdes->pma0))
++		return PTR_ERR(serdes->pma0);
++
++	serdes->cfg_clk = devm_clk_get(dev, "cfg");
++	if (IS_ERR(serdes->cfg_clk))
++		return dev_err_probe(dev, PTR_ERR(serdes->cfg_clk),
++				     "failed to get cfg clock\n");
++	serdes->ref_clk = devm_clk_get(dev, "ref");
++	if (IS_ERR(serdes->ref_clk))
++		return dev_err_probe(dev, PTR_ERR(serdes->ref_clk),
++				     "failed to get ref clock\n");
++
++	ret = devm_regulator_get_enable(dev, "vdd18");
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to enable 1.8 V supply\n");
++
++	/* Register access needs the bus clocks and the subsystem reset. */
++	clk = devm_clk_get_enabled(dev, "bus");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk), "failed to get bus clock\n");
++	clk = devm_clk_get_enabled(dev, "mbus");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk), "failed to get mbus clock\n");
++	reset = devm_reset_control_get_exclusive_deasserted(dev, NULL);
++	if (IS_ERR(reset))
++		return dev_err_probe(dev, PTR_ERR(reset), "failed to get reset\n");
++
++	ret = sun60i_serdes_register_clocks(serdes);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to register clocks\n");
++
++	serdes->rcdev.ops = &sun60i_serdes_reset_ops;
++	serdes->rcdev.owner = THIS_MODULE;
++	serdes->rcdev.of_node = dev->of_node;
++	serdes->rcdev.nr_resets = 1;
++	serdes->rcdev.dev = dev;
++	ret = devm_reset_controller_register(dev, &serdes->rcdev);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to register resets\n");
++
++	serdes->usb3_phy = devm_phy_create(dev, NULL, &sun60i_serdes_usb3_ops);
++	if (IS_ERR(serdes->usb3_phy))
++		return dev_err_probe(dev, PTR_ERR(serdes->usb3_phy),
++				     "failed to create USB3 PHY\n");
++	phy_set_drvdata(serdes->usb3_phy, serdes);
++
++	provider = devm_of_phy_provider_register(dev, sun60i_serdes_xlate);
 +	return PTR_ERR_OR_ZERO(provider);
 +}
 +
-+static const struct of_device_id a733_usb2_of_match[] = {
-+	{ .compatible = "allwinner,sun60i-a733-dwc3-usb2-phy" },
++/*
++ * The gate and reset bits are not otherwise restored if the subsystem
++ * loses state across system sleep; the PHY is reinitialized by its user.
++ */
++static int sun60i_serdes_suspend_noirq(struct device *dev)
++{
++	struct sun60i_serdes *serdes = dev_get_drvdata(dev);
++
++	serdes->saved_usb_ctrl = readl(serdes->sys + SYS_USB_CTRL);
++
++	return 0;
++}
++
++static int sun60i_serdes_resume_noirq(struct device *dev)
++{
++	struct sun60i_serdes *serdes = dev_get_drvdata(dev);
++
++	if (readl(serdes->sys + SYS_USB_CTRL) != serdes->saved_usb_ctrl)
++		writel(serdes->saved_usb_ctrl, serdes->sys + SYS_USB_CTRL);
++
++	return 0;
++}
++
++static const struct dev_pm_ops sun60i_serdes_pm_ops = {
++	NOIRQ_SYSTEM_SLEEP_PM_OPS(sun60i_serdes_suspend_noirq,
++				  sun60i_serdes_resume_noirq)
++};
++
++static const struct of_device_id sun60i_serdes_of_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-serdes" },
 +	{ }
 +};
-+MODULE_DEVICE_TABLE(of, a733_usb2_of_match);
++MODULE_DEVICE_TABLE(of, sun60i_serdes_of_match);
 +
-+static struct platform_driver a733_usb2_driver = {
-+	.probe = a733_usb2_probe,
++static struct platform_driver sun60i_serdes_driver = {
++	.probe = sun60i_serdes_probe,
 +	.driver = {
-+		.name = "a733-dwc3-usb2-phy",
-+		.of_match_table = a733_usb2_of_match,
-+		/* Shared inherited-clock ownership forbids a live manual unbind. */
++		.name = "sun60i-a733-serdes",
++		.of_match_table = sun60i_serdes_of_match,
++		.pm = pm_sleep_ptr(&sun60i_serdes_pm_ops),
++		/* Consumers hold clocks and resets of this provider. */
 +		.suppress_bind_attrs = true,
 +	},
 +};
-+builtin_platform_driver(a733_usb2_driver);
++module_platform_driver(sun60i_serdes_driver);
 +
-+MODULE_DESCRIPTION("Experimental Allwinner A733 DWC3 USB2 PHY");
++MODULE_DESCRIPTION("Allwinner A733 SerDes subsystem and combo PHY driver");
 +MODULE_LICENSE("GPL");
-diff --git a/drivers/usb/dwc3/core.c b/drivers/usb/dwc3/core.c
-index ceb49f2f8004188ca30008ae5b7596226485052d..90d3be08cceb956e3891cb12bf1f37b756844bf1 100644
---- a/drivers/usb/dwc3/core.c
-+++ b/drivers/usb/dwc3/core.c
-@@ -332,6 +332,31 @@ int dwc3_core_soft_reset(struct dwc3 *dwc)
- 	if (dwc->current_dr_role == DWC3_GCTL_PRTCAP_HOST)
- 		return 0;
- 
-+	/* Opt-in A733 fixtures: reset the PHYs before the host-only path. */
-+	if (IS_ENABLED(CONFIG_SUN60I_A733_SERDES_USB_BUS_LAB) &&
-+	    dwc->dr_mode == USB_DR_MODE_HOST &&
-+	    (dwc->maximum_speed == USB_SPEED_HIGH ||
-+	     (IS_ENABLED(CONFIG_PHY_SUN60I_A733_COMBO0_USB3_LAB) &&
-+	      dwc->maximum_speed == USB_SPEED_SUPER)) && dwc->dev->of_node &&
-+	    of_device_is_compatible(dwc->dev->of_node->parent,
-+				    "allwinner,sun60i-a733-dwc3")) {
-+		reg = dwc3_readl(dwc, DWC3_GUSB3PIPECTL(0));
-+		dwc3_writel(dwc, DWC3_GUSB3PIPECTL(0),
-+			    reg | DWC3_GUSB3PIPECTL_PHYSOFTRST);
-+		reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(0));
-+		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(0),
-+			    reg | DWC3_GUSB2PHYCFG_PHYSOFTRST);
-+		usleep_range(1000, 2000);
-+		reg = dwc3_readl(dwc, DWC3_GUSB3PIPECTL(0));
-+		dwc3_writel(dwc, DWC3_GUSB3PIPECTL(0),
-+			    reg & ~DWC3_GUSB3PIPECTL_PHYSOFTRST);
-+		reg = dwc3_readl(dwc, DWC3_GUSB2PHYCFG(0));
-+		dwc3_writel(dwc, DWC3_GUSB2PHYCFG(0),
-+			    reg & ~DWC3_GUSB2PHYCFG_PHYSOFTRST);
-+		msleep(50);
-+		return 0;
-+	}
-+
- 	reg = dwc3_readl(dwc, DWC3_DCTL);
- 	reg |= DWC3_DCTL_CSFTRST;
- 	reg &= ~DWC3_DCTL_RUN_STOP;
 diff --git a/drivers/usb/dwc3/dwc3-of-simple.c b/drivers/usb/dwc3/dwc3-of-simple.c
 index c116143335d9f97086c7cfdc3b26b738858fdc27..c1a490b997380d1dd4bfab10ab65614cdea98a28 100644
 --- a/drivers/usb/dwc3/dwc3-of-simple.c

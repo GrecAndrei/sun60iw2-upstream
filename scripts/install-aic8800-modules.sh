@@ -81,39 +81,9 @@ if command -v depmod >/dev/null 2>&1; then
 	depmod -b "$MNT" "$REL" 2>/dev/null || true
 fi
 
-# --- Boot init: /sbin/a733-boot (wifi first), then try systemd ---------------
-# This board currently fails to keep systemd as PID 1 and falls through to
-# bash, so Wi-Fi must be brought up from the init wrapper itself.
-install -m 0755 /dev/stdin "$MNT/sbin/a733-boot" <<'EOF'
-#!/bin/sh
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-export HOME=/root
-export TERM=linux
-mount -t proc proc /proc 2>/dev/null
-mount -t sysfs sysfs /sys 2>/dev/null
-mount -t devtmpfs devtmpfs /dev 2>/dev/null
-mkdir -p /run /dev/pts /tmp
-mount -t tmpfs -o mode=755,nodev,nosuid,noexec tmpfs /run 2>/dev/null
-mount -t devpts devpts /dev/pts 2>/dev/null
-mount -t tmpfs tmpfs /tmp 2>/dev/null
-mount -o remount,rw / 2>/dev/null
-echo "a733-boot: starting" > /dev/kmsg 2>/dev/null
-if [ -x /usr/local/sbin/aic8800-wifi-bringup.sh ]; then
-	/usr/local/sbin/aic8800-wifi-bringup.sh >/run/aic8800-wifi.log 2>&1
-	echo "a733-boot: wifi bringup rc=$?" > /dev/kmsg 2>/dev/null
-elif [ -x /root/aic-load.sh ]; then
-	/root/aic-load.sh >/run/aic8800-wifi.log 2>&1
-fi
-ip link set lo up 2>/dev/null
-ip link set wlan0 up 2>/dev/null
-echo "a733-boot: exec systemd" > /dev/kmsg 2>/dev/null
-exec /lib/systemd/systemd "$@" 2>/run/systemd-exec.err
-echo "a733-boot: systemd failed" > /dev/kmsg 2>/dev/null
-exec /bin/bash -i </dev/console >/dev/console 2>&1
-EOF
-rm -f "$MNT/init"
-cp -a "$MNT/sbin/a733-boot" "$MNT/init"
-chmod 755 "$MNT/init"
+# --- Boot init: plain systemd ----------------------------------------------
+# The kernel runs /sbin/init (systemd). aic8800-wifi.service brings Wi-Fi up,
+# and 10-aic8800-wlan.link stops udev from replacing the SID-derived MAC.
 # Relative symlinks only — absolute /lib/... escapes to the HOST when mounted.
 if [[ -x $MNT/lib/systemd/systemd ]]; then
 	ln -sfn ../lib/systemd/systemd "$MNT/sbin/init"
@@ -121,7 +91,7 @@ if [[ -x $MNT/lib/systemd/systemd ]]; then
 	ln -sfn ../lib/systemd/systemd "$MNT/usr/sbin/init"
 fi
 
-# Bootargs: init=/sbin/a733-boot (never rdinit stub / bare systemd).
+# Bootargs: no init= override; systemd runs as PID 1.
 if [[ -f $MNT/boot/boot.cmd ]]; then
 	cp -a "$MNT/boot/boot.cmd" "$MNT/boot/boot.cmd.bak-wifi-auto-$(date +%Y%m%d-%H%M%S)"
 	cat > "$MNT/boot/boot.cmd" <<'BOOTCMD'
@@ -133,7 +103,7 @@ if test -e ${devtype} ${devnum} ${prefix}orangepiEnv.txt; then
 fi
 setenv consoleargs "console=ttyS0,115200 earlycon=uart8250,mmio32,0x02500000"
 if test -z "${rootdev}"; then setenv rootdev "/dev/mmcblk0p1"; fi
-setenv bootargs "root=${rootdev} rootwait rootfstype=ext4 init=/sbin/a733-boot ${consoleargs} consoleblank=0 loglevel=8 no_console_suspend ignore_loglevel random.trust_cpu=on random.trust_bootloader=on rw panic=10"
+setenv bootargs "root=${rootdev} rootwait rootfstype=ext4 ${consoleargs} consoleblank=0 loglevel=8 no_console_suspend ignore_loglevel random.trust_cpu=on random.trust_bootloader=on rw panic=10"
 echo "bootargs=${bootargs}"
 load ${devtype} ${devnum} ${kernel_addr_r} ${prefix}Image
 load ${devtype} ${devnum} ${fdt_addr_r} ${prefix}dtb/${fdtfile}
@@ -159,6 +129,8 @@ install -m 0755 "$SCRIPT_DIR/aic8800-wifi-bringup.sh" \
 	"$MNT/usr/local/sbin/aic8800-wifi-bringup.sh"
 install -m 0755 "$SCRIPT_DIR/a733-sdio-clock.sh" \
 	"$MNT/usr/local/sbin/a733-sdio-clock.sh"
+install -Dm 0644 "$SCRIPT_DIR/10-aic8800-wlan.link" \
+	"$MNT/etc/systemd/network/10-aic8800-wlan.link"
 install -m 0644 "$SCRIPT_DIR/aic8800-wifi.service" \
 	"$MNT/etc/systemd/system/aic8800-wifi.service"
 ln -sfn /etc/systemd/system/aic8800-wifi.service \
@@ -223,7 +195,7 @@ EOS
 
 echo "Installed Image+modules+auto-wifi for REL=$REL"
 echo "vermagic=$(modinfo -F vermagic "$MNT/root/aic8800/aic8800_sdio.ko" 2>/dev/null || true)"
-echo "boot init: /sbin/a733-boot (wifi then systemd/shell)"
+echo "boot init: systemd (aic8800-wifi.service brings up wlan0)"
 echo "bootargs line:"
 grep 'setenv bootargs' "$MNT/boot/boot.cmd" | head -1 || true
 echo "After reboot: ip -br link  # expect wlan0 UP"

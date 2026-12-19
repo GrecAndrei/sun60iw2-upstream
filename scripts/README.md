@@ -77,10 +77,10 @@ before every command that uses `sudo`.
 The deployment/install scripts consume these files; they are not general host
 commands unless copied to the board:
 
-- Boot/OTA: `a733-boot.sh`, `a733-ota-commit.sh`,
-  `a733-ota-commit.service`, `a733-ota-trial-boot.txt`.
+- Boot/OTA: `a733-ota-commit.sh`, `a733-ota-commit.service`,
+  `a733-ota-trial-boot.txt`.
 - Wi-Fi startup: `a733-sdio-clock.sh`, `aic8800-wifi-bringup.sh`,
-  `aic8800-wifi.service`, `wifi-up.sh`.
+  `aic8800-wifi.service`, `10-aic8800-wlan.link`, `wifi-up.sh`.
 - Wi-Fi tests: `wifi-monitor.sh`, `wifi-station.sh`,
   `wifi-inject-probe.py`, `sdio-probe.sh`, `sdio-electrical-checklist.txt`.
 

@@ -11,7 +11,7 @@ Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](ar
 
 | Path | Role | Observable state |
 |---|---|---|
-| `projects/sun60iw2-upstream/` | tracked source and generator repository | `wip/a733-powervr-offline`; source Git changes are intentionally omitted |
+| `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-usb3-proper`; source Git changes are intentionally omitted |
 | `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `0dc6b3e03`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96`; 0 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | missing or not a Git checkout |
@@ -36,10 +36,21 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 61
+- Exact file matches: 50
 - Integrated fragment checks: 2
-- Different files: 0
-- Missing integration files: 0
+- Different files: 6
+- Missing integration files: 3
+- Different source/integration files:
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
+  - `configs/sun60iw2_defconfig -> arch/arm64/configs/sun60iw2_defconfig`
+  - `drivers/phy/allwinner/Kconfig.a733`
+  - `drivers/phy/allwinner/Makefile.a733`
+  - `drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c`
+- Missing or unapplied files/fragments:
+  - `drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h`
+  - `drivers/phy/allwinner/phy-sun60i-a733-serdes.c`
+  - `include/dt-bindings/phy/phy-sun60i-a733-serdes.h`
 
 ## Defconfig capabilities
 

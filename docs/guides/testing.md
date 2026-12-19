@@ -127,48 +127,29 @@ change frequency. Do not stress the CPUs or switch governors until two valid
 cpufreq policies, calibrated plausible temperatures, and regulator readings have
 been captured. Static checks do not establish safe DVFS transitions or power-off.
 
-### Opt-in native USB2 kernel fixture
+### DWC3 USB 3.1 controller
 
-The integration kernel contains `sun60i-a733-orangepi-4-pro-usb2-trial.dts`.
-The normal board DTS remains unchanged. Enable the four default-off options
-`SUN60I_A733_SERDES_USB_BUS_LAB`, `SUN60I_A733_SERDES_REF_LAB`,
-`SUN60I_A733_COMBO0_CONTROL_LAB` and
-`SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL` only in a guarded trial build;
-USB core and runtime PM must be built in. Use the trial DTB, not the normal
-board DTB, with the exact Image and all matching modules.
+The SerDes driver (`phy-sun60i-a733-serdes.c`) owns the subsystem control
+register: it provides the DWC3 bus gates as clocks, the DWC3 USB2 PHY reset,
+and combo PHY 0 as the SuperSpeed PHY. The USB2 PHY is programmed while held
+in reset and released at the end of its `phy_init`, which DWC3 calls before
+its core soft reset. No delayed UTMI handoff, CCU UTMI/PIPE override or DWC3
+core change is involved. The SerDes reference clock still comes from the
+interim `SUN60I_A733_SERDES_REF_LAB` gate until the A733 RTC clocks are
+registered.
 
-The startup transaction requires native xHCI bound, all four named legacy
-hosts rebound after their shared-PHY setup, and an active USB2 root hub with
-no enumerated children. The guarded coordinator keeps that root awake before
-the final legacy bind. The provider does not resume a suspended root or wait
-for busy device locks: either case safely skips the transaction. This is not
-an unattended-boot or suspend/resume contract.
+For a hardware trial, check with UART capture:
 
-Under nonblocking xHCI/root-hub device locks, the kernel hands UTMI back to
-the real PHY, then asserts/releases USB2 reset twice with 20 ms **released**
-between assertions. Enumeration is excluded across the complete transaction.
-Only the reset-release field changes during the pulses; readback errors latch
-failure, restore that field and verify its restoration. There is no userspace
-MMIO reset helper in the integration. A physically attached but not enumerated
-device is the intended startup target; already-enumerated children are refused.
+- `sun60i-a733-serdes` and `sun60i-a733-dwc3-usb2-phy` probe; DWC3 reports
+  no `DCTL.CSFTRST` timeout and both xHCI root hubs register;
+- a SuperSpeed device on the upper blue socket enumerates at 5000M;
+- a USB2 device on the lower DWC3 socket enumerates at 480M, cold-plugged
+  at boot and hot-plugged;
+- the legacy EHCI/OHCI ports still work;
+- reboot, then s2idle entry and resume.
 
-Run the actual-C ownership harness from the integration tree with the maintained
-shim directory as its argument:
-
-```bash
-python3 tools/testing/a733-utmi-handoff-test.py \
-  ../../projects/sun60iw2-upstream/scripts/tests/a733-serdes
-python3 tools/testing/a733-combo0-control-lab-test.py
-python3 tools/testing/a733-combo0-probe-lab-test.py
-```
-
-Retain UART and the normal/rollback boot set throughout. Quiesce the four
-legacy hosts before removing the native wrapper, verify restored fields and
-zero functional clock votes, restore the hosts, then reboot through rollback
-and normal health verification. SuperSpeed/PMA initialization, DP/PCIe
-coexistence, suspend, hot replacement and repeated-boot reliability remain
-outside this fixture's validated scope. Exact results are in the
-[reset-isolation record](../archive/2026-11-12-usb-reset-isolation.md).
+The trial record for this design is
+[2026-12-19 USB3 SerDes rewrite](../archive/2026-12-19-usb3-serdes-rewrite.md).
 
 ### Development watchdog tests
 

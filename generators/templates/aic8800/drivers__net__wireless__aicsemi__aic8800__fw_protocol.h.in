@@ -17,6 +17,7 @@ struct cfg80211_scan_request;
 int aic8800_protocol_init(struct aic8800_core *core);
 void aic8800_protocol_deinit(struct aic8800_core *core);
 int aic8800_protocol_boot(struct aic8800_core *core);
+int aic8800_protocol_get_mac(struct aic8800_core *core, u8 *mac);
 int aic8800_protocol_runtime_config(struct aic8800_core *core);
 int aic8800_protocol_open(struct aic8800_core *core, const u8 *mac);
 int aic8800_protocol_close(struct aic8800_core *core);

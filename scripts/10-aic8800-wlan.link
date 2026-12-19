@@ -1,8 +1,0 @@
-# Keep the AIC8800's address out of udev's MACAddressPolicy=persistent so
-# aic8800-wifi-bringup.sh can assign the SID-derived MAC whatever the start
-# order. The kernel interface name (wlan0) is kept.
-[Match]
-Driver=aic8800_runtime_sdio
-
-[Link]
-MACAddressPolicy=none

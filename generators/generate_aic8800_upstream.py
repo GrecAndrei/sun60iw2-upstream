@@ -1477,11 +1477,17 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
             \tSET_NETDEV_DEV(ndev, core->dev);
 
             \tstrscpy(ndev->name, "wlan%d", IFNAMSIZ);
+            \t/* A firmware-node address overrides the chip's factory one. */
             \tret = eth_platform_get_mac_address(core->dev, mac_addr);
-            \tif (!ret && is_valid_ether_addr(mac_addr))
+            \tif (ret || !is_valid_ether_addr(mac_addr))
+            \t\tret = aic8800_protocol_get_mac(core, mac_addr);
+            \tif (!ret) {
             \t\teth_hw_addr_set(ndev, mac_addr);
-            \telse
+            \t} else {
+            \t\tdev_warn(core->dev, "no MAC address (%d), using a random one\\n",
+            \t\t\t ret);
             \t\teth_hw_addr_random(ndev);
+            \t}
 
             \trtnl_lock();
             \tret = cfg80211_register_netdevice(ndev);

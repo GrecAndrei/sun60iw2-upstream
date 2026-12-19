@@ -168,11 +168,17 @@ int aic8800_netdev_register(struct aic8800_core *core)
 	SET_NETDEV_DEV(ndev, core->dev);
 
 	strscpy(ndev->name, "wlan%d", IFNAMSIZ);
+	/* A firmware-node address overrides the chip's factory one. */
 	ret = eth_platform_get_mac_address(core->dev, mac_addr);
-	if (!ret && is_valid_ether_addr(mac_addr))
+	if (ret || !is_valid_ether_addr(mac_addr))
+		ret = aic8800_protocol_get_mac(core, mac_addr);
+	if (!ret) {
 		eth_hw_addr_set(ndev, mac_addr);
-	else
+	} else {
+		dev_warn(core->dev, "no MAC address (%d), using a random one\n",
+			 ret);
 		eth_hw_addr_random(ndev);
+	}
 
 	rtnl_lock();
 	ret = cfg80211_register_netdevice(ndev);

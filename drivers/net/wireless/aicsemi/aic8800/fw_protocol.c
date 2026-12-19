@@ -42,6 +42,9 @@
 #define AIC_MM_SET_STACK_START_CFM	AIC_MSG(AIC_TASK_MM, 124)
 #define AIC_MM_SET_RF_CALIB_REQ		AIC_MSG(AIC_TASK_MM, 105)
 #define AIC_MM_SET_RF_CALIB_CFM		AIC_MSG(AIC_TASK_MM, 106)
+/* Shipped aic8800_fdrv.ko rwnx_send_get_macaddr_req: id=115/116. */
+#define AIC_MM_GET_MAC_ADDR_REQ		AIC_MSG(AIC_TASK_MM, 115)
+#define AIC_MM_GET_MAC_ADDR_CFM		AIC_MSG(AIC_TASK_MM, 116)
 
 #define AIC_DBG_MEM_READ_REQ	AIC_MSG(AIC_TASK_DBG, 0)
 #define AIC_DBG_MEM_READ_CFM	AIC_MSG(AIC_TASK_DBG, 1)
@@ -881,6 +884,29 @@ static void aic8800_fill_channels(struct aic_me_chan_config_req *request)
 	request->count_5g = 28;
 }
 
+/*
+ * Read the factory station address from the chip's efuse. Firmware returns
+ * the six address bytes; an unprogrammed efuse reads back as zero.
+ */
+int aic8800_protocol_get_mac(struct aic8800_core *core, u8 *mac)
+{
+	__le32 request = cpu_to_le32(1);
+	u8 confirmation[ETH_ALEN] = {};
+	int ret;
+
+	ret = aic8800_command(core->protocol, AIC_MM_GET_MAC_ADDR_REQ,
+			      AIC_TASK_MM, &request, sizeof(request),
+			      AIC_MM_GET_MAC_ADDR_CFM, confirmation,
+			      sizeof(confirmation));
+	if (ret)
+		return ret;
+	if (!is_valid_ether_addr(confirmation))
+		return -ENODATA;
+
+	ether_addr_copy(mac, confirmation);
+	return 0;
+}
+
 int aic8800_protocol_runtime_config(struct aic8800_core *core)
 {
 	struct aic8800_protocol *protocol = core->protocol;
@@ -1034,11 +1060,36 @@ int aic8800_protocol_set_monitor_channel(struct aic8800_core *core,
 	return aic8800_send_config_monitor(protocol, true, &chan);
 }
 
+/*
+ * Clear the link state and report whether it was up, so that exactly one of
+ * the firmware indication and a local teardown reports the disconnect.
+ */
+static bool aic8800_take_link(struct aic8800_protocol *protocol)
+{
+	struct aic8800_core *core = protocol->core;
+	unsigned long flags;
+	bool was_up;
+
+	spin_lock_irqsave(&protocol->state_lock, flags);
+	was_up = core->link_up;
+	core->link_up = false;
+	spin_unlock_irqrestore(&protocol->state_lock, flags);
+	return was_up;
+}
+
 int aic8800_protocol_close(struct aic8800_core *core)
 {
 	struct aic8800_protocol *protocol = core->protocol;
 	u8 instance = protocol->vif_index;
 	int ret = 0;
+
+	/*
+	 * Removing the interface drops the association without a firmware
+	 * disconnect indication. Report it here, or cfg80211 keeps the BSS.
+	 */
+	if (aic8800_take_link(protocol) && core->ndev)
+		cfg80211_disconnected(core->ndev, WLAN_REASON_DEAUTH_LEAVING,
+				      NULL, 0, true, GFP_KERNEL);
 
 	if (protocol->interface_open)
 		ret = aic8800_command(protocol, AIC_MM_REMOVE_IF_REQ, AIC_TASK_MM,
@@ -1443,11 +1494,12 @@ static void aic8800_disconnect_indication(struct aic8800_protocol *protocol,
 	if (length < sizeof(*indication))
 		return;
 	core->disconnect_indications++;
-	core->link_up = false;
 	protocol->ap_index = 0xff;
 	netif_carrier_off(core->ndev);
-	cfg80211_disconnected(core->ndev, le16_to_cpu(indication->reason),
-			      NULL, 0, false, GFP_ATOMIC);
+	if (aic8800_take_link(protocol))
+		cfg80211_disconnected(core->ndev,
+				      le16_to_cpu(indication->reason),
+				      NULL, 0, false, GFP_ATOMIC);
 }
 
 static void aic8800_handle_message(struct aic8800_protocol *protocol, u16 id,

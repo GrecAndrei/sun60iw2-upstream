@@ -137,6 +137,11 @@ evidence. The upstream A733 CCU series already marks `ahb-store`, `mbus-store`,
 
 ## Retest and removal — 2026-12-19, later
 
+> **Corrected later that day.** On this release the main and R CCUs probed
+> only after `clk_disable_unused`, so no CCU clock was gated in this retest.
+> See the [RTC clock controller record](2026-12-19-rtc-ccu-and-unused-clocks.md#correction-to-the-clk_ignore_unused-retest),
+> which has the first boot where CCU clocks really went through the pass.
+
 The s2idle "failure" above was the RTC test, not clock gating (see the
 superseded note). The trial was repeated on the USB3 SerDes rewrite release
 `7.2.9-a733-usb3-20261219T000002-00068-g91b9fd7fedf5`: Image SHA256
@@ -188,13 +193,11 @@ It covers the U-Boot session, the one-shot boot, s2idle and the normal reboot.
 | --- | --- | --- | --- |
 | ~~`/etc/modprobe.d/a733-dwc3-trial.conf`~~ | board only | **done 2026-12-19:** deleted | — |
 | ~~`clk_ignore_unused`~~ | `/boot/boot.cmd`, `scripts/install-aic8800-modules.sh` | **done 2026-12-19:** removed; see the retest above | — |
-| `init=/sbin/a733-boot` brings Wi-Fi up before systemd | `scripts/a733-boot.sh`, `install-aic8800-modules.sh` | plain systemd init; `aic8800-wifi.service` already runs the same bring-up | yes |
+| ~~`init=/sbin/a733-boot` brings Wi-Fi up before systemd~~ | `scripts/a733-boot.sh`, `install-aic8800-modules.sh` | **done 2026-12-19:** plain systemd plus `10-aic8800-wlan.link`, see the [RTC clock controller record](2026-12-19-rtc-ccu-and-unused-clocks.md#plain-systemd-instead-of-a733-boot) | — |
 | `a733-sdio-clock.sh` devmem SMHC1 override | `scripts/` | already a no-op on the current kernel ("kernel-managed SDIO clock 50000000 Hz"); kept only for the 7.1.3 fallback | no |
 | wlan0 MAC derived from SID in shell | `aic8800-wifi-bringup.sh` | nvmem/DT MAC in the separate AIC8800 draft driver | yes |
 | USB3 laboratory drivers and the UTMI handoff | kernel | **done 2026-12-19:** SerDes PHY/clock/reset driver and USB2 PHY rework, see the [rewrite record](2026-12-19-usb3-serdes-rewrite.md) | — |
-| `a733-serdes-ref-lab` (SerDes `ref` clock) | kernel, board DTS | the RTC CCU `CLK_HOSC_SERDES0`, without letting the SoC RTC take `rtc0` from the HYM8563 | yes |
+| ~~`a733-serdes-ref-lab` (SerDes `ref` clock)~~ | kernel, board DTS | **done 2026-12-19:** RTC CCU `CLK_HOSC_SERDES0`, HYM8563 kept as `rtc0` by alias, see the [RTC clock controller record](2026-12-19-rtc-ccu-and-unused-clocks.md#rtc-clock-controller) | — |
 
-Payoff and cost:
-
-- The `a733-boot` init row is cheap: about one board session.
-- The `serdes-ref-lab` row needs RTC CCU registration and an `rtc0` alias decision.
+The remaining rows need no board session (SDIO clock script) or belong to the
+separate AIC8800 driver work (MAC from nvmem/DT).

@@ -157,6 +157,16 @@ SuperSpeed device attached, audio, E902, DVFS, Bluetooth, hwrng, SPI NOR and
 the RTC all worked, so the argument was removed from the board's boot script
 and the installer template.
 
+The [2026-12-19 RTC clock controller record](archive/2026-12-19-rtc-ccu-and-unused-clocks.md)
+corrects that retest: on that release the CCUs probed only after
+`clk_disable_unused`, so none of their clocks were gated. Registering the RTC
+clock controller (SerDes `ref` from `hosc-serdes0`, HYM8563 kept as `rtc0`)
+made the pass real. It exposed four faults: the DCXO enable bit, `ahb-cpus`,
+the crypto engine's MSI-lite0 clocks and the USB hosts' MSI-lite2 MBus gate.
+`7.2.9-a733-rtcccu-20261219T164446-00079-g1fdaea48d706` fixes them and passes
+USB3, the hub, crypto self-tests, s2idle and a reboot. The same record covers
+the switch from the `a733-boot` wrapper to plain systemd.
+
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)
 records the guarded promotion of `7.2.9-00040-g5530a41f3054`: sun6i-dma is

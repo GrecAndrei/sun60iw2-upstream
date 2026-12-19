@@ -133,7 +133,7 @@ if test -e ${devtype} ${devnum} ${prefix}orangepiEnv.txt; then
 fi
 setenv consoleargs "console=ttyS0,115200 earlycon=uart8250,mmio32,0x02500000"
 if test -z "${rootdev}"; then setenv rootdev "/dev/mmcblk0p1"; fi
-setenv bootargs "root=${rootdev} rootwait rootfstype=ext4 init=/sbin/a733-boot ${consoleargs} consoleblank=0 loglevel=8 clk_ignore_unused ignore_loglevel random.trust_cpu=on random.trust_bootloader=on rw panic=10"
+setenv bootargs "root=${rootdev} rootwait rootfstype=ext4 init=/sbin/a733-boot ${consoleargs} consoleblank=0 loglevel=8 no_console_suspend ignore_loglevel random.trust_cpu=on random.trust_bootloader=on rw panic=10"
 echo "bootargs=${bootargs}"
 load ${devtype} ${devnum} ${kernel_addr_r} ${prefix}Image
 load ${devtype} ${devnum} ${fdt_addr_r} ${prefix}dtb/${fdtfile}

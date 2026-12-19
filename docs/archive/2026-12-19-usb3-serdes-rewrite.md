@@ -2,9 +2,12 @@
 
 ## Status
 
-The rewrite was written and built offline. **It has not run on hardware.**
-Nothing here is a hardware result. It is not merged into
-`debug/a733-v7.2.9`, and the WIP patch exports are unchanged.
+Written and built offline, then **tested on hardware the same day with
+Image A**. Probe, SuperSpeed, DWC3 USB2 (hot and cold plug), host0, the
+legacy hub, Wi-Fi and reboot passed. s2idle hung, with no USB involvement in
+the log (see [Hardware results](#hardware-results-image-a)). Image B was not
+needed. `debug/a733-v7.2.9` was fast-forwarded to `91b9fd7fe` and the WIP
+exports were regenerated (32 patches, clean replay and exact tree equality).
 
 ## What changed
 
@@ -151,10 +154,51 @@ Keep a UART capture running for the whole session
    release boots. Capture `dmesg`, `/proc/interrupts`, the control register
    and combo0 `0x06c01000`/`0x06c01900`.
 
-After a pass:
+**Socket correction.** Steps 3 and 4 above say "upper blue" and "lower DWC3
+socket". The board has one blue socket. Its SuperSpeed lanes are combo0, but
+its USB2 pins go to host0. DWC3's USB2 PHY feeds the white socket stacked
+directly below it. The results below use the real sockets.
 
-- fast-forward `debug/a733-v7.2.9` to `feature/a733-usb3-proper`;
-- run `export-a733-patch-series.py --replace` and `check-a733-patch-series.py`;
-- record the results here;
-- merge the repo branch `feature/a733-usb3-proper`;
-- remove the stale `/etc/modprobe.d/a733-dwc3-trial.conf` from the board.
+## Hardware results (Image A)
+
+Run on 2026-12-19 on the board at root UUID
+`6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`. The running release was
+`7.2.9-a733-usb3-20261219T000002-00068-g91b9fd7fedf5`, with `/boot/Image`
+SHA256 `88e246a6…4ee10b` and the board DTB SHA256 `c6768635…b4cf`, both matching
+the table above. The OTA trial was promoted by the health check on the first
+boot. The command line kept `clk_ignore_unused`.
+
+| Check | Result |
+| --- | --- |
+| Probe | `6c00000.phy` and the USB2 PHY bound. No `PMA not ready`, no DWC3 soft-reset timeout. Both xHCI roots registered. |
+| Registers | `0x06c00008` = `0x00030010` (vendor final value). Combo0 reset `0x06c01000` = `0x111`, status `0x06c01900` bit 0 set. |
+| Clocks, supply | `serdes-usb3-hclk`/`-aclk` enabled and prepared once each. CLDO5 1.8 V, 2 users. |
+| SuperSpeed, blue socket | Kingston DataTraveler 3.0 at 5000M under `6a00000.usb`. Direct 1 GiB reads: 215 MB/s, and 195 MB/s at offset 8000 MiB. |
+| DWC3 USB2, white socket below blue, hot plug | Silicon Motion `090c:1000` 2 GB stick at 480M under `6a00000.usb`. 16.9 MB/s. Two whole-device SHA256 reads matched (`ed48d19a0bd5bfae…`). |
+| Cold plug | Rebooted with both sticks inserted. Both enumerated during boot (480M at 11.86 s, 5000M at 12.24 s) under `6a00000.usb`. The control register was still `0x00030010`. |
+| host0, blue socket | The USB2 stick came up at 480M on `4101000.usb`. |
+| Legacy hub, white socket | Same stick at 480M behind the hub on `4200000.usb`. 16.2 MB/s. |
+| Wi-Fi | Associated to the 5 GHz AP throughout; it carried SSH. |
+| Reboot with devices attached | Clean. |
+| s2idle (`rtcwake -m freeze -s 8`, Kingston attached) | **Hung.** See below. |
+
+No USB, xHCI, SCSI or SerDes errors appeared at any point. The only new
+warning-level messages were existing ones.
+
+**s2idle.** User space and freezable tasks froze at 399.7 s. Nothing followed
+until `sun60i-ce 4603000.crypto: timeout: ISR=0x1 TSR=0x0 ERR=0x0`, repeated
+11 times at roughly 11 s intervals: the job finished but its interrupt never
+arrived. The board did not wake on the RTC alarm, and SysRq over UART got no
+response. Recovery was a power cycle, which booted the promoted Image A. This
+is the same signature as the earlier hang with the laboratory drivers, now
+without them. It is not attributed to USB. Remaining suspects are the
+HYM8563 alarm wake path (PD9 via pinctrl), a stalled device resume, or the
+CE hwrng being used after device interrupts are suspended. That investigation
+is separate. The run without a USB3 device was not done.
+
+UART evidence (whole session, including the s2idle hang and the boot after
+the power cycle): `artifacts/logs/uart/a733-uart-usb3A-20261219T142444Z.log`,
+SHA256 `18c13059ea28c0b739338c60102de2524c6029f44b08b034e9951a490cd073bd`.
+
+Follow-up done: the stale `/etc/modprobe.d/a733-dwc3-trial.conf` was removed
+from the board. The USB drivers are built in, so it had no effect.

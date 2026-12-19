@@ -140,6 +140,16 @@ on the 2026-12-13 release (three guarded trial boots and one final boot) and
 re-proves USB3 on it: 5000 Mbit/s link, ~200 MB/s direct reads, a 2.97 GB
 checksum-verified read, and hotplug.
 
+The [2026-12-19 USB3 SerDes rewrite record](archive/2026-12-19-usb3-serdes-rewrite.md#hardware-results-image-a)
+replaces the USB laboratory drivers, the UTMI handoff and the DWC3 core change
+with a SerDes PHY/clock/reset driver and a reworked USB2 PHY. On
+`7.2.9-a733-usb3-20261219T000002-00068-g91b9fd7fedf5` the blue socket reached
+5000M (~200 MB/s reads), and DWC3 USB2 on the white socket below it enumerated
+at 480M both hot- and cold-plugged, with no handoff. host0, the legacy hub and
+Wi-Fi also passed. s2idle hung on that release, with only crypto-engine
+timeouts in the log. Because s2idle passed on 2026-12-06, this is a
+regression in a later change and is tracked separately.
+
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)
 records the guarded promotion of `7.2.9-00040-g5530a41f3054`: sun6i-dma is

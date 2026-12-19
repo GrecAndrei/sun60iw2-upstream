@@ -142,10 +142,13 @@ For a hardware trial, check with UART capture:
 
 - `sun60i-a733-serdes` and `sun60i-a733-dwc3-usb2-phy` probe; DWC3 reports
   no `DCTL.CSFTRST` timeout and both xHCI root hubs register;
-- a SuperSpeed device on the upper blue socket enumerates at 5000M;
-- a USB2 device on the lower DWC3 socket enumerates at 480M, cold-plugged
-  at boot and hot-plugged;
-- the legacy EHCI/OHCI ports still work;
+- a SuperSpeed device in the blue socket enumerates at 5000M under
+  `6a00000.usb`;
+- a USB2 device in the white socket directly below the blue one (same stacked
+  connector) enumerates at 480M under `6a00000.usb`, cold-plugged at boot and
+  hot-plugged. A USB2-only device in the blue socket instead lands on host0
+  (`4101000.usb`), because that socket's USB2 pins are wired to host0;
+- the other white sockets (hub behind host1, `4200000.usb`) still work;
 - reboot, then s2idle entry and resume.
 
 The trial record for this design is

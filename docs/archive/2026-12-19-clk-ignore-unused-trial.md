@@ -9,7 +9,8 @@ support. This record covers:
 - an offline comparison with the vendor kernel's clock flags;
 - an ordered inventory of what is left.
 
-No kernel, DTB, module or boot script was changed.
+The first trial changed no kernel, DTB, module or boot script. The later
+retest removed `clk_ignore_unused` from the boot script.
 
 ## One-shot boot without `clk_ignore_unused`
 
@@ -134,34 +135,66 @@ needs.
 evidence. The upstream A733 CCU series already marks `ahb-store`, `mbus-store`,
 `pll-ddr` and `bus-dram0` critical.
 
-## Next board session, in order
+## Retest and removal — 2026-12-19, later
 
-1. Run `rtcwake -m freeze -s 8` on a normal boot (with `clk_ignore_unused`),
-   with nothing in the USB3 socket and a full UART capture. This shows whether
-   s2idle has regressed since 2026-12-06 independently of clock gating.
-2. If step 1 fails, unbind or unload one suspect at a time and repeat:
-   `sun60i-ce` (and hwrng use), the E902 remoteproc/msgbox, ES8389, then the
-   other 2026-12-13 additions.
-3. If step 1 passes, repeat it under the U-Boot one-shot without
-   `clk_ignore_unused`. If that fails, find the clock by bisecting with
-   `clk_ignore_unused`-free boots that keep subsets of the list enabled through
-   DT consumers, starting with the MSI-lite/IOMMU gates. Fix the result in the
-   CCU generator data or the DT, never in bootargs.
-4. Repeat with the USB3 stick attached. The lab drivers do not support suspend.
+The s2idle "failure" above was the RTC test, not clock gating (see the
+superseded note). The trial was repeated on the USB3 SerDes rewrite release
+`7.2.9-a733-usb3-20261219T000002-00068-g91b9fd7fedf5`: Image SHA256
+`88e246a6dc5255984f057e2e5ba998708986231962add41303232380df4ee10b`, DTB SHA256
+`c67686357a50f82fdfccfc758d2519bc61a6865e81e8ca1cd383c718361cb4cf`. The root
+UUID was verified.
+
+1. **One-shot boot.** U-Boot was interrupted over UART. The same Image and DTB
+   were booted by hand with the normal bootargs minus `clk_ignore_unused`.
+   The kernel logged `clk: Disabling unused clocks` at 1.08 s. There were no
+   failed units and no new errors. The Kingston enumerated at 5000M with
+   control register `0x00030010`, and Wi-Fi associated.
+2. **s2idle.** With the Kingston attached, a minute-aligned RTC alarm
+   (`rtcwake -m freeze -t`) woke the board at the alarm. The suspend ran from
+   163.0 s to 278.6 s; `suspend_stats` showed 1 success, 0 failures. After
+   resume the stick was still at 5000M, with the same first-64 MiB SHA256
+   (`8ea8b4d3…`) and 217 MB/s. The control register was restored and Wi-Fi
+   stayed associated.
+3. **After resume:**
+   - ES8389 capture (1 s, 48 kHz stereo);
+   - E902 start (`/dev/ttyRPMSG0`) and stop;
+   - DVFS table 408 MHz–1.8 GHz and thermal zones;
+   - Bluetooth `hci0`, CE `/dev/hwrng`, SPI NOR read and the HYM8563 RTC.
+4. **Removal.**
+   - `/boot/boot.cmd` was backed up as `boot.cmd.bak-clk-ignore-20261219-171715`
+     (SHA256 `6caee3a1…`, with matching `boot.scr` `35041bd6…`).
+   - `clk_ignore_unused` was removed from `boot.cmd`, and `boot.scr` was rebuilt
+     with host `mkimage`: `boot.cmd` `a935b269…`, `boot.scr` `728286dd…`. The
+     old script payload was first checked to be byte-identical to a rebuild of
+     the old `boot.cmd`.
+   - After a normal reboot, `/proc/cmdline` has no `clk_ignore_unused`, the
+     kernel disables unused clocks, there are no failed units, and USB3, the
+     hub and Wi-Fi work.
+   - The installer template in `scripts/install-aic8800-modules.sh` was
+     changed to match. It also gained `no_console_suspend`, which the board
+     script already had.
+
+The OTA rollback set in `/boot/a733-ota/rollback/` still carries the older
+`boot.cmd` with the argument, so a rollback to the previous release boots as
+it did before.
+
+Evidence: `artifacts/logs/uart/a733-uart-noclk-usb3A-20261219T151105Z.log`
+(SHA256 `84043efa1bec7cee27c837c48df29086c7d2159a99fbbfa3c91b28fd990382eb`).
+It covers the U-Boot session, the one-shot boot, s2idle and the normal reboot.
 
 ## Remaining workaround inventory
 
 | Item | Where | Proper replacement | Board needed |
 | --- | --- | --- | --- |
-| `/etc/modprobe.d/a733-dwc3-trial.conf` blacklists built-in dwc3/xhci/pck600 | board only, untracked | delete | yes |
-| `clk_ignore_unused` | `/boot/boot.cmd`, `scripts/install-aic8800-modules.sh` | the clock ownership fixes above | yes |
+| ~~`/etc/modprobe.d/a733-dwc3-trial.conf`~~ | board only | **done 2026-12-19:** deleted | — |
+| ~~`clk_ignore_unused`~~ | `/boot/boot.cmd`, `scripts/install-aic8800-modules.sh` | **done 2026-12-19:** removed; see the retest above | — |
 | `init=/sbin/a733-boot` brings Wi-Fi up before systemd | `scripts/a733-boot.sh`, `install-aic8800-modules.sh` | plain systemd init; `aic8800-wifi.service` already runs the same bring-up | yes |
 | `a733-sdio-clock.sh` devmem SMHC1 override | `scripts/` | already a no-op on the current kernel ("kernel-managed SDIO clock 50000000 Hz"); kept only for the 7.1.3 fallback | no |
 | wlan0 MAC derived from SID in shell | `aic8800-wifi-bringup.sh` | nvmem/DT MAC in the separate AIC8800 draft driver | yes |
-| USB3: `a733-serdes-usb-bus-lab`, `a733-serdes-ref-lab`, `a733-combo0-control-lab`, `a733-combo0-usb3-phy-lab`, `a733-dwc3-usb2-phy`, plus the UTMI handoff | kernel, 1,124+ lines | a SerDes CCU from generator data, a combo PHY driver with USB3 mode and DT bindings, a shared USB2 calibration provider, suspend support | yes, several trials |
+| USB3 laboratory drivers and the UTMI handoff | kernel | **done 2026-12-19:** SerDes PHY/clock/reset driver and USB2 PHY rework, see the [rewrite record](2026-12-19-usb3-serdes-rewrite.md) | — |
+| `a733-serdes-ref-lab` (SerDes `ref` clock) | kernel, board DTS | the RTC CCU `CLK_HOSC_SERDES0`, without letting the SoC RTC take `rtc0` from the HYM8563 | yes |
 
 Payoff and cost:
 
-- The first three rows are cheap: about one board session.
-- The USB3 row is multi-session. It matters for upstream submission and
-  suspend with USB3, not for current function.
+- The `a733-boot` init row is cheap: about one board session.
+- The `serdes-ref-lab` row needs RTC CCU registration and an `rtc0` alias decision.

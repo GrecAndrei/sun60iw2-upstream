@@ -151,6 +151,12 @@ SuperSpeed device attached. The apparent s2idle hangs earlier that day came
 from 8-second `rtcwake` tests: the HYM8563 has minute alarm resolution, and the
 RTC core rounds such alarms down.
 
+The [`clk_ignore_unused` retest](archive/2026-12-19-clk-ignore-unused-trial.md#retest-and-removal--2026-12-19-later)
+booted that release with unused clocks disabled. USB3, s2idle with a
+SuperSpeed device attached, audio, E902, DVFS, Bluetooth, hwrng, SPI NOR and
+the RTC all worked, so the argument was removed from the board's boot script
+and the installer template.
+
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)
 records the guarded promotion of `7.2.9-00040-g5530a41f3054`: sun6i-dma is

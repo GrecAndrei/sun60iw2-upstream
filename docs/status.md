@@ -11,7 +11,7 @@ Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](ar
 
 | Path | Role | Observable state |
 |---|---|---|
-| `projects/sun60iw2-upstream/` | tracked source and generator repository | `wip/a733-powervr-offline`; source Git changes are intentionally omitted |
+| `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-drop-clk-ignore-unused`; source Git changes are intentionally omitted |
 | `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `debug/a733-v7.2.9` at `91b9fd7fe`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96`; 0 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | missing or not a Git checkout |

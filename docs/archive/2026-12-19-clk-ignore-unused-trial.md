@@ -58,6 +58,14 @@ kernel warning differences were the expected `clk: Not disabling unused clocks`
 and `watchdog did not stop!` lines. `end0` had no link in either boot because
 no cable was attached.
 
+> **Superseded finding (2026-12-19, later):** this failure is explained by the
+> test, not by clock gating. The HYM8563 has minute alarm resolution and the
+> RTC core rounds alarms down, so an 8-second alarm usually lands in the past
+> and nothing wakes the board. See the
+> [USB3 SerDes rewrite record](2026-12-19-usb3-serdes-rewrite.md#hardware-results-image-a).
+> The trial without `clk_ignore_unused` must be repeated with a minute-aligned
+> alarm.
+
 **Failure.** `rtcwake -m freeze -s 8` did not return over SSH, and the board
 stayed unreachable until it was power-cut.
 

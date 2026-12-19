@@ -4,8 +4,8 @@
 
 Written and built offline, then **tested on hardware the same day with
 Image A**. Probe, SuperSpeed, DWC3 USB2 (hot and cold plug), host0, the
-legacy hub, Wi-Fi and reboot passed. s2idle hung, with no USB involvement in
-the log (see [Hardware results](#hardware-results-image-a)). Image B was not
+legacy hub, Wi-Fi, reboot and s2idle (with a SuperSpeed device attached)
+passed (see [Hardware results](#hardware-results-image-a)). Image B was not
 needed. `debug/a733-v7.2.9` was fast-forwarded to `91b9fd7fe` and the WIP
 exports were regenerated (32 patches, clean replay and exact tree equality).
 
@@ -180,25 +180,42 @@ boot. The command line kept `clk_ignore_unused`.
 | Legacy hub, white socket | Same stick at 480M behind the hub on `4200000.usb`. 16.2 MB/s. |
 | Wi-Fi | Associated to the 5 GHz AP throughout; it carried SSH. |
 | Reboot with devices attached | Clean. |
-| s2idle (`rtcwake -m freeze -s 8`, Kingston attached) | **Hung.** See below. |
+| s2idle, no USB device | Minute-aligned RTC alarm: suspended at 309.3 s, woke at the alarm, `PM: suspend exit` at 393.7 s. |
+| s2idle, Kingston attached | Suspended at 464.4 s, woke at the alarm. Reset-resumed at 5000M, same first-64 MiB SHA256 (`8ea8b4d3…`), 205 MB/s, control register restored to `0x00030010`. `suspend_stats`: 3 successes, 0 failures. |
 
 No USB, xHCI, SCSI or SerDes errors appeared at any point. The only new
 warning-level messages were existing ones.
 
-**s2idle.** User space and freezable tasks froze at 399.7 s. Nothing followed
-until `sun60i-ce 4603000.crypto: timeout: ISR=0x1 TSR=0x0 ERR=0x0`, repeated
-11 times at roughly 11 s intervals: the job finished but its interrupt never
-arrived. The board did not wake on the RTC alarm, and SysRq over UART got no
-response. Recovery was a power cycle, which booted the promoted Image A. This
-is the same signature as the earlier hang with the laboratory drivers, now
-without them. It is not attributed to USB. Remaining suspects are the
-HYM8563 alarm wake path (PD9 via pinctrl), a stalled device resume, or the
-CE hwrng being used after device interrupts are suspended. That investigation
-is separate. The run without a USB3 device was not done.
+**s2idle and the 8-second RTC test.** The first attempts used
+`rtcwake -m freeze -s 8`. They appeared to hang: after freezing, only
+`sun60i-ce … timeout: ISR=0x1` lines followed, and the board needed a power
+cycle. The cause was the test, not the kernel:
 
-UART evidence (whole session, including the s2idle hang and the boot after
-the power cycle): `artifacts/logs/uart/a733-uart-usb3A-20261219T142444Z.log`,
-SHA256 `18c13059ea28c0b739338c60102de2524c6029f44b08b034e9951a490cd073bd`.
+- With dynamic debug on `drivers/base/power/main.c`, every device completed
+  its suspend phases through `noirq`. The kernel then idled in s2idle and kept
+  running; the CE timeouts came from hwrng reads while device IRQs were
+  suspended. Unloading `sun60i_ce` changed nothing except those lines.
+- With `/sys/class/tty/ttyS0/power/wakeup` enabled, a character on the UART
+  woke the board and resume completed in about 1.3 s.
+- The HYM8563 alarm has no seconds field. The driver sets
+  `RTC_FEATURE_ALARM_RES_MINUTE`, and `rtc_set_alarm()` then rounds the alarm
+  **down** to the minute. A request for 15:01:16 was stored as 15:01:00,
+  which had already passed, so no alarm fired. With the alarm awake, the
+  interrupt did fire (the PD9 count rose), so the wake path itself works.
+- A minute-aligned alarm (`rtcwake -m freeze -t <next minute + 60 s>`) woke
+  the board both times.
+
+So an 8-second wake only works when it crosses a minute boundary. The
+2026-12-06 short-wake passes were partly luck, and the earlier
+`clk_ignore_unused` s2idle "failure" used the same test. The procedure in
+`docs/guides/testing.md` now uses minute-aligned alarms.
+
+UART evidence:
+
+| File | Content | SHA256 |
+| --- | --- | --- |
+| `artifacts/logs/uart/a733-uart-usb3A-20261219T142444Z.log` | deploy, USB tests, first `-s 8` attempt | `18c13059ea28c0b739338c60102de2524c6029f44b08b034e9951a490cd073bd` |
+| `artifacts/logs/uart/a733-uart-s2idle-ce-20261219T145111Z.log` | CE-unloaded attempt, PM debug, UART wake, both RTC-woken passes | `a5d6d528d20082ffaa631111275446d5242bc3554acbaf6be0eb16005a0623a0` |
 
 Follow-up done: the stale `/etc/modprobe.d/a733-dwc3-trial.conf` was removed
 from the board. The USB drivers are built in, so it had no effect.

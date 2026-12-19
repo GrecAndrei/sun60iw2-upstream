@@ -149,10 +149,29 @@ For a hardware trial, check with UART capture:
   hot-plugged. A USB2-only device in the blue socket instead lands on host0
   (`4101000.usb`), because that socket's USB2 pins are wired to host0;
 - the other white sockets (hub behind host1, `4200000.usb`) still work;
-- reboot, then s2idle entry and resume.
+- reboot, then s2idle entry and resume with and without a SuperSpeed device.
 
 The trial record for this design is
 [2026-12-19 USB3 SerDes rewrite](../archive/2026-12-19-usb3-serdes-rewrite.md).
+
+### s2idle with RTC wake
+
+The board RTC (HYM8563, `rtc0`) has minute alarm resolution, and the RTC core
+rounds such alarms **down**. `rtcwake -s 8` therefore usually programs a
+minute that has already passed, and the board sleeps until another wake
+source fires. Use a minute-aligned alarm at least one full minute ahead:
+
+```bash
+t=$(( ($(date +%s) / 60 + 2) * 60 ))
+rtcwake -m freeze -t "$t"
+```
+
+Before suspending, enable the console as a fallback wake source with
+`echo enabled > /sys/class/tty/ttyS0/power/wakeup`. Keep a UART capture
+running: a character sent on the console then wakes the board without a power
+cycle. For per-device suspend tracing, enable dynamic debug with
+`echo 'file drivers/base/power/main.c +p' > /proc/dynamic_debug/control`.
+Check `/sys/power/suspend_stats/{success,fail}` afterwards.
 
 ### Development watchdog tests
 

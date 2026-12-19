@@ -146,9 +146,10 @@ with a SerDes PHY/clock/reset driver and a reworked USB2 PHY. On
 `7.2.9-a733-usb3-20261219T000002-00068-g91b9fd7fedf5` the blue socket reached
 5000M (~200 MB/s reads), and DWC3 USB2 on the white socket below it enumerated
 at 480M both hot- and cold-plugged, with no handoff. host0, the legacy hub and
-Wi-Fi also passed. s2idle hung on that release, with only crypto-engine
-timeouts in the log. Because s2idle passed on 2026-12-06, this is a
-regression in a later change and is tracked separately.
+Wi-Fi also passed, and so did s2idle with RTC wake, with and without a
+SuperSpeed device attached. The apparent s2idle hangs earlier that day came
+from 8-second `rtcwake` tests: the HYM8563 has minute alarm resolution, and the
+RTC core rounds such alarms down.
 
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)

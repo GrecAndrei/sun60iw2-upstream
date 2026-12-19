@@ -195,9 +195,8 @@ It covers the U-Boot session, the one-shot boot, s2idle and the normal reboot.
 | ~~`clk_ignore_unused`~~ | `/boot/boot.cmd`, `scripts/install-aic8800-modules.sh` | **done 2026-12-19:** removed; see the retest above | — |
 | ~~`init=/sbin/a733-boot` brings Wi-Fi up before systemd~~ | `scripts/a733-boot.sh`, `install-aic8800-modules.sh` | **done 2026-12-19:** plain systemd plus `10-aic8800-wlan.link`, see the [RTC clock controller record](2026-12-19-rtc-ccu-and-unused-clocks.md#plain-systemd-instead-of-a733-boot) | — |
 | `a733-sdio-clock.sh` devmem SMHC1 override | `scripts/` | already a no-op on the current kernel ("kernel-managed SDIO clock 50000000 Hz"); kept only for the 7.1.3 fallback | no |
-| wlan0 MAC derived from SID in shell | `aic8800-wifi-bringup.sh` | nvmem/DT MAC in the separate AIC8800 draft driver | yes |
+| ~~wlan0 MAC derived from SID in shell~~ | `aic8800-wifi-bringup.sh` | **done 2026-12-19:** the driver reads the chip's factory MAC, see the [factory MAC record](2026-12-19-aic8800-factory-mac.md) | — |
 | USB3 laboratory drivers and the UTMI handoff | kernel | **done 2026-12-19:** SerDes PHY/clock/reset driver and USB2 PHY rework, see the [rewrite record](2026-12-19-usb3-serdes-rewrite.md) | — |
 | ~~`a733-serdes-ref-lab` (SerDes `ref` clock)~~ | kernel, board DTS | **done 2026-12-19:** RTC CCU `CLK_HOSC_SERDES0`, HYM8563 kept as `rtc0` by alias, see the [RTC clock controller record](2026-12-19-rtc-ccu-and-unused-clocks.md#rtc-clock-controller) | — |
 
-The remaining rows need no board session (SDIO clock script) or belong to the
-separate AIC8800 driver work (MAC from nvmem/DT).
+The SDIO clock script row needs no board session.

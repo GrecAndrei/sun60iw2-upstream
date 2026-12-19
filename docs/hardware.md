@@ -167,6 +167,11 @@ the crypto engine's MSI-lite0 clocks and the USB hosts' MSI-lite2 MBus gate.
 USB3, the hub, crypto self-tests, s2idle and a reboot. The same record covers
 the switch from the `a733-boot` wrapper to plain systemd.
 
+The [2026-12-19 AIC8800 factory MAC record](archive/2026-12-19-aic8800-factory-mac.md)
+replaces the SID-hash MAC script: the driver asks the chip for its efuse
+address (`90:7a:da:76:65:c1`), as the shipped vendor driver does, and reports
+the disconnect when an associated link closes.
+
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)
 records the guarded promotion of `7.2.9-00040-g5530a41f3054`: sun6i-dma is

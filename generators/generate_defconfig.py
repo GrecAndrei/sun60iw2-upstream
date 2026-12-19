@@ -199,12 +199,10 @@ DEFCONFIG_SPEC = {
         "CONFIG_USB_STORAGE": "m",
         # Register native xHCI before the watchdog-gated legacy hosts bind.
         "CONFIG_SUN55I_PCK600": "y",
-        "CONFIG_SUN60I_A733_COMBO0_CONTROL_LAB": "y",
-        "CONFIG_SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL": "y",
+        # Interim SerDes reference until the A733 RTC clocks are registered.
         "CONFIG_SUN60I_A733_SERDES_REF_LAB": "y",
-        "CONFIG_SUN60I_A733_SERDES_USB_BUS_LAB": "y",
+        "CONFIG_PHY_SUN60I_A733_SERDES": "y",
         "CONFIG_PHY_SUN60I_A733_DWC3_USB2": "y",
-        "CONFIG_PHY_SUN60I_A733_COMBO0_USB3_LAB": "y",
         "CONFIG_USB_XHCI_HCD": "y",
         "CONFIG_USB_XHCI_PLATFORM": "y",
         "CONFIG_USB_DWC3": "y",

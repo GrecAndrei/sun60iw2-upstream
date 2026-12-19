@@ -176,7 +176,9 @@ DEFCONFIG_SPEC = {
         "CONFIG_PHYLIB": "m",
         "CONFIG_MOTORCOMM_PHY": "m",
         "CONFIG_WLAN": "y",
-        "CONFIG_CFG80211": "y",
+        # A module, so cfg80211 loads regulatory.db from the root filesystem
+        # with the Wi-Fi driver instead of failing before root is mounted.
+        "CONFIG_CFG80211": "m",
         "CONFIG_WLAN_VENDOR_AICSEMI": "y",
         "CONFIG_AIC8800_CORE": "m",
         "CONFIG_AIC8800_SDIO": "m",

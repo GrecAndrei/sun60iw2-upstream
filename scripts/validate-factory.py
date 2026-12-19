@@ -197,7 +197,7 @@ def main() -> int:
         "CONFIG_IPV6=y",
         "CONFIG_UNIX=y",
         "CONFIG_PACKET=y",
-        "CONFIG_CFG80211=y",
+        "CONFIG_CFG80211=m",
         "CONFIG_WLAN=y",
         "CONFIG_WLAN_VENDOR_AICSEMI=y",
         "CONFIG_AIC8800_CORE=m",

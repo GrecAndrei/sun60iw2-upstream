@@ -1,10 +1,10 @@
-From d0df6e22563b56220733fd4bea7c2dc4f38b6fa0 Mon Sep 17 00:00:00 2001
+From 0569fd2d5d434696d1bbfdc32edce5268b5c4665 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 01:59:57 +0200
+Date: Sat, 19 Dec 2026 18:44:46 +0200
 Subject: [PATCH 19/32] usb: add experimental A733 USB PHYs and shared-bus
  wrapper
 
-Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
+Reconstructed boot split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

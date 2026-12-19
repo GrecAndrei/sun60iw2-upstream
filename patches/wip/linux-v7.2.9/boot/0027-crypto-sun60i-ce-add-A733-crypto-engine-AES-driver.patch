@@ -1,9 +1,9 @@
-From e71df4e891517f54cc8a332a711b9e3495ce9a29 Mon Sep 17 00:00:00 2001
+From 81c37843d0f38b2b719008996832b990aee5b86f Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 01:59:57 +0200
+Date: Sat, 19 Dec 2026 18:44:46 +0200
 Subject: [PATCH 27/32] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
+Reconstructed boot split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -11,8 +11,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/crypto/allwinner/Kconfig              |   16 +
  drivers/crypto/allwinner/Makefile             |    1 +
  drivers/crypto/allwinner/sun60i-ce/Makefile   |    1 +
- .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1744 +++++++++++++++++
- 4 files changed, 1762 insertions(+)
+ .../crypto/allwinner/sun60i-ce/sun60i-ce.c    | 1747 +++++++++++++++++
+ 4 files changed, 1765 insertions(+)
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/Makefile
  create mode 100644 drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 
@@ -58,10 +58,10 @@ index 0000000000000000000000000000000000000000..3030920785b7055f7242eea8e02306bb
 +obj-$(CONFIG_CRYPTO_DEV_SUN60I_CE) += sun60i-ce.o
 diff --git a/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..3f899c42954d79bb826b6d6dc074cbf09b380503
+index 0000000000000000000000000000000000000000..f772af994ad698a252bcd6dbbaf46c66bc3597c6
 --- /dev/null
 +++ b/drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c
-@@ -0,0 +1,1744 @@
+@@ -0,0 +1,1747 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * sun60i-ce - Allwinner A733 crypto engine
@@ -192,7 +192,7 @@ index 0000000000000000000000000000000000000000..3f899c42954d79bb826b6d6dc074cbf0
 +struct sun60i_ce {
 +	struct device *dev;
 +	void __iomem *base;
-+	struct clk_bulk_data clks[4];
++	struct clk_bulk_data clks[6];
 +	struct reset_control *rst;
 +	struct completion done;
 +	struct sun60i_ce_task *task;
@@ -1663,6 +1663,9 @@ index 0000000000000000000000000000000000000000..3f899c42954d79bb826b6d6dc074cbf0
 +	ce->clks[1].id = "mod";
 +	ce->clks[2].id = "ram";
 +	ce->clks[3].id = "sys";
++	/* The engine's DMA reaches DRAM through the MSI-lite0 bridge. */
++	ce->clks[4].id = "msi-ahb";
++	ce->clks[5].id = "msi-mbus";
 +	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(ce->clks), ce->clks);
 +	if (ret)
 +		return dev_err_probe(dev, ret, "failed to get clocks\n");

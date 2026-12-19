@@ -1,10 +1,10 @@
-From a91616ac8969a6c3acef24f9c692286d828e8a48 Mon Sep 17 00:00:00 2001
+From a092b2b53f02fee201742dfca18715e63dee1ce1 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 01:59:57 +0200
+Date: Sat, 19 Dec 2026 18:44:46 +0200
 Subject: [PATCH 32/32] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
+Reconstructed integration split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -17,7 +17,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..523875ff12a705ba1e51cac5ef2c938932f536fd
+index 0000000000000000000000000000000000000000..379564174ea6359149fbb8f6d8c9de7c6a9cd311
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
 @@ -0,0 +1,267 @@
@@ -129,6 +129,7 @@ index 0000000000000000000000000000000000000000..523875ff12a705ba1e51cac5ef2c9389
 +CONFIG_NEW_LEDS=y
 +CONFIG_RTC_CLASS=y
 +CONFIG_RTC_DRV_HYM8563=y
++CONFIG_RTC_DRV_SUN6I=y
 +CONFIG_RTC_HCTOSYS=y
 +
 +# SPI_MTD
@@ -193,7 +194,6 @@ index 0000000000000000000000000000000000000000..523875ff12a705ba1e51cac5ef2c9389
 +CONFIG_PHY_SUN60I_A733_SERDES=y
 +CONFIG_SCSI=y
 +CONFIG_SUN55I_PCK600=y
-+CONFIG_SUN60I_A733_SERDES_REF_LAB=y
 +CONFIG_USB=y
 +CONFIG_USB_COMMON=y
 +CONFIG_USB_DWC3=y

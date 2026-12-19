@@ -1,18 +1,18 @@
-From a9de34fb72a6fbf6b77d43ee6afbddf0604c8ded Mon Sep 17 00:00:00 2001
+From 5734c20361495aa473ebc96f61a04782024c6843 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 01:59:57 +0200
+Date: Sat, 19 Dec 2026 18:44:46 +0200
 Subject: [PATCH 10/32] mmc: sunxi: add A733 clocks and SDIO bring-up handling
 
-Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
+Reconstructed boot split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/mmc/host/sunxi-mmc.c | 202 +++++++++++++++++++++++++++++++++--
- 1 file changed, 196 insertions(+), 6 deletions(-)
+ drivers/mmc/host/sunxi-mmc.c | 184 ++++++++++++++++++++++++++++++++++-
+ 1 file changed, 179 insertions(+), 5 deletions(-)
 
 diff --git a/drivers/mmc/host/sunxi-mmc.c b/drivers/mmc/host/sunxi-mmc.c
-index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339eae6ed8cb5 100644
+index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..d0efe97c476c80a5c877381af8659db6fbb0a9bf 100644
 --- a/drivers/mmc/host/sunxi-mmc.c
 +++ b/drivers/mmc/host/sunxi-mmc.c
 @@ -69,6 +69,8 @@
@@ -60,33 +60,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  
  	/* irq */
  	spinlock_t	lock;
-@@ -487,8 +504,24 @@ static void sunxi_mmc_dump_errinfo(struct sunxi_mmc_host *host)
- 	/* For some cmds timeout is normal with sd/mmc cards */
- 	if ((host->int_sum & SDXC_INTERRUPT_ERROR_BIT) ==
- 		SDXC_RESP_TIMEOUT && (cmd->opcode == SD_IO_SEND_OP_COND ||
--				      cmd->opcode == SD_IO_RW_DIRECT))
-+				      cmd->opcode == SD_IO_RW_DIRECT)) {
-+		/*
-+		 * Temporary A733 Wi-Fi bring-up trace: mainline suppresses
-+		 * these RTOs, but SDIO enumeration lives exactly here.
-+		 */
-+		if (host->cfg->needs_2x_clk)
-+			dev_info(mmc_dev(host->mmc),
-+				 "a733-sdio: cmd=%u arg=0x%x int=%08x status=%08x clock=%u actual=%u mclk=%lu drv_dl=%08x ntsr=%08x samp_dl=%08x\n",
-+				 cmd->opcode, cmd->arg, host->int_sum,
-+				 mmc_readl(host, REG_STAS),
-+				 host->mmc->ios.clock,
-+				 host->mmc->actual_clock,
-+				 clk_get_rate(host->clk_mmc),
-+				 mmc_readl(host, REG_DRV_DL),
-+				 mmc_readl(host, REG_SD_NTSR),
-+				 readl(host->reg_base + SDXC_REG_SAMP_DL_REG));
- 		return;
-+	}
- 
- 	dev_dbg(mmc_dev(host->mmc),
- 		"smc %d err, cmd %d,%s%s%s%s%s%s%s%s%s%s !!\n",
-@@ -783,6 +816,9 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+@@ -783,6 +800,9 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
  	 * This block should be updated once support for other DDR
  	 * modes is added.
  	 */
@@ -96,7 +70,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	if (ios->timing == MMC_TIMING_MMC_DDR52 &&
  	    (host->use_new_timings ||
  	     ios->bus_width == MMC_BUS_WIDTH_8)) {
-@@ -824,7 +860,8 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+@@ -824,7 +844,8 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
  
  	/* update card clock rate to account for internal divider */
  	rate /= div;
@@ -106,7 +80,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	/*
  	 * Configure the controller to use the new timing mode if needed.
  	 * On controllers that only support the new timing mode, such as
-@@ -838,14 +875,61 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
+@@ -838,14 +859,61 @@ static int sunxi_mmc_clk_set_rate(struct sunxi_mmc_host *host,
  		mmc_writel(host, REG_SD_NTSR, rval);
  	}
  
@@ -171,7 +145,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  
  	/*
  	 * FIXME:
-@@ -1175,6 +1259,15 @@ static const struct sunxi_mmc_cfg sun20i_d1_cfg = {
+@@ -1175,6 +1243,15 @@ static const struct sunxi_mmc_cfg sun20i_d1_cfg = {
  	.needs_new_timings = true,
  };
  
@@ -187,7 +161,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  static const struct sunxi_mmc_cfg sun50i_a64_cfg = {
  	.idma_des_size_bits = 16,
  	.clk_delays = NULL,
-@@ -1218,6 +1311,7 @@ static const struct of_device_id sunxi_mmc_of_match[] = {
+@@ -1218,6 +1295,7 @@ static const struct of_device_id sunxi_mmc_of_match[] = {
  	{ .compatible = "allwinner,sun50i-a100-mmc", .data = &sun20i_d1_cfg },
  	{ .compatible = "allwinner,sun50i-a100-emmc", .data = &sun50i_a100_emmc_cfg },
  	{ .compatible = "allwinner,sun50i-h616-mmc", .data = &sun50i_h616_cfg },
@@ -195,7 +169,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	{ /* sentinel */ }
  };
  MODULE_DEVICE_TABLE(of, sunxi_mmc_of_match);
-@@ -1241,10 +1335,34 @@ static int sunxi_mmc_enable(struct sunxi_mmc_host *host)
+@@ -1241,10 +1319,34 @@ static int sunxi_mmc_enable(struct sunxi_mmc_host *host)
  		goto error_assert_reset;
  	}
  
@@ -231,7 +205,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	}
  
  	ret = clk_prepare_enable(host->clk_output);
-@@ -1275,6 +1393,15 @@ static int sunxi_mmc_enable(struct sunxi_mmc_host *host)
+@@ -1275,6 +1377,15 @@ static int sunxi_mmc_enable(struct sunxi_mmc_host *host)
  	clk_disable_unprepare(host->clk_output);
  error_disable_clk_mmc:
  	clk_disable_unprepare(host->clk_mmc);
@@ -247,7 +221,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  error_disable_clk_ahb:
  	clk_disable_unprepare(host->clk_ahb);
  error_assert_reset:
-@@ -1290,6 +1417,12 @@ static void sunxi_mmc_disable(struct sunxi_mmc_host *host)
+@@ -1290,6 +1401,12 @@ static void sunxi_mmc_disable(struct sunxi_mmc_host *host)
  	clk_disable_unprepare(host->clk_sample);
  	clk_disable_unprepare(host->clk_output);
  	clk_disable_unprepare(host->clk_mmc);
@@ -260,7 +234,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	clk_disable_unprepare(host->clk_ahb);
  
  	if (!IS_ERR(host->reset))
-@@ -1309,6 +1442,17 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
+@@ -1309,6 +1426,17 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
  	if (ret)
  		return ret;
  
@@ -278,7 +252,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	host->reg_base = devm_platform_ioremap_resource(pdev, 0);
  	if (IS_ERR(host->reg_base))
  		return PTR_ERR(host->reg_base);
-@@ -1325,6 +1469,19 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
+@@ -1325,6 +1453,19 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
  		return PTR_ERR(host->clk_mmc);
  	}
  
@@ -298,7 +272,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	if (host->cfg->clk_delays) {
  		host->clk_output = devm_clk_get(&pdev->dev, "output");
  		if (IS_ERR(host->clk_output)) {
-@@ -1362,6 +1519,24 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
+@@ -1362,6 +1503,24 @@ static int sunxi_mmc_resource_request(struct sunxi_mmc_host *host,
  	return ret;
  }
  
@@ -323,7 +297,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  static int sunxi_mmc_probe(struct platform_device *pdev)
  {
  	struct sunxi_mmc_host *host;
-@@ -1469,6 +1644,18 @@ static int sunxi_mmc_probe(struct platform_device *pdev)
+@@ -1469,6 +1628,18 @@ static int sunxi_mmc_probe(struct platform_device *pdev)
  	if (ret)
  		goto error_free_dma;
  
@@ -342,7 +316,7 @@ index fe4c0f6d73f3cefee7bd517cd26410afa8973c93..bc155ef23bc399969bec1cefb9f339ea
  	dev_info(&pdev->dev, "initialized, max. request size: %u KB%s\n",
  		 mmc->max_req_size >> 10,
  		 host->use_new_timings ? ", uses new timings mode" : "");
-@@ -1485,6 +1672,9 @@ static void sunxi_mmc_remove(struct platform_device *pdev)
+@@ -1485,6 +1656,9 @@ static void sunxi_mmc_remove(struct platform_device *pdev)
  	struct mmc_host	*mmc = platform_get_drvdata(pdev);
  	struct sunxi_mmc_host *host = mmc_priv(mmc);
  

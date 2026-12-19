@@ -1,31 +1,29 @@
-From cd60dfa3973a15114161e38695ab3e53dfe34625 Mon Sep 17 00:00:00 2001
+From 9cb35e6b70ffd01cec3b57f043ea5218c7cd29e3 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 01:59:57 +0200
+Date: Sat, 19 Dec 2026 18:44:46 +0200
 Subject: [PATCH 03/32] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration 91b9fd7fedf5a768a8042338e9520dcfa1233e11.
+Reconstructed boot split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/clk/sunxi-ng/Kconfig                  |   19 +
- drivers/clk/sunxi-ng/Makefile                 |    8 +
+ drivers/clk/sunxi-ng/Kconfig                  |   10 +
+ drivers/clk/sunxi-ng/Makefile                 |    5 +
  drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  208 ++
  drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c      |  277 ++
- drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 2369 +++++++++++++++++
- drivers/clk/sunxi-ng/ccu-sun6i-rtc.c          |   89 +-
+ drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 2373 +++++++++++++++++
+ drivers/clk/sunxi-ng/ccu-sun6i-rtc.c          |   92 +-
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.h          |    3 +-
  drivers/clk/sunxi-ng/ccu_gate.c               |    5 +
- .../clk/sunxi-ng/clk-a733-serdes-ref-lab.c    |   83 +
- 9 files changed, 3052 insertions(+), 9 deletions(-)
+ 8 files changed, 2964 insertions(+), 9 deletions(-)
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733.c
- create mode 100644 drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
 
 diff --git a/drivers/clk/sunxi-ng/Kconfig b/drivers/clk/sunxi-ng/Kconfig
-index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..8955153cdd90d938af3c3937a6ef2f9a334397f5 100644
+index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..cffa83056934ad107cac4f73783d37c927808d79 100644
 --- a/drivers/clk/sunxi-ng/Kconfig
 +++ b/drivers/clk/sunxi-ng/Kconfig
 @@ -67,6 +67,16 @@ config SUN55I_A523_R_CCU
@@ -45,37 +43,11 @@ index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..8955153cdd90d938af3c3937a6ef2f9a
  config SUN4I_A10_CCU
  	tristate "Support for the Allwinner A10/A20 CCU"
  	default ARCH_SUNXI
-@@ -128,6 +138,15 @@ config SUN9I_A80_CCU
- 	default ARCH_SUNXI
- 	depends on MACH_SUN9I || COMPILE_TEST
- 
-+config SUN60I_A733_SERDES_REF_LAB
-+	bool "Interim A733 SerDes0 RTC reference gate"
-+	depends on ARM64 && OF
-+	help
-+	  Isolated bit-4 clock gate in the RTC output-control word, used as
-+	  the SerDes reference until the A733 RTC clock controller (which
-+	  already describes this gate as hosc-serdes0) is registered. Does
-+	  not register a calendar RTC or change oscillator selection.
-+
- config SUN8I_R_CCU
- 	tristate "Support for Allwinner SoCs' PRCM CCUs"
- 	default ARCH_SUNXI
 diff --git a/drivers/clk/sunxi-ng/Makefile b/drivers/clk/sunxi-ng/Makefile
-index a1c4087d72417321e431d67e81289508b312448c..d98eb77b7cd39e45e45ac6ca827d51d243c10c44 100644
+index a1c4087d72417321e431d67e81289508b312448c..9da47aab55c36921f35a1791f95e967dde4e6c7e 100644
 --- a/drivers/clk/sunxi-ng/Makefile
 +++ b/drivers/clk/sunxi-ng/Makefile
-@@ -23,6 +23,9 @@ sunxi-ccu-y			+= ccu_nkmp.o
- sunxi-ccu-y			+= ccu_nm.o
- sunxi-ccu-y			+= ccu_mp.o
- 
-+# Interim provider until the A733 RTC clock controller is registered.
-+obj-$(CONFIG_SUN60I_A733_SERDES_REF_LAB) += clk-a733-serdes-ref-lab.o
-+
- # SoC support
- obj-$(CONFIG_SUNIV_F1C100S_CCU)	+= suniv-f1c100s-ccu.o
- obj-$(CONFIG_SUN20I_D1_CCU)	+= sun20i-d1-ccu.o
-@@ -36,6 +39,8 @@ obj-$(CONFIG_SUN50I_H616_CCU)	+= sun50i-h616-ccu.o
+@@ -36,6 +36,8 @@ obj-$(CONFIG_SUN50I_H616_CCU)	+= sun50i-h616-ccu.o
  obj-$(CONFIG_SUN55I_A523_CCU)	+= sun55i-a523-ccu.o
  obj-$(CONFIG_SUN55I_A523_MCU_CCU)	+= sun55i-a523-mcu-ccu.o
  obj-$(CONFIG_SUN55I_A523_R_CCU)	+= sun55i-a523-r-ccu.o
@@ -84,7 +56,7 @@ index a1c4087d72417321e431d67e81289508b312448c..d98eb77b7cd39e45e45ac6ca827d51d2
  obj-$(CONFIG_SUN4I_A10_CCU)	+= sun4i-a10-ccu.o
  obj-$(CONFIG_SUN5I_CCU)		+= sun5i-ccu.o
  obj-$(CONFIG_SUN6I_A31_CCU)	+= sun6i-a31-ccu.o
-@@ -64,6 +69,9 @@ sun50i-h616-ccu-y		+= ccu-sun50i-h616.o
+@@ -64,6 +66,9 @@ sun50i-h616-ccu-y		+= ccu-sun50i-h616.o
  sun55i-a523-ccu-y		+= ccu-sun55i-a523.o
  sun55i-a523-mcu-ccu-y		+= ccu-sun55i-a523-mcu.o
  sun55i-a523-r-ccu-y		+= ccu-sun55i-a523-r.o
@@ -593,10 +565,10 @@ index 0000000000000000000000000000000000000000..48db9417cbfab836951435606f968bc3
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..ada945124e2381e0685874134fa6f64be0db4f9a
+index 0000000000000000000000000000000000000000..6e87b329757ddd8ab576867d9ea79f471cbad9dd
 --- /dev/null
 +++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
-@@ -0,0 +1,2369 @@
+@@ -0,0 +1,2373 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * GENERATED FILE - DO NOT EDIT MANUALLY
@@ -1113,8 +1085,12 @@ index 0000000000000000000000000000000000000000..ada945124e2381e0685874134fa6f64b
 +			  0x5c0, BIT(16), 0);
 +static SUNXI_CCU_GATE_HWS(ahb_store_clk, "ahb-store", ahb_hws,
 +			  0x5c0, BIT(24), CLK_IS_CRITICAL);
++/*
++ * The CPU's path into the R (CPUS) domain, which holds the PRCM, the RTC and
++ * the R peripherals: gating it hangs the next R-domain register access.
++ */
 +static SUNXI_CCU_GATE_HWS(ahb_cpus_clk, "ahb-cpus", ahb_hws,
-+			  0x5c0, BIT(28), 0);
++			  0x5c0, BIT(28), CLK_IS_CRITICAL);
 +
 +static SUNXI_CCU_GATE_HWS(mbus_iommu0_clk, "mbus-iommu0", mbus_hws,
 +			  0x5e0, BIT(0), 0);
@@ -2967,7 +2943,7 @@ index 0000000000000000000000000000000000000000..ada945124e2381e0685874134fa6f64b
 +MODULE_DESCRIPTION("Support for the Allwinner A733 CCU");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c b/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c
-index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0dec94f21 100644
+index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..20d98f6149d11d858b45ecbd1cda44c4d010c820 100644
 --- a/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c
 +++ b/drivers/clk/sunxi-ng/ccu-sun6i-rtc.c
 @@ -44,9 +44,15 @@
@@ -2986,7 +2962,7 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
  	bool				rtc_32k_single_parent	: 1;
  	const struct clk_parent_data	*osc32k_fanout_parents;
  	u8				osc32k_fanout_nparents;
-@@ -217,22 +223,50 @@ static struct ccu_mux osc32k_clk = {
+@@ -217,22 +223,53 @@ static struct ccu_mux osc32k_clk = {
  	},
  };
  
@@ -3020,8 +2996,11 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
 +	{ /* Sentinel */ },
 +};
 +
++/*
++ * Bits 15:14 of DCXO_CTRL report the DCXO frequency. Bit 1 is DCXO_EN, the
++ * system oscillator enable, not a gate for this divider: never touch it.
++ */
 +static struct ccu_div osc24M_32k_div_a733_clk = {
-+	.enable = BIT(1),
 +	.div	= _SUNXI_CCU_DIV_TABLE_FLAGS(14, 2,
 +					     osc24M_32k_div_a733_table,
 +					     CLK_DIVIDER_READ_ONLY),
@@ -3045,7 +3024,7 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
  static const struct clk_hw *rtc_32k_parents[] = {
  	&osc32k_clk.common.hw,
  	&osc24M_32k_clk.common.hw
-@@ -270,6 +304,15 @@ static struct ccu_mux osc32k_fanout_clk = {
+@@ -270,6 +307,15 @@ static struct ccu_mux osc32k_fanout_clk = {
  	},
  };
  
@@ -3061,7 +3040,7 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
  static struct ccu_common *sun6i_rtc_ccu_clks[] = {
  	&iosc_clk,
  	&iosc_32k_clk,
-@@ -278,6 +321,11 @@ static struct ccu_common *sun6i_rtc_ccu_clks[] = {
+@@ -278,6 +324,11 @@ static struct ccu_common *sun6i_rtc_ccu_clks[] = {
  	&osc24M_32k_clk.common,
  	&rtc_32k_clk.common,
  	&osc32k_fanout_clk.common,
@@ -3073,7 +3052,7 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
  };
  
  static struct clk_hw_onecell_data sun6i_rtc_ccu_hw_clks = {
-@@ -290,6 +338,11 @@ static struct clk_hw_onecell_data sun6i_rtc_ccu_hw_clks = {
+@@ -290,6 +341,11 @@ static struct clk_hw_onecell_data sun6i_rtc_ccu_hw_clks = {
  		[CLK_EXT_OSC32K_GATE]	= &ext_osc32k_gate_clk.common.hw,
  		[CLK_OSC24M_32K]	= &osc24M_32k_clk.common.hw,
  		[CLK_RTC_32K]		= &rtc_32k_clk.common.hw,
@@ -3085,7 +3064,7 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
  	},
  };
  
-@@ -332,6 +385,15 @@ static const struct sun6i_rtc_match_data sun55i_a523_rtc_ccu_data = {
+@@ -332,6 +388,15 @@ static const struct sun6i_rtc_match_data sun55i_a523_rtc_ccu_data = {
  	.osc32k_fanout_nparents	= ARRAY_SIZE(sun50i_r329_osc32k_fanout_parents),
  };
  
@@ -3101,7 +3080,7 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
  static const struct of_device_id sun6i_rtc_ccu_match[] = {
  	{
  		.compatible	= "allwinner,sun50i-h616-rtc",
-@@ -345,6 +407,10 @@ static const struct of_device_id sun6i_rtc_ccu_match[] = {
+@@ -345,6 +410,10 @@ static const struct of_device_id sun6i_rtc_ccu_match[] = {
  		.compatible	= "allwinner,sun55i-a523-rtc",
  		.data		= &sun55i_a523_rtc_ccu_data,
  	},
@@ -3112,7 +3091,7 @@ index f6bfeba009e8e169c4d9f80c9ddc64b9868a70e9..3a110fbb6fc7a48621562db3805939d0
  	{},
  };
  MODULE_DEVICE_TABLE(of, sun6i_rtc_ccu_match);
-@@ -389,6 +455,13 @@ int sun6i_rtc_ccu_probe(struct device *dev, void __iomem *reg)
+@@ -389,6 +458,13 @@ int sun6i_rtc_ccu_probe(struct device *dev, void __iomem *reg)
  	osc32k_fanout_init_data.parent_data = data->osc32k_fanout_parents;
  	osc32k_fanout_init_data.num_parents = data->osc32k_fanout_nparents;
  
@@ -3163,92 +3142,3 @@ index 30673fe4e3c2cd2c86f94a21929b144ba4cf01fe..6aa6d6daaccecf18a031798e3843c5f0
  
  	spin_unlock_irqrestore(common->lock, flags);
  
-diff --git a/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c b/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..80a3f9c9c5d4d6700cff5ea78410229a8f54a9a7
---- /dev/null
-+++ b/drivers/clk/sunxi-ng/clk-a733-serdes-ref-lab.c
-@@ -0,0 +1,83 @@
-+// SPDX-License-Identifier: GPL-2.0-only
-+/* Isolated RTC output gate; not a complete RTC or SerDes driver. */
-+#include <linux/clk.h>
-+#include <linux/clk-provider.h>
-+#include <linux/io.h>
-+#include <linux/module.h>
-+#include <linux/of.h>
-+#include <linux/platform_device.h>
-+#include <linux/pm.h>
-+#include <linux/spinlock.h>
-+#include <linux/suspend.h>
-+
-+static DEFINE_SPINLOCK(a733_serdes_ref_lock);
-+static const struct clk_parent_data a733_serdes_ref_parent = {
-+	.fw_name = "hosc",
-+};
-+
-+static int a733_serdes_ref_probe(struct platform_device *pdev)
-+{
-+	struct device *dev = &pdev->dev;
-+	struct resource *res;
-+	struct clk_hw *hw;
-+	struct clk *hosc;
-+	void __iomem *base;
-+
-+	/* This lab provider owns only the shipped RTC word's SerDes0 gate. */
-+	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
-+	if (!res || res->start != 0x0709016c || resource_size(res) != sizeof(u32))
-+		return dev_err_probe(dev, -EINVAL, "invalid RTC output gate word\n");
-+
-+	hosc = devm_clk_get(dev, "hosc");
-+	if (IS_ERR(hosc))
-+		return dev_err_probe(dev, PTR_ERR(hosc), "missing reference parent\n");
-+	if (clk_get_rate(hosc) != 24000000)
-+		return dev_err_probe(dev, -EINVAL, "reference parent must report 24 MHz\n");
-+
-+	/* Resource claiming must fail if a real RTC driver owns this word. */
-+	base = devm_platform_ioremap_resource(pdev, 0);
-+	if (IS_ERR(base))
-+		return PTR_ERR(base);
-+	if (readl(base) & BIT(4))
-+		return dev_err_probe(dev, -EBUSY, "inherited reference gate is active\n");
-+
-+	hw = devm_clk_hw_register_gate_parent_data(dev, "hosc-serdes0-lab",
-+						   &a733_serdes_ref_parent,
-+						   0, base, 4, 0,
-+						   &a733_serdes_ref_lock);
-+	if (IS_ERR(hw))
-+		return PTR_ERR(hw);
-+
-+	return devm_of_clk_add_hw_provider(dev, of_clk_hw_simple_get, hw);
-+}
-+
-+static int a733_serdes_ref_suspend(struct device *dev)
-+{
-+	if (pm_suspend_target_state == PM_SUSPEND_TO_IDLE)
-+		return 0;
-+
-+	/* No retention or RTC coexistence contract is established by this lab. */
-+	return -EBUSY;
-+}
-+
-+static DEFINE_SIMPLE_DEV_PM_OPS(a733_serdes_ref_pm, a733_serdes_ref_suspend, NULL);
-+
-+static const struct of_device_id a733_serdes_ref_match[] = {
-+	{ .compatible = "allwinner,sun60i-a733-serdes-ref-lab" },
-+	{}
-+};
-+MODULE_DEVICE_TABLE(of, a733_serdes_ref_match);
-+
-+static struct platform_driver a733_serdes_ref_driver = {
-+	.probe = a733_serdes_ref_probe,
-+	.driver = {
-+		.name = "a733-serdes-ref-lab",
-+		.of_match_table = a733_serdes_ref_match,
-+		.pm = pm_sleep_ptr(&a733_serdes_ref_pm),
-+		.suppress_bind_attrs = true,
-+	},
-+};
-+module_platform_driver(a733_serdes_ref_driver);
-+
-+MODULE_DESCRIPTION("Isolated A733 SerDes0 RTC reference gate laboratory provider");
-+MODULE_LICENSE("GPL");

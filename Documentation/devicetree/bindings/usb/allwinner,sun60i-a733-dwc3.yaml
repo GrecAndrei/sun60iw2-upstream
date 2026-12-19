@@ -4,15 +4,16 @@
 $id: http://devicetree.org/schemas/usb/allwinner,sun60i-a733-dwc3.yaml#
 $schema: http://devicetree.org/meta-schemas/core.yaml#
 
-title: Allwinner A733 DWC3 shared-bus wrapper (experimental)
+title: Allwinner A733 DWC3 USB 3.1 controller wrapper
 
 maintainers:
   - GrecAndrei <alex092lap@duck.com>
 
 description: |
-  The DWC3 controller shares system AHB and MSI-lite bus gates with the
-  USB2 host subsystem. The simple wrapper owns these gates and the USB2
-  controller reset. The child owns the controller clocks and PHYs.
+  The DWC3 controller shares the system AHB and MSI-lite bus gates with
+  the USB2 host subsystem, and additionally needs the AHB and AXI gates
+  in the SerDes subsystem. The wrapper owns these gates and the
+  controller reset; the child owns the controller clocks and PHYs.
 
 properties:
   compatible:
@@ -27,12 +28,18 @@ properties:
   ranges: true
 
   clocks:
-    maxItems: 2
+    items:
+      - description: USB system AHB gate
+      - description: MSI-lite bus gate
+      - description: SerDes USB 3.1 AHB gate
+      - description: SerDes USB 3.1 AXI gate
 
   clock-names:
     items:
       - const: system
       - const: msi
+      - const: hclk
+      - const: aclk
 
   resets:
     maxItems: 1
@@ -51,4 +58,22 @@ required:
   - resets
 
 additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/sun60i-a733-ccu.h>
+    #include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
+    #include <dt-bindings/reset/sun60i-a733-ccu.h>
+
+    usb3 {
+        compatible = "allwinner,sun60i-a733-dwc3";
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+        clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>,
+                 <&serdes SERDES_CLK_USB3_HCLK>,
+                 <&serdes SERDES_CLK_USB3_ACLK>;
+        clock-names = "system", "msi", "hclk", "aclk";
+        resets = <&ccu RST_BUS_USB2>;
+    };
 ...

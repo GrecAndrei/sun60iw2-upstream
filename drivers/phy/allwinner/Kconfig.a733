@@ -1,26 +1,23 @@
 # SPDX-License-Identifier: GPL-2.0-only
 config PHY_SUN60I_A733_DWC3_USB2
-	bool "Experimental Allwinner A733 DWC3 USB2 PHY"
+	tristate "Allwinner A733 DWC3 USB2 PHY driver"
 	depends on ARCH_SUNXI || COMPILE_TEST
 	depends on HAS_IOMEM && OF
+	depends on RESET_CONTROLLER
 	select GENERIC_PHY
 	help
-	  Build the reconstructed host-only USB2 PHY for A733's DWC3 block.
-	  This is an experimental draft with shared calibration ownership
-	  limitations. It is built-in so its held calibration clock cannot
-	  disappear while the existing USB0/USB1 hosts remain active.
-	  No PHY register initialization occurs until a consumer calls init.
-	  Leave disabled until a guarded trial and matching DT binding exist.
+	  Enable this to support the dedicated USB2 PHY of the USB 3.1
+	  (DWC3) controller on Allwinner A733 SoCs. Only host mode is
+	  supported.
 
-config PHY_SUN60I_A733_COMBO0_USB3_LAB
-	bool "Guarded Allwinner A733 combo0 USB3 PHY trial"
+config PHY_SUN60I_A733_SERDES
+	tristate "Allwinner A733 SerDes subsystem and combo PHY driver"
 	depends on ARCH_SUNXI || COMPILE_TEST
-	depends on HAS_IOMEM && OF
-	depends on SUN60I_A733_COMBO0_CONTROL_LAB_WRITE_TRIAL
+	depends on COMMON_CLK && HAS_IOMEM && OF
+	depends on RESET_CONTROLLER
 	select GENERIC_PHY
 	help
-	  Build the fixed-host combo0 SuperSpeed laboratory PHY reconstructed
-	  from the shipped Orange Pi 4 Pro image. Requires the board's fixed
-	  USB3 device tree, exclusive PMA/lane ownership and a 24 MHz reference.
-	  DisplayPort, PCIe coexistence and suspend are not supported.
-	  Enabled by the Orange Pi 4 Pro development defconfig.
+	  Enable this to support the SerDes subsystem of Allwinner A733
+	  SoCs. It provides the bus clocks of the USB 3.1 controller, the
+	  reset of its USB2 PHY, and the USB 3 function of combo PHY 0.
+	  DisplayPort and combo PHY 1 are not supported.

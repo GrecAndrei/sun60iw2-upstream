@@ -9,7 +9,7 @@
  * are omitted: the guarded readback trial returned zero for all eight.
  * RX1/RX2 accepted their timer values. See the 2026-11-12 trial evidence.
  */
-static const struct a733_pma_setting a733_usb3_profile[] = {
+static const struct sun60i_serdes_pma_setting sun60i_serdes_usb3_profile[] = {
 	{ 0x1c00a, 0x0003 },
 	{ 0x1c00c, 0x1124 },
 	{ 0x08200, 0x00ff },

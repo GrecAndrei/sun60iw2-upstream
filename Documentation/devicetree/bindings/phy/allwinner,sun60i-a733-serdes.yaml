@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/phy/allwinner,sun60i-a733-serdes.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Allwinner A733 SerDes subsystem
+
+maintainers:
+  - GrecAndrei <alex092lap@duck.com>
+
+description: |
+  The SerDes subsystem contains a control block, two combo PHYs and a
+  block shared between them. Combo PHY 0 serves USB 3 and DisplayPort,
+  combo PHY 1 serves PCIe and USB 3. The control block holds the bus
+  gates of the USB 3.1 controller and the reset of its dedicated USB2
+  PHY, which the subsystem provides as clocks and resets.
+
+  The PHY specifier selects a combo PHY function; the values are defined
+  in include/dt-bindings/phy/phy-sun60i-a733-serdes.h.
+
+properties:
+  compatible:
+    const: allwinner,sun60i-a733-serdes
+
+  reg:
+    items:
+      - description: Subsystem control block
+      - description: Combo PHY 0 wrapper registers
+      - description: Registers shared by the combo PHYs
+      - description: Combo PHY 0 PMA registers
+
+  reg-names:
+    items:
+      - const: sys
+      - const: combo0
+      - const: common
+      - const: combo0-pma
+
+  clocks:
+    items:
+      - description: Bus (AHB) clock
+      - description: Memory bus clock
+      - description: PHY configuration clock
+      - description: Crystal-derived PHY reference clock
+
+  clock-names:
+    items:
+      - const: bus
+      - const: mbus
+      - const: cfg
+      - const: ref
+
+  resets:
+    maxItems: 1
+
+  vdd18-supply:
+    description: 1.8 V analog supply
+
+  "#clock-cells":
+    const: 1
+
+  "#phy-cells":
+    const: 1
+
+  "#reset-cells":
+    const: 1
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - clocks
+  - clock-names
+  - resets
+  - vdd18-supply
+  - "#clock-cells"
+  - "#phy-cells"
+  - "#reset-cells"
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/sun60i-a733-ccu.h>
+    #include <dt-bindings/clock/sun6i-rtc.h>
+    #include <dt-bindings/reset/sun60i-a733-ccu.h>
+
+    phy@6c00000 {
+        compatible = "allwinner,sun60i-a733-serdes";
+        reg = <0x06c00000 0x400>, <0x06c01000 0xa00>,
+              <0x06c06000 0x2000>, <0x06c80000 0x20000>;
+        reg-names = "sys", "combo0", "common", "combo0-pma";
+        clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>,
+                 <&ccu CLK_SERDES_PHY>, <&rtc_ccu CLK_HOSC_SERDES0>;
+        clock-names = "bus", "mbus", "cfg", "ref";
+        resets = <&ccu RST_BUS_SERDES>;
+        vdd18-supply = <&reg_cldo5>;
+        #clock-cells = <1>;
+        #phy-cells = <1>;
+        #reset-cells = <1>;
+    };
+...

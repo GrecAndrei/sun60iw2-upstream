@@ -6,6 +6,7 @@
 #include <dt-bindings/clock/sun60i-a733-r-ccu.h>
 #include <dt-bindings/clock/sun6i-rtc.h>
 #include <dt-bindings/clock/sun60i-a733-cpupll-ccu.h>
+#include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
 #include <dt-bindings/reset/sun60i-a733-ccu.h>
 #include <dt-bindings/reset/sun60i-a733-r-ccu.h>
 #include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
@@ -825,14 +826,15 @@
 			#size-cells = <0>;
 		};
 
-		/* Disabled draft: DWC3's direct USB2 path precedes SuperSpeed PHY work. */
 		usb3: usb3 {
 			compatible = "allwinner,sun60i-a733-dwc3";
 			#address-cells = <1>;
 			#size-cells = <1>;
 			ranges;
-			clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>;
-			clock-names = "system", "msi";
+			clocks = <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>,
+				 <&serdes SERDES_CLK_USB3_HCLK>,
+				 <&serdes SERDES_CLK_USB3_ACLK>;
+			clock-names = "system", "msi", "hclk", "aclk";
 			resets = <&ccu RST_BUS_USB2>;
 			status = "disabled";
 
@@ -864,7 +866,26 @@
 			reg-names = "phy", "calibration";
 			clocks = <&ccu CLK_RES_DCAP_24M>;
 			clock-names = "calibration";
+			resets = <&serdes SERDES_RST_USB2_PHY>;
 			#phy-cells = <0>;
+			status = "disabled";
+		};
+
+		serdes: phy@6c00000 {
+			compatible = "allwinner,sun60i-a733-serdes";
+			reg = <0x06c00000 0x400>, <0x06c01000 0xa00>,
+			      <0x06c06000 0x2000>, <0x06c80000 0x20000>;
+			reg-names = "sys", "combo0", "common", "combo0-pma";
+			clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>,
+				 <&ccu CLK_SERDES_PHY>, <&rtc_ccu CLK_HOSC_SERDES0>;
+			clock-names = "bus", "mbus", "cfg", "ref";
+			assigned-clocks = <&ccu CLK_SERDES_PHY>;
+			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
+			assigned-clock-rates = <100000000>;
+			resets = <&ccu RST_BUS_SERDES>;
+			#clock-cells = <1>;
+			#phy-cells = <1>;
+			#reset-cells = <1>;
 			status = "disabled";
 		};
 

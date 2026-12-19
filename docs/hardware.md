@@ -172,6 +172,10 @@ replaces the SID-hash MAC script: the driver asks the chip for its efuse
 address (`90:7a:da:76:65:c1`), as the shipped vendor driver does, and reports
 the disconnect when an associated link closes.
 
+The [2026-12-19 crypto engine s2idle record](archive/2026-12-19-ce-s2idle-timeouts.md)
+stops the TRNG timeouts that the non-freezable hwrng thread caused during
+s2idle: `sun60i-ce` refuses tasks between its system suspend and resume.
+
 The
 [2026-12-06 DMA, audio, and GPADC validation record](archive/2026-12-06-dma-audio-gpadc-validation.md)
 records the guarded promotion of `7.2.9-00040-g5530a41f3054`: sun6i-dma is

@@ -1,8 +1,11 @@
 [Unit]
-Description=AIC8800 SDIO Wi-Fi bring-up
+Description=AIC8800 SDIO Wi-Fi bring-up for legacy kernels
+# Current kernels ship the driver in-tree: udev loads it from the SDIO
+# modalias, and wpa_supplicant@wlan0/dhcpcd@wlan0 bring the link up. Only
+# the preserved 7.1.3 fallback, with out-of-tree modules, needs this script.
+ConditionPathExists=!/lib/modules/%v/kernel/drivers/net/wireless/aicsemi/aic8800/aic8800_sdio.ko
 After=systemd-modules-load.service local-fs.target
 Wants=systemd-modules-load.service
-# Loads the driver if needed and brings wlan0 up. Must not block boot.
 
 [Service]
 Type=oneshot

@@ -82,7 +82,8 @@ if command -v depmod >/dev/null 2>&1; then
 fi
 
 # --- Boot init: plain systemd ----------------------------------------------
-# The kernel runs /sbin/init (systemd). aic8800-wifi.service brings Wi-Fi up.
+# The kernel runs /sbin/init (systemd). udev loads the in-tree Wi-Fi driver;
+# aic8800-wifi.service runs only for kernels without it (the 7.1.3 fallback).
 # The driver reads the chip's factory MAC, so udev's default policy applies.
 # Relative symlinks only — absolute /lib/... escapes to the HOST when mounted.
 if [[ -x $MNT/lib/systemd/systemd ]]; then

@@ -1,9 +1,9 @@
-From f99db6ff63dadce10dd97920f618d54c77b486ce Mon Sep 17 00:00:00 2001
+From 49ee32c4c7fa435859354a3874f8370baaaa148b Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 18:44:46 +0200
+Date: Sat, 19 Dec 2026 19:05:30 +0200
 Subject: [PATCH 30/32] wifi: add separate AIC8800 SDIO integration draft
 
-Reconstructed aic8800 split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
+Reconstructed aic8800 split of integration 435fdaa3229e06d8c72dd7e8707483a8d151921f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -21,14 +21,14 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../net/wireless/aicsemi/aic8800/core_fw.c    |  145 ++
  .../net/wireless/aicsemi/aic8800/core_main.c  |  122 ++
  .../net/wireless/aicsemi/aic8800/core_types.h |   95 +
- .../wireless/aicsemi/aic8800/fw_protocol.c    | 1747 +++++++++++++++++
- .../wireless/aicsemi/aic8800/fw_protocol.h    |   45 +
- .../wireless/aicsemi/aic8800/netdev_core.c    |  198 ++
+ .../wireless/aicsemi/aic8800/fw_protocol.c    | 1799 +++++++++++++++++
+ .../wireless/aicsemi/aic8800/fw_protocol.h    |   46 +
+ .../wireless/aicsemi/aic8800/netdev_core.c    |  204 ++
  .../wireless/aicsemi/aic8800/netdev_core.h    |   13 +
  .../net/wireless/aicsemi/aic8800/sdio_io.c    |  365 ++++
  .../net/wireless/aicsemi/aic8800/sdio_io.h    |   79 +
  .../net/wireless/aicsemi/aic8800/sdio_probe.c | 1054 ++++++++++
- 20 files changed, 4503 insertions(+)
+ 20 files changed, 4562 insertions(+)
  create mode 100644 drivers/net/wireless/aicsemi/Kconfig
  create mode 100644 drivers/net/wireless/aicsemi/Makefile
  create mode 100644 drivers/net/wireless/aicsemi/aic8800/Kconfig
@@ -1140,10 +1140,10 @@ index 0000000000000000000000000000000000000000..37d6fbd08e64e0a9bd81f95d3f90e289
 +#endif
 diff --git a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..102251fd9b26e42f06d67a18fb63d01e7a88bf00
+index 0000000000000000000000000000000000000000..36529adb0489fd12e400cae4af40ac575ba8299e
 --- /dev/null
 +++ b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.c
-@@ -0,0 +1,1747 @@
+@@ -0,0 +1,1799 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +// GENERATED FILE - DO NOT EDIT MANUALLY
 +// Generated from: generators/templates/aic8800/
@@ -1188,6 +1188,9 @@ index 0000000000000000000000000000000000000000..102251fd9b26e42f06d67a18fb63d01e
 +#define AIC_MM_SET_STACK_START_CFM	AIC_MSG(AIC_TASK_MM, 124)
 +#define AIC_MM_SET_RF_CALIB_REQ		AIC_MSG(AIC_TASK_MM, 105)
 +#define AIC_MM_SET_RF_CALIB_CFM		AIC_MSG(AIC_TASK_MM, 106)
++/* Shipped aic8800_fdrv.ko rwnx_send_get_macaddr_req: id=115/116. */
++#define AIC_MM_GET_MAC_ADDR_REQ		AIC_MSG(AIC_TASK_MM, 115)
++#define AIC_MM_GET_MAC_ADDR_CFM		AIC_MSG(AIC_TASK_MM, 116)
 +
 +#define AIC_DBG_MEM_READ_REQ	AIC_MSG(AIC_TASK_DBG, 0)
 +#define AIC_DBG_MEM_READ_CFM	AIC_MSG(AIC_TASK_DBG, 1)
@@ -2027,6 +2030,29 @@ index 0000000000000000000000000000000000000000..102251fd9b26e42f06d67a18fb63d01e
 +	request->count_5g = 28;
 +}
 +
++/*
++ * Read the factory station address from the chip's efuse. Firmware returns
++ * the six address bytes; an unprogrammed efuse reads back as zero.
++ */
++int aic8800_protocol_get_mac(struct aic8800_core *core, u8 *mac)
++{
++	__le32 request = cpu_to_le32(1);
++	u8 confirmation[ETH_ALEN] = {};
++	int ret;
++
++	ret = aic8800_command(core->protocol, AIC_MM_GET_MAC_ADDR_REQ,
++			      AIC_TASK_MM, &request, sizeof(request),
++			      AIC_MM_GET_MAC_ADDR_CFM, confirmation,
++			      sizeof(confirmation));
++	if (ret)
++		return ret;
++	if (!is_valid_ether_addr(confirmation))
++		return -ENODATA;
++
++	ether_addr_copy(mac, confirmation);
++	return 0;
++}
++
 +int aic8800_protocol_runtime_config(struct aic8800_core *core)
 +{
 +	struct aic8800_protocol *protocol = core->protocol;
@@ -2180,11 +2206,36 @@ index 0000000000000000000000000000000000000000..102251fd9b26e42f06d67a18fb63d01e
 +	return aic8800_send_config_monitor(protocol, true, &chan);
 +}
 +
++/*
++ * Clear the link state and report whether it was up, so that exactly one of
++ * the firmware indication and a local teardown reports the disconnect.
++ */
++static bool aic8800_take_link(struct aic8800_protocol *protocol)
++{
++	struct aic8800_core *core = protocol->core;
++	unsigned long flags;
++	bool was_up;
++
++	spin_lock_irqsave(&protocol->state_lock, flags);
++	was_up = core->link_up;
++	core->link_up = false;
++	spin_unlock_irqrestore(&protocol->state_lock, flags);
++	return was_up;
++}
++
 +int aic8800_protocol_close(struct aic8800_core *core)
 +{
 +	struct aic8800_protocol *protocol = core->protocol;
 +	u8 instance = protocol->vif_index;
 +	int ret = 0;
++
++	/*
++	 * Removing the interface drops the association without a firmware
++	 * disconnect indication. Report it here, or cfg80211 keeps the BSS.
++	 */
++	if (aic8800_take_link(protocol) && core->ndev)
++		cfg80211_disconnected(core->ndev, WLAN_REASON_DEAUTH_LEAVING,
++				      NULL, 0, true, GFP_KERNEL);
 +
 +	if (protocol->interface_open)
 +		ret = aic8800_command(protocol, AIC_MM_REMOVE_IF_REQ, AIC_TASK_MM,
@@ -2589,11 +2640,12 @@ index 0000000000000000000000000000000000000000..102251fd9b26e42f06d67a18fb63d01e
 +	if (length < sizeof(*indication))
 +		return;
 +	core->disconnect_indications++;
-+	core->link_up = false;
 +	protocol->ap_index = 0xff;
 +	netif_carrier_off(core->ndev);
-+	cfg80211_disconnected(core->ndev, le16_to_cpu(indication->reason),
-+			      NULL, 0, false, GFP_ATOMIC);
++	if (aic8800_take_link(protocol))
++		cfg80211_disconnected(core->ndev,
++				      le16_to_cpu(indication->reason),
++				      NULL, 0, false, GFP_ATOMIC);
 +}
 +
 +static void aic8800_handle_message(struct aic8800_protocol *protocol, u16 id,
@@ -2893,10 +2945,10 @@ index 0000000000000000000000000000000000000000..102251fd9b26e42f06d67a18fb63d01e
 +EXPORT_SYMBOL_GPL(aic8800_protocol_rx);
 diff --git a/drivers/net/wireless/aicsemi/aic8800/fw_protocol.h b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..7eddcf362355faca258519db47bfcea3ece70b1f
+index 0000000000000000000000000000000000000000..19305a804f2f3774851eb71920ff8fecc404cba4
 --- /dev/null
 +++ b/drivers/net/wireless/aicsemi/aic8800/fw_protocol.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,46 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* GENERATED FILE - DO NOT EDIT MANUALLY */
 +/* Generated from: generators/templates/aic8800/ */
@@ -2916,6 +2968,7 @@ index 0000000000000000000000000000000000000000..7eddcf362355faca258519db47bfcea3
 +int aic8800_protocol_init(struct aic8800_core *core);
 +void aic8800_protocol_deinit(struct aic8800_core *core);
 +int aic8800_protocol_boot(struct aic8800_core *core);
++int aic8800_protocol_get_mac(struct aic8800_core *core, u8 *mac);
 +int aic8800_protocol_runtime_config(struct aic8800_core *core);
 +int aic8800_protocol_open(struct aic8800_core *core, const u8 *mac);
 +int aic8800_protocol_close(struct aic8800_core *core);
@@ -2944,10 +2997,10 @@ index 0000000000000000000000000000000000000000..7eddcf362355faca258519db47bfcea3
 +#endif
 diff --git a/drivers/net/wireless/aicsemi/aic8800/netdev_core.c b/drivers/net/wireless/aicsemi/aic8800/netdev_core.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..326a0e31c05bd3dfe967500b3bd48b9cffa4c229
+index 0000000000000000000000000000000000000000..c605177eea743190cbd0b22eabf2596d203c6d00
 --- /dev/null
 +++ b/drivers/net/wireless/aicsemi/aic8800/netdev_core.c
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,204 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +// GENERATED FILE - DO NOT EDIT MANUALLY
 +// Generated by: generators/generate_aic8800_upstream.py
@@ -3118,11 +3171,17 @@ index 0000000000000000000000000000000000000000..326a0e31c05bd3dfe967500b3bd48b9c
 +	SET_NETDEV_DEV(ndev, core->dev);
 +
 +	strscpy(ndev->name, "wlan%d", IFNAMSIZ);
++	/* A firmware-node address overrides the chip's factory one. */
 +	ret = eth_platform_get_mac_address(core->dev, mac_addr);
-+	if (!ret && is_valid_ether_addr(mac_addr))
++	if (ret || !is_valid_ether_addr(mac_addr))
++		ret = aic8800_protocol_get_mac(core, mac_addr);
++	if (!ret) {
 +		eth_hw_addr_set(ndev, mac_addr);
-+	else
++	} else {
++		dev_warn(core->dev, "no MAC address (%d), using a random one\n",
++			 ret);
 +		eth_hw_addr_random(ndev);
++	}
 +
 +	rtnl_lock();
 +	ret = cfg80211_register_netdevice(ndev);

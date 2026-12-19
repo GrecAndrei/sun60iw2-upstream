@@ -1,9 +1,9 @@
-From 81c37843d0f38b2b719008996832b990aee5b86f Mon Sep 17 00:00:00 2001
+From 62b03d7eac8519537b6be5e4f660a178517e086f Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 18:44:46 +0200
+Date: Sat, 19 Dec 2026 19:05:30 +0200
 Subject: [PATCH 27/32] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-Reconstructed boot split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
+Reconstructed boot split of integration 435fdaa3229e06d8c72dd7e8707483a8d151921f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

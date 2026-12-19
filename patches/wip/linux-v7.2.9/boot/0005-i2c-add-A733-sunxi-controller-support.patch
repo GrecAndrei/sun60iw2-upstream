@@ -1,9 +1,9 @@
-From ac0913f55fc124738b503d42b2c4f7f3010cfa86 Mon Sep 17 00:00:00 2001
+From 7d23618c2cff6f05e9543fd3f6dd1704b7b847ea Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 18:44:46 +0200
+Date: Sat, 19 Dec 2026 19:05:30 +0200
 Subject: [PATCH 05/32] i2c: add A733 sunxi controller support
 
-Reconstructed boot split of integration 1fdaea48d7061f14635305d63fff59981bb6188a.
+Reconstructed boot split of integration 435fdaa3229e06d8c72dd7e8707483a8d151921f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

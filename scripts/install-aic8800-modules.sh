@@ -82,8 +82,8 @@ if command -v depmod >/dev/null 2>&1; then
 fi
 
 # --- Boot init: plain systemd ----------------------------------------------
-# The kernel runs /sbin/init (systemd). aic8800-wifi.service brings Wi-Fi up,
-# and 10-aic8800-wlan.link stops udev from replacing the SID-derived MAC.
+# The kernel runs /sbin/init (systemd). aic8800-wifi.service brings Wi-Fi up.
+# The driver reads the chip's factory MAC, so udev's default policy applies.
 # Relative symlinks only — absolute /lib/... escapes to the HOST when mounted.
 if [[ -x $MNT/lib/systemd/systemd ]]; then
 	ln -sfn ../lib/systemd/systemd "$MNT/sbin/init"
@@ -129,8 +129,8 @@ install -m 0755 "$SCRIPT_DIR/aic8800-wifi-bringup.sh" \
 	"$MNT/usr/local/sbin/aic8800-wifi-bringup.sh"
 install -m 0755 "$SCRIPT_DIR/a733-sdio-clock.sh" \
 	"$MNT/usr/local/sbin/a733-sdio-clock.sh"
-install -Dm 0644 "$SCRIPT_DIR/10-aic8800-wlan.link" \
-	"$MNT/etc/systemd/network/10-aic8800-wlan.link"
+# Drop the link file that protected the old shell-assigned MAC.
+rm -f "$MNT/etc/systemd/network/10-aic8800-wlan.link"
 install -m 0644 "$SCRIPT_DIR/aic8800-wifi.service" \
 	"$MNT/etc/systemd/system/aic8800-wifi.service"
 ln -sfn /etc/systemd/system/aic8800-wifi.service \

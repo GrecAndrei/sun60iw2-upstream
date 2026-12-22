@@ -216,7 +216,8 @@ static int aic8800_cfg80211_disconnect(struct wiphy *wiphy,
 
 static int aic8800_cfg80211_add_key(struct wiphy *wiphy,
 					       struct wireless_dev *wdev,
-					       int link_id, u8 key_index, bool pairwise,
+					       int link_id, u8 key_index,
+					       enum nl80211_key_type key_type,
 					       const u8 *mac_addr,
 					       struct key_params *params)
 {
@@ -226,23 +227,33 @@ static int aic8800_cfg80211_add_key(struct wiphy *wiphy,
 	if (!wdev || !wdev->netdev || !params || link_id != -1)
 		return -EOPNOTSUPP;
 
+	if (key_type != NL80211_KEYTYPE_PAIRWISE &&
+	    key_type != NL80211_KEYTYPE_GROUP)
+		return -EOPNOTSUPP;
+
 	ret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
 	if (ret)
 		return ret;
 
-	return aic8800_protocol_add_key(core, key_index, pairwise,
+	return aic8800_protocol_add_key(core, key_index,
+				    key_type == NL80211_KEYTYPE_PAIRWISE,
 					    mac_addr, params);
 }
 
 static int aic8800_cfg80211_del_key(struct wiphy *wiphy,
 					       struct wireless_dev *wdev,
-					       int link_id, u8 key_index, bool pairwise,
+					       int link_id, u8 key_index,
+					       enum nl80211_key_type key_type,
 					       const u8 *mac_addr)
 {
 	struct aic8800_core *core;
 	int ret;
 
 	if (!wdev || !wdev->netdev || link_id != -1)
+		return -EOPNOTSUPP;
+
+	if (key_type != NL80211_KEYTYPE_PAIRWISE &&
+	    key_type != NL80211_KEYTYPE_GROUP)
 		return -EOPNOTSUPP;
 
 	ret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
@@ -369,16 +380,15 @@ aic8800_mgmt_stypes[NUM_NL80211_IFTYPES] = {
 static int aic8800_cfg80211_mgmt_tx(struct wiphy *wiphy,
 					       struct wireless_dev *wdev,
 					       struct cfg80211_mgmt_tx_params *params,
-					       u64 *cookie)
+					       u64 cookie)
 {
 	struct aic8800_core *core;
 	const struct ieee80211_mgmt *mgmt;
 	bool robust;
-	static atomic64_t mgmt_cookie;
 	int ret;
 
 	if (!wiphy || !wdev || !wdev->netdev || !params ||
-	    !params->buf || !params->len || !cookie)
+	    !params->buf || !params->len)
 		return -EINVAL;
 
 	ret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
@@ -393,14 +403,13 @@ static int aic8800_cfg80211_mgmt_tx(struct wiphy *wiphy,
 		 ieee80211_is_disassoc(mgmt->frame_control) ||
 		 ieee80211_is_action(mgmt->frame_control);
 
-	*cookie = (u64)atomic64_inc_return(&mgmt_cookie);
 	ret = aic8800_protocol_mgmt_tx(core, params->buf, params->len,
 					 params->no_cck, robust);
 	/*
 	 * Draft path does not yet wait for firmware TX confirmation;
 	 * report submitted status so userspace can continue.
 	 */
-	cfg80211_mgmt_tx_status(wdev, *cookie, params->buf, params->len,
+	cfg80211_mgmt_tx_status(wdev, cookie, params->buf, params->len,
 				 !ret, GFP_KERNEL);
 	return ret;
 }

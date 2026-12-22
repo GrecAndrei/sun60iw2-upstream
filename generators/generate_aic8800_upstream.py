@@ -1049,7 +1049,8 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
 
             static int aic8800_cfg80211_add_key(struct wiphy *wiphy,
             \t\t\t\t\t       struct wireless_dev *wdev,
-            \t\t\t\t\t       int link_id, u8 key_index, bool pairwise,
+            \t\t\t\t\t       int link_id, u8 key_index,
+            \t\t\t\t\t       enum nl80211_key_type key_type,
             \t\t\t\t\t       const u8 *mac_addr,
             \t\t\t\t\t       struct key_params *params)
             {
@@ -1059,23 +1060,33 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
             \tif (!wdev || !wdev->netdev || !params || link_id != -1)
             \t\treturn -EOPNOTSUPP;
 
+            \tif (key_type != NL80211_KEYTYPE_PAIRWISE &&
+            \t    key_type != NL80211_KEYTYPE_GROUP)
+            \t\treturn -EOPNOTSUPP;
+
             \tret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
             \tif (ret)
             \t\treturn ret;
 
-            \treturn aic8800_protocol_add_key(core, key_index, pairwise,
+            \treturn aic8800_protocol_add_key(core, key_index,
+            \t\t\t\t    key_type == NL80211_KEYTYPE_PAIRWISE,
             \t\t\t\t\t    mac_addr, params);
             }
 
             static int aic8800_cfg80211_del_key(struct wiphy *wiphy,
             \t\t\t\t\t       struct wireless_dev *wdev,
-            \t\t\t\t\t       int link_id, u8 key_index, bool pairwise,
+            \t\t\t\t\t       int link_id, u8 key_index,
+            \t\t\t\t\t       enum nl80211_key_type key_type,
             \t\t\t\t\t       const u8 *mac_addr)
             {
             \tstruct aic8800_core *core;
             \tint ret;
 
             \tif (!wdev || !wdev->netdev || link_id != -1)
+            \t\treturn -EOPNOTSUPP;
+
+            \tif (key_type != NL80211_KEYTYPE_PAIRWISE &&
+            \t    key_type != NL80211_KEYTYPE_GROUP)
             \t\treturn -EOPNOTSUPP;
 
             \tret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
@@ -1202,16 +1213,15 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
             static int aic8800_cfg80211_mgmt_tx(struct wiphy *wiphy,
             \t\t\t\t\t       struct wireless_dev *wdev,
             \t\t\t\t\t       struct cfg80211_mgmt_tx_params *params,
-            \t\t\t\t\t       u64 *cookie)
+            \t\t\t\t\t       u64 cookie)
             {
             \tstruct aic8800_core *core;
             \tconst struct ieee80211_mgmt *mgmt;
             \tbool robust;
-            \tstatic atomic64_t mgmt_cookie;
             \tint ret;
 
             \tif (!wiphy || !wdev || !wdev->netdev || !params ||
-            \t    !params->buf || !params->len || !cookie)
+            \t    !params->buf || !params->len)
             \t\treturn -EINVAL;
 
             \tret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
@@ -1226,14 +1236,13 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
             \t\t ieee80211_is_disassoc(mgmt->frame_control) ||
             \t\t ieee80211_is_action(mgmt->frame_control);
 
-            \t*cookie = (u64)atomic64_inc_return(&mgmt_cookie);
             \tret = aic8800_protocol_mgmt_tx(core, params->buf, params->len,
             \t\t\t\t\t params->no_cck, robust);
             \t/*
             \t * Draft path does not yet wait for firmware TX confirmation;
             \t * report submitted status so userspace can continue.
             \t */
-            \tcfg80211_mgmt_tx_status(wdev, *cookie, params->buf, params->len,
+            \tcfg80211_mgmt_tx_status(wdev, cookie, params->buf, params->len,
             \t\t\t\t !ret, GFP_KERNEL);
             \treturn ret;
             }

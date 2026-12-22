@@ -11,9 +11,9 @@ Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](ar
 
 | Path | Role | Observable state |
 |---|---|---|
-| `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-next`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `feature/a733-next` at `dd4231ace`; 0 working-tree change(s) |
-| `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96`; 0 working-tree change(s) |
+| `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-v7.4`; source Git changes are intentionally omitted |
+| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `feature/a733-next` at `dd4231ace31f`; 0 working-tree change(s) |
+| `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96e96`; 0 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | missing or not a Git checkout |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`; 0 working-tree change(s) |
 | `projects/sun60iw2-upstream.wiki/` | canonical local wiki checkout | `master` at `9e67a04`; 0 working-tree change(s) |
@@ -36,10 +36,14 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 59
+- Exact file matches: 56
 - Integrated fragment checks: 2
-- Different files: 0
+- Different files: 3
 - Missing integration files: 0
+- Different source/integration files:
+  - `drivers/clk/sunxi-ng/ccu-sun60i-a733.c`
+  - `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c`
+  - `include/dt-bindings/clock/sun60i-a733-ccu.h`
 
 ## Defconfig capabilities
 

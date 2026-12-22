@@ -1,0 +1,59 @@
+From 6599ebccc596d9c542bc00e2c44fb2f5123f9c04 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 18:51:35 +0200
+Subject: [PATCH 2/6] feat(allwinner): a733: run BL31 from DRAM
+
+There is no DRAM init for the A733 outside the vendor boot0. boot0 loads the
+"monitor" item of its boot package to 0x48000000 and enters it there, so
+link BL31 for that place, after one page for the header boot0 expects.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+Signed-off-by: GrecAndrei <alex092lap@duck.com>
+---
+ plat/allwinner/sun60i_a733/include/sunxi_mmap.h | 2 ++
+ plat/allwinner/sun60i_a733/platform.mk          | 9 ++++++---
+ 2 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/plat/allwinner/sun60i_a733/include/sunxi_mmap.h b/plat/allwinner/sun60i_a733/include/sunxi_mmap.h
+index a1cd9049..c7082b8c 100644
+--- a/plat/allwinner/sun60i_a733/include/sunxi_mmap.h
++++ b/plat/allwinner/sun60i_a733/include/sunxi_mmap.h
+@@ -22,6 +22,8 @@
+ #define SUNXI_DEV_SIZE			0x09000000
+ #define SUNXI_DRAM_BASE			0x40000000
+ #define SUNXI_DRAM_VIRT_BASE		0x0a000000
++/* boot0 loads and enters the image at 0x48000000, the first page is its header */
++#define SUNXI_BL31_DRAM_BASE		0x48001000
+ 
+ /* Memory-mapped devices */
+ #define SUNXI_PIO_BASE			0x02000000
+diff --git a/plat/allwinner/sun60i_a733/platform.mk b/plat/allwinner/sun60i_a733/platform.mk
+index 0c8f6c0a..6da96a58 100644
+--- a/plat/allwinner/sun60i_a733/platform.mk
++++ b/plat/allwinner/sun60i_a733/platform.mk
+@@ -13,8 +13,14 @@ SUNXI_CPU_COUNT := 8
+ 
+ SUNXI_SETUP_REGULATORS := 0
+ 
++# No ARISC SCP support at the moment
++SUNXI_PSCI_USE_SCPI     :=      0
+ SUNXI_PSCI_USE_NATIVE   :=      1
+ 
++# Vendor boot0 loads BL31 to DRAM. The boards' devicetrees reserve that memory.
++SUNXI_BL31_IN_DRAM	:=	1
++SUNXI_AMEND_DTB		:=	0
++
+ # The differences between the platforms are covered by the include files.
+ include plat/allwinner/common/allwinner-common.mk
+ include plat/allwinner/common/allwinner-common-a55.mk
+@@ -23,6 +29,3 @@ BL31_SOURCES		+=	lib/cpus/${ARCH}/cortex_a76.S
+ 
+ # The Cortex-A76 has no 32-bit state to save
+ CTX_INCLUDE_AARCH32_REGS	:=	0
+-
+-# Put NOBITS memory where U-Boot's SPL was, keeping its first page.
+-SEPARATE_NOBITS_REGION	:=	1
+-- 
+2.56.1
+

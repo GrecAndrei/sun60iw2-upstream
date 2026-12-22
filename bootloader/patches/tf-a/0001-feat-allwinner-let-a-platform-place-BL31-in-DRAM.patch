@@ -1,0 +1,53 @@
+From 48e50e0c7449ad22d9cd4b7063ad2f9457837e13 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 18:51:35 +0200
+Subject: [PATCH 1/6] feat(allwinner): let a platform place BL31 in DRAM
+
+BL31 in DRAM always sat at the start of it. Let a platform name another
+address, and let it leave the devicetree alone when the devicetree already
+reserves that memory.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+Signed-off-by: GrecAndrei <alex092lap@duck.com>
+---
+ plat/allwinner/common/allwinner-common.mk    | 2 +-
+ plat/allwinner/common/include/platform_def.h | 9 +++++++--
+ 2 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/plat/allwinner/common/allwinner-common.mk b/plat/allwinner/common/allwinner-common.mk
+index 8c18098b..922a580c 100644
+--- a/plat/allwinner/common/allwinner-common.mk
++++ b/plat/allwinner/common/allwinner-common.mk
+@@ -61,7 +61,7 @@ SUNXI_BL31_IN_DRAM	?=	0
+ $(eval $(call assert_boolean,SUNXI_BL31_IN_DRAM))
+ 
+ ifeq (${SUNXI_BL31_IN_DRAM},1)
+-SUNXI_AMEND_DTB		:=	1
++SUNXI_AMEND_DTB		?=	1
+ $(eval $(call add_define,SUNXI_BL31_IN_DRAM))
+ endif
+ 
+diff --git a/plat/allwinner/common/include/platform_def.h b/plat/allwinner/common/include/platform_def.h
+index 5940737d..4dad30e9 100644
+--- a/plat/allwinner/common/include/platform_def.h
++++ b/plat/allwinner/common/include/platform_def.h
+@@ -15,8 +15,13 @@
+ 
+ #ifdef SUNXI_BL31_IN_DRAM
+ 
+-#define BL31_BASE			SUNXI_DRAM_BASE
+-#define BL31_LIMIT			(SUNXI_DRAM_BASE + 0x40000)
++/* A platform can move BL31 away from the start of DRAM. */
++#ifndef SUNXI_BL31_DRAM_BASE
++#define SUNXI_BL31_DRAM_BASE		SUNXI_DRAM_BASE
++#endif
++
++#define BL31_BASE			SUNXI_BL31_DRAM_BASE
++#define BL31_LIMIT			(SUNXI_BL31_DRAM_BASE + 0x40000)
+ 
+ #define MAX_XLAT_TABLES			4
+ #define PLAT_VIRT_ADDR_SPACE_SIZE	(1ULL << 32)
+-- 
+2.56.1
+

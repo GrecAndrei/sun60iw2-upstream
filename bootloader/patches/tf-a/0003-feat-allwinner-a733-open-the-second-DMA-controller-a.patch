@@ -1,0 +1,74 @@
+From dec80ee8a11e6e246f7de436067d4ba9504922ea Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 18:51:57 +0200
+Subject: [PATCH 3/6] feat(allwinner): a733: open the second DMA controller and
+ all R_PRCM clocks
+
+The vendor BL31 also makes the channels of the DMA controller at 0x4024000
+non-secure, and sets three switch bits in the R_PRCM instead of one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+Signed-off-by: GrecAndrei <alex092lap@duck.com>
+---
+ plat/allwinner/common/sunxi_security.c          | 9 ++++++++-
+ plat/allwinner/sun60i_a733/include/sunxi_ccu.h  | 1 +
+ plat/allwinner/sun60i_a733/include/sunxi_mmap.h | 1 +
+ 3 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/plat/allwinner/common/sunxi_security.c b/plat/allwinner/common/sunxi_security.c
+index a614d9d9..badf8dfd 100644
+--- a/plat/allwinner/common/sunxi_security.c
++++ b/plat/allwinner/common/sunxi_security.c
+@@ -14,6 +14,10 @@
+ 
+ #define DMA_SEC_REG		0x20
+ 
++#ifndef SUNXI_R_PRCM_SEC_SWITCH_NS
++#define SUNXI_R_PRCM_SEC_SWITCH_NS	0x1
++#endif
++
+ /*
+  * Setup the peripherals to be accessible by non-secure world.
+  * This will not work for the Secure Peripherals Controller (SPC) unless
+@@ -33,10 +37,13 @@ void sunxi_security_setup(void)
+ 	mmio_write_32(SUNXI_CCU_SEC_SWITCH_REG, 0x7);
+ 
+ 	/* Set R_PRCM bus clocks to non-secure */
+-	mmio_write_32(SUNXI_R_PRCM_SEC_SWITCH_REG, 0x1);
++	mmio_write_32(SUNXI_R_PRCM_SEC_SWITCH_REG, SUNXI_R_PRCM_SEC_SWITCH_NS);
+ 
+ 	/* Set all DMA channels (16 max.) to non-secure */
+ 	mmio_write_32(SUNXI_DMA_BASE + DMA_SEC_REG, 0xffff);
++#ifdef SUNXI_DMA1_BASE
++	mmio_write_32(SUNXI_DMA1_BASE + DMA_SEC_REG, 0xffff);
++#endif
+ 
+ 	/* Some SoCs feature more protection bits in the PRCM block */
+ #ifdef SUNXI_R_TZMA_BASE
+diff --git a/plat/allwinner/sun60i_a733/include/sunxi_ccu.h b/plat/allwinner/sun60i_a733/include/sunxi_ccu.h
+index 6bcdfde2..bc2f4bc6 100644
+--- a/plat/allwinner/sun60i_a733/include/sunxi_ccu.h
++++ b/plat/allwinner/sun60i_a733/include/sunxi_ccu.h
+@@ -10,5 +10,6 @@
+ #define SUNXI_CCU_SEC_SWITCH_REG	(SUNXI_CCU_BASE + 0x1f00)
+ 
+ #define SUNXI_R_PRCM_SEC_SWITCH_REG	(SUNXI_R_PRCM_BASE + 0x0290)
++#define SUNXI_R_PRCM_SEC_SWITCH_NS	0x7
+ 
+ #endif /* SUNXI_CCU_H */
+diff --git a/plat/allwinner/sun60i_a733/include/sunxi_mmap.h b/plat/allwinner/sun60i_a733/include/sunxi_mmap.h
+index c7082b8c..1bc409f5 100644
+--- a/plat/allwinner/sun60i_a733/include/sunxi_mmap.h
++++ b/plat/allwinner/sun60i_a733/include/sunxi_mmap.h
+@@ -36,6 +36,7 @@
+ #define SUNXI_SID_BASE			0x03006000
+ #define SUNXI_GICD_BASE			0x03400000
+ #define SUNXI_GICR_BASE			0x03460000
++#define SUNXI_DMA1_BASE			0x04024000
+ #define SUNXI_DMA_BASE			0x04601000
+ #define SUNXI_R_SPC_BASE		0x07002000
+ #define SUNXI_R_TZMA_BASE		0x07003000
+-- 
+2.56.1
+

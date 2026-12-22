@@ -1,0 +1,36 @@
+From d7a4aed5171047c96f45bd7506c5226738b71fb2 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 18:51:57 +0200
+Subject: [PATCH 5/6] feat(allwinner): a733: enable the Cortex-A76 workarounds
+
+The Cortex-A76 cores of the A733 report r4p1.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+Signed-off-by: GrecAndrei <alex092lap@duck.com>
+---
+ plat/allwinner/sun60i_a733/platform.mk | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/plat/allwinner/sun60i_a733/platform.mk b/plat/allwinner/sun60i_a733/platform.mk
+index 6da96a58..06519db2 100644
+--- a/plat/allwinner/sun60i_a733/platform.mk
++++ b/plat/allwinner/sun60i_a733/platform.mk
+@@ -27,5 +27,14 @@ include plat/allwinner/common/allwinner-common-a55.mk
+ 
+ BL31_SOURCES		+=	lib/cpus/${ARCH}/cortex_a76.S
+ 
++# The Cortex-A76 cores are r4p1
++ERRATA_A76_1946160	:=	1
++ERRATA_A76_2743102	:=	1
++
++# The Cortex-A76 is affected by Spectre variant 4 and Spectre-BHB
++WORKAROUND_CVE_2018_3639	:=	1
++DYNAMIC_WORKAROUND_CVE_2018_3639	:=	1
++WORKAROUND_CVE_2022_23960	:=	1
++
+ # The Cortex-A76 has no 32-bit state to save
+ CTX_INCLUDE_AARCH32_REGS	:=	0
+-- 
+2.56.1
+

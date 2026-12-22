@@ -1,0 +1,45 @@
+From 7e7673094323db30d0711dbdffc7e25ba4203e03 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 18:51:57 +0200
+Subject: [PATCH 4/6] fix(allwinner): set the PPU policies on NCAT2
+
+Turning a core on waits for its PPU to report OFF, which needs a policy
+that allows OFF. Do not depend on what ran before BL31: clear the policy of
+the cluster and of every core, as the vendor BL31 of the A733 does.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+Signed-off-by: GrecAndrei <alex092lap@duck.com>
+---
+ plat/allwinner/common/sunxi_native_pm_ncat2.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/plat/allwinner/common/sunxi_native_pm_ncat2.c b/plat/allwinner/common/sunxi_native_pm_ncat2.c
+index b3282945..6fe981e6 100644
+--- a/plat/allwinner/common/sunxi_native_pm_ncat2.c
++++ b/plat/allwinner/common/sunxi_native_pm_ncat2.c
+@@ -20,6 +20,8 @@
+ 
+ #define HOTPLUG_CONTROL_REG(n)		(SUNXI_R_CPUCFG_BASE + 0x200 + (n) * 4)
+ #define HOTPLUG_POWERMODE_REG(n)	(SUNXI_R_CPUCFG_BASE + 0x220 + (n) * 4)
++#define PPU_PWPR(n)			(SUNXI_R_CPUCFG_BASE + (n) * 0x1000 + 0x1000)
++#define PPU_PWPR_POLICY_MASK		0xf
+ #define PPU_PWSR(n)			(SUNXI_R_CPUCFG_BASE + (n) * 0x1000 + 0x1008)
+ 
+ #define STATE_ON			8
+@@ -111,5 +113,12 @@ static const plat_psci_ops_t sunxi_native_psci_ops = {
+ 
+ void sunxi_set_native_psci_ops(const plat_psci_ops_t **psci_ops)
+ {
++	/*
++	 * Let the PPUs of the cluster and of the cores go down to OFF. They
++	 * stay up for as long as something asks for power, see POWER_ON.
++	 */
++	for (unsigned int n = 0; n <= PLATFORM_CORE_COUNT; n++)
++		mmio_clrbits_32(PPU_PWPR(n), PPU_PWPR_POLICY_MASK);
++
+ 	*psci_ops = &sunxi_native_psci_ops;
+ }
+-- 
+2.56.1
+

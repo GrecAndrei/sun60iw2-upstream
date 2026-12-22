@@ -1,0 +1,36 @@
+From 56e0004c7b6a3593473de3e7dbb23d7b424530f9 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 18:55:26 +0200
+Subject: [PATCH 6/6] fix(allwinner): use bigger stacks when BL31 runs from
+ DRAM
+
+All cores share 4 KB of stacks, which leaves 512 bytes for each of the eight
+cores of the A733. Printing the SoC ID in a debug build needs more than that
+and overwrites .data. SRAM is scarce, DRAM is not: use 4 KB for each core.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+Signed-off-by: GrecAndrei <alex092lap@duck.com>
+---
+ plat/allwinner/common/include/platform_def.h | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/plat/allwinner/common/include/platform_def.h b/plat/allwinner/common/include/platform_def.h
+index 4dad30e9..9a535ca6 100644
+--- a/plat/allwinner/common/include/platform_def.h
++++ b/plat/allwinner/common/include/platform_def.h
+@@ -76,7 +76,11 @@
+ 
+ #define PLATFORM_CLUSTER_COUNT		U(1)
+ #define PLATFORM_CORE_COUNT		SUNXI_CPU_COUNT
++#ifdef SUNXI_BL31_IN_DRAM
++#define PLATFORM_STACK_SIZE		0x1000
++#else
+ #define PLATFORM_STACK_SIZE		(0x1000 / PLATFORM_CORE_COUNT)
++#endif
+ 
+ #ifndef SPD_none
+ #ifndef BL32_BASE
+-- 
+2.56.1
+

@@ -40,6 +40,7 @@ before every command that uses `sudo`.
   validated active Linux patch series exists.
 - `update-sd-boot.sh` — **Board write**; guarded Image/DTB update of an explicit
   boot partition with backup and read-back verification.
+- `build-a733-boot-package.py` — put mainline U-Boot and an open BL31 into a boot package.
 - `build-a733-uboot.sh` — build the separate legacy recovery U-Boot package.
 - `flash-a733-uboot.sh` — **Board write**; backup, raw write, and verify a U-Boot
   package on an explicitly selected device.

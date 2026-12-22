@@ -51,8 +51,8 @@ version is installed with the [open BL31](2026-12-22-open-bl31-kvm.md), which re
 the package at sector 32800 described here.
 
 Some restarts since this installation froze during shutdown until the watchdog reset the
-board; the boot0 banner count above does not show that. See the
-[open BL31 record](2026-12-22-open-bl31-kvm.md).
+board; the boot0 banner count above does not show that. The cause was a Linux serial
+driver bug, not U-Boot. See the [open BL31 record](2026-12-22-open-bl31-kvm.md).
 
 ## Not tested
 

@@ -37,7 +37,7 @@ the board-independent source.
 ## Changes
 
 Integration `debug/a733-v7.2.9`, `2e42f8c91..435fdaa32`. Generator source and
-output are in repository commit `196c068`.
+output are in repository commit `6141f06`.
 
 - `wifi: aic8800: read the factory MAC address from the chip`:
   - add `aic8800_protocol_get_mac()`;

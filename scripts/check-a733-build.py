@@ -22,13 +22,20 @@ REQUIRED_CONFIG = {
     "CONFIG_SERIAL_8250_CONSOLE=y", "CONFIG_SERIAL_8250_DW=y",
     "CONFIG_SUN60I_A733_CCU=y", "CONFIG_SUN60I_A733_R_CCU=y",
     "CONFIG_SUN6I_RTC_CCU=y", "CONFIG_PINCTRL_SUN60I_A733=y",
-    "CONFIG_PINCTRL_SUN60I_A733_R=y", "CONFIG_I2C_SUNXI=y",
+    "CONFIG_I2C_SUNXI=y",
     "CONFIG_MFD_AXP20X_I2C=y", "CONFIG_REGULATOR_AXP20X=y",
     "CONFIG_CPUFREQ_DT=y", "CONFIG_CPU_THERMAL=y", "CONFIG_SUN8I_THERMAL=y",
-    "CONFIG_NVMEM_SUNXI_SID=y", "CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y",
+    "CONFIG_NVMEM_SUNXI_SID=y",
     "CONFIG_IKCONFIG=y", "CONFIG_IKCONFIG_PROC=y", "CONFIG_DEVMEM=y",
     "CONFIG_CFG80211=m", "CONFIG_AIC8800_CORE=m", "CONFIG_AIC8800_SDIO=m",
 }
+# At least one option of each set is needed
+REQUIRED_ANY = (
+    # 7.2.9 carries its own R_PIO driver; 7.4 uses the upstream A523 one
+    {"CONFIG_PINCTRL_SUN60I_A733_R=y", "CONFIG_PINCTRL_SUN55I_A523_R=y"},
+    # 7.2.9 pins 1008 MHz; 7.4 scales and throttles from 80 C
+    {"CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y", "CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y"},
+)
 
 
 def embedded_config(image):
@@ -88,7 +95,9 @@ def validate(kernel):
     config = (kernel / ".config").read_text()
     if embedded_config(image_data).strip() != config.strip():
         raise ValueError("Image embedded configuration differs from active .config")
-    missing = REQUIRED_CONFIG - set(config.splitlines())
+    enabled = set(config.splitlines())
+    missing = REQUIRED_CONFIG - enabled
+    missing |= {" or ".join(sorted(group)) for group in REQUIRED_ANY if not group & enabled}
     if missing:
         raise ValueError("build lacks required boot/recovery features: " + ", ".join(sorted(missing)))
     dtb_data = dtb.read_bytes()

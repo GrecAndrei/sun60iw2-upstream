@@ -306,7 +306,7 @@ class IntegrationDefaultsTests(unittest.TestCase):
         for label in ("ehci0", "ohci0", "ehci1", "ohci1"):
             block = re.search(rf"{label}: usb@[^{{]+\{{(.*?)\n\t\t\}};", text, re.S).group(1)
             self.assertIn("CLK_AHB_USB_SYS", block)
-            self.assertIn("CLK_BUS_MSI_LITE2", block)
+            self.assertIn("CLK_MBUS_MSI_LITE2", block)
             if label.startswith("ohci"):
                 self.assertIn('"allwinner,sun60i-a733-ohci"', block)
                 self.assertIn("assigned-clock-parents = <&ccu CLK_SYS_24M>", block)
@@ -519,7 +519,7 @@ class BuildSetTests(unittest.TestCase):
         self.dtb.write_bytes(bytes.fromhex("d00dfeed00000028") + b"\0" * 32)
         self.checker = load_checker()
         write_metadata(self.kernel, "trial")
-        self.set_config("\n".join(sorted(self.checker.REQUIRED_CONFIG)) + "\n")
+        self.set_config("\n".join(sorted(self.checker.REQUIRED_CONFIG | {min(g) for g in self.checker.REQUIRED_ANY})) + "\n")
         self.magic = [RELEASE + " SMP mod_unload aarch64", RELEASE + " SMP mod_unload aarch64"]
 
     def set_config(self, text):

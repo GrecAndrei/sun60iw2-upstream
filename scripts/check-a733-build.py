@@ -22,7 +22,6 @@ REQUIRED_CONFIG = {
     "CONFIG_SERIAL_8250_CONSOLE=y", "CONFIG_SERIAL_8250_DW=y",
     "CONFIG_SUN60I_A733_CCU=y", "CONFIG_SUN60I_A733_R_CCU=y",
     "CONFIG_SUN6I_RTC_CCU=y", "CONFIG_PINCTRL_SUN60I_A733=y",
-    "CONFIG_I2C_SUNXI=y",
     "CONFIG_MFD_AXP20X_I2C=y", "CONFIG_REGULATOR_AXP20X=y",
     "CONFIG_CPUFREQ_DT=y", "CONFIG_CPU_THERMAL=y", "CONFIG_SUN8I_THERMAL=y",
     "CONFIG_NVMEM_SUNXI_SID=y",
@@ -31,6 +30,8 @@ REQUIRED_CONFIG = {
 }
 # At least one option of each set is needed
 REQUIRED_ANY = (
+    # 7.2.9 has a polled driver of its own; 7.4 uses the mainline one
+    {"CONFIG_I2C_SUNXI=y", "CONFIG_I2C_MV64XXX=y"},
     # 7.2.9 carries its own R_PIO driver; 7.4 uses the upstream A523 one
     {"CONFIG_PINCTRL_SUN60I_A733_R=y", "CONFIG_PINCTRL_SUN55I_A523_R=y"},
     # 7.2.9 pins 1008 MHz; 7.4 scales and throttles from 80 C

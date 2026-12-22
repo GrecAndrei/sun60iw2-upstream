@@ -128,7 +128,7 @@ struct sun60i_ce_htask {
 struct sun60i_ce {
 	struct device *dev;
 	void __iomem *base;
-	struct clk_bulk_data clks[4];
+	struct clk_bulk_data clks[6];
 	struct reset_control *rst;
 	struct completion done;
 	struct sun60i_ce_task *task;
@@ -137,6 +137,7 @@ struct sun60i_ce {
 	u8 *xbuf;
 	dma_addr_t xbuf_dma;
 	struct mutex lock;	/* the single task buffer and flow */
+	bool suspended;		/* system sleep: interrupts may be off */
 	struct hwrng rng;
 	char rng_name[32];
 };
@@ -190,6 +191,15 @@ static void sun60i_ce_reset(struct sun60i_ce *ce)
 static int sun60i_ce_run(struct sun60i_ce *ce, u32 tlr)
 {
 	u32 err;
+
+	lockdep_assert_held(&ce->lock);
+
+	/*
+	 * The hwrng fill thread is not frozen for system sleep, and the
+	 * completion interrupt is disabled once devices are suspended.
+	 */
+	if (ce->suspended)
+		return -EBUSY;
 
 	wmb();
 	reinit_completion(&ce->done);
@@ -1599,6 +1609,9 @@ static int sun60i_ce_probe(struct platform_device *pdev)
 	ce->clks[1].id = "mod";
 	ce->clks[2].id = "ram";
 	ce->clks[3].id = "sys";
+	/* The engine's DMA reaches DRAM through the MSI-lite0 bridge. */
+	ce->clks[4].id = "msi-ahb";
+	ce->clks[5].id = "msi-mbus";
 	ret = devm_clk_bulk_get(dev, ARRAY_SIZE(ce->clks), ce->clks);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to get clocks\n");
@@ -1730,12 +1743,35 @@ static const struct of_device_id sun60i_ce_of_match[] = {
 };
 MODULE_DEVICE_TABLE(of, sun60i_ce_of_match);
 
+static int sun60i_ce_suspend(struct device *dev)
+{
+	struct sun60i_ce *ce = dev_get_drvdata(dev);
+
+	/* Waits for a running task, then refuses new ones until resume. */
+	guard(mutex)(&ce->lock);
+	ce->suspended = true;
+	return 0;
+}
+
+static int sun60i_ce_resume(struct device *dev)
+{
+	struct sun60i_ce *ce = dev_get_drvdata(dev);
+
+	guard(mutex)(&ce->lock);
+	ce->suspended = false;
+	return 0;
+}
+
+static DEFINE_SIMPLE_DEV_PM_OPS(sun60i_ce_pm_ops, sun60i_ce_suspend,
+				sun60i_ce_resume);
+
 static struct platform_driver sun60i_ce_driver = {
 	.probe = sun60i_ce_probe,
 	.remove = sun60i_ce_remove,
 	.driver = {
 		.name = "sun60i-ce",
 		.of_match_table = sun60i_ce_of_match,
+		.pm = pm_sleep_ptr(&sun60i_ce_pm_ops),
 	},
 };
 module_platform_driver(sun60i_ce_driver);

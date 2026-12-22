@@ -32,7 +32,8 @@ then hangs does not trigger this.
 - Rehearsed from RAM: an endless loop reset the board after 16.7 s; Linux 7.4 booted.
 - First boot from the card: boot0, BL31 ("U-BOOT 64bit detected"), U-Boot, 8 GiB of DRAM,
   boot script, Linux 7.4 to login without input. GPU, NPU, decoder, Wi-Fi, Bluetooth
-  driver and E902 present, no failed units.
+  driver and E902 present, no failed units. **Correction:** only the presence of the
+  devices was checked. NPU jobs did not finish with this U-Boot, see below.
 - OTA guard: a self-test trial booted and was promoted. A simulated failed trial booted
   the rollback set. The rollback set is again 7.2.9, which also booted.
 - Ten starts in a row from the card, all to a login with no failed units on the six that
@@ -40,6 +41,18 @@ then hangs does not trigger this.
 
 BL31 also prints an `opteed_fast` error and boot0 "dtb not found for scp"; both appear
 with the vendor U-Boot too.
+
+## NPU fault in this version
+
+boot0 leaves bit 1 of the system control register `0x03000008` set, which keeps the
+NPU's SRAM away from it. The vendor U-Boot clears it; this one did not, so every NPU job
+timed out after 20 s. U-Boot patch 0019 clears it before starting the OS. The fixed
+version is installed with the [open BL31](2026-12-22-open-bl31-kvm.md), which replaced
+the package at sector 32800 described here.
+
+Some restarts since this installation froze during shutdown until the watchdog reset the
+board; the boot0 banner count above does not show that. See the
+[open BL31 record](2026-12-22-open-bl31-kvm.md).
 
 ## Not tested
 

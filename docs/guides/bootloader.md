@@ -81,8 +81,22 @@ Image, DTB, boot arguments, and UART output before claiming it successful.
 
 ## Mainline U-Boot
 
-The board runs mainline U-Boot since 2026-12-22: patches in
-`bootloader/patches/mainline-u-boot/`, first package at sector 32800, vendor package
-kept at sector 24576. Layout, hashes, limits and the way back are in the
-[installation record](../archive/2026-12-22-mainline-u-boot-installed.md). The build
-and flash commands above are for the vendor U-Boot.
+The board runs mainline U-Boot and an open BL31 since 2026-12-22. The first package is
+at sector 32800; the vendor package is kept at sector 24576. boot0 and SCP are still the
+vendor's. Records: [U-Boot](../archive/2026-12-22-mainline-u-boot-installed.md),
+[BL31 and KVM](../archive/2026-12-22-open-bl31-kvm.md) with the current hashes and the
+way back. The build and flash commands above are for the vendor U-Boot.
+
+| Part | Base | Patches |
+|---|---|---|
+| U-Boot | `901903cd` | `bootloader/patches/mainline-u-boot/` |
+| TF-A (BL31) | `5bc9605c`, Jernej Skrabec's `a733` branch of `github.com/jernejsk/arm-trusted-firmware` | `bootloader/patches/tf-a/` |
+
+```bash
+make PLAT=sun60i_a733 DEBUG=0 CROSS_COMPILE=aarch64-linux-gnu- bl31   # in the TF-A tree
+./scripts/build-a733-boot-package.py --base OLD/boot_package.fex \
+  --u-boot u-boot.bin --bl31 build/sun60i_a733/release/bl31.bin --output boot_package.fex
+```
+
+The base package supplies SCP and the item table. Test a new BL31 from the card, not only
+from RAM: a RAM start inherits what the previous BL31 had already unlocked.

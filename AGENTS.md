@@ -42,7 +42,8 @@ refuses the old implicit application behavior.
 
 The current integration target and board default is `../../kernels/a733-v7.4/` on
 `feature/a733-v7.4`, exported to `patches/wip/linux-v7.4/`; see
-`docs/archive/2026-12-22-linux-7.4-default.md`. 7.2.9 is the rollback kernel.
+`docs/archive/2026-12-22-linux-7.4-default.md`. The board boots it through an open BL31
+at EL2 with KVM; see `docs/archive/2026-12-22-open-bl31-kvm.md`.
 
 The previous integration target is `../../kernels/a733-v7.2.9/` on
 `debug/a733-v7.2.9`, based on the signed stable tag `v7.2.9`. The net port

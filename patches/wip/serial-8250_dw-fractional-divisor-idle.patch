@@ -1,0 +1,72 @@
+From 8f2cd866509024ac679f520f6506f84fb124aec6 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 20:18:56 +0200
+Subject: [PATCH] serial: 8250_dw: do not bypass the idle handling with
+ fractional divisors
+
+dw8250_setup_port() replaces the set_divisor callback when the UART has a
+fractional divisor register. For 8250_dw that drops its own callback, which
+keeps the UART idle while DLAB is set. The library version only sets DLAB
+through serial8250_do_set_divisor().
+
+If the UART is busy, the LCR write is retried by dw8250_check_lcr(), and
+dw8250_idle_exit() then restores IER while DLAB is set. The value goes to
+DLH and IER stays 0, although up->ier has the interrupts enabled. No more
+data is sent until the port is closed.
+
+On the Allwinner A733 this happens when a program changes the settings of
+the console while output is pending. At shutdown systemd then blocks on the
+console, and the watchdog resets the board. Changing the stop bits during
+output blocked the port in 20 of 22 attempts; with this change in none of
+4330.
+
+Keep the callback of the driver, and write the fraction there.
+
+Signed-off-by: GrecAndrei <alex092lap@duck.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ drivers/tty/serial/8250/8250_dw.c    | 4 ++++
+ drivers/tty/serial/8250/8250_dwlib.c | 4 +++-
+ 2 files changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/tty/serial/8250/8250_dw.c b/drivers/tty/serial/8250/8250_dw.c
+index 82dea3fa514e..1b81476eae6a 100644
+--- a/drivers/tty/serial/8250/8250_dw.c
++++ b/drivers/tty/serial/8250/8250_dw.c
+@@ -190,6 +190,7 @@ static int dw8250_idle_enter(struct uart_port *p)
+ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
+ 			       unsigned int quot, unsigned int quot_frac)
+ {
++	struct dw8250_data *d = to_dw8250_data(p->private_data);
+ 	struct uart_8250_port *up = up_to_u8250p(p);
+ 	int ret;
+ 
+@@ -197,6 +198,9 @@ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
+ 	if (ret < 0)
+ 		return;
+ 
++	if (d->data.dlf_size)
++		dw8250_writel_ext(p, DW_UART_DLF, quot_frac);
++
+ 	serial_port_out(p, UART_LCR, up->lcr | UART_LCR_DLAB);
+ 	if (!(serial_port_in(p, UART_LCR) & UART_LCR_DLAB))
+ 		goto idle_failed;
+diff --git a/drivers/tty/serial/8250/8250_dwlib.c b/drivers/tty/serial/8250/8250_dwlib.c
+index 9bb02a4ab11f..0ce276951eba 100644
+--- a/drivers/tty/serial/8250/8250_dwlib.c
++++ b/drivers/tty/serial/8250/8250_dwlib.c
+@@ -218,7 +218,9 @@ void dw8250_setup_port(struct uart_port *p)
+ 	if (reg) {
+ 		pd->dlf_size = fls(reg);
+ 		p->get_divisor = dw8250_get_divisor;
+-		p->set_divisor = dw8250_set_divisor;
++		/* A driver that has its own callback must write DLF there */
++		if (!p->set_divisor)
++			p->set_divisor = dw8250_set_divisor;
+ 	}
+ 
+ 	reg = dw8250_readl_ext(p, DW_UART_UCV);
+-- 
+2.56.1
+

@@ -1,0 +1,27 @@
+From ea6dd43c43ac212568e11dd2b4000a6192d15d00 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 17:38:33 +0200
+Subject: [PATCH 23/31] drm/etnaviv: support cores with more than one reset
+ line
+
+Reconstructed boot split of integration b40c16b16a950c3f38c36c2332556854c9b093c7.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/gpu/drm/etnaviv/etnaviv_gpu.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/gpu/drm/etnaviv/etnaviv_gpu.c b/drivers/gpu/drm/etnaviv/etnaviv_gpu.c
+index ea38c60632f5af9876ad70a0c3676e523ccef5c7..5ccafd91808284db33f52f3d94551bd67980b7b4 100644
+--- a/drivers/gpu/drm/etnaviv/etnaviv_gpu.c
++++ b/drivers/gpu/drm/etnaviv/etnaviv_gpu.c
+@@ -1925,7 +1925,7 @@ static int etnaviv_gpu_platform_probe(struct platform_device *pdev)
+ 
+ 
+ 	/* Get Reset: */
+-	gpu->rst = devm_reset_control_get_optional_exclusive(&pdev->dev, NULL);
++	gpu->rst = devm_reset_control_array_get_optional_exclusive(&pdev->dev);
+ 	if (IS_ERR(gpu->rst))
+ 		return dev_err_probe(dev, PTR_ERR(gpu->rst),
+ 				     "failed to get reset\n");

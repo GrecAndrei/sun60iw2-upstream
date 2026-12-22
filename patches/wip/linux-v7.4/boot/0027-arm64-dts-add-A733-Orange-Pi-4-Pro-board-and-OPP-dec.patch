@@ -1,21 +1,21 @@
-From 2ec07e5056a82e8f5727951cdd22bffe5e651fb8 Mon Sep 17 00:00:00 2001
+From c9bf9c3c01ea738ff7dabec9fcab1f61b9433e63 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 16:33:49 +0200
-Subject: [PATCH 26/30] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Tue, 22 Dec 2026 17:38:33 +0200
+Subject: [PATCH 27/31] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+Reconstructed boot split of integration b40c16b16a950c3f38c36c2332556854c9b093c7.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |    2 +
- .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 +++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    |  686 +++++++++
+ .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 ++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  706 +++++++++
  .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   15 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1232 +++++++++++++++++
- 6 files changed, 2291 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1302 +++++++++++++++++
+ 6 files changed, 2381 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -355,10 +355,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..62b21332ac6329bcc32dd75b9dceb9c29680293e
+index 0000000000000000000000000000000000000000..c5501d6d979134f2ec279508ae5e6bf910897144
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,686 @@
+@@ -0,0 +1,706 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1041,9 +1041,29 @@ index 0000000000000000000000000000000000000000..62b21332ac6329bcc32dd75b9dceb9c2
 +	status = "okay";
 +};
 +
-+/* VDD-GPU is DCDC4 on this board; the node stays disabled by default. */
++/*
++ * Firmware leaves the shared L3 at 720 MHz. The vendor table lists 888 MHz or
++ * more at 0.80 V, the lowest voltage the CPU table uses for the shared rail.
++ */
++&cpupll_ccu {
++	assigned-clocks = <&cpupll_ccu CLK_CPU_DSU>;
++	assigned-clock-rates = <888000000>;
++};
++
++/*
++ * Boot firmware runs PLL_NPU at 840 MHz with VDD-NPU at 0.80 V. The vendor
++ * table allows 852 MHz there for speed grades 0x00, 0x04 and 0x05.
++ */
++&npu {
++	assigned-clock-parents = <&ccu CLK_PLL_NPU>;
++	status = "okay";
++};
++
++/* VDD-GPU is DCDC4; the vendor table lists 600 MHz at its 0.80 V */
 +&gpu {
++	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
 +	gpu-supply = <&reg_dcdc4>;
++	status = "okay";
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
 new file mode 100644
@@ -1115,10 +1135,10 @@ index 0000000000000000000000000000000000000000..d69997b02552a7ccff079c1f89bb01ee
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855df2f75a5
+index 0000000000000000000000000000000000000000..5575d7c4b1d988db8b9e1150302f47dc7ca708f5
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1232 @@
+@@ -0,0 +1,1302 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1148,6 +1168,8 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x000>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_L>;
++			capacity-dmips-mhz = <430>;
++			dynamic-power-coefficient = <162>;
 +			#cooling-cells = <2>;
 +		};
 +
@@ -1157,6 +1179,8 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x100>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_L>;
++			capacity-dmips-mhz = <430>;
++			dynamic-power-coefficient = <162>;
 +			#cooling-cells = <2>;
 +		};
 +
@@ -1166,6 +1190,8 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x200>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_L>;
++			capacity-dmips-mhz = <430>;
++			dynamic-power-coefficient = <162>;
 +			#cooling-cells = <2>;
 +		};
 +
@@ -1175,6 +1201,8 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x300>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_L>;
++			capacity-dmips-mhz = <430>;
++			dynamic-power-coefficient = <162>;
 +			#cooling-cells = <2>;
 +		};
 +
@@ -1184,6 +1212,8 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x400>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_L>;
++			capacity-dmips-mhz = <430>;
++			dynamic-power-coefficient = <162>;
 +			#cooling-cells = <2>;
 +		};
 +
@@ -1193,6 +1223,8 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x500>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_L>;
++			capacity-dmips-mhz = <430>;
++			dynamic-power-coefficient = <162>;
 +			#cooling-cells = <2>;
 +		};
 +
@@ -1202,6 +1234,8 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x600>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_B>;
++			capacity-dmips-mhz = <1024>;
++			dynamic-power-coefficient = <598>;
 +			#cooling-cells = <2>;
 +		};
 +
@@ -1211,8 +1245,49 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			reg = <0x700>;
 +			enable-method = "psci";
 +			clocks = <&cpupll_ccu CLK_CPU_B>;
++			capacity-dmips-mhz = <1024>;
++			dynamic-power-coefficient = <598>;
 +			#cooling-cells = <2>;
 +		};
++
++		cpu-map {
++			cluster0 {
++				core0 {
++					cpu = <&cpu0>;
++				};
++
++				core1 {
++					cpu = <&cpu1>;
++				};
++
++				core2 {
++					cpu = <&cpu2>;
++				};
++
++				core3 {
++					cpu = <&cpu3>;
++				};
++
++				core4 {
++					cpu = <&cpu4>;
++				};
++
++				core5 {
++					cpu = <&cpu5>;
++				};
++			};
++
++			cluster1 {
++				core0 {
++					cpu = <&cpu6>;
++				};
++
++				core1 {
++					cpu = <&cpu7>;
++				};
++			};
++		};
++
 +	};
 +
 +	osc24M: osc24M-clk {
@@ -2055,6 +2130,21 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +			allwinner,sram = <&ve_sram 1>;
 +		};
 +
++		npu: npu@3600000 {
++			compatible = "vivante,gc";
++			reg = <0x03600000 0x1000>;
++			interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_NPU>, <&ccu CLK_NPU>,
++				 <&ccu CLK_MBUS_NPU>, <&ccu CLK_AHB_NPU>;
++			clock-names = "bus", "core", "shader", "reg";
++			assigned-clocks = <&ccu CLK_NPU>;
++			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_480M>;
++			resets = <&ccu RST_BUS_NPU_AHB>, <&ccu RST_BUS_NPU_AXI>,
++				 <&ccu RST_BUS_NPU_CORE>, <&ccu RST_BUS_NPU_SRAM>;
++			power-domains = <&pck600 PD_NPU>;
++			status = "disabled";
++		};
++
 +		gpu: gpu@1800000 {
 +			compatible = "allwinner,sun60i-a733-gpu";
 +			reg = <0x01800000 0x90000>;
@@ -2248,7 +2338,7 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +					hysteresis = <2000>;
 +				};
 +				cpu_l_target: cpu-l-trip-1 {
-+					temperature = <90000>;
++					temperature = <80000>;
 +					type = "passive";
 +					hysteresis = <2000>;
 +				};
@@ -2286,7 +2376,7 @@ index 0000000000000000000000000000000000000000..faeaea2bf315b2f2c69b48608f327855
 +					hysteresis = <2000>;
 +				};
 +				cpu_b_target: cpu-b-trip-1 {
-+					temperature = <90000>;
++					temperature = <80000>;
 +					type = "passive";
 +					hysteresis = <2000>;
 +				};

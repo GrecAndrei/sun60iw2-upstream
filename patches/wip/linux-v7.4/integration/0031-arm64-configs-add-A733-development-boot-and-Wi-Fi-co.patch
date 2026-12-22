@@ -1,26 +1,26 @@
-From 61f8256092aa479b17778d87817d801e0a61fdf2 Mon Sep 17 00:00:00 2001
+From 9904142e255cc0eeaf44afbd08c18c335bc9b58d Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 16:33:49 +0200
-Subject: [PATCH 30/30] arm64: configs: add A733 development boot and Wi-Fi
+Date: Tue, 22 Dec 2026 17:38:33 +0200
+Subject: [PATCH 31/31] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+Reconstructed integration split of integration b40c16b16a950c3f38c36c2332556854c9b093c7.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 281 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 298 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 +++
- 2 files changed, 330 insertions(+)
+ 2 files changed, 347 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..ac78b8553804d6568765c8a1edddce82697fa741
+index 0000000000000000000000000000000000000000..57dedac7b3f23d82765e410a5c00137bbc809b23
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,281 @@
+@@ -0,0 +1,298 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -39,7 +39,7 @@ index 0000000000000000000000000000000000000000..ac78b8553804d6568765c8a1edddce82
 +CONFIG_CPUFREQ_DT=y
 +CONFIG_CPUFREQ_DT_PLATDEV=y
 +CONFIG_CPU_FREQ=y
-+CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y
++CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 +CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
 +CONFIG_CPU_FREQ_GOV_ONDEMAND=y
 +CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
@@ -302,6 +302,23 @@ index 0000000000000000000000000000000000000000..ac78b8553804d6568765c8a1edddce82
 +CONFIG_CMA=y
 +CONFIG_DMA_CMA=y
 +CONFIG_CMA_SIZE_MBYTES=256
++
++# CPU PERFORMANCE
++CONFIG_NO_HZ_IDLE=y
++CONFIG_UCLAMP_TASK=y
++CONFIG_HIGH_RES_TIMERS=y
++CONFIG_ENERGY_MODEL=y
++CONFIG_TRANSPARENT_HUGEPAGE=y
++CONFIG_TRANSPARENT_HUGEPAGE_MADVISE=y
++CONFIG_LRU_GEN=y
++CONFIG_LRU_GEN_ENABLED=y
++CONFIG_ZRAM=m
++CONFIG_ZRAM_BACKEND_LZ4=y
++CONFIG_ZRAM_BACKEND_ZSTD=y
++CONFIG_ARM_PMUV3=y
++CONFIG_CRYPTO_AES_ARM64_CE_BLK=m
++CONFIG_CRYPTO_AES_ARM64_CE_CCM=m
++CONFIG_CRYPTO_GHASH_ARM64_CE=m
 diff --git a/arch/arm64/configs/sun60iw2_minimal_defconfig b/arch/arm64/configs/sun60iw2_minimal_defconfig
 new file mode 100644
 index 0000000000000000000000000000000000000000..ca12e8c91eef3104d1f6dbc6b2f1c0e580e42354

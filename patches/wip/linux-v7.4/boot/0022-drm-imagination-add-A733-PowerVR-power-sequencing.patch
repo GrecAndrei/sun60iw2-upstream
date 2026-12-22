@@ -1,9 +1,9 @@
-From 91763d3cdda0c080289876df34ac8d265c352c13 Mon Sep 17 00:00:00 2001
+From a029b954f14fac31cf48dc43ba0523bc0489d067 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 16:33:49 +0200
-Subject: [PATCH 22/30] drm/imagination: add A733 PowerVR power sequencing
+Date: Tue, 22 Dec 2026 17:38:33 +0200
+Subject: [PATCH 22/31] drm/imagination: add A733 PowerVR power sequencing
 
-Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+Reconstructed boot split of integration b40c16b16a950c3f38c36c2332556854c9b093c7.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -11,9 +11,10 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/gpu/drm/imagination/pvr_device.c |  18 +++
  drivers/gpu/drm/imagination/pvr_device.h |  21 +++
  drivers/gpu/drm/imagination/pvr_drv.c    |  17 +++
+ drivers/gpu/drm/imagination/pvr_fw.c     |   4 +-
  drivers/gpu/drm/imagination/pvr_power.c  | 156 +++++++++++++++++++++++
  drivers/gpu/drm/imagination/pvr_power.h  |   1 +
- 5 files changed, 213 insertions(+)
+ 6 files changed, 215 insertions(+), 2 deletions(-)
 
 diff --git a/drivers/gpu/drm/imagination/pvr_device.c b/drivers/gpu/drm/imagination/pvr_device.c
 index 35eaa54f75edfe1253e82c909c5f41c2f489736b..8e562710a7c09d9fc052b3ca79b29c63eef7d64c 100644
@@ -149,6 +150,28 @@ index 5c965ef0274ff017d880dfec548fbc91d10f9d06..56e7fe7305a4bf3a13ba502bcbb853ce
  MODULE_FIRMWARE("powervr/rogue_36.52.104.182_v1.fw");
  MODULE_FIRMWARE("powervr/rogue_36.53.104.796_v1.fw");
 +MODULE_FIRMWARE("powervr/rogue_36.56.104.183_v1.fw");
+diff --git a/drivers/gpu/drm/imagination/pvr_fw.c b/drivers/gpu/drm/imagination/pvr_fw.c
+index c7988278df3f2d137fbec8283d1eb261f52035dd..18eb8fcc1fd8407a4097a5d163b4f0a73ea5112d 100644
+--- a/drivers/gpu/drm/imagination/pvr_fw.c
++++ b/drivers/gpu/drm/imagination/pvr_fw.c
+@@ -366,7 +366,7 @@ fw_sysinit_init(void *cpu_ptr, void *priv)
+ 	fwif_sysinit->hw_perf_filter = 0;
+ 	fwif_sysinit->firmware_perf = FW_PERF_CONF_NONE;
+ 	fwif_sysinit->initial_core_clock_speed = clock_speed_hz;
+-	fwif_sysinit->active_pm_latency_ms = 0;
++	fwif_sysinit->active_pm_latency_ms = 10;
+ 	fwif_sysinit->gpio_validation_mode = ROGUE_FWIF_GPIO_VAL_OFF;
+ 	fwif_sysinit->firmware_started = false;
+ 	fwif_sysinit->marker_val = 1;
+@@ -403,7 +403,7 @@ fw_runtime_cfg_init(void *cpu_ptr, void *priv)
+ 	WARN_ON(!clock_speed_hz);
+ 
+ 	runtime_cfg->core_clock_speed = clock_speed_hz;
+-	runtime_cfg->active_pm_latency_ms = 0;
++	runtime_cfg->active_pm_latency_ms = 10;
+ 	runtime_cfg->active_pm_latency_persistant = true;
+ 	WARN_ON(PVR_FEATURE_VALUE(pvr_dev, num_clusters,
+ 				  &runtime_cfg->default_dusts_num_init) != 0);
 diff --git a/drivers/gpu/drm/imagination/pvr_power.c b/drivers/gpu/drm/imagination/pvr_power.c
 index c7c160913d7cc680315e70b7a32c04bc794f50ac..ab563ee8b0e26e362e6b10f356cec08cec9880e1 100644
 --- a/drivers/gpu/drm/imagination/pvr_power.c

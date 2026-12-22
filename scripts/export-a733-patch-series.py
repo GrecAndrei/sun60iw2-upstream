@@ -47,6 +47,7 @@ GROUPS = [
     ("boot", "net: phy: motorcomm: fix A733 YT8531 resume handling", ["drivers/net/phy/"]),
     ("boot", "net: stmmac: add A733 GMAC210 glue support", ["drivers/net/ethernet/"]),
     ("boot", "drm/imagination: add A733 PowerVR power sequencing", ["drivers/gpu/drm/imagination/"]),
+    ("boot", "drm/etnaviv: support cores with more than one reset line", ["drivers/gpu/drm/etnaviv/"]),
     ("boot", "pwm: add Allwinner D1-style PWM driver for A733", ["drivers/pwm/"]),
     ("boot", "hwspinlock: sun6i: request the clock and reset without a name", ["drivers/hwspinlock/"]),
     ("boot", "crypto: sun60i-ce: add A733 crypto engine AES driver", ["drivers/crypto/"]),

@@ -1,10 +1,10 @@
-From d356664f3a09a8db089c4bb12f15d0ffbde108f4 Mon Sep 17 00:00:00 2001
+From 9134b02581cfa6353e470ed2a488ee2e1f6e6c3c Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 20:25:46 +0200
+Date: Sat, 19 Dec 2026 21:02:25 +0200
 Subject: [PATCH 32/32] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration f421f38ef64e5e794faca692ea92e8e2a90c996a.
+Reconstructed integration split of integration 8318359abedf41b65ba248a76c38c41f9cb1e3b6.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -17,7 +17,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..379564174ea6359149fbb8f6d8c9de7c6a9cd311
+index 0000000000000000000000000000000000000000..c768062a92a617ae7f841079dd0e366cbc4955c5
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
 @@ -0,0 +1,267 @@
@@ -166,7 +166,7 @@ index 0000000000000000000000000000000000000000..379564174ea6359149fbb8f6d8c9de7c
 +# NETWORK
 +CONFIG_AIC8800_CORE=m
 +CONFIG_AIC8800_SDIO=m
-+CONFIG_CFG80211=y
++CONFIG_CFG80211=m
 +CONFIG_DWMAC_SUN55I=m
 +CONFIG_ETHERNET=y
 +CONFIG_INET=y

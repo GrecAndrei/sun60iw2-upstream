@@ -1,9 +1,9 @@
-From c3c633b26d602ed3b87e4c826d074d3dc855c945 Mon Sep 17 00:00:00 2001
+From e0488356fe5ce518f4e7c1e7a9bc6ef5de0fa057 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Sat, 19 Dec 2026 20:25:46 +0200
+Date: Sat, 19 Dec 2026 21:02:25 +0200
 Subject: [PATCH 20/32] rtc: hym8563: support A733 wake alarm integration
 
-Reconstructed boot split of integration f421f38ef64e5e794faca692ea92e8e2a90c996a.
+Reconstructed boot split of integration 8318359abedf41b65ba248a76c38c41f9cb1e3b6.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

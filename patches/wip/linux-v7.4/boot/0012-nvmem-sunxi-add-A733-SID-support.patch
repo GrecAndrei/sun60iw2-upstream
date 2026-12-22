@@ -1,0 +1,25 @@
+From 900dcd40a87ee03da2b221a6c6416a18d64ddd00 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 16:33:49 +0200
+Subject: [PATCH 12/30] nvmem: sunxi: add A733 SID support
+
+Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/nvmem/sunxi_sid.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/drivers/nvmem/sunxi_sid.c b/drivers/nvmem/sunxi_sid.c
+index 51fb10285110b03bef13f0058ac63944a30b7f51..2debd733670fff919334a29231abf54e8d2cdf0b 100644
+--- a/drivers/nvmem/sunxi_sid.c
++++ b/drivers/nvmem/sunxi_sid.c
+@@ -214,6 +214,7 @@ static const struct of_device_id sunxi_sid_of_match[] = {
+ 	{ .compatible = "allwinner,sun50i-a64-sid", .data = &sun50i_a64_cfg },
+ 	{ .compatible = "allwinner,sun50i-h5-sid", .data = &sun50i_a64_cfg },
+ 	{ .compatible = "allwinner,sun50i-h6-sid", .data = &sun50i_h6_cfg },
++	{ .compatible = "allwinner,sun60i-a733-sid", .data = &sun50i_h6_cfg },
+ 	{/* sentinel */},
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_sid_of_match);

@@ -13,7 +13,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT.parents[1] / "artifacts"
-OUTPUT = ROOT / "patches/wip/linux-v7.2.9"
+BASES = ("v7.2.9", "v7.4")
 # Full net-delta coverage, ordered by provider/dependency; AIC8800 is separate.
 GROUPS = [
     ("boot", "dt-bindings: describe A733 clock reset RTC watchdog and USB hosts", [
@@ -52,6 +52,7 @@ GROUPS = [
     ("boot", "crypto: sun60i-ce: add A733 crypto engine AES driver", ["drivers/crypto/"]),
     ("boot", "ASoC: codecs: es8389: balance MCLK enable and disable", ["sound/soc/codecs/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
+    ("boot", "media: cedrus: add Allwinner A733 support", ["drivers/staging/media/sunxi/cedrus/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [
         "tools/testing/a733-"]),
     ("aic8800", "wifi: add separate AIC8800 SDIO integration draft", ["drivers/net/wireless/"]),
@@ -78,8 +79,9 @@ def partition(paths):
 
 
 def export(kernel, base, tip, replace):
-    if base != "v7.2.9":
-        raise ValueError("this maintained export targets v7.2.9 only; review tooling for a new baseline")
+    if base not in BASES:
+        raise ValueError("this maintained export targets " + ", ".join(BASES) + "; review tooling for a new baseline")
+    output = ROOT / f"patches/wip/linux-{base}"
     base_commit = git(kernel, "rev-parse", base + "^{commit}")
     tip_commit = git(kernel, "rev-parse", tip + "^{commit}")
     expected_tree = git(kernel, "rev-parse", tip_commit + "^{tree}")
@@ -89,13 +91,13 @@ def export(kernel, base, tip, replace):
     groups = partition(git(kernel, "diff", "--name-only", base_commit, tip_commit).splitlines())
     if not groups:
         raise ValueError("no integration delta")
-    if OUTPUT.exists() and not replace:
+    if output.exists() and not replace:
         raise ValueError("export exists; use --replace to archive and refresh it")
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
     scratch_root = ARTIFACTS / "patch-series"
     scratch_root.mkdir(parents=True, exist_ok=True)
     worktree = Path(tempfile.mkdtemp(prefix="export-", dir=scratch_root))
-    stage = Path(tempfile.mkdtemp(prefix=".series-stage-", dir=OUTPUT.parent))
+    stage = Path(tempfile.mkdtemp(prefix=".series-stage-", dir=output.parent))
     added = False
     try:
         git(kernel, "worktree", "add", "--detach", str(worktree), base_commit)
@@ -132,7 +134,7 @@ def export(kernel, base, tip, replace):
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         (stage / "series").write_text("\n".join(r["path"] for r in records) + "\n")
         (stage / "README.md").write_text(
-            "# Linux 7.2.9 maintained WIP integration series\n\n"
+            f"# Linux {base[1:]} maintained WIP integration series\n\n"
             "Exported by `scripts/export-a733-patch-series.py`; do not hand-edit patches.\n"
             f"Base: `{base_commit}` (`{base}`). Integration tip: `{tip_commit}`.\n\n"
             "Apply paths in `series` order with `git am` to that exact clean base.\n"
@@ -147,14 +149,14 @@ def export(kernel, base, tip, replace):
             "Regenerate after integration changes; `--replace` archives the old export\n"
             "under workspace `artifacts/patch-series/`. Verify with the companion\n"
             "`scripts/check-a733-patch-series.py`, then run its optional clean build.\n")
-        if OUTPUT.exists():
-            old = json.loads((OUTPUT / "manifest.json").read_text())
+        if output.exists():
+            old = json.loads((output / "manifest.json").read_text())
             if old.get("format") != "a733-wip-series-v1":
                 raise ValueError("refusing replacement of an unrecognized export")
             backup = scratch_root / ("previous-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f"))
-            shutil.move(str(OUTPUT), backup)
-        stage.rename(OUTPUT)
-        print(f"Exported {len(records)} patches to {OUTPUT}")
+            shutil.move(str(output), backup)
+        stage.rename(output)
+        print(f"Exported {len(records)} patches to {output}")
     finally:
         if added:
             git(kernel, "worktree", "remove", "--force", str(worktree))

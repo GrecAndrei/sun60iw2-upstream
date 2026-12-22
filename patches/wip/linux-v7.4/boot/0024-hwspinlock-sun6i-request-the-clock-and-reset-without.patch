@@ -1,0 +1,35 @@
+From d6a29f3f790f82702326e4b7df06c1f1374da884 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 16:33:49 +0200
+Subject: [PATCH 24/30] hwspinlock: sun6i: request the clock and reset without
+ a name
+
+Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/hwspinlock/sun6i_hwspinlock.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/hwspinlock/sun6i_hwspinlock.c b/drivers/hwspinlock/sun6i_hwspinlock.c
+index 29431a71e74e7e1c0620340f666965b174dec293..30563e2f3fbb4765e7640e40b01608d3ee3a6691 100644
+--- a/drivers/hwspinlock/sun6i_hwspinlock.c
++++ b/drivers/hwspinlock/sun6i_hwspinlock.c
+@@ -104,14 +104,14 @@ static int sun6i_hwspinlock_probe(struct platform_device *pdev)
+ 	if (!priv)
+ 		return -ENOMEM;
+ 
+-	priv->ahb_clk = devm_clk_get(&pdev->dev, "ahb");
++	priv->ahb_clk = devm_clk_get(&pdev->dev, NULL);
+ 	if (IS_ERR(priv->ahb_clk)) {
+ 		err = PTR_ERR(priv->ahb_clk);
+ 		dev_err(&pdev->dev, "unable to get AHB clock (%d)\n", err);
+ 		return err;
+ 	}
+ 
+-	priv->reset = devm_reset_control_get(&pdev->dev, "ahb");
++	priv->reset = devm_reset_control_get_exclusive(&pdev->dev, NULL);
+ 	if (IS_ERR(priv->reset))
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(priv->reset),
+ 				     "unable to get reset control\n");

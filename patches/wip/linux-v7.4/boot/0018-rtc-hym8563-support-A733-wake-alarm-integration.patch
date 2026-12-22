@@ -1,0 +1,38 @@
+From b9b29048ecef5a5fc49f2907749de66555c4f04f Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 16:33:49 +0200
+Subject: [PATCH 18/30] rtc: hym8563: support A733 wake alarm integration
+
+Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/rtc/rtc-hym8563.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/rtc/rtc-hym8563.c b/drivers/rtc/rtc-hym8563.c
+index 62726eaf57c1b7ecb875cebdd59c8c700f188aa8..178bcf33a7d24913df275dbb293f24cec73aff0d 100644
+--- a/drivers/rtc/rtc-hym8563.c
++++ b/drivers/rtc/rtc-hym8563.c
+@@ -428,14 +428,17 @@ static irqreturn_t hym8563_irq(int irq, void *dev_id)
+ 		return IRQ_HANDLED;
+ 	}
+ 
+-	data &= ~HYM8563_CTL2_AF;
+-
+-	ret = i2c_smbus_write_byte_data(client, HYM8563_CTL2, data);
++	ret = i2c_smbus_write_byte_data(client, HYM8563_CTL2,
++					data & ~HYM8563_CTL2_AF);
+ 	if (ret < 0) {
+ 		dev_err(&client->dev, "%s: error writing i2c data %d\n",
+ 			__func__, ret);
++		return IRQ_HANDLED;
+ 	}
+ 
++	if (data & HYM8563_CTL2_AF)
++		rtc_update_irq(hym8563->rtc, 1, RTC_IRQF | RTC_AF);
++
+ 	return IRQ_HANDLED;
+ }
+ 

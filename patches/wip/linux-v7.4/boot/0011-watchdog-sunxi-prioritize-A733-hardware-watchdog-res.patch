@@ -1,0 +1,131 @@
+From 607a4b43f1d40eebbb775eb8a5bd9a9bd1f51aeb Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 16:33:49 +0200
+Subject: [PATCH 11/30] watchdog: sunxi: prioritize A733 hardware watchdog
+ restart over PSCI
+
+Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/watchdog/sunxi_wdt.c | 52 +++++++++++++++++++++++++++++++++++-
+ 1 file changed, 51 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/watchdog/sunxi_wdt.c b/drivers/watchdog/sunxi_wdt.c
+index a6500ebf24baddc55844c368c93f255b03d3681d..317555b395b430190ddd816508fbf05f33d37a53 100644
+--- a/drivers/watchdog/sunxi_wdt.c
++++ b/drivers/watchdog/sunxi_wdt.c
+@@ -19,6 +19,7 @@
+ #include <linux/moduleparam.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm.h>
+ #include <linux/types.h>
+ #include <linux/stringify.h>
+ #include <linux/watchdog.h>
+@@ -42,6 +43,7 @@ static unsigned int timeout;
+  * of Allwinner's watchdog hardware.
+  */
+ struct sunxi_wdt_reg {
++	u8 wdt_srst;
+ 	u8 wdt_ctrl;
+ 	u8 wdt_cfg;
+ 	u8 wdt_mode;
+@@ -49,6 +51,7 @@ struct sunxi_wdt_reg {
+ 	u8 wdt_reset_mask;
+ 	u8 wdt_reset_val;
+ 	u32 wdt_key_val;
++	u8 restart_priority;
+ };
+ 
+ struct sunxi_wdt_dev {
+@@ -95,6 +98,12 @@ static int sunxi_wdt_restart(struct watchdog_device *wdt_dev,
+ 	val |= regs->wdt_key_val;
+ 	writel(val, wdt_base + regs->wdt_cfg);
+ 
++	if (regs->wdt_srst) {
++		writel(regs->wdt_key_val | WDT_MODE_EN,
++		       wdt_base + regs->wdt_srst);
++		mdelay(100);
++	}
++
+ 	/* Set lowest timeout and enable watchdog */
+ 	val = readl(wdt_base + regs->wdt_mode);
+ 	val &= ~(WDT_TIMEOUT_MASK << regs->wdt_timeout_shift);
+@@ -279,11 +288,24 @@ static const struct sunxi_wdt_reg sun55i_wdt_reg = {
+ 	.wdt_key_val = 0x16aa0000,
+ };
+ 
++static const struct sunxi_wdt_reg sun60i_a733_wdt_reg = {
++	.wdt_srst = 0x08,
++	.wdt_ctrl = 0x0c,
++	.wdt_cfg = 0x10,
++	.wdt_mode = 0x14,
++	.wdt_timeout_shift = 4,
++	.wdt_reset_mask = 0x03,
++	.wdt_reset_val = 0x01,
++	.wdt_key_val = 0x16aa0000,
++	.restart_priority = 192,
++};
++
+ static const struct of_device_id sunxi_wdt_dt_ids[] = {
+ 	{ .compatible = "allwinner,sun4i-a10-wdt", .data = &sun4i_wdt_reg },
+ 	{ .compatible = "allwinner,sun6i-a31-wdt", .data = &sun6i_wdt_reg },
+ 	{ .compatible = "allwinner,sun20i-d1-wdt", .data = &sun20i_wdt_reg },
+ 	{ .compatible = "allwinner,sun55i-a523-wdt", .data = &sun55i_wdt_reg },
++	{ .compatible = "allwinner,sun60i-a733-wdt", .data = &sun60i_a733_wdt_reg },
+ 	{ /* sentinel */ }
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_wdt_dt_ids);
+@@ -316,9 +338,11 @@ static int sunxi_wdt_probe(struct platform_device *pdev)
+ 
+ 	watchdog_init_timeout(&sunxi_wdt->wdt_dev, timeout, dev);
+ 	watchdog_set_nowayout(&sunxi_wdt->wdt_dev, nowayout);
+-	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev, 128);
++	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev,
++				      sunxi_wdt->wdt_regs->restart_priority ?: 128);
+ 
+ 	watchdog_set_drvdata(&sunxi_wdt->wdt_dev, sunxi_wdt);
++	platform_set_drvdata(pdev, sunxi_wdt);
+ 
+ 	if (sunxi_wdt_is_running(&sunxi_wdt->wdt_dev)) {
+ 		running_timeout = sunxi_wdt_get_timeout(&sunxi_wdt->wdt_dev);
+@@ -343,11 +367,37 @@ static int sunxi_wdt_probe(struct platform_device *pdev)
+ 	return 0;
+ }
+ 
++static int sunxi_wdt_suspend(struct device *dev)
++{
++	struct sunxi_wdt_dev *sunxi_wdt = dev_get_drvdata(dev);
++
++	if (watchdog_active(&sunxi_wdt->wdt_dev) ||
++	    watchdog_hw_running(&sunxi_wdt->wdt_dev))
++		sunxi_wdt_stop(&sunxi_wdt->wdt_dev);
++
++	return 0;
++}
++
++static int sunxi_wdt_resume(struct device *dev)
++{
++	struct sunxi_wdt_dev *sunxi_wdt = dev_get_drvdata(dev);
++
++	if (watchdog_active(&sunxi_wdt->wdt_dev) ||
++	    watchdog_hw_running(&sunxi_wdt->wdt_dev))
++		return sunxi_wdt_start(&sunxi_wdt->wdt_dev);
++
++	return 0;
++}
++
++static DEFINE_SIMPLE_DEV_PM_OPS(sunxi_wdt_pm_ops,
++				sunxi_wdt_suspend, sunxi_wdt_resume);
++
+ static struct platform_driver sunxi_wdt_driver = {
+ 	.probe		= sunxi_wdt_probe,
+ 	.driver		= {
+ 		.name		= DRV_NAME,
+ 		.of_match_table	= sunxi_wdt_dt_ids,
++		.pm		= pm_sleep_ptr(&sunxi_wdt_pm_ops),
+ 	},
+ };
+ 

@@ -1,0 +1,343 @@
+From 91763d3cdda0c080289876df34ac8d265c352c13 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 16:33:49 +0200
+Subject: [PATCH 22/30] drm/imagination: add A733 PowerVR power sequencing
+
+Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/gpu/drm/imagination/pvr_device.c |  18 +++
+ drivers/gpu/drm/imagination/pvr_device.h |  21 +++
+ drivers/gpu/drm/imagination/pvr_drv.c    |  17 +++
+ drivers/gpu/drm/imagination/pvr_power.c  | 156 +++++++++++++++++++++++
+ drivers/gpu/drm/imagination/pvr_power.h  |   1 +
+ 5 files changed, 213 insertions(+)
+
+diff --git a/drivers/gpu/drm/imagination/pvr_device.c b/drivers/gpu/drm/imagination/pvr_device.c
+index 35eaa54f75edfe1253e82c909c5f41c2f489736b..8e562710a7c09d9fc052b3ca79b29c63eef7d64c 100644
+--- a/drivers/gpu/drm/imagination/pvr_device.c
++++ b/drivers/gpu/drm/imagination/pvr_device.c
+@@ -535,6 +535,9 @@ pvr_gpu_support_level(const struct pvr_gpu_id *gpu_id)
+ 	case PVR_PACKED_BVNC(36, 53, 104, 796):
+ 		return PVR_GPU_SUPPORTED;
+ 
++	case PVR_PACKED_BVNC(36, 56, 104, 183):
++		return PVR_GPU_EXPERIMENTAL;
++
+ 	default:
+ 		return PVR_GPU_UNKNOWN;
+ 	}
+@@ -595,6 +598,21 @@ pvr_load_gpu_id(struct pvr_device *pvr_dev)
+ {
+ 	struct pvr_gpu_id *gpu_id = &pvr_dev->gpu_id;
+ 
++	if (of_device_is_compatible(pvr_dev->base.dev->of_node,
++				    "allwinner,sun60i-a733-gpu")) {
++		if (pvr_gpuid_override && pvr_gpuid_override[0])
++			return dev_err_probe(pvr_dev->base.dev, -EINVAL,
++					     "refusing GPU ID override on A733 trial\n");
++		pvr_gpuid_decode_reg(pvr_dev, gpu_id);
++		if (pvr_gpu_id_to_packed_bvnc(gpu_id) !=
++		    PVR_PACKED_BVNC(36, 56, 104, 183))
++			return dev_err_probe(pvr_dev->base.dev, -ENODEV,
++					     "unexpected A733 GPU %u.%u.%u.%u\n",
++					     gpu_id->b, gpu_id->v, gpu_id->n,
++					     gpu_id->c);
++		return pvr_check_gpu_supported(pvr_dev, gpu_id);
++	}
++
+ 	if (!pvr_gpuid_override || !pvr_gpuid_override[0]) {
+ 		pvr_gpuid_decode_reg(pvr_dev, gpu_id);
+ 	} else {
+diff --git a/drivers/gpu/drm/imagination/pvr_device.h b/drivers/gpu/drm/imagination/pvr_device.h
+index d51c57cf93323227c2dd6b303115c6cd2a3fe482..15dfa46086d8b5909ee7ddb4a17cea1c1ae35b6d 100644
+--- a/drivers/gpu/drm/imagination/pvr_device.h
++++ b/drivers/gpu/drm/imagination/pvr_device.h
+@@ -39,6 +39,9 @@ struct firmware;
+ /* Forward declaration from <linux/pwrseq/consumer.h> */
+ struct pwrseq_desc;
+ 
++/* Forward declaration from <linux/regulator/consumer.h>. */
++struct regulator;
++
+ #define PVR_GPUID_STRING_MIN_LENGTH 7U
+ #define PVR_GPUID_STRING_MAX_LENGTH 32U
+ 
+@@ -148,6 +151,14 @@ struct pvr_device {
+ 	 */
+ 	struct clk *mem_clk;
+ 
++	/**
++	 * @ahb_clk: Optional AHB bus clock.
++	 *
++	 * On some platforms the GPU has a dedicated AHB bus gate that must be
++	 * enabled before the SOCIF/MEMIF clocks.
++	 */
++	struct clk *ahb_clk;
++
+ 	/**
+ 	 * @power: Optional power domain devices.
+ 	 *
+@@ -173,6 +184,16 @@ struct pvr_device {
+ 	/** @pwrseq: Pointer to a power sequencer, if one is used. */
+ 	struct pwrseq_desc *pwrseq;
+ 
++	/**
++	 * @gpu_supply: Optional GPU power rail regulator.
++	 *
++	 * Platforms that gate the GPU rail behind a regulator fetch it in
++	 * their power-sequence init and enable it before the clocks.
++	 */
++	struct regulator *gpu_supply;
++	struct device *top_pd;
++	struct device *core_pd;
++
+ 	/** @irq: IRQ number. */
+ 	int irq;
+ 
+diff --git a/drivers/gpu/drm/imagination/pvr_drv.c b/drivers/gpu/drm/imagination/pvr_drv.c
+index 5c965ef0274ff017d880dfec548fbc91d10f9d06..56e7fe7305a4bf3a13ba502bcbb853ceb40e980d 100644
+--- a/drivers/gpu/drm/imagination/pvr_drv.c
++++ b/drivers/gpu/drm/imagination/pvr_drv.c
+@@ -1428,6 +1428,7 @@ pvr_probe(struct platform_device *plat_dev)
+ 	if (err)
+ 		goto err_context_fini;
+ 
++	pm_runtime_set_suspended(&plat_dev->dev);
+ 	devm_pm_runtime_enable(&plat_dev->dev);
+ 	pm_runtime_mark_last_busy(&plat_dev->dev);
+ 
+@@ -1492,6 +1493,10 @@ static const struct pvr_device_data pvr_device_data_pwrseq = {
+ 	.pwr_ops = &pvr_power_sequence_ops_pwrseq,
+ };
+ 
++static const struct pvr_device_data pvr_device_data_a733 = {
++	.pwr_ops = &pvr_power_sequence_ops_a733,
++};
++
+ static const struct of_device_id dt_match[] = {
+ 	{
+ 		.compatible = "thead,th1520-gpu",
+@@ -1510,12 +1515,23 @@ static const struct of_device_id dt_match[] = {
+ 	{
+ 		.compatible = "img,img-axe",
+ 		.data = &pvr_device_data_manual,
++	}, {
++		.compatible = "allwinner,sun60i-a733-gpu",
++		.data = &pvr_device_data_a733,
+ 	},
+ 	{}
+ };
+ MODULE_DEVICE_TABLE(of, dt_match);
+ 
+ static const struct dev_pm_ops pvr_pm_ops = {
++	/*
++	 * Route system sleep through the runtime PM path: the A733 power
++	 * sequencing (domains, fabric clocks, bus reset) is mandatory on
++	 * every power transition, so the device must be force-suspended
++	 * before its power domains are torn down and force-resumed after
++	 * they return.
++	 */
++	SYSTEM_SLEEP_PM_OPS(pm_runtime_force_suspend, pm_runtime_force_resume)
+ 	RUNTIME_PM_OPS(pvr_power_device_suspend, pvr_power_device_resume, pvr_power_device_idle)
+ };
+ 
+@@ -1537,3 +1553,4 @@ MODULE_IMPORT_NS("DMA_BUF");
+ MODULE_FIRMWARE("powervr/rogue_33.15.11.3_v1.fw");
+ MODULE_FIRMWARE("powervr/rogue_36.52.104.182_v1.fw");
+ MODULE_FIRMWARE("powervr/rogue_36.53.104.796_v1.fw");
++MODULE_FIRMWARE("powervr/rogue_36.56.104.183_v1.fw");
+diff --git a/drivers/gpu/drm/imagination/pvr_power.c b/drivers/gpu/drm/imagination/pvr_power.c
+index c7c160913d7cc680315e70b7a32c04bc794f50ac..ab563ee8b0e26e362e6b10f356cec08cec9880e1 100644
+--- a/drivers/gpu/drm/imagination/pvr_power.c
++++ b/drivers/gpu/drm/imagination/pvr_power.c
+@@ -20,6 +20,7 @@
+ #include <linux/pm_domain.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/pwrseq/consumer.h>
++#include <linux/regulator/consumer.h>
+ #include <linux/reset.h>
+ #include <linux/timer.h>
+ #include <linux/types.h>
+@@ -333,6 +334,156 @@ const struct pvr_power_sequence_ops pvr_power_sequence_ops_manual = {
+ 	.power_off = pvr_power_off_sequence_manual,
+ };
+ 
++static void pvr_a733_release_supply(void *data)
++{
++	regulator_disable(data);
++}
++
++static void pvr_a733_detach_pd(void *data)
++{
++	dev_pm_domain_detach(data, true);
++}
++
++static int pvr_a733_init(struct pvr_device *pvr_dev)
++{
++	struct device *dev = from_pvr_device(pvr_dev)->dev;
++	int ret;
++
++	if (!pvr_dev->mem_clk || !pvr_dev->sys_clk)
++		return dev_err_probe(dev, -EINVAL, "missing GPU fabric clocks\n");
++
++	pvr_dev->ahb_clk = devm_clk_get(dev, "ahb");
++	if (IS_ERR(pvr_dev->ahb_clk))
++		return dev_err_probe(dev, PTR_ERR(pvr_dev->ahb_clk),
++				     "failed to get AHB clock\n");
++
++	pvr_dev->reset = devm_reset_control_get_exclusive(dev, NULL);
++	if (IS_ERR(pvr_dev->reset))
++		return dev_err_probe(dev, PTR_ERR(pvr_dev->reset),
++				     "failed to get GPU bus reset\n");
++
++	pvr_dev->top_pd = dev_pm_domain_attach_by_name(dev, "top");
++	if (IS_ERR(pvr_dev->top_pd))
++		return dev_err_probe(dev, PTR_ERR(pvr_dev->top_pd),
++				     "failed to attach GPU_TOP power domain\n");
++	if (!pvr_dev->top_pd)
++		return dev_err_probe(dev, -ENODEV, "missing GPU_TOP power domain\n");
++	ret = devm_add_action_or_reset(dev, pvr_a733_detach_pd, pvr_dev->top_pd);
++	if (ret)
++		return ret;
++
++	pvr_dev->core_pd = dev_pm_domain_attach_by_name(dev, "core");
++	if (IS_ERR(pvr_dev->core_pd))
++		return dev_err_probe(dev, PTR_ERR(pvr_dev->core_pd),
++				     "failed to attach GPU_CORE power domain\n");
++	if (!pvr_dev->core_pd)
++		return dev_err_probe(dev, -ENODEV, "missing GPU_CORE power domain\n");
++	ret = devm_add_action_or_reset(dev, pvr_a733_detach_pd, pvr_dev->core_pd);
++	if (ret)
++		return ret;
++
++	pvr_dev->gpu_supply = devm_regulator_get(dev, "gpu");
++	if (IS_ERR(pvr_dev->gpu_supply))
++		return dev_err_probe(dev, PTR_ERR(pvr_dev->gpu_supply),
++				     "failed to get GPU supply\n");
++
++	/*
++	 * Hold a lifetime enable vote on the fixed always-on DCDC4 rail
++	 * until unbind; power_on/power_off only move domains, clocks and
++	 * reset, so a suspend cycle can never fail by dropping the rail
++	 * underneath the GPU. No voltage requests are ever made.
++	 */
++	ret = regulator_enable(pvr_dev->gpu_supply);
++	if (ret)
++		return ret;
++	return devm_add_action_or_reset(dev, pvr_a733_release_supply,
++					pvr_dev->gpu_supply);
++}
++
++static int pvr_a733_on(struct pvr_device *pvr_dev)
++{
++	struct device *dev = from_pvr_device(pvr_dev)->dev;
++	unsigned long rate = clk_get_rate(pvr_dev->core_clk);
++	int uv, ret;
++
++	/*
++	 * Passive bring-up policy: only accept the two lowest vendor OPPs,
++	 * where all voltage bins agree.
++	 */
++	uv = regulator_get_voltage(pvr_dev->gpu_supply);
++	if (uv < 0)
++		return dev_err_probe(dev, uv, "cannot read GPU voltage\n");
++	if ((rate != 400000000 && rate != 600000000) ||
++	    uv < 800000 || uv > 960000)
++		return dev_err_probe(dev, -ERANGE,
++				     "unqualified GPU handoff: %lu Hz, %d uV\n",
++				     rate, uv);
++
++	ret = pm_runtime_resume_and_get(pvr_dev->top_pd);
++	if (ret)
++		return ret;
++
++	ret = clk_prepare_enable(pvr_dev->ahb_clk);
++	if (ret)
++		goto put_top;
++
++	ret = clk_prepare_enable(pvr_dev->mem_clk);
++	if (ret)
++		goto disable_ahb;
++
++	ret = reset_control_deassert(pvr_dev->reset);
++	if (ret)
++		goto disable_mem;
++
++	ret = clk_prepare_enable(pvr_dev->sys_clk);
++	if (ret)
++		goto assert_reset;
++
++	ret = clk_prepare_enable(pvr_dev->core_clk);
++	if (ret)
++		goto disable_sys;
++
++	ret = pm_runtime_resume_and_get(pvr_dev->core_pd);
++	if (!ret)
++		return 0;
++
++	clk_disable_unprepare(pvr_dev->core_clk);
++disable_sys:
++	clk_disable_unprepare(pvr_dev->sys_clk);
++assert_reset:
++	reset_control_assert(pvr_dev->reset);
++disable_mem:
++	clk_disable_unprepare(pvr_dev->mem_clk);
++disable_ahb:
++	clk_disable_unprepare(pvr_dev->ahb_clk);
++put_top:
++	pm_runtime_put_sync(pvr_dev->top_pd);
++	return ret;
++}
++
++static int pvr_a733_off(struct pvr_device *pvr_dev)
++{
++	int ret;
++
++	pm_runtime_put_sync(pvr_dev->core_pd);
++
++	ret = reset_control_assert(pvr_dev->reset);
++	if (ret)
++		return ret;
++	clk_disable_unprepare(pvr_dev->core_clk);
++	clk_disable_unprepare(pvr_dev->sys_clk);
++	clk_disable_unprepare(pvr_dev->mem_clk);
++	clk_disable_unprepare(pvr_dev->ahb_clk);
++	pm_runtime_put_sync(pvr_dev->top_pd);
++	return 0;
++}
++
++const struct pvr_power_sequence_ops pvr_power_sequence_ops_a733 = {
++	.init = pvr_a733_init,
++	.power_on = pvr_a733_on,
++	.power_off = pvr_a733_off,
++};
++
+ static int pvr_power_init_pwrseq(struct pvr_device *pvr_dev)
+ {
+ 	struct device *dev = from_pvr_device(pvr_dev)->dev;
+@@ -634,6 +785,11 @@ int pvr_power_domains_init(struct pvr_device *pvr_dev)
+ 	int err;
+ 	int i;
+ 
++	if (of_device_is_compatible(dev->of_node, "allwinner,sun60i-a733-gpu")) {
++		err = 0;
++		goto out;
++	}
++
+ 	domain_count = of_count_phandle_with_args(dev->of_node, "power-domains",
+ 						  "#power-domain-cells");
+ 	if (domain_count < 0) {
+diff --git a/drivers/gpu/drm/imagination/pvr_power.h b/drivers/gpu/drm/imagination/pvr_power.h
+index c34252bda078791d531a1d6aa69799029735ed67..adc300f74c779814707ae7470489038c938cdb47 100644
+--- a/drivers/gpu/drm/imagination/pvr_power.h
++++ b/drivers/gpu/drm/imagination/pvr_power.h
+@@ -55,5 +55,6 @@ struct pvr_power_sequence_ops {
+ 
+ extern const struct pvr_power_sequence_ops pvr_power_sequence_ops_manual;
+ extern const struct pvr_power_sequence_ops pvr_power_sequence_ops_pwrseq;
++extern const struct pvr_power_sequence_ops pvr_power_sequence_ops_a733;
+ 
+ #endif /* PVR_POWER_H */

@@ -1,0 +1,30 @@
+From f4f41880b5c213487f0c2011d5df1077286a0314 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 16:33:49 +0200
+Subject: [PATCH 20/30] net: phy: motorcomm: fix A733 YT8531 resume handling
+
+Reconstructed boot split of integration 607a033d70f84bb30f9f01bae8b18ff79810f58c.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/net/phy/motorcomm.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/drivers/net/phy/motorcomm.c b/drivers/net/phy/motorcomm.c
+index a87e83fdf590c7fd5c9f0d9c1dd25a1abd587d1a..6555ba23713c4815c2b7c7a32239946469a9ee24 100644
+--- a/drivers/net/phy/motorcomm.c
++++ b/drivers/net/phy/motorcomm.c
+@@ -925,7 +925,12 @@ static int ytphy_rgmii_clk_delay_config(struct phy_device *phydev)
+ 					   ytphy_rgmii_delays, tb_size, NULL,
+ 					   YT8521_RC1R_RGMII_1_950_NS);
+ 
++	if (!phydev->attached_dev && phydev->state == PHY_READY)
++		return 0;
++
+ 	switch (phydev->interface) {
++	case PHY_INTERFACE_MODE_NA:
++		return 0;
+ 	case PHY_INTERFACE_MODE_RGMII:
+ 		rxc_dly_en = 0;
+ 		break;

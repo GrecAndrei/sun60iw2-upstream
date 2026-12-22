@@ -1,7 +1,7 @@
 From 48e50e0c7449ad22d9cd4b7063ad2f9457837e13 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Tue, 22 Dec 2026 18:51:35 +0200
-Subject: [PATCH 1/6] feat(allwinner): let a platform place BL31 in DRAM
+Subject: [PATCH 1/7] feat(allwinner): let a platform place BL31 in DRAM
 
 BL31 in DRAM always sat at the start of it. Let a platform name another
 address, and let it leave the devicetree alone when the devicetree already

@@ -1,7 +1,7 @@
 From d7a4aed5171047c96f45bd7506c5226738b71fb2 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Tue, 22 Dec 2026 18:51:57 +0200
-Subject: [PATCH 5/6] feat(allwinner): a733: enable the Cortex-A76 workarounds
+Subject: [PATCH 5/7] feat(allwinner): a733: enable the Cortex-A76 workarounds
 
 The Cortex-A76 cores of the A733 report r4p1.
 

@@ -1,7 +1,7 @@
 From 56e0004c7b6a3593473de3e7dbb23d7b424530f9 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Tue, 22 Dec 2026 18:55:26 +0200
-Subject: [PATCH 6/6] fix(allwinner): use bigger stacks when BL31 runs from
+Subject: [PATCH 6/7] fix(allwinner): use bigger stacks when BL31 runs from
  DRAM
 
 All cores share 4 KB of stacks, which leaves 512 bytes for each of the eight

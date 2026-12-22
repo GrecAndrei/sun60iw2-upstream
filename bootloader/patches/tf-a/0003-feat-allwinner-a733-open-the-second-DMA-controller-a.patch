@@ -1,7 +1,7 @@
 From dec80ee8a11e6e246f7de436067d4ba9504922ea Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Tue, 22 Dec 2026 18:51:57 +0200
-Subject: [PATCH 3/6] feat(allwinner): a733: open the second DMA controller and
+Subject: [PATCH 3/7] feat(allwinner): a733: open the second DMA controller and
  all R_PRCM clocks
 
 The vendor BL31 also makes the channels of the DMA controller at 0x4024000

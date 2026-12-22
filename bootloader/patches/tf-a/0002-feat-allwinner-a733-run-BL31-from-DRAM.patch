@@ -1,7 +1,7 @@
 From 6599ebccc596d9c542bc00e2c44fb2f5123f9c04 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Tue, 22 Dec 2026 18:51:35 +0200
-Subject: [PATCH 2/6] feat(allwinner): a733: run BL31 from DRAM
+Subject: [PATCH 2/7] feat(allwinner): a733: run BL31 from DRAM
 
 There is no DRAM init for the A733 outside the vendor boot0. boot0 loads the
 "monitor" item of its boot package to 0x48000000 and enters it there, so

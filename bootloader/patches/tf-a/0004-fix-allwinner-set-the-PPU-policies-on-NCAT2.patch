@@ -1,7 +1,7 @@
 From 7e7673094323db30d0711dbdffc7e25ba4203e03 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Tue, 22 Dec 2026 18:51:57 +0200
-Subject: [PATCH 4/6] fix(allwinner): set the PPU policies on NCAT2
+Subject: [PATCH 4/7] fix(allwinner): set the PPU policies on NCAT2
 
 Turning a core on waits for its PPU to report OFF, which needs a policy
 that allows OFF. Do not depend on what ran before BL31: clear the policy of

@@ -36,11 +36,13 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 56
+- Exact file matches: 54
 - Integrated fragment checks: 2
-- Different files: 3
+- Different files: 5
 - Missing integration files: 0
 - Different source/integration files:
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
   - `drivers/clk/sunxi-ng/ccu-sun60i-a733.c`
   - `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c`
   - `include/dt-bindings/clock/sun60i-a733-ccu.h`
@@ -77,7 +79,7 @@ The active `.config` is local build state. Reproducible integration depends on t
 | `AXP DCDC5 (little CPU supply)` | yes | yes | no |
 | `CPU OPP tables (`sun60i-a733-cpu-opp.dtsi`)` | yes | yes | no |
 | `THS nvmem calibration reference` | yes | yes | no |
-| `CPU thermal policy (70/90 passive)` | yes | yes | no |
+| `CPU thermal policy (70/90 passive)` | no | yes | no |
 | `R-TWI0 enabled` | yes | yes | no |
 | `R-PIO PL supply declared` | no | no | no |
 

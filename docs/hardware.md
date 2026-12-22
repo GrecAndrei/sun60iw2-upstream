@@ -9,7 +9,8 @@ electrical presence, enumeration, or runtime success — pair it with
 - Base SoC DTSI: `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
 - CPU OPP tables: `arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi`
 - Board DTS: `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
-- Migration/integration kernel: `../../kernels/a733-v7.2.9/` (checkout Image not deployed)
+- Integration kernel and board default: `../../kernels/a733-v7.4/`, [evidence](archive/2026-12-22-linux-7.4-default.md)
+- Rollback kernel: `../../kernels/a733-v7.2.9/`
 - Guarded clean-series 7.2.9 board tests: [exact evidence and limits](archive/2026-10-08-linux-7.2.9-hardware-trial.md)
 - Hardware-proven fallback: `../../kernels/a733-v7.1.3/` and captured boot bundles
 - Debug worktree (experimental only): `../../kernels/a733-debug/`

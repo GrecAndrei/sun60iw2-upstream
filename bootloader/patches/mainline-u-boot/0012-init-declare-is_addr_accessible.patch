@@ -1,7 +1,7 @@
 From 8da2806a79c7cb6d9dcaabe3490a70d6890cee2e Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Sat, 19 Dec 2026 21:19:01 +0200
-Subject: [PATCH 12/16] init: declare is_addr_accessible()
+Subject: [PATCH 12/17] init: declare is_addr_accessible()
 
 save_prev_bl_data.c exports is_addr_accessible() but no header declares
 it. Declare it next to get_prev_bl_fdt_addr(), with a stub for builds

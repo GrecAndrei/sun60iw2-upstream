@@ -1,7 +1,7 @@
 From 7b76a849546a91984c5bed2d7c9ab0b2234941ea Mon Sep 17 00:00:00 2001
 From: Yixun Lan <dlan@gentoo.org>
 Date: Fri, 13 Nov 2026 02:32:16 +1100
-Subject: [PATCH 03/16] gpio: a733: add initial support
+Subject: [PATCH 03/17] gpio: a733: add initial support
 
 In A733 SoC, the main GPIO register layout has changed: Port B begins at
 offset 0x100 (leaving a 0x80-byte virtual Port A slot at offset 0x80)

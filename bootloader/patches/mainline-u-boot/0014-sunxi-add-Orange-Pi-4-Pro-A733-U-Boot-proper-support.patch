@@ -1,7 +1,7 @@
 From fbf89aaf878dc6cc8b9da5da9d56818fa5b02c0c Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Sat, 19 Dec 2026 21:19:01 +0200
-Subject: [PATCH 14/16] sunxi: add Orange Pi 4 Pro (A733) U-Boot proper support
+Subject: [PATCH 14/17] sunxi: add Orange Pi 4 Pro (A733) U-Boot proper support
 
 Add a board DT and two defconfigs for U-Boot proper on the Orange Pi 4
 Pro: one for the vendor boot package and one to chainload from the

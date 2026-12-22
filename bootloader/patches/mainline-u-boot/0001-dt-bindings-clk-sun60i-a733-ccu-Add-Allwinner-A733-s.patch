@@ -1,7 +1,7 @@
 From 3da1b2e19bb788994abb26e707a6dba8894ab807 Mon Sep 17 00:00:00 2001
 From: Junhui Liu <junhui.liu@pigmoral.tech>
 Date: Fri, 13 Nov 2026 02:32:14 +1100
-Subject: [PATCH 01/16] dt-bindings: clk: sun60i-a733-ccu: Add Allwinner A733
+Subject: [PATCH 01/17] dt-bindings: clk: sun60i-a733-ccu: Add Allwinner A733
  support
 
 The CCU and R-CCU (PRCM) modules provide clocks and reset functions for

@@ -1,7 +1,7 @@
 From c5a5270bded00fb29d706986e8f718c3c2985790 Mon Sep 17 00:00:00 2001
 From: Yixun Lan <dlan@gentoo.org>
 Date: Fri, 13 Nov 2026 02:32:20 +1100
-Subject: [PATCH 07/16] sunxi: mmc: enable support for A733
+Subject: [PATCH 07/17] sunxi: mmc: enable support for A733
 
 Add MMC clock and SPL bus-gate/reset support for the Allwinner A733 MMC
 controllers, where SMHC0_CLK_REG starts at CCU offset 0x0d00 with a

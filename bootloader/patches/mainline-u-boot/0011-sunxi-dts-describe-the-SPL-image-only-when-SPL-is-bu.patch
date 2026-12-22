@@ -1,7 +1,7 @@
 From f8eddde5191e55132c17a50c6bc2a2cbb15df52b Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Sat, 19 Dec 2026 21:19:01 +0200
-Subject: [PATCH 11/16] sunxi: dts: describe the SPL image only when SPL is
+Subject: [PATCH 11/17] sunxi: dts: describe the SPL image only when SPL is
  built
 
 A sunxi board that builds only U-Boot proper, started by a vendor boot0

@@ -1,7 +1,7 @@
 From 83e4c40c0e8d7d6a36b05d2bf1b6623ca6238e08 Mon Sep 17 00:00:00 2001
 From: Alastair D'Silva <alastair@d-silva.org>
 Date: Fri, 13 Nov 2026 02:32:15 +1100
-Subject: [PATCH 02/16] mmc: sunxi: Scale data transfer timeout with transfer
+Subject: [PATCH 02/17] mmc: sunxi: Scale data transfer timeout with transfer
  size
 
 sunxi_mmc_send_cmd_common() currently uses a hardcoded 120 ms timeout

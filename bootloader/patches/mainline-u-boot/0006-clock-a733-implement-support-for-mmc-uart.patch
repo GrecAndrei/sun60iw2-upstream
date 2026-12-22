@@ -1,7 +1,7 @@
 From 8f4e7ee4452a510d1ba047798160b38e9c5cdeb4 Mon Sep 17 00:00:00 2001
 From: Yixun Lan <dlan@gentoo.org>
 Date: Fri, 13 Nov 2026 02:32:19 +1100
-Subject: [PATCH 06/16] clock: a733: implement support for mmc/uart
+Subject: [PATCH 06/17] clock: a733: implement support for mmc/uart
 
 Add peripheral base addresses and SPL clock initialization support for
 UART, I2C, MMC, MBUS, and ZQ/pad resistor calibration on the Allwinner

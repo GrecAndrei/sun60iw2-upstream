@@ -1,7 +1,7 @@
 From 7ef6f4e64cd4caf3ab1a91526e8834822e2ae45a Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Tue, 22 Dec 2026 14:51:32 +0200
-Subject: [PATCH 16/16] sunxi: a733: take the DRAM size from the boot0 header
+Subject: [PATCH 16/17] sunxi: a733: take the DRAM size from the boot0 header
 
 The vendor boot0 writes the size it trained, in MiB, to offset 0x4f8 of
 the U-Boot item it loads. Read on an 8 GiB Orange Pi 4 Pro, the word is

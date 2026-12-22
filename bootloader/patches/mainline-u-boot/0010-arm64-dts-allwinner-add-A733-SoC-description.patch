@@ -1,7 +1,7 @@
 From 315a3b02986027e923cc46ec4ff608dde70352bd Mon Sep 17 00:00:00 2001
 From: Enzo Adriano <enzo.adriano.code@gmail.com>
 Date: Fri, 13 Nov 2026 02:32:35 +1100
-Subject: [PATCH 10/16] arm64: dts: allwinner: add A733 SoC description
+Subject: [PATCH 10/17] arm64: dts: allwinner: add A733 SoC description
 
 Add initial device tree description for the Allwinner A733 SoC,
 covering the octa-core CPU topology (6x Cortex-A55 + 2x Cortex-A76),

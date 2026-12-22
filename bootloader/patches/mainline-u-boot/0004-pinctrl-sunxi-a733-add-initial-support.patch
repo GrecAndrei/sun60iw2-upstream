@@ -1,7 +1,7 @@
 From 98988f0c8599f838338f51ffeece4f69f46e2fa9 Mon Sep 17 00:00:00 2001
 From: Yixun Lan <dlan@gentoo.org>
 Date: Fri, 13 Nov 2026 02:32:17 +1100
-Subject: [PATCH 04/16] pinctrl: sunxi: a733: add initial support
+Subject: [PATCH 04/17] pinctrl: sunxi: a733: add initial support
 
 Add pin controller support for Allwinner A733 SoC, covering both main
 PIO (allwinner,sun60i-a733-pinctrl) and R-PIO

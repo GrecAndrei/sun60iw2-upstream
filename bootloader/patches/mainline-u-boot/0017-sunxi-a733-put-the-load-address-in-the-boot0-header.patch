@@ -1,0 +1,35 @@
+From 1b82ae7b002ed01dbd23fa320c93dbc658185359 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 14:55:20 +0200
+Subject: [PATCH 17/17] sunxi: a733: put the load address in the boot0 header
+
+boot0 (sha256 9213f1c56ef9...) reads the destination of the U-Boot item
+from the word at 0x2c of the item itself: LDR R0, [R0,#0x2C] at 0x5dc6e,
+image base 0x47000. The word was zero, so a flashed U-Boot would have
+been copied to address 0.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/include/asm/arch-sunxi/boot0.h | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm/include/asm/arch-sunxi/boot0.h b/arch/arm/include/asm/arch-sunxi/boot0.h
+index df5f7255..ea5b31cd 100644
+--- a/arch/arm/include/asm/arch-sunxi/boot0.h
++++ b/arch/arm/include/asm/arch-sunxi/boot0.h
+@@ -9,8 +9,13 @@
+ /* reserve space for BOOT0 header information */
+ 	b	reset
+ #ifdef CONFIG_MACH_SUN60I_A733
+-	/* the A733 boot0 header (spare_boot_head) is 0x640 bytes long */
+-	.space	0x640 - 4
++	/*
++	 * The A733 boot0 header (spare_boot_head) is 0x640 bytes long.
++	 * boot0 loads the image to the address in the word at 0x2c.
++	 */
++	.space	0x2c - 4
++	.word	CONFIG_TEXT_BASE
++	.space	0x640 - 0x30
+ #else
+ 	.space	1532
+ #endif

@@ -1,7 +1,7 @@
 From 83407a51cfc4c904cb0dbe96413d500a023821b8 Mon Sep 17 00:00:00 2001
 From: Yixun Lan <dlan@gentoo.org>
 Date: Fri, 13 Nov 2026 02:32:30 +1100
-Subject: [PATCH 09/16] sunxi: sun60i: initial support for A733 SoC
+Subject: [PATCH 09/17] sunxi: sun60i: initial support for A733 SoC
 
 Add basic support for Allwinner A733 SoC, including SPL settings:
 - Introduce MACH_SUN60I_A733 Kconfig option and sun60i.h wrapper

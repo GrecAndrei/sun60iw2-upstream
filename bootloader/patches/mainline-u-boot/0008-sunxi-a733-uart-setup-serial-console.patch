@@ -1,7 +1,7 @@
 From 3cef7f84e409e691f6e6c95fdfde616ee0840b7f Mon Sep 17 00:00:00 2001
 From: Yixun Lan <dlan@gentoo.org>
 Date: Fri, 13 Nov 2026 02:32:21 +1100
-Subject: [PATCH 08/16] sunxi: a733: uart: setup serial console
+Subject: [PATCH 08/17] sunxi: a733: uart: setup serial console
 
 Set up the UART stride, R_UART base address, and SPL UART0 serial
 console pinmux (PB9/PB10 by default, or PB0/PB1 when CONFIG_UART0_PORT_B0

@@ -1,7 +1,7 @@
 From 01046aa011a43a31071e8260a98b4d993dbce71b Mon Sep 17 00:00:00 2001
 From: Yixun Lan <dlan@gentoo.org>
 Date: Fri, 13 Nov 2026 02:32:18 +1100
-Subject: [PATCH 05/16] clock: reset: a733: add initial support
+Subject: [PATCH 05/17] clock: reset: a733: add initial support
 
 Implement clock gate and reset driver support for the Allwinner A733
 CCU and PRCM (R-CCU), using the v6 upstream Linux DT binding headers.

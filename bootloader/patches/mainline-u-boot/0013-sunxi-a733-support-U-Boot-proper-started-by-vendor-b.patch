@@ -1,7 +1,7 @@
 From 307d5fb53a0cc4702b2024e39a118c5ca781ae47 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
 Date: Sat, 19 Dec 2026 21:19:01 +0200
-Subject: [PATCH 13/16] sunxi: a733: support U-Boot proper started by vendor
+Subject: [PATCH 13/17] sunxi: a733: support U-Boot proper started by vendor
  boot0 and BL31
 
 On the A733 the vendor boot0 trains LPDDR5 and loads the vendor BL31

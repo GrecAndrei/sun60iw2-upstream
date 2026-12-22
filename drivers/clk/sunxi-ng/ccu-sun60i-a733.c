@@ -461,6 +461,32 @@ static SUNXI_CCU_M_DATA_WITH_MUX_GATE(trace_clk, "trace", trace_parents, 0x540,
 
 static SUNXI_CCU_GATE_DATA(bus_its_pcie0_aclk_clk, "bus-its-pcie0-aclk", hosc, 0x574, BIT(1), 0);
 
+/*
+ * The NSI is the interconnect between the bus masters (GPU, NPU, video engine,
+ * ...) and the DRAM controller. Boot firmware leaves it at 100 MHz.
+ */
+static const struct clk_parent_data nsi_parents[] = {
+	{ .hw = &sys_24M_clk.hw },
+	{ .hw = &pll_ddr_clk.common.hw },
+	{ .hw = &pll_periph0_800M_clk.common.hw },
+	{ .hw = &pll_periph0_600M_clk.hw },
+	{ .hw = &pll_periph0_480M_clk.common.hw },
+	{ .hw = &pll_de_3x_clk.common.hw },
+};
+static struct ccu_div nsi_clk = {
+	.enable		= BIT(31),
+	.div		= _SUNXI_CCU_DIV(0, 5),
+	.mux		= _SUNXI_CCU_MUX(24, 3),
+	.common		= {
+		.reg		= 0x580,
+		.features	= CCU_FEATURE_UPDATE_BIT,
+		.hw.init	= CLK_HW_INIT_PARENTS_DATA("nsi", nsi_parents,
+							   &ccu_div_ops,
+							   CLK_IS_CRITICAL |
+							   CLK_SET_RATE_NO_REPARENT),
+	},
+};
+
 static const struct clk_parent_data mbus_parents[] = {
 	{ .hw = &sys_24M_clk.hw },
 	{ .hw = &pll_periph1_600M_clk.hw },
@@ -1656,6 +1682,7 @@ static struct ccu_common *sun60i_a733_ccu_clks[] = {
 	&apb_uart_clk.common,
 	&trace_clk.common,
 	&bus_its_pcie0_aclk_clk.common,
+	&nsi_clk.common,
 	&mbus_clk.common,
 	&mbus_iommu0_sys_clk.common,
 	&apb_iommu0_sys_clk.common,
@@ -2163,8 +2190,9 @@ static struct clk_hw_onecell_data sun60i_a733_hw_clks = {
 		[CLK_FANOUT1]		= &fanout1_clk.common.hw,
 		[CLK_FANOUT2]		= &fanout2_clk.common.hw,
 		[CLK_FANOUT3]		= &fanout3_clk.common.hw,
+		[CLK_NSI]		= &nsi_clk.common.hw,
 	},
-	.num	= CLK_FANOUT3 + 1,
+	.num	= CLK_NSI + 1,
 };
 
 static struct ccu_reset_map sun60i_a733_ccu_resets[] = {

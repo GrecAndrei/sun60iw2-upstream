@@ -286,5 +286,6 @@
 #define CLK_FANOUT1		273
 #define CLK_FANOUT2		274
 #define CLK_FANOUT3		275
+#define CLK_NSI			276
 
 #endif /* _DT_BINDINGS_CLK_SUN60I_A733_CCU_H_ */

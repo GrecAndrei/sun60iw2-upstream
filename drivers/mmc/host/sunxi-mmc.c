@@ -504,24 +504,8 @@ static void sunxi_mmc_dump_errinfo(struct sunxi_mmc_host *host)
 	/* For some cmds timeout is normal with sd/mmc cards */
 	if ((host->int_sum & SDXC_INTERRUPT_ERROR_BIT) ==
 		SDXC_RESP_TIMEOUT && (cmd->opcode == SD_IO_SEND_OP_COND ||
-				      cmd->opcode == SD_IO_RW_DIRECT)) {
-		/*
-		 * Temporary A733 Wi-Fi bring-up trace: mainline suppresses
-		 * these RTOs, but SDIO enumeration lives exactly here.
-		 */
-		if (host->cfg->needs_2x_clk)
-			dev_info(mmc_dev(host->mmc),
-				 "a733-sdio: cmd=%u arg=0x%x int=%08x status=%08x clock=%u actual=%u mclk=%lu drv_dl=%08x ntsr=%08x samp_dl=%08x\n",
-				 cmd->opcode, cmd->arg, host->int_sum,
-				 mmc_readl(host, REG_STAS),
-				 host->mmc->ios.clock,
-				 host->mmc->actual_clock,
-				 clk_get_rate(host->clk_mmc),
-				 mmc_readl(host, REG_DRV_DL),
-				 mmc_readl(host, REG_SD_NTSR),
-				 readl(host->reg_base + SDXC_REG_SAMP_DL_REG));
+				      cmd->opcode == SD_IO_RW_DIRECT))
 		return;
-	}
 
 	dev_dbg(mmc_dev(host->mmc),
 		"smc %d err, cmd %d,%s%s%s%s%s%s%s%s%s%s !!\n",

@@ -1,10 +1,10 @@
-From ecc7bf3dfbf1599588edb5cfab87b6829505f9e8 Mon Sep 17 00:00:00 2001
+From c97e2852458de16b8b396eb964401f59d810d163 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 20:47:02 +0200
-Subject: [PATCH 31/31] arm64: configs: add A733 development boot and Wi-Fi
+Date: Tue, 22 Dec 2026 21:09:28 +0200
+Subject: [PATCH 30/30] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration 3c2b65f79acc351e26854405057c1500cb3ad3c7.
+Reconstructed integration split of integration b9622468e3ce836e9e5c572a14a3d32ea275adf5.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -17,7 +17,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee9deba993ded80934cf145fa9ecdcb9590aa6ba
+index 0000000000000000000000000000000000000000..e9a7f12f5c991764b98fd9f4fd7fb532e4718b7c
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
 @@ -0,0 +1,306 @@
@@ -109,7 +109,7 @@ index 0000000000000000000000000000000000000000..ee9deba993ded80934cf145fa9ecdcb9
 +# I2C_PMIC
 +CONFIG_I2C=y
 +CONFIG_I2C_CHARDEV=y
-+CONFIG_I2C_SUNXI=y
++CONFIG_I2C_MV64XXX=y
 +CONFIG_MFD_AXP20X=y
 +CONFIG_MFD_AXP20X_I2C=y
 +CONFIG_REGULATOR_AXP20X=y

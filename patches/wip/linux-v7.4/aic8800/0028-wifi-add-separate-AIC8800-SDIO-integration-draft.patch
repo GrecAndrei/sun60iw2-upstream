@@ -1,9 +1,9 @@
-From 448e894f59a6904b0b1a043c61d21ffabe06db99 Mon Sep 17 00:00:00 2001
+From d7f53fd37e03d85a8ef73414b8aa38b3c8625569 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 20:47:02 +0200
-Subject: [PATCH 29/31] wifi: add separate AIC8800 SDIO integration draft
+Date: Tue, 22 Dec 2026 21:09:28 +0200
+Subject: [PATCH 28/30] wifi: add separate AIC8800 SDIO integration draft
 
-Reconstructed aic8800 split of integration 3c2b65f79acc351e26854405057c1500cb3ad3c7.
+Reconstructed aic8800 split of integration b9622468e3ce836e9e5c572a14a3d32ea275adf5.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

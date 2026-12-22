@@ -1,9 +1,9 @@
-From 7703105f2d39d3a4d3950347b5d30dfe575a41f6 Mon Sep 17 00:00:00 2001
+From cf0dd86ef18606a743fcbfcaf0ed5de1fda15beb Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 19:23:57 +0200
+Date: Tue, 22 Dec 2026 20:47:02 +0200
 Subject: [PATCH 08/31] pmdomain: sunxi: initialize PCK600 domain owner
 
-Reconstructed boot split of integration a0ac6bf49f2a31a9eaedccddc2afaf78e0ffae87.
+Reconstructed boot split of integration 3c2b65f79acc351e26854405057c1500cb3ad3c7.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

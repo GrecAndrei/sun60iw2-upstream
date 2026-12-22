@@ -1,9 +1,9 @@
-From d9d7db6ac6b8a1192d0c65c06e00cb05467d5786 Mon Sep 17 00:00:00 2001
+From ec7f09fb878f7ed7fe75d4d7aad180a349bfc72c Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 19:23:57 +0200
+Date: Tue, 22 Dec 2026 20:47:02 +0200
 Subject: [PATCH 07/31] regulator: axp20x: add AXP8191 rails
 
-Reconstructed boot split of integration a0ac6bf49f2a31a9eaedccddc2afaf78e0ffae87.
+Reconstructed boot split of integration 3c2b65f79acc351e26854405057c1500cb3ad3c7.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

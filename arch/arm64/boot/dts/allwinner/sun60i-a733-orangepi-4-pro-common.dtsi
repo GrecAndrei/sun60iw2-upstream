@@ -15,6 +15,9 @@
 		mmc0 = &mmc0;
 		mmc1 = &mmc1;
 		mmc2 = &mmc2;
+		/* The battery-backed HYM8563 keeps time; the SoC RTC is second. */
+		rtc0 = &rtc_hym8563;
+		rtc1 = &rtc_ccu;
 	};
 
 	chosen {
@@ -30,6 +33,23 @@
 	memory@40000000 {
 		device_type = "memory";
 		reg = <0x00000000 0x40000000 0x00000002 0x00000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/*
+		 * The vendor BL31 (TF-A v2.5) runs from DRAM at 0x48000000
+		 * and does not describe itself to the next stage. The
+		 * vendor image's DTB reserves this 16 MiB window; without
+		 * it Linux treats the firmware's memory as free RAM.
+		 */
+		bl31: bl31@48000000 {
+			reg = <0x0 0x48000000 0x0 0x1000000>;
+			no-map;
+		};
 	};
 
 	dcxo26M: dcxo26M-clk {
@@ -123,6 +143,11 @@
 		 <&rtc_ccu CLK_OSC32K_FANOUT>;
 	assigned-clocks = <&ccu CLK_PLL_AUDIO0_4X>;
 	assigned-clock-rates = <90316800>;
+};
+
+&rtc_ccu {
+	clocks = <&r_ccu CLK_BUS_R_RTC>, <&dcxo26M>,
+		 <&r_ccu CLK_R_AHB>, <&ext32k>;
 };
 
 &pio {

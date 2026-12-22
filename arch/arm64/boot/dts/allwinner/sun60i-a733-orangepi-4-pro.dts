@@ -16,22 +16,8 @@
 	};
 };
 
-&{/soc} {
-	/*
-	 * Interim SerDes reference gate: the RTC clock controller, which
-	 * describes this gate as CLK_HOSC_SERDES0, is not registered yet.
-	 */
-	serdes_ref: clock-controller@709016c {
-		compatible = "allwinner,sun60i-a733-serdes-ref-lab";
-		reg = <0x0709016c 4>;
-		clocks = <&osc24M>;
-		clock-names = "hosc";
-		#clock-cells = <0>;
-	};
-};
-
 &dwc3 {
-	/* Upper blue Type-A socket: SuperSpeed lanes on combo PHY 0. */
+	/* Blue Type-A socket: SuperSpeed lanes on combo PHY 0. */
 	phys = <&dwc3_usb2_phy>, <&serdes SERDES_PHY_COMBO0_USB3>;
 	phy-names = "usb2-phy", "usb3-phy";
 	maximum-speed = "super-speed";
@@ -46,8 +32,6 @@
 };
 
 &serdes {
-	clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>,
-		 <&ccu CLK_SERDES_PHY>, <&serdes_ref>;
 	vdd18-supply = <&reg_cldo5>;
 	status = "okay";
 };

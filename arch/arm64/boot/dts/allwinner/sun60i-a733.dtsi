@@ -172,12 +172,14 @@
 		};
 
 		rtc_ccu: rtc@7090000 {
-			compatible = "allwinner,sun60i-a733-rtc";
+			compatible = "allwinner,sun60i-a733-rtc",
+				     "allwinner,sun50i-r329-rtc";
 			reg = <0x07090000 0x400>;
-			clocks = <&osc24M>, <&ext32k>;
-			clock-names = "hosc", "ext-osc32k";
+			interrupts = <GIC_SPI 196 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&r_ccu CLK_BUS_R_RTC>, <&osc24M>,
+				 <&r_ccu CLK_R_AHB>, <&ext32k>;
+			clock-names = "bus", "hosc", "ahb", "ext-osc32k";
 			#clock-cells = <1>;
-			#reset-cells = <1>;
 		};
 
 		cpupll_ccu: clock-controller@8870000 {
@@ -612,8 +614,10 @@
 				     <GIC_SPI 169 IRQ_TYPE_EDGE_RISING>;
 			interrupt-names = "ns", "s";
 			clocks = <&ccu CLK_BUS_CE>, <&ccu CLK_CE>,
-				 <&ccu CLK_MBUS_CE>, <&ccu CLK_BUS_CE_SYS>;
-			clock-names = "bus", "mod", "ram", "sys";
+				 <&ccu CLK_MBUS_CE>, <&ccu CLK_BUS_CE_SYS>,
+				 <&ccu CLK_AHB_MSI_LITE0>, <&ccu CLK_MBUS_MSI_LITE0>;
+			clock-names = "bus", "mod", "ram", "sys",
+				      "msi-ahb", "msi-mbus";
 			resets = <&ccu RST_BUS_CE>;
 			status = "disabled";
 		};
@@ -976,7 +980,7 @@
 			reg = <0x04101000 0x100>;
 			interrupts = <GIC_SPI 157 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&ccu CLK_BUS_EHCI0>, <&ccu CLK_AHB_USB_SYS>,
-				 <&ccu CLK_BUS_MSI_LITE2>;
+				 <&ccu CLK_MBUS_MSI_LITE2>;
 			resets = <&ccu RST_BUS_EHCI0>;
 			phys = <&usbphy 0>;
 			phy-names = "usb";
@@ -988,7 +992,7 @@
 			reg = <0x04101400 0x100>;
 			interrupts = <GIC_SPI 158 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&ccu CLK_BUS_OHCI0>, <&ccu CLK_USB_OHCI0>,
-				 <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>;
+				 <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_MBUS_MSI_LITE2>;
 			assigned-clocks = <&ccu CLK_USB_OHCI0>;
 			/* The SYS_24M input has a fixed divide-by-two predivider. */
 			assigned-clock-parents = <&ccu CLK_SYS_24M>;
@@ -1003,7 +1007,7 @@
 			reg = <0x04200000 0x100>;
 			interrupts = <GIC_SPI 159 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&ccu CLK_BUS_EHCI1>, <&ccu CLK_AHB_USB_SYS>,
-				 <&ccu CLK_BUS_MSI_LITE2>;
+				 <&ccu CLK_MBUS_MSI_LITE2>;
 			resets = <&ccu RST_BUS_EHCI1>;
 			phys = <&usbphy 1>;
 			phy-names = "usb";
@@ -1015,7 +1019,7 @@
 			reg = <0x04200400 0x100>;
 			interrupts = <GIC_SPI 160 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&ccu CLK_BUS_OHCI1>, <&ccu CLK_USB_OHCI1>,
-				 <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_BUS_MSI_LITE2>;
+				 <&ccu CLK_AHB_USB_SYS>, <&ccu CLK_MBUS_MSI_LITE2>;
 			assigned-clocks = <&ccu CLK_USB_OHCI1>;
 			/* The SYS_24M input has a fixed divide-by-two predivider. */
 			assigned-clock-parents = <&ccu CLK_SYS_24M>;

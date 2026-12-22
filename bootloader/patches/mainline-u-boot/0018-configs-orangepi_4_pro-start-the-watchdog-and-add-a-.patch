@@ -1,0 +1,59 @@
+From e93a81d2a7b0a96557cccb7fc0f9993a393f5ed7 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 18:33:57 +0200
+Subject: [PATCH] configs: orangepi_4_pro: start the watchdog and add a
+ fallback command
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ board/sunxi/orangepi_4_pro.env             | 15 +++++++++++++++
+ configs/orangepi_4_pro_chainload_defconfig |  2 ++
+ configs/orangepi_4_pro_defconfig           |  2 ++
+ 3 files changed, 19 insertions(+)
+ create mode 100644 board/sunxi/orangepi_4_pro.env
+
+diff --git a/board/sunxi/orangepi_4_pro.env b/board/sunxi/orangepi_4_pro.env
+new file mode 100644
+index 00000000..316b4778
+--- /dev/null
++++ b/board/sunxi/orangepi_4_pro.env
+@@ -0,0 +1,15 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * boot0 loads the boot package at sector 0x8020 and, when its magic or
++ * checksum is bad, the one at 0x6000. "run fallback_uboot" clears the first
++ * magic, but only if there is a package in the second place.
++ */
++fallback_uboot=
++	if mmc dev 0 && mmc read 0x43100000 0x6000 1 &&
++	   itest.l *0x43100010 == 0x89119800 &&
++	   mmc read 0x43100000 0x8020 1; then
++		mw.l 0x43100010 0;
++		mmc write 0x43100000 0x8020 1 && reset;
++	else
++		echo no fallback boot package;
++	fi
+diff --git a/configs/orangepi_4_pro_chainload_defconfig b/configs/orangepi_4_pro_chainload_defconfig
+index a3e5d369..819b0c92 100644
+--- a/configs/orangepi_4_pro_chainload_defconfig
++++ b/configs/orangepi_4_pro_chainload_defconfig
+@@ -14,3 +14,5 @@ CONFIG_ENV_IS_NOWHERE=y
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ CONFIG_SUNXI_A733_CHAINLOAD=y
+ # CONFIG_BINMAN_FDT is not set
++CONFIG_WATCHDOG_AUTOSTART=y
++CONFIG_ENV_SOURCE_FILE="orangepi_4_pro"
+diff --git a/configs/orangepi_4_pro_defconfig b/configs/orangepi_4_pro_defconfig
+index 6822d8f6..55872264 100644
+--- a/configs/orangepi_4_pro_defconfig
++++ b/configs/orangepi_4_pro_defconfig
+@@ -13,3 +13,5 @@ CONFIG_ENV_IS_NOWHERE=y
+ # CONFIG_ENV_IS_IN_MMC is not set
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ # CONFIG_BINMAN_FDT is not set
++CONFIG_WATCHDOG_AUTOSTART=y
++CONFIG_ENV_SOURCE_FILE="orangepi_4_pro"
+-- 
+2.56.1
+

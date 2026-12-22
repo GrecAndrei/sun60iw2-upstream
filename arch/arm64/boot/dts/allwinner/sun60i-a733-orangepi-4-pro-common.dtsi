@@ -141,8 +141,9 @@
 	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
 		 <&rtc_ccu CLK_IOSC>,
 		 <&rtc_ccu CLK_OSC32K_FANOUT>;
-	assigned-clocks = <&ccu CLK_PLL_AUDIO0_4X>;
-	assigned-clock-rates = <90316800>;
+	assigned-clocks = <&ccu CLK_NSI>, <&ccu CLK_PLL_AUDIO0_4X>;
+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
+	assigned-clock-rates = <600000000>, <90316800>;
 };
 
 &rtc_ccu {
@@ -679,7 +680,27 @@
 	status = "okay";
 };
 
-/* VDD-GPU is DCDC4 on this board; the node stays disabled by default. */
+/*
+ * Firmware leaves the shared L3 at 720 MHz. The vendor table lists 888 MHz or
+ * more at 0.80 V, the lowest voltage the CPU table uses for the shared rail.
+ */
+&cpupll_ccu {
+	assigned-clocks = <&cpupll_ccu CLK_CPU_DSU>;
+	assigned-clock-rates = <888000000>;
+};
+
+/*
+ * Boot firmware runs PLL_NPU at 840 MHz with VDD-NPU at 0.80 V. The vendor
+ * table allows 852 MHz there for speed grades 0x00, 0x04 and 0x05.
+ */
+&npu {
+	assigned-clock-parents = <&ccu CLK_PLL_NPU>;
+	status = "okay";
+};
+
+/* VDD-GPU is DCDC4; the vendor table lists 600 MHz at its 0.80 V */
 &gpu {
+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
 	gpu-supply = <&reg_dcdc4>;
+	status = "okay";
 };

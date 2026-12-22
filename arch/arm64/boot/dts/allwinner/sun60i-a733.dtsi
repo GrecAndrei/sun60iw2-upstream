@@ -27,6 +27,8 @@
 			reg = <0x000>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_L>;
+			capacity-dmips-mhz = <430>;
+			dynamic-power-coefficient = <162>;
 			#cooling-cells = <2>;
 		};
 
@@ -36,6 +38,8 @@
 			reg = <0x100>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_L>;
+			capacity-dmips-mhz = <430>;
+			dynamic-power-coefficient = <162>;
 			#cooling-cells = <2>;
 		};
 
@@ -45,6 +49,8 @@
 			reg = <0x200>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_L>;
+			capacity-dmips-mhz = <430>;
+			dynamic-power-coefficient = <162>;
 			#cooling-cells = <2>;
 		};
 
@@ -54,6 +60,8 @@
 			reg = <0x300>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_L>;
+			capacity-dmips-mhz = <430>;
+			dynamic-power-coefficient = <162>;
 			#cooling-cells = <2>;
 		};
 
@@ -63,6 +71,8 @@
 			reg = <0x400>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_L>;
+			capacity-dmips-mhz = <430>;
+			dynamic-power-coefficient = <162>;
 			#cooling-cells = <2>;
 		};
 
@@ -72,6 +82,8 @@
 			reg = <0x500>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_L>;
+			capacity-dmips-mhz = <430>;
+			dynamic-power-coefficient = <162>;
 			#cooling-cells = <2>;
 		};
 
@@ -81,6 +93,8 @@
 			reg = <0x600>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_B>;
+			capacity-dmips-mhz = <1024>;
+			dynamic-power-coefficient = <598>;
 			#cooling-cells = <2>;
 		};
 
@@ -90,8 +104,49 @@
 			reg = <0x700>;
 			enable-method = "psci";
 			clocks = <&cpupll_ccu CLK_CPU_B>;
+			capacity-dmips-mhz = <1024>;
+			dynamic-power-coefficient = <598>;
 			#cooling-cells = <2>;
 		};
+
+		cpu-map {
+			cluster0 {
+				core0 {
+					cpu = <&cpu0>;
+				};
+
+				core1 {
+					cpu = <&cpu1>;
+				};
+
+				core2 {
+					cpu = <&cpu2>;
+				};
+
+				core3 {
+					cpu = <&cpu3>;
+				};
+
+				core4 {
+					cpu = <&cpu4>;
+				};
+
+				core5 {
+					cpu = <&cpu5>;
+				};
+			};
+
+			cluster1 {
+				core0 {
+					cpu = <&cpu6>;
+				};
+
+				core1 {
+					cpu = <&cpu7>;
+				};
+			};
+		};
+
 	};
 
 	osc24M: osc24M-clk {
@@ -152,13 +207,16 @@
 				 <&rtc_ccu CLK_IOSC>,
 				 <&rtc_ccu CLK_OSC32K_FANOUT>;
 			clock-names = "hosc", "losc", "iosc", "losc-fanout";
+			assigned-clocks = <&ccu CLK_NSI>;
+			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
+			assigned-clock-rates = <600000000>;
 			#clock-cells = <1>;
 			#reset-cells = <1>;
 		};
 
 		r_ccu: clock-controller@7010000 {
 			compatible = "allwinner,sun60i-a733-r-ccu";
-			reg = <0x07010000 0x340>;
+			reg = <0x07010000 0x250>;
 			clocks = <&osc24M>, <&rtc_ccu CLK_OSC32K>,
 				 <&rtc_ccu CLK_IOSC>, <&ccu CLK_SYS_24M>,
 				 <&ccu CLK_PLL_PERIPH0_200M>,
@@ -492,7 +550,8 @@
 		};
 
 		nmi_intc: interrupt-controller@7010320 {
-			compatible = "allwinner,sun60i-a733-nmi";
+			compatible = "allwinner,sun60i-a733-nmi",
+				     "allwinner,sun55i-a523-nmi";
 			reg = <0x7010320 0xc>;
 			interrupt-controller;
 			#interrupt-cells = <2>;
@@ -893,6 +952,58 @@
 			status = "disabled";
 		};
 
+		syscon: syscon@3000000 {
+			compatible = "allwinner,sun60i-a733-system-control",
+				     "allwinner,sun50i-a64-system-control";
+			reg = <0x03000000 0x150>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges;
+
+			sram_c1: sram@1d00000 {
+				compatible = "mmio-sram";
+				reg = <0x01d00000 0x200000>;
+				#address-cells = <1>;
+				#size-cells = <1>;
+				ranges = <0 0x01d00000 0x200000>;
+
+				ve_sram: sram-section@0 {
+					compatible = "allwinner,sun50i-h616-ve-sram";
+					reg = <0x0 0x200000>;
+				};
+			};
+		};
+
+		video-codec@1c0e000 {
+			compatible = "allwinner,sun60i-a733-video-engine";
+			reg = <0x01c0e000 0x2000>;
+			interrupts = <GIC_SPI 49 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_VE_DEC0>, <&ccu CLK_VE_DEC0>,
+				 <&ccu CLK_MBUS_VE_DEC0>,
+				 <&ccu CLK_AHB_VE_DEC>,
+				 <&ccu CLK_MBUS_VE_DEC0_GATE>;
+			clock-names = "ahb", "mod", "ram",
+				      "ahb-bridge", "mbus-bridge";
+			resets = <&ccu RST_BUS_VE_DEC0>;
+			power-domains = <&pck600 PD_VE_DEC>;
+			allwinner,sram = <&ve_sram 1>;
+		};
+
+		npu: npu@3600000 {
+			compatible = "vivante,gc";
+			reg = <0x03600000 0x1000>;
+			interrupts = <GIC_SPI 65 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_NPU>, <&ccu CLK_NPU>,
+				 <&ccu CLK_MBUS_NPU>, <&ccu CLK_AHB_NPU>;
+			clock-names = "bus", "core", "shader", "reg";
+			assigned-clocks = <&ccu CLK_NPU>;
+			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_480M>;
+			resets = <&ccu RST_BUS_NPU_AHB>, <&ccu RST_BUS_NPU_AXI>,
+				 <&ccu RST_BUS_NPU_CORE>, <&ccu RST_BUS_NPU_SRAM>;
+			power-domains = <&pck600 PD_NPU>;
+			status = "disabled";
+		};
+
 		gpu: gpu@1800000 {
 			compatible = "allwinner,sun60i-a733-gpu";
 			reg = <0x01800000 0x90000>;
@@ -1086,7 +1197,7 @@
 					hysteresis = <2000>;
 				};
 				cpu_l_target: cpu-l-trip-1 {
-					temperature = <90000>;
+					temperature = <80000>;
 					type = "passive";
 					hysteresis = <2000>;
 				};
@@ -1124,7 +1235,7 @@
 					hysteresis = <2000>;
 				};
 				cpu_b_target: cpu-b-trip-1 {
-					temperature = <90000>;
+					temperature = <80000>;
 					type = "passive";
 					hysteresis = <2000>;
 				};

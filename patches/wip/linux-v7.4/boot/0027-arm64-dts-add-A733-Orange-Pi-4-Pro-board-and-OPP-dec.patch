@@ -1,10 +1,10 @@
-From c9bf9c3c01ea738ff7dabec9fcab1f61b9433e63 Mon Sep 17 00:00:00 2001
+From 3c3bcf81edfb946419fe18ba5c5d9a7edd2e6bc3 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 17:38:33 +0200
+Date: Tue, 22 Dec 2026 19:23:57 +0200
 Subject: [PATCH 27/31] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration b40c16b16a950c3f38c36c2332556854c9b093c7.
+Reconstructed boot split of integration a0ac6bf49f2a31a9eaedccddc2afaf78e0ffae87.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -14,8 +14,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../sun60i-a733-orangepi-4-pro-common.dtsi    |  706 +++++++++
  .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   15 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1302 +++++++++++++++++
- 6 files changed, 2381 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1303 +++++++++++++++++
+ 6 files changed, 2382 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -1135,10 +1135,10 @@ index 0000000000000000000000000000000000000000..d69997b02552a7ccff079c1f89bb01ee
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..5575d7c4b1d988db8b9e1150302f47dc7ca708f5
+index 0000000000000000000000000000000000000000..213c7038b40546d0ea9b6c0ad81396391a60f9d1
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1302 @@
+@@ -0,0 +1,1303 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1323,7 +1323,8 @@ index 0000000000000000000000000000000000000000..5575d7c4b1d988db8b9e1150302f47dc
 +		interrupts = <GIC_PPI 13 IRQ_TYPE_LEVEL_HIGH>,
 +			     <GIC_PPI 14 IRQ_TYPE_LEVEL_HIGH>,
 +			     <GIC_PPI 11 IRQ_TYPE_LEVEL_HIGH>,
-+			     <GIC_PPI 10 IRQ_TYPE_LEVEL_HIGH>;
++			     <GIC_PPI 10 IRQ_TYPE_LEVEL_HIGH>,
++			     <GIC_PPI 12 IRQ_TYPE_LEVEL_HIGH>;
 +	};
 +
 +	soc {

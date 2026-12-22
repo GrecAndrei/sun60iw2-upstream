@@ -1,26 +1,26 @@
-From 9904142e255cc0eeaf44afbd08c18c335bc9b58d Mon Sep 17 00:00:00 2001
+From ed9f46b73a1a1bab7a098dcfa04d885872119742 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Tue, 22 Dec 2026 17:38:33 +0200
+Date: Tue, 22 Dec 2026 19:23:57 +0200
 Subject: [PATCH 31/31] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration b40c16b16a950c3f38c36c2332556854c9b093c7.
+Reconstructed integration split of integration a0ac6bf49f2a31a9eaedccddc2afaf78e0ffae87.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 298 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 306 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 +++
- 2 files changed, 347 insertions(+)
+ 2 files changed, 355 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..57dedac7b3f23d82765e410a5c00137bbc809b23
+index 0000000000000000000000000000000000000000..ee9deba993ded80934cf145fa9ecdcb9590aa6ba
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,298 @@
+@@ -0,0 +1,306 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -319,6 +319,14 @@ index 0000000000000000000000000000000000000000..57dedac7b3f23d82765e410a5c00137b
 +CONFIG_CRYPTO_AES_ARM64_CE_BLK=m
 +CONFIG_CRYPTO_AES_ARM64_CE_CCM=m
 +CONFIG_CRYPTO_GHASH_ARM64_CE=m
++
++# VIRTUALIZATION: needs a BL31 that starts the next stage at EL2
++CONFIG_VIRTUALIZATION=y
++CONFIG_KVM=y
++CONFIG_TUN=m
++CONFIG_VHOST_NET=m
++CONFIG_MACVLAN=m
++CONFIG_MACVTAP=m
 diff --git a/arch/arm64/configs/sun60iw2_minimal_defconfig b/arch/arm64/configs/sun60iw2_minimal_defconfig
 new file mode 100644
 index 0000000000000000000000000000000000000000..ca12e8c91eef3104d1f6dbc6b2f1c0e580e42354

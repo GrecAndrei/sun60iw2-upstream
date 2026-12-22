@@ -81,8 +81,8 @@ Image, DTB, boot arguments, and UART output before claiming it successful.
 
 ## Mainline U-Boot
 
-`bootloader/patches/mainline-u-boot/` holds a separate mainline port that keeps
-the vendor boot0 and BL31. It has booted Linux when started from the installed
-vendor U-Boot, but has never been flashed. See the
-[2026-12-22 record](../archive/2026-12-22-mainline-u-boot.md) for the base,
-hashes and limits. The flash procedure above does not cover it.
+The board runs mainline U-Boot since 2026-12-22: patches in
+`bootloader/patches/mainline-u-boot/`, first package at sector 32800, vendor package
+kept at sector 24576. Layout, hashes, limits and the way back are in the
+[installation record](../archive/2026-12-22-mainline-u-boot-installed.md). The build
+and flash commands above are for the vendor U-Boot.

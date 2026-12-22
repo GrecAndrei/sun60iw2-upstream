@@ -24,7 +24,7 @@ their offline checks do not qualify the GPU on hardware.
 | `generators/` | Deterministic generator and extraction code; the AIC8800 generator owns the remaining driver sources. |
 | `generated/aic8800/` | Generated AIC8800 bindings, DTS fragment, kernel snapshot, and debt inventory. |
 | `patches/` | Patch inventory; archival and WIP material only until a complete active series is validated. |
-| `bootloader/patches/` | Git-format fixes for the separate legacy U-Boot recovery source. `mainline-u-boot/` is the unflashed mainline port. |
+| `bootloader/patches/` | Git-format fixes for the separate legacy U-Boot recovery source. `mainline-u-boot/` is the mainline port the board runs. |
 | `configs/` | A733 defconfig sources for integration trees. |
 | `scripts/` | Validation, export, deployment, and board helpers; see `scripts/README.md`. |
 | `docs/` | Maintained process documentation; `status.md` is generated. |

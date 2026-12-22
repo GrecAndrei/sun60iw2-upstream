@@ -1,0 +1,69 @@
+From f70ae73b2ce5ca01219cdd28f831f9c52c2fe6a1 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 19:24:44 +0200
+Subject: [PATCH] sunxi: a733: give the NPU its SRAM back before starting the
+ OS
+
+boot0 runs from SRAM that belongs to the NPU, and leaves bit 1 of system
+control register 0x8 set. The vendor U-Boot clears it. Without that, the NPU
+answers with its ID but never finishes a job.
+
+Seen on the Orange Pi 4 Pro: every network timed out with the bit set, and
+ran at the usual speed after clearing it from Linux.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ board/sunxi/sun60i.c | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/board/sunxi/sun60i.c b/board/sunxi/sun60i.c
+index 640f311c..ff9f5e46 100644
+--- a/board/sunxi/sun60i.c
++++ b/board/sunxi/sun60i.c
+@@ -13,10 +13,12 @@
+ #include <fdtdec.h>
+ #include <init.h>
+ #include <log.h>
++#include <asm/arch/cpu.h>
+ #include <asm/arch/sys_proto.h>
+ #include <asm/global_data.h>
+ #include <asm/io.h>
+ #include <asm/sections.h>
++#include <linux/bitops.h>
+ #include <linux/errno.h>
+ #include <linux/libfdt.h>
+ #include <linux/sizes.h>
+@@ -30,6 +32,20 @@ DECLARE_GLOBAL_DATA_PTR;
+ #define SUN60I_HEAD_DRAM_SCAN_SIZE	0x4f8
+ #define SUN60I_DRAM_MAX_MIB		(16 * 1024)
+ 
++/* System control: boot0 runs from SRAM that belongs to the NPU while this is set */
++#define SUN60I_SRAM_REMAP_REG		(SUNXI_SRAMC_BASE + 0x8)
++#define SUN60I_SRAM_REMAP_NPU		BIT(1)
++
++/*
++ * Give the NPU its SRAM back. The OS cannot tell that it is missing: the NPU
++ * identifies fine and then never finishes a job. U-Boot itself looks for the
++ * SPL header in there, so only do this when starting the OS.
++ */
++static void sun60i_release_npu_sram(void)
++{
++	clrbits_le32(SUN60I_SRAM_REMAP_REG, SUN60I_SRAM_REMAP_NPU);
++}
++
+ static int sun60i_boot0_dram_size(phys_size_t *size)
+ {
+ 	u32 mib;
+@@ -100,6 +116,8 @@ int sun60i_ft_fixup(void *blob)
+ 	const void *fdt = gd->fdt_blob;
+ 	int parent, node, ret;
+ 
++	sun60i_release_npu_sram();
++
+ 	parent = fdt_path_offset(fdt, "/reserved-memory");
+ 	if (parent < 0)
+ 		return 0;
+-- 
+2.56.1
+

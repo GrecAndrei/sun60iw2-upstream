@@ -78,3 +78,11 @@ command must fail rather than aliasing `mmc 0`. `mmc rescan` must return or
 time out with one concise diagnostic, not hang indefinitely or dump register
 pages. A Linux boot remains a separate kernel/DTB test: record the exact
 Image, DTB, boot arguments, and UART output before claiming it successful.
+
+## Mainline U-Boot
+
+`bootloader/patches/mainline-u-boot/` holds a separate mainline port that keeps
+the vendor boot0 and BL31. It has booted Linux when started from the installed
+vendor U-Boot, but has never been flashed. See the
+[2026-12-22 record](../archive/2026-12-22-mainline-u-boot.md) for the base,
+hashes and limits. The flash procedure above does not cover it.

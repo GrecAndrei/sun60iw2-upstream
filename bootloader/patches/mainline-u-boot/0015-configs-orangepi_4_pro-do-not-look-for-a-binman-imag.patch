@@ -1,0 +1,33 @@
+From 9c4a4db756c6f72a5e84da8463112f9d55525231 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 14:48:01 +0200
+Subject: [PATCH 15/16] configs: orangepi_4_pro: do not look for a binman image
+ at run time
+
+These builds have no SPL and so no binman image node, and U-Boot proper
+stopped in initr_binman().
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ configs/orangepi_4_pro_chainload_defconfig | 1 +
+ configs/orangepi_4_pro_defconfig           | 1 +
+ 2 files changed, 2 insertions(+)
+
+diff --git a/configs/orangepi_4_pro_chainload_defconfig b/configs/orangepi_4_pro_chainload_defconfig
+index 99901f6f..a3e5d369 100644
+--- a/configs/orangepi_4_pro_chainload_defconfig
++++ b/configs/orangepi_4_pro_chainload_defconfig
+@@ -13,3 +13,4 @@ CONFIG_ENV_IS_NOWHERE=y
+ # CONFIG_ENV_IS_IN_MMC is not set
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
+ CONFIG_SUNXI_A733_CHAINLOAD=y
++# CONFIG_BINMAN_FDT is not set
+diff --git a/configs/orangepi_4_pro_defconfig b/configs/orangepi_4_pro_defconfig
+index 96ef76bb..6822d8f6 100644
+--- a/configs/orangepi_4_pro_defconfig
++++ b/configs/orangepi_4_pro_defconfig
+@@ -12,3 +12,4 @@ CONFIG_ENV_IS_NOWHERE=y
+ # CONFIG_ENV_IS_IN_EXT4 is not set
+ # CONFIG_ENV_IS_IN_MMC is not set
+ CONFIG_SAVE_PREV_BL_FDT_ADDR=y
++# CONFIG_BINMAN_FDT is not set

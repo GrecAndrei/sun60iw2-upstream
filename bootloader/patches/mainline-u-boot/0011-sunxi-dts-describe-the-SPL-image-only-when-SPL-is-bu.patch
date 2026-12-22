@@ -1,0 +1,32 @@
+From f8eddde5191e55132c17a50c6bc2a2cbb15df52b Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sat, 19 Dec 2026 21:19:01 +0200
+Subject: [PATCH 11/16] sunxi: dts: describe the SPL image only when SPL is
+ built
+
+A sunxi board that builds only U-Boot proper, started by a vendor boot0
+and BL31, has no spl/sunxi-spl.bin, so binman fails on the
+u-boot-sunxi-with-spl image. Describe that image only with CONFIG_SPL.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm/dts/sunxi-u-boot.dtsi | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/arch/arm/dts/sunxi-u-boot.dtsi b/arch/arm/dts/sunxi-u-boot.dtsi
+index e1a9a7f5..e3b68981 100644
+--- a/arch/arm/dts/sunxi-u-boot.dtsi
++++ b/arch/arm/dts/sunxi-u-boot.dtsi
+@@ -26,6 +26,7 @@
+ };
+ #endif
+ 
++#ifdef CONFIG_SPL
+ &binman {
+ 	u-boot-sunxi-with-spl {
+ 		filename = "u-boot-sunxi-with-spl.bin";
+@@ -127,3 +128,4 @@
+ #endif
+ 	};
+ };
++#endif /* CONFIG_SPL */

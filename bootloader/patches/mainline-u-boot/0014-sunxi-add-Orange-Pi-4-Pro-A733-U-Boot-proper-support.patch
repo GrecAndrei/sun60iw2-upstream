@@ -1,0 +1,163 @@
+From fbf89aaf878dc6cc8b9da5da9d56818fa5b02c0c Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sat, 19 Dec 2026 21:19:01 +0200
+Subject: [PATCH 14/16] sunxi: add Orange Pi 4 Pro (A733) U-Boot proper support
+
+Add a board DT and two defconfigs for U-Boot proper on the Orange Pi 4
+Pro: one for the vendor boot package and one to chainload from the
+U-Boot already on the board.
+
+The DT describes the console, the SD slot and the BL31 window. It
+leaves the PMIC out on purpose: boot0 programs every rail and U-Boot
+must not change a voltage. Card detect on PF6 is unreliable on this
+board, so the SD slot is polled, as in the Linux board DT.
+
+The environment is not stored anywhere, so U-Boot cannot write to the
+SD card.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm/dts/Makefile                       |  2 +
+ arch/arm/dts/sun60i-a733-orangepi-4-pro.dts | 75 +++++++++++++++++++++
+ configs/orangepi_4_pro_chainload_defconfig  | 15 +++++
+ configs/orangepi_4_pro_defconfig            | 14 ++++
+ 4 files changed, 106 insertions(+)
+ create mode 100644 arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+ create mode 100644 configs/orangepi_4_pro_chainload_defconfig
+ create mode 100644 configs/orangepi_4_pro_defconfig
+
+diff --git a/arch/arm/dts/Makefile b/arch/arm/dts/Makefile
+index 22f10c8e..ea7478ee 100644
+--- a/arch/arm/dts/Makefile
++++ b/arch/arm/dts/Makefile
+@@ -657,6 +657,8 @@ dtb-$(CONFIG_MACH_SUN50I) += \
+ 	sun50i-a64-pinetab.dtb \
+ 	sun50i-a64-sopine-baseboard.dtb \
+ 	sun50i-a64-teres-i.dtb
++dtb-$(CONFIG_MACH_SUN60I_A733) += \
++	sun60i-a733-orangepi-4-pro.dtb
+ dtb-$(CONFIG_MACH_SUN9I) += \
+ 	sun9i-a80-cx-a99.dtb
+ 
+diff --git a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+new file mode 100644
+index 00000000..1c8960dd
+--- /dev/null
++++ b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+@@ -0,0 +1,75 @@
++// SPDX-License-Identifier: (GPL-2.0-only OR MIT)
++/*
++ * Orange Pi 4 Pro (Allwinner A733), U-Boot proper only.
++ *
++ * boot0 trains DRAM and programs every PMIC rail before U-Boot runs, so
++ * this description deliberately leaves the PMIC out: U-Boot must not
++ * change a voltage that boot0 set up.
++ */
++
++/dts-v1/;
++
++#include "sun60i-a733.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++
++/ {
++	model = "Orange Pi 4 Pro";
++	compatible = "xunlong,orangepi-4-pro", "allwinner,sun60i-a733";
++
++	aliases {
++		mmc0 = &mmc0;
++		serial0 = &uart0;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++	};
++
++	reserved-memory {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		/*
++		 * The vendor BL31 runs from DRAM here and does not describe
++		 * itself to U-Boot; U-Boot copies this node to the OS DT.
++		 */
++		bl31@48000000 {
++			reg = <0x0 0x48000000 0x0 0x1000000>;
++			no-map;
++		};
++	};
++
++	/* Fixed 3.3 V board rail; also feeds the PF pin bank. */
++	reg_vcc3v3_sd: regulator-vcc3v3-sd {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc3v3-sd";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		regulator-always-on;
++	};
++};
++
++&mmc0 {
++	vmmc-supply = <&reg_vcc3v3_sd>;
++	/* Card detect on PF6 is unreliable on this board; poll instead. */
++	broken-cd;
++	bus-width = <4>;
++	cap-sd-highspeed;
++	status = "okay";
++};
++
++&osc {
++	clock-frequency = <24000000>;
++};
++
++&pio {
++	vcc-pf-supply = <&reg_vcc3v3_sd>;
++};
++
++&uart0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&uart0_pb0_pins>;
++	status = "okay";
++};
+diff --git a/configs/orangepi_4_pro_chainload_defconfig b/configs/orangepi_4_pro_chainload_defconfig
+new file mode 100644
+index 00000000..99901f6f
+--- /dev/null
++++ b/configs/orangepi_4_pro_chainload_defconfig
+@@ -0,0 +1,15 @@
++CONFIG_ARM=y
++CONFIG_ARCH_SUNXI=y
++CONFIG_DEFAULT_DEVICE_TREE="sun60i-a733-orangepi-4-pro"
++CONFIG_MACH_SUN60I_A733=y
++CONFIG_UART0_PORT_B0=y
++# CONFIG_SPL is not set
++CONFIG_TEXT_BASE=0x4a000000
++CONFIG_POSITION_INDEPENDENT=y
++CONFIG_SYS_MALLOC_CLEAR_ON_INIT=y
++CONFIG_ENV_IS_NOWHERE=y
++# CONFIG_ENV_IS_IN_FAT is not set
++# CONFIG_ENV_IS_IN_EXT4 is not set
++# CONFIG_ENV_IS_IN_MMC is not set
++CONFIG_SAVE_PREV_BL_FDT_ADDR=y
++CONFIG_SUNXI_A733_CHAINLOAD=y
+diff --git a/configs/orangepi_4_pro_defconfig b/configs/orangepi_4_pro_defconfig
+new file mode 100644
+index 00000000..96ef76bb
+--- /dev/null
++++ b/configs/orangepi_4_pro_defconfig
+@@ -0,0 +1,14 @@
++CONFIG_ARM=y
++CONFIG_ARCH_SUNXI=y
++CONFIG_DEFAULT_DEVICE_TREE="sun60i-a733-orangepi-4-pro"
++CONFIG_MACH_SUN60I_A733=y
++CONFIG_UART0_PORT_B0=y
++# CONFIG_SPL is not set
++CONFIG_TEXT_BASE=0x4a000000
++CONFIG_POSITION_INDEPENDENT=y
++CONFIG_SYS_MALLOC_CLEAR_ON_INIT=y
++CONFIG_ENV_IS_NOWHERE=y
++# CONFIG_ENV_IS_IN_FAT is not set
++# CONFIG_ENV_IS_IN_EXT4 is not set
++# CONFIG_ENV_IS_IN_MMC is not set
++CONFIG_SAVE_PREV_BL_FDT_ADDR=y

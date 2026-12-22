@@ -1,0 +1,65 @@
+From 7ef6f4e64cd4caf3ab1a91526e8834822e2ae45a Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Tue, 22 Dec 2026 14:51:32 +0200
+Subject: [PATCH 16/16] sunxi: a733: take the DRAM size from the boot0 header
+
+The vendor boot0 writes the size it trained, in MiB, to offset 0x4f8 of
+the U-Boot item it loads. Read on an 8 GiB Orange Pi 4 Pro, the word is
+0x2000. Without it a flashed U-Boot would only use 128 MiB.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/sun60i.c | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/board/sunxi/sun60i.c b/board/sunxi/sun60i.c
+index 44b53eb0..640f311c 100644
+--- a/board/sunxi/sun60i.c
++++ b/board/sunxi/sun60i.c
+@@ -15,6 +15,8 @@
+ #include <log.h>
+ #include <asm/arch/sys_proto.h>
+ #include <asm/global_data.h>
++#include <asm/io.h>
++#include <asm/sections.h>
+ #include <linux/errno.h>
+ #include <linux/libfdt.h>
+ #include <linux/sizes.h>
+@@ -24,6 +26,25 @@ DECLARE_GLOBAL_DATA_PTR;
+ /* Safe floor when no earlier stage tells us the size: below the BL31 window */
+ #define SUN60I_DRAM_FALLBACK_SIZE	SZ_128M
+ 
++/* boot0 stores the trained size, in MiB, in the header it was loaded with */
++#define SUN60I_HEAD_DRAM_SCAN_SIZE	0x4f8
++#define SUN60I_DRAM_MAX_MIB		(16 * 1024)
++
++static int sun60i_boot0_dram_size(phys_size_t *size)
++{
++	u32 mib;
++
++	if (IS_ENABLED(CONFIG_SUNXI_A733_CHAINLOAD))
++		return -ENOENT;
++
++	mib = readl((void *)_start + SUN60I_HEAD_DRAM_SCAN_SIZE);
++	if (!mib || mib > SUN60I_DRAM_MAX_MIB || mib % 256)
++		return -EINVAL;
++
++	*size = (phys_size_t)mib << 20;
++	return 0;
++}
++
+ static int sun60i_fdt_dram_size(const void *fdt, phys_size_t *size)
+ {
+ 	struct fdt_resource res;
+@@ -59,6 +80,11 @@ int sun60i_dram_init(void)
+ 		return 0;
+ 	}
+ 
++	if (!sun60i_boot0_dram_size(&size)) {
++		gd->ram_size = size;
++		return 0;
++	}
++
+ 	log_warning("DRAM size unknown, using %u MiB\n",
+ 		    SUN60I_DRAM_FALLBACK_SIZE >> 20);
+ 	gd->ram_size = SUN60I_DRAM_FALLBACK_SIZE;

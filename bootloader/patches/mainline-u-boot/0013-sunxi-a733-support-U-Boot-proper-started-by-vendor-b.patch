@@ -1,0 +1,337 @@
+From 307d5fb53a0cc4702b2024e39a118c5ca781ae47 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sat, 19 Dec 2026 21:19:01 +0200
+Subject: [PATCH 13/16] sunxi: a733: support U-Boot proper started by vendor
+ boot0 and BL31
+
+On the A733 the vendor boot0 trains LPDDR5 and loads the vendor BL31
+(TF-A v2.5) into DRAM at 0x48000000; BL31 then enters the U-Boot item of
+the TOC1 boot package in AArch64 when its first instruction is an
+AArch64 branch. Support that flow without an SPL or DRAM driver:
+
+- Build without SPL: drop the selects of the DRAM driver and SPL
+  options that this tree does not carry, and keep the DRAM parameter
+  options away from A733.
+- Offer two image formats: the boot package item, with the 0x640 byte
+  header boot0 fills in, or a Linux Image that an earlier U-Boot starts
+  with booti, for testing without touching the boot package.
+- Never probe DRAM: get_ram_size() writes at every power-of-two offset,
+  which includes the BL31 window. Take the size from the DT a previous
+  bootloader passed, and fall back to 128 MiB, which stays below BL31.
+- Leave the BL31 window out of the MMU map and copy the no-map
+  carve-outs of U-Boot's DT to the OS DT, since the vendor BL31 does
+  not describe itself to the next stage.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm/include/asm/arch-sunxi/boot0.h     |   5 +
+ arch/arm/include/asm/arch-sunxi/sys_proto.h |   5 +
+ arch/arm/mach-sunxi/Kconfig                 |  35 ++++++-
+ arch/arm/mach-sunxi/board.c                 |  19 ++++
+ board/sunxi/Makefile                        |   3 +
+ board/sunxi/board.c                         |  12 ++-
+ board/sunxi/sun60i.c                        | 110 ++++++++++++++++++++
+ 7 files changed, 185 insertions(+), 4 deletions(-)
+ create mode 100644 board/sunxi/sun60i.c
+
+diff --git a/arch/arm/include/asm/arch-sunxi/boot0.h b/arch/arm/include/asm/arch-sunxi/boot0.h
+index 7010030a..df5f7255 100644
+--- a/arch/arm/include/asm/arch-sunxi/boot0.h
++++ b/arch/arm/include/asm/arch-sunxi/boot0.h
+@@ -8,7 +8,12 @@
+ #if defined(CONFIG_RESERVE_ALLWINNER_BOOT0_HEADER) && !defined(CONFIG_XPL_BUILD)
+ /* reserve space for BOOT0 header information */
+ 	b	reset
++#ifdef CONFIG_MACH_SUN60I_A733
++	/* the A733 boot0 header (spare_boot_head) is 0x640 bytes long */
++	.space	0x640 - 4
++#else
+ 	.space	1532
++#endif
+ #elif defined(CONFIG_ARM_BOOT_HOOK_RMR)
+ /*
+  * Switch into AArch64 if needed.
+diff --git a/arch/arm/include/asm/arch-sunxi/sys_proto.h b/arch/arm/include/asm/arch-sunxi/sys_proto.h
+index 92c7721a..7644b6b1 100644
+--- a/arch/arm/include/asm/arch-sunxi/sys_proto.h
++++ b/arch/arm/include/asm/arch-sunxi/sys_proto.h
+@@ -22,6 +22,11 @@ void sdelay(unsigned long);
+  */
+ void return_to_fel(uint32_t lr, uint32_t sp);
+ 
++#if !defined CONFIG_XPL_BUILD && defined CONFIG_MACH_SUN60I_A733
++int sun60i_dram_init(void);
++int sun60i_ft_fixup(void *blob);
++#endif
++
+ /* Board / SoC level designware gmac init */
+ #if !defined CONFIG_XPL_BUILD && defined CONFIG_SUN7I_GMAC
+ void eth_init_board(void);
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index 657a918d..9654c3f5 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -572,13 +572,10 @@ config MACH_SUN55I_A523
+ config MACH_SUN60I_A733
+ 	bool "sun60i (Allwinner A733)"
+ 	select ARM64
+-	select DRAM_SUN60I_A733
+ 	select FIT
+-	select SPL_DISPOSABLE_INIT_RODATA if SPL
+ 	select SPL_LOAD_FIT if SPL
+ 	select SUNXI_A733_PINCTRL
+ 	select SUNXI_GEN_NCAT2
+-	select SUPPORT_SPL
+ 	imply SPL_SYS_I2C_LEGACY
+ 	help
+ 	  Support for Allwinner A733 and T736 SoCs with octa-core ARMv8 cores,
+@@ -598,6 +595,33 @@ config MACH_SUN8I
+ 	default y if MACH_SUN8I_R40
+ 	default y if MACH_SUN8I_V3S
+ 
++choice
++	prompt "A733 U-Boot proper image format"
++	depends on MACH_SUN60I_A733 && !SPL
++	default SUNXI_A733_BOOT_PACKAGE
++
++config SUNXI_A733_BOOT_PACKAGE
++	bool "Vendor boot package (boot0 + BL31)"
++	select RESERVE_ALLWINNER_BOOT0_HEADER
++	help
++	  Build U-Boot proper as the U-Boot item of the vendor TOC1 boot
++	  package. boot0 fills in the header reserved at the start of the
++	  image, and the vendor BL31 enters U-Boot in AArch64 because the
++	  first instruction is an AArch64 branch.
++
++config SUNXI_A733_CHAINLOAD
++	bool "Linux Image, chainloaded by an earlier U-Boot with booti"
++	select LINUX_KERNEL_IMAGE_HEADER
++	help
++	  Build U-Boot proper with a Linux arm64 Image header, so that the
++	  U-Boot already on the board can start it with booti, exactly like
++	  a kernel. Used to test U-Boot without changing the boot package.
++
++endchoice
++
++config LNX_KRNL_IMG_TEXT_OFFSET_BASE
++	default 0x40000000 if MACH_SUN60I_A733
++
+ config RESERVE_ALLWINNER_BOOT0_HEADER
+ 	bool "reserve space for Allwinner boot0 header"
+ 	select ENABLE_ARM_SOC_BOOT0_HOOK
+@@ -748,6 +772,9 @@ config DRAM_TYPE
+ 	help
+ 	  Set the dram type, 3: DDR3, 7: LPDDR3
+ 
++# boot0 trains DRAM on A733; U-Boot proper takes no DRAM parameters.
++if !MACH_SUN60I_A733
++
+ config DRAM_CLK
+ 	int "sunxi dram clock speed"
+ 	default 792 if MACH_SUN9I
+@@ -800,6 +827,8 @@ config DRAM_ODT_EN
+ 	help
+ 	  Select this to enable dram odt (on die termination).
+ 
++endif # !MACH_SUN60I_A733
++
+ if MACH_SUN4I || MACH_SUN5I || MACH_SUN7I
+ config DRAM_EMR1
+ 	int "sunxi dram emr1 value"
+diff --git a/arch/arm/mach-sunxi/board.c b/arch/arm/mach-sunxi/board.c
+index c6dd3f31..4dc187b9 100644
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -54,12 +54,31 @@ static struct mm_region sunxi_mem_map[] = {
+ 		.attrs = PTE_BLOCK_MEMTYPE(MT_DEVICE_NGNRNE) |
+ 			 PTE_BLOCK_NON_SHARE
+ 	}, {
++#if defined(CONFIG_MACH_SUN60I_A733) && !defined(CONFIG_XPL_BUILD)
++		/*
++		 * The vendor BL31 runs from DRAM at 0x48000000. Leave its
++		 * 16 MiB window unmapped so nothing, not even a speculative
++		 * access, reaches firmware memory.
++		 */
++		.virt = 0x40000000UL,
++		.phys = 0x40000000UL,
++		.size = 0x08000000UL,
++		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
++			 PTE_BLOCK_INNER_SHARE
++	}, {
++		.virt = 0x49000000UL,
++		.phys = 0x49000000UL,
++		.size = CONFIG_SUNXI_DRAM_MAX_SIZE - 0x09000000UL,
++		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
++			 PTE_BLOCK_INNER_SHARE
++#else
+ 		/* RAM */
+ 		.virt = 0x40000000UL,
+ 		.phys = 0x40000000UL,
+ 		.size = CONFIG_SUNXI_DRAM_MAX_SIZE,
+ 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) |
+ 			 PTE_BLOCK_INNER_SHARE
++#endif
+ 	}, {
+ 		/* List terminator */
+ 		0,
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index ee824931..f9686dc6 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -7,6 +7,9 @@
+ # (C) Copyright 2000-2003
+ # Wolfgang Denk, DENX Software Engineering, wd@denx.de.
+ obj-y	+= board.o
++ifndef CONFIG_XPL_BUILD
++obj-$(CONFIG_MACH_SUN60I_A733)	+= sun60i.o
++endif
+ obj-$(CONFIG_SUN7I_GMAC)	+= gmac.o
+ obj-$(CONFIG_MACH_SUN4I)	+= dram_sun4i_auto.o
+ obj-$(CONFIG_MACH_SUN5I)	+= dram_sun5i_auto.o
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 2b458b00..fb335253 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -286,8 +286,12 @@ static const char *get_spl_dt_name(void)
+ 
+ int dram_init(void)
+ {
+-	struct boot_file_head *spl = get_spl_header(SPL_DRAM_HEADER_VERSION);
++	struct boot_file_head *spl;
+ 
++#if defined(CONFIG_MACH_SUN60I_A733) && !defined(CONFIG_XPL_BUILD)
++	return sun60i_dram_init();
++#endif
++	spl = get_spl_header(SPL_DRAM_HEADER_VERSION);
+ 	if (spl == INVALID_SPL_HEADER)
+ 		gd->ram_size = get_ram_size((long *)PHYS_SDRAM_0,
+ 					    PHYS_SDRAM_0_SIZE);
+@@ -958,6 +962,12 @@ int ft_board_setup(void *blob, struct bd_info *bd)
+ 	bluetooth_dt_fixup(blob);
+ 	board_dt_fixup(blob);
+ 
++#ifdef CONFIG_MACH_SUN60I_A733
++	r = sun60i_ft_fixup(blob);
++	if (r)
++		return r;
++#endif
++
+ #ifdef CONFIG_VIDEO_DT_SIMPLEFB
+ 	r = sunxi_simplefb_setup(blob);
+ 	if (r)
+diff --git a/board/sunxi/sun60i.c b/board/sunxi/sun60i.c
+new file mode 100644
+index 00000000..44b53eb0
+--- /dev/null
++++ b/board/sunxi/sun60i.c
+@@ -0,0 +1,110 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Allwinner A733 (sun60i) support for U-Boot proper started by the vendor
++ * boot0 and BL31.
++ *
++ * On this SoC boot0 trains DRAM and loads BL31 into DRAM, so U-Boot proper
++ * must neither probe the DRAM size (get_ram_size() writes to every power of
++ * two offset, which includes the BL31 window) nor let the OS use the BL31
++ * window, which the vendor BL31 does not describe to the next stage.
++ */
++
++#include <fdt_support.h>
++#include <fdtdec.h>
++#include <init.h>
++#include <log.h>
++#include <asm/arch/sys_proto.h>
++#include <asm/global_data.h>
++#include <linux/errno.h>
++#include <linux/libfdt.h>
++#include <linux/sizes.h>
++
++DECLARE_GLOBAL_DATA_PTR;
++
++/* Safe floor when no earlier stage tells us the size: below the BL31 window */
++#define SUN60I_DRAM_FALLBACK_SIZE	SZ_128M
++
++static int sun60i_fdt_dram_size(const void *fdt, phys_size_t *size)
++{
++	struct fdt_resource res;
++	int node;
++
++	if (!fdt || fdt_check_header(fdt))
++		return -ENOENT;
++
++	node = fdt_node_offset_by_prop_value(fdt, -1, "device_type", "memory",
++					     sizeof("memory"));
++	if (node < 0)
++		return -ENOENT;
++
++	if (fdt_get_resource(fdt, node, "reg", 0, &res))
++		return -EINVAL;
++
++	if (res.start != PHYS_SDRAM_0)
++		return -EINVAL;
++
++	*size = fdt_resource_size(&res);
++	return 0;
++}
++
++int sun60i_dram_init(void)
++{
++	phys_addr_t prev = get_prev_bl_fdt_addr();
++	phys_size_t size;
++
++	/* Chainloaded: the previous bootloader passed a DT in x0. */
++	if (prev && is_addr_accessible(prev) &&
++	    !sun60i_fdt_dram_size((const void *)prev, &size)) {
++		gd->ram_size = size;
++		return 0;
++	}
++
++	log_warning("DRAM size unknown, using %u MiB\n",
++		    SUN60I_DRAM_FALLBACK_SIZE >> 20);
++	gd->ram_size = SUN60I_DRAM_FALLBACK_SIZE;
++	return 0;
++}
++
++/*
++ * Copy the firmware carve-outs described in U-Boot's own DT to the OS DT,
++ * as mainline TF-A does for the window it publishes itself.
++ */
++int sun60i_ft_fixup(void *blob)
++{
++	const void *fdt = gd->fdt_blob;
++	int parent, node, ret;
++
++	parent = fdt_path_offset(fdt, "/reserved-memory");
++	if (parent < 0)
++		return 0;
++
++	fdt_for_each_subnode(node, fdt, parent) {
++		struct fdt_memory carveout;
++		struct fdt_resource res;
++		const char *name;
++		char basename[32];
++		int len;
++
++		if (!fdt_getprop(fdt, node, "no-map", NULL))
++			continue;
++		if (fdt_get_resource(fdt, node, "reg", 0, &res))
++			continue;
++
++		name = fdt_get_name(fdt, node, &len);
++		len = strcspn(name, "@");
++		snprintf(basename, sizeof(basename), "%.*s", len, name);
++
++		carveout.start = res.start;
++		carveout.end = res.end;
++		ret = fdtdec_add_reserved_memory(blob, basename, &carveout,
++						 NULL, 0, NULL,
++						 FDTDEC_RESERVED_MEMORY_NO_MAP);
++		if (ret) {
++			log_err("Failed to reserve %s in the OS DT: %d\n",
++				basename, ret);
++			return ret;
++		}
++	}
++
++	return 0;
++}

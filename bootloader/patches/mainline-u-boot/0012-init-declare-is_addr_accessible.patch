@@ -1,0 +1,40 @@
+From 8da2806a79c7cb6d9dcaabe3490a70d6890cee2e Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Sat, 19 Dec 2026 21:19:01 +0200
+Subject: [PATCH 12/16] init: declare is_addr_accessible()
+
+save_prev_bl_data.c exports is_addr_accessible() but no header declares
+it. Declare it next to get_prev_bl_fdt_addr(), with a stub for builds
+without SAVE_PREV_BL_FDT_ADDR, so board code can check the address the
+previous bootloader passed before reading from it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ include/init.h | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/include/init.h b/include/init.h
+index 23466d3f..e8eea6fa 100644
+--- a/include/init.h
++++ b/include/init.h
+@@ -184,8 +184,20 @@ int save_prev_bl_data(void);
+  * or 0 if not found.
+  */
+ phys_addr_t get_prev_bl_fdt_addr(void);
++
++/**
++ * is_addr_accessible - Check that an address lies in a mapped memory region
++ *
++ * @addr: address handed over by the previous bootloader
++ * Return: true if @addr is inside one of the regions in mem_map
++ */
++bool is_addr_accessible(phys_addr_t addr);
+ #else
+ #define get_prev_bl_fdt_addr() 0LLU
++static inline bool is_addr_accessible(phys_addr_t addr)
++{
++	return false;
++}
+ #endif
+ 
+ /**

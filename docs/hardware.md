@@ -277,7 +277,8 @@ The [2026-12-23 HDMI record](archive/2026-12-23-hdmi-first-contact.md) covers a 
 that read the HDMI controller ID, hotplug and the EDID of a TV. A second lab module then showed
 a [1080p60 test picture](archive/2026-12-23-hdmi-first-picture.md). A third showed an
 [image from memory](archive/2026-12-23-display-engine-first-image.md) through the display engine.
-There is no display driver yet.
+The [DRM driver record](archive/2026-12-23-hdmi-drm-driver.md) covers the real driver: a 1080p60
+console on HDMI at boot that survives s2idle and replugging the cable. 4K and HDMI audio are open.
 
 ## Trees
 

@@ -231,6 +231,20 @@ DEFCONFIG_SPEC = {
         "CONFIG_IKCONFIG": "y",
         "CONFIG_IKCONFIG_PROC": "y",
         "CONFIG_DEVMEM": "y",  # Temporary guarded SMHC1 clock workaround.
+        "CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT": "y",
+        "CONFIG_KALLSYMS_ALL": "y",
+    },
+    "tracing": {
+        "CONFIG_FTRACE": "y",
+        "CONFIG_FUNCTION_TRACER": "y",
+        "CONFIG_FUNCTION_GRAPH_TRACER": "y",
+        "CONFIG_FTRACE_SYSCALLS": "y",
+        "CONFIG_BOOTTIME_TRACING": "y",
+        "CONFIG_HIST_TRIGGERS": "y",
+        "CONFIG_KPROBES": "y",
+        "CONFIG_KPROBE_EVENTS": "y",
+        "CONFIG_UPROBE_EVENTS": "y",
+        "CONFIG_PERF_EVENTS": "y",
     },
     "dma": {
         "CONFIG_DMADEVICES": "y",
@@ -289,6 +303,14 @@ DEFCONFIG_SPEC = {
         "CONFIG_DRM_POWERVR": "m",
         "CONFIG_DRM_PANEL": "y",
         "CONFIG_DRM_PANEL_ORIENTATION_QUIRKS": "m",
+        # HDMI output through the display engine, with a text console on it.
+        "CONFIG_DRM_FBDEV_EMULATION": "y",
+        "CONFIG_FRAMEBUFFER_CONSOLE": "y",
+        "CONFIG_DRM_SUN4I": "m",
+        "CONFIG_DRM_SUN6I_DSI": "n",
+        "CONFIG_DRM_SUN8I_DW_HDMI": "m",
+        "CONFIG_DRM_SUN8I_MIXER": "m",
+        "CONFIG_SUN60I_A733_TCON_TOP": "m",
     },
     "video_decoder": {
         "CONFIG_STAGING": "y",

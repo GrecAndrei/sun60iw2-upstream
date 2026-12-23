@@ -1,10 +1,10 @@
-From 97f3847488965e5cef3c412fb8ec43126c14b559 Mon Sep 17 00:00:00 2001
+From 3184588568a9c2df53ae6ba6aaeb993d3e095cab Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 23 Dec 2026 15:59:09 +0200
-Subject: [PATCH 31/31] arm64: configs: add A733 development boot and Wi-Fi
+Date: Wed, 23 Dec 2026 16:11:38 +0200
+Subject: [PATCH 32/32] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration f1d8108d442732bb5894298a8bffa0eaff649104.
+Reconstructed integration split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

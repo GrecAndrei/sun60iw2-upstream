@@ -1,10 +1,10 @@
-From b1cbcf5a4d1081286aa8e3846277cc39301f3c82 Mon Sep 17 00:00:00 2001
+From f3f6e3281566fdec8a0ec6e61bb369e45172a9db Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 23 Dec 2026 15:59:09 +0200
-Subject: [PATCH 13/31] thermal: sun8i: add A733 sensors and calibrated
+Date: Wed, 23 Dec 2026 16:11:38 +0200
+Subject: [PATCH 13/32] thermal: sun8i: add A733 sensors and calibrated
  readiness handling
 
-Reconstructed boot split of integration f1d8108d442732bb5894298a8bffa0eaff649104.
+Reconstructed boot split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

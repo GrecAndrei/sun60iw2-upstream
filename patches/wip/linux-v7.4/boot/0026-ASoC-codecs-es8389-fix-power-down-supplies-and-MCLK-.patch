@@ -1,0 +1,152 @@
+From ed23da33d748b1e0242c245e5eb7c83994c718b0 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 23 Dec 2026 16:11:38 +0200
+Subject: [PATCH 26/32] ASoC: codecs: es8389: fix power-down, supplies and MCLK
+ handling
+
+Reconstructed boot split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ sound/soc/codecs/es8389.c | 66 +++++++++++++++++++++++++--------------
+ 1 file changed, 43 insertions(+), 23 deletions(-)
+
+diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
+index 1a8e56506fe3ac7b7d040f241f53c4e7fd16a499..ba3b3061d8ec7ed7c7f3620efc7b529a9061dab9 100644
+--- a/sound/soc/codecs/es8389.c
++++ b/sound/soc/codecs/es8389.c
+@@ -43,6 +43,8 @@ struct	es8389_private {
+ 	u8 mclk_src;
+ 	u8 vddd;
+ 	int version;
++	bool powered;
++	bool mclk_on;
+ 	enum snd_soc_bias_level bias_level;
+ };
+ 
+@@ -826,6 +828,30 @@ static void es8389_standby(struct snd_soc_component *component)
+ 	regmap_update_bits(es8389->regmap, ES8389_DAC_INV, 0x80, 0x00);
+ }
+ 
++/* The bias level callbacks do not come in pairs, so track the clock */
++static int es8389_mclk_enable(struct es8389_private *es8389)
++{
++	int ret;
++
++	if (es8389->mclk_on)
++		return 0;
++
++	ret = clk_prepare_enable(es8389->mclk);
++	if (!ret)
++		es8389->mclk_on = true;
++
++	return ret;
++}
++
++static void es8389_mclk_disable(struct es8389_private *es8389)
++{
++	if (!es8389->mclk_on)
++		return;
++
++	clk_disable_unprepare(es8389->mclk);
++	es8389->mclk_on = false;
++}
++
+ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 			enum snd_soc_bias_level level)
+ {
+@@ -834,7 +860,7 @@ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 
+ 	switch (level) {
+ 	case SND_SOC_BIAS_ON:
+-		ret = clk_prepare_enable(es8389->mclk);
++		ret = es8389_mclk_enable(es8389);
+ 		if (ret)
+ 			return ret;
+ 
+@@ -849,7 +875,7 @@ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 		break;
+ 	case SND_SOC_BIAS_STANDBY:
+ 		es8389_standby(component);
+-		clk_disable_unprepare(es8389->mclk);
++		es8389_mclk_disable(es8389);
+ 		break;
+ 	case SND_SOC_BIAS_OFF:
+ 		break;
+@@ -1073,7 +1099,7 @@ static int es8389_probe(struct snd_soc_component *component)
+ 		es8389->mclk_src = ES8389_MCLK_SOURCE;
+ 	}
+ 
+-	ret = clk_prepare_enable(es8389->mclk);
++	ret = es8389_mclk_enable(es8389);
+ 	if (ret) {
+ 		dev_err(component->dev, "%s, unable to enable mclk\n", __func__);
+ 		return ret;
+@@ -1082,10 +1108,11 @@ static int es8389_probe(struct snd_soc_component *component)
+ 	ret = regulator_bulk_enable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
+ 	if (ret) {
+ 		dev_err(component->dev, "Failed to enable core supplies: %d\n", ret);
+-		clk_disable_unprepare(es8389->mclk);
++		es8389_mclk_disable(es8389);
+ 		return ret;
+ 	}
+ 
++	es8389->powered = true;
+ 	es8389->hpf_freq = ES8389_HPF_DEFAULT;
+ 	es8389_init(component);
+ 	es8389_standby(component);
+@@ -1093,9 +1120,10 @@ static int es8389_probe(struct snd_soc_component *component)
+ 	return 0;
+ }
+ 
+-static void es8389_remove(struct snd_soc_component *component)
++static void es8389_power_off(struct es8389_private *es8389)
+ {
+-	struct es8389_private *es8389 = snd_soc_component_get_drvdata(component);
++	if (!es8389->powered)
++		return;
+ 
+ 	regmap_write(es8389->regmap, ES8389_MASTER_MODE, 0x28);
+ 	regmap_write(es8389->regmap, ES8389_HPSW, 0x00);
+@@ -1106,8 +1134,15 @@ static void es8389_remove(struct snd_soc_component *component)
+ 	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
+ 	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
+ 	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
+-	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x00);
+ 
++	es8389_mclk_disable(es8389);
++	regulator_bulk_disable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
++	es8389->powered = false;
++}
++
++static void es8389_remove(struct snd_soc_component *component)
++{
++	es8389_power_off(snd_soc_component_get_drvdata(component));
+ }
+ 
+ static const struct snd_soc_component_driver soc_codec_dev_es8389 = {
+@@ -1139,22 +1174,7 @@ static const struct regmap_config es8389_regmap = {
+ 
+ static void es8389_i2c_shutdown(struct i2c_client *i2c)
+ {
+-	struct es8389_private *es8389;
+-
+-	es8389 = i2c_get_clientdata(i2c);
+-
+-	regmap_write(es8389->regmap, ES8389_MASTER_MODE, 0x28);
+-	regmap_write(es8389->regmap, ES8389_HPSW, 0x00);
+-	regmap_write(es8389->regmap, ES8389_VMID, 0x00);
+-	regmap_write(es8389->regmap, ES8389_RESET, 0x00);
+-	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0xCC);
+-	usleep_range(500000, 550000);//500MS
+-	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
+-	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
+-	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
+-	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x00);
+-
+-	regulator_bulk_disable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
++	es8389_power_off(i2c_get_clientdata(i2c));
+ }
+ 
+ static int es8389_i2c_probe(struct i2c_client *i2c_client)

@@ -31,8 +31,7 @@ DEFCONFIG_SPEC = {
         "CONFIG_NR_CPUS": "8",
         "CONFIG_ARM_PSCI": "y",
         "CONFIG_CPU_FREQ": "y",
-        # Preserve the firmware frequency until DVFS transitions are validated.
-        "CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE": "y",
+        "CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL": "y",
         "CONFIG_CPU_FREQ_GOV_PERFORMANCE": "y",
         "CONFIG_CPU_FREQ_GOV_POWERSAVE": "y",
         "CONFIG_CPU_FREQ_GOV_USERSPACE": "y",
@@ -103,7 +102,7 @@ DEFCONFIG_SPEC = {
     "i2c_pmic": {
         "CONFIG_I2C": "y",
         "CONFIG_I2C_CHARDEV": "y",
-        "CONFIG_I2C_SUNXI": "y",
+        "CONFIG_I2C_MV64XXX": "y",
         "CONFIG_MFD_AXP20X": "y",
         "CONFIG_MFD_AXP20X_I2C": "y",
         "CONFIG_REGULATOR_AXP20X": "y",
@@ -291,6 +290,52 @@ DEFCONFIG_SPEC = {
         "CONFIG_DRM_PANEL": "y",
         "CONFIG_DRM_PANEL_ORIENTATION_QUIRKS": "m",
     },
+    "video_decoder": {
+        "CONFIG_STAGING": "y",
+        "CONFIG_STAGING_MEDIA": "y",
+        "CONFIG_MEDIA_SUPPORT": "m",
+        "CONFIG_MEDIA_SUPPORT_FILTER": "y",
+        "CONFIG_MEDIA_PLATFORM_SUPPORT": "y",
+        "CONFIG_V4L_MEM2MEM_DRIVERS": "y",
+        "CONFIG_VIDEO_SUNXI": "y",
+        "CONFIG_VIDEO_SUNXI_CEDRUS": "m",
+        "CONFIG_SRAM": "y",
+        "CONFIG_CMA": "y",
+        "CONFIG_DMA_CMA": "y",
+        "CONFIG_CMA_SIZE_MBYTES": "256",
+    },
+    "cpu_performance": {
+        "CONFIG_NO_HZ_IDLE": "y",
+        "CONFIG_UCLAMP_TASK": "y",
+        "CONFIG_HIGH_RES_TIMERS": "y",
+        "CONFIG_ENERGY_MODEL": "y",
+        "CONFIG_TRANSPARENT_HUGEPAGE": "y",
+        "CONFIG_TRANSPARENT_HUGEPAGE_MADVISE": "y",
+        "CONFIG_LRU_GEN": "y",
+        "CONFIG_LRU_GEN_ENABLED": "y",
+        "CONFIG_ZRAM": "m",
+        "CONFIG_ZRAM_BACKEND_LZ4": "y",
+        "CONFIG_ZRAM_BACKEND_ZSTD": "y",
+        "CONFIG_ARM_PMUV3": "y",
+        "CONFIG_CRYPTO_AES_ARM64_CE_BLK": "m",
+        "CONFIG_CRYPTO_AES_ARM64_CE_CCM": "m",
+        "CONFIG_CRYPTO_GHASH_ARM64_CE": "m",
+    },
+    "virtualization": {
+        "CONFIG_VIRTUALIZATION": "y",
+        "CONFIG_KVM": "y",
+        "CONFIG_TUN": "m",
+        "CONFIG_VHOST_NET": "m",
+        "CONFIG_MACVLAN": "m",
+        "CONFIG_MACVTAP": "m",
+    },
+}
+
+# Sections written in the order given above, under these headings.
+ORDERED_SECTIONS = {
+    "video_decoder": "VIDEO DECODER",
+    "cpu_performance": "CPU PERFORMANCE",
+    "virtualization": "VIRTUALIZATION: needs a BL31 that starts the next stage at EL2",
 }
 
 
@@ -308,8 +353,9 @@ def generate_defconfig(spec):
         if category.startswith("_"):
             continue
 
-        lines.append(f"# {category.upper()}")
-        for key, value in sorted(options.items()):
+        ordered = category in ORDERED_SECTIONS
+        lines.append(f"# {ORDERED_SECTIONS.get(category, category.upper())}")
+        for key, value in options.items() if ordered else sorted(options.items()):
             lines.append(f"{key}={value}")
         lines.append("")
 

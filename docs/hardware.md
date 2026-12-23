@@ -275,7 +275,9 @@ cold starts in that session did not come up; it ended before BL31, cause unknown
 
 The [2026-12-23 HDMI record](archive/2026-12-23-hdmi-first-contact.md) covers a lab module
 that read the HDMI controller ID, hotplug and the EDID of a TV. A second lab module then showed
-a [1080p60 test picture](archive/2026-12-23-hdmi-first-picture.md). There is no display driver yet.
+a [1080p60 test picture](archive/2026-12-23-hdmi-first-picture.md). A third showed an
+[image from memory](archive/2026-12-23-display-engine-first-image.md) through the display engine.
+There is no display driver yet.
 
 ## Trees
 

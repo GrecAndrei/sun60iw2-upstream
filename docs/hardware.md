@@ -267,6 +267,10 @@ accepts `(0, 0)` and SM2 verify rejects valid signatures with `r + s ≥ n`. The
 PRNG is fully specified as a SHA-1 chain stepped by a 15-bit LFSR (byte-exact
 model); the DRBG writes nothing.
 
+The [2026-12-23 audio jack record](archive/2026-12-23-audio-jack.md) covers the first
+listening test on 7.4: headphone output works with the channels the right way round, and
+the headset microphone records speech on the right channel, with noise not yet explained.
+
 ## Trees
 
 | Tree | Role |

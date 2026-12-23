@@ -85,17 +85,25 @@ Results in the emulator, against boot0 with a single frequency:
 | PMIC | same final values |
 | Damaged traces (wrong value, missing write, swapped order) | all three reported |
 | Training fails, never answers, controller hangs | SPL reports it and stops |
-| Load from a card image | TF-A and U-Boot equal the built files, BL31 entered at 0x48001000 |
+| Broken RAM: 13 of the address lines, 6 data bits in one word, 3 more places | all found, with address and bits |
+| Board ID voltage | same limits as boot0 (raw 1127-1612); other boards and a silent ADC are refused |
+| Card driver on a model of the SD controller | card set up at 4 bit, 50 MHz; TF-A and U-Boot equal the built files |
+| The whole chain at EL3 | SPL, TF-A 2.13, U-Boot up to its prompt; 8 GiB, watchdog, card and `mtest` work |
 
 `compare-a733-dram-traces.py` does not compare delays, reads, or the number of times a
 step is repeated. The model always reports a good training and has no real RAM, so none of
 this shows that the RAM works.
 
+The fault tests found two mistakes, both corrected: the first test pattern never set the
+lowest three data bits, and the small `printf` of the SPL could not print the bad bits.
+
+In the emulator the interrupt controller's CPU registers do nothing, the value of
+PLL_PERIPH0 is derived from the rates Linux shows, and time is not realistic.
+
 Known differences from boot0: one frequency instead of four; no write to the RTC register
-0x07090000; no reading of the board ID voltage (GPADC, 0x02002fc0), so the SPL does not
-notice when it runs on another board variant; one pull-up fewer on the console pins; card
-pins and clocks are left to the MMC driver, which the emulator skips. Only the 8 GB Orange
-Pi 4 Pro is supported.
+0x07090000; one pull-up fewer on the console pins. Only the 8 GB Orange Pi 4 Pro is
+supported; boot0 has four sets of RAM settings, chosen by the board ID voltage, and all
+UART logs of this board show the set used here (`select dram para2`).
 
 `sunxi-fel` needs an entry for the A733 in `soc_info.c`; the values of pull request 258
 fit the current sources by hand. The tool is built but has not talked to the board.
@@ -103,6 +111,18 @@ fit the current sources by hand. The tool is built but has not talked to the boa
 ## Plan
 
 1. Done: SPL for the board, compared with the recording in the emulator.
-2. Start it over USB with `sunxi-fel` and test the RAM.
+2. Start it from a spare SD card and test the RAM; the normal card stays as it is.
+   Image: `u-boot-sunxi-with-spl.bin` at sector 16. At the U-Boot prompt, which an
+   empty card leads to:
+
+   ```
+   mtest 49000000 fa000000 0 1
+   mtest 100000000 23fff0000 0 1
+   ```
+
+   These ranges leave out TF-A and U-Boot itself. USB (`sunxi-fel`) is second choice:
+   USB0, which the boot ROM uses, goes to the blue USB-A socket according to the
+   [schematic notes](2026-10-09-usb-host-investigation.md), not to the USB-C socket. It
+   would need an A-to-A cable, where both sides can supply 5 V.
 3. Load TF-A and U-Boot from the card. Install only with the owner's approval, with the
    vendor boot0 kept for recovery.

@@ -1,0 +1,1145 @@
+From 27f6c76e3dc0717d0833f7682ba103d7810d883d Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 20:58:39 +0200
+Subject: [PATCH 24/24] sunxi: a733: start LPDDR5 without the vendor's training
+ program
+
+The DDR PHY of the A733 contains a processor, and the vendor's program for
+it is needed to get the DRAM running. It is proprietary, so the SPL has to
+be built with a binary that cannot be distributed.
+
+Add code that does the job from the CPU: calibrate the PHY, start the DRAM
+with the command sequencer of the PHY, and load the signal timings from a
+table instead of searching them at each boot. The PHY scales the timings
+to the speed of its delay lines, which it measures at each start, and the
+oscillators in the DRAM are measured as the reference for the periodic
+retraining.
+
+The program is still needed once to find the timings of a board. Without a
+table in the tree the new code stays an option.
+
+Not tested on hardware. In a simulation, the final PHY registers, the
+controller registers and the final DRAM mode registers are the same as after
+the vendor's program with the same results.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ arch/arm/mach-sunxi/Kconfig                |  19 +-
+ arch/arm/mach-sunxi/Makefile               |   7 +-
+ arch/arm/mach-sunxi/dram_sun60i_a733.c     |  75 +-
+ arch/arm/mach-sunxi/dram_sun60i_a733_phy.c | 838 +++++++++++++++++++++
+ arch/arm/mach-sunxi/dram_sun60i_a733_phy.h |  72 ++
+ 5 files changed, 964 insertions(+), 47 deletions(-)
+ create mode 100644 arch/arm/mach-sunxi/dram_sun60i_a733_phy.c
+ create mode 100644 arch/arm/mach-sunxi/dram_sun60i_a733_phy.h
+
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index 3d636cbe..d38438a4 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -68,9 +68,26 @@ config DRAM_SUN60I_A733
+ 	  Select this DRAM controller driver for A733 SoCs. It supports LPDDR5
+ 	  as wired on the 8 GB Orange Pi 4 Pro.
+ 
++config DRAM_SUN60I_A733_TUNED
++	bool "Start the A733 DRAM without the proprietary training program"
++	depends on DRAM_SUN60I_A733
++	help
++	  Load signal timings that an earlier training found for this board
++	  instead of running the training at each boot. This needs no
++	  proprietary code. The DRAM may be unstable on a board with another
++	  layout or other DRAM chips.
++
++config DRAM_SUN60I_A733_TUNING
++	string "Signal timings of the board"
++	depends on DRAM_SUN60I_A733_TUNED
++	default "dram_timings/a733_tuning_orangepi_4_pro.h"
++	help
++	  File with the initialiser for struct dram_tuning. It has to come from
++	  a training on the same type of board; U-Boot has none yet.
++
+ config DRAM_SUN60I_A733_TRAINING_FW
+ 	string "LPDDR5 training program for the A733 DDR PHY"
+-	depends on DRAM_SUN60I_A733
++	depends on DRAM_SUN60I_A733 && !DRAM_SUN60I_A733_TUNED
+ 	default "a733-lpddr5-training.bin"
+ 	help
+ 	  The processor in the DDR PHY needs a program to find the signal
+diff --git a/arch/arm/mach-sunxi/Makefile b/arch/arm/mach-sunxi/Makefile
+index b22e70c0..4ffb53ac 100644
+--- a/arch/arm/mach-sunxi/Makefile
++++ b/arch/arm/mach-sunxi/Makefile
+@@ -50,5 +50,10 @@ obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_sun50i_a133.o
+ obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_timings/
+ obj-$(CONFIG_MACH_SUN55I_A523)	+= dram_sun55i_a523.o dram_dw_helpers.o
+ obj-$(CONFIG_DRAM_SUN55I_A523)	+= dram_timings/
+-obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733.o dram_sun60i_a733_fw.o
++obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733.o
++ifdef CONFIG_DRAM_SUN60I_A733_TUNED
++obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733_phy.o
++else
++obj-$(CONFIG_DRAM_SUN60I_A733)	+= dram_sun60i_a733_fw.o
++endif
+ endif
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733.c b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+index 40e46cec..a7fa7b54 100644
+--- a/arch/arm/mach-sunxi/dram_sun60i_a733.c
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+@@ -5,7 +5,9 @@
+  * Two DesignWare DDR controllers share one DesignWare DDR PHY. The PHY holds a
+  * small processor that finds the signal timings ("training"). The program for
+  * it is neither public nor redistributable; the build takes it from a file
+- * named by CONFIG_DRAM_SUN60I_A733_TRAINING_FW.
++ * named by CONFIG_DRAM_SUN60I_A733_TRAINING_FW. CONFIG_DRAM_SUN60I_A733_TUNED
++ * replaces it with own code and a table of timings, see
++ * dram_sun60i_a733_phy.c.
+  *
+  * There is no public documentation for the PHY. Sequence and values were
+  * recorded from the register accesses of the vendor boot0 for a single
+@@ -27,10 +29,9 @@
+ #include <linux/kernel.h>
+ #include <linux/sizes.h>
+ 
++#include "dram_sun60i_a733_phy.h"
+ #include "dram_timings/a733_lpddr5_1800.h"
+ 
+-#define DRAM_CHANNELS		2
+-#define DRAM_RANKS		2
+ #define DRAM_CLK_MHZ		1800
+ #define DRAM_SIZE		((phys_size_t)SZ_4G * 2)
+ 
+@@ -49,23 +50,12 @@ struct reg32 {
+ 	u32 val;
+ };
+ 
+-struct reg16 {
+-	u32 reg;
+-	u16 val;
+-};
+-
+ struct phy_block {
+ 	u32 reg;
+ 	u32 count;
+ 	const u16 *vals;
+ };
+ 
+-/* How the DRAM is wired: PHY input for each DQ of a byte and each CA pin */
+-struct dram_wiring {
+-	u8 dq[PHY_BYTES][8];
+-	u8 ca[PHY_ACS][7];
+-};
+-
+ static const struct dram_wiring wiring = {
+ 	.dq = {
+ 		{ 4, 3, 5, 7, 0, 1, 6, 2 },
+@@ -327,17 +317,7 @@ static const struct reg32 bus_qos[] = {
+ 	{ 0x0202220c, 0x00000001 },
+ };
+ 
+-static void phy_write(u32 reg, u16 val)
+-{
+-	writew(val, DDRPHY_BASE + reg * 2);
+-}
+-
+-static u16 phy_read(u32 reg)
+-{
+-	return readw(DDRPHY_BASE + reg * 2);
+-}
+-
+-static void phy_write_list(u32 base, const struct reg16 *list, int count)
++void phy_write_list(u32 base, const struct reg16 *list, int count)
+ {
+ 	int i;
+ 
+@@ -537,7 +517,7 @@ static void phy_config(void)
+ 	phy_write_bytes(phy_byte, ARRAY_SIZE(phy_byte));
+ 	for (i = 0; i < PHY_BYTES; i++) {
+ 		phy_write(PHY_BYTE(i) + 0xa3, i & 1 ? 0x0b33 : 0x0b3f);
+-		/* output impedance of each lane */
++		/* reference voltages of the receivers */
+ 		for (j = 0; j < PHY_LANES; j++)
+ 			for (k = 0x4e; k <= 0x51; k++)
+ 				phy_write(PHY_BYTE(i) + PHY_LANE(j) + k, 0x35);
+@@ -668,16 +648,6 @@ static void phy_config_after_training(void)
+ 	phy_cpu_access(false);
+ }
+ 
+-/*
+- * The training measures how far apart the ranks and channels are, in clocks,
+- * for each change of direction (read, write) and rank.
+- */
+-struct turnaround {
+-	u8 rr, ww;			/* other rank */
+-	u8 rw_rank, wr_rank;		/* other rank */
+-	u8 rw, wr;			/* same rank */
+-};
+-
+ static u8 training_byte(u32 offset)
+ {
+ 	return phy_read(PHY_DMEM + offset / 2) >> (offset & 1 ? 8 : 0);
+@@ -844,15 +814,30 @@ static bool dram_init_all(void)
+ 	dram_subsys_release();
+ 
+ 	phy_config();
+-	phy_load_code();
+-	if (!dram_select_frequency())
+-		return false;
+-	phy_load_params();
+-	phy_set_wiring();
+-	if (!phy_train())
+-		return false;
+-	phy_config_after_training();
+-	phy_get_turnaround(&turnaround);
++	if (IS_ENABLED(CONFIG_DRAM_SUN60I_A733_TUNED)) {
++		if (!dram_select_frequency())
++			return false;
++		phy_set_wiring();
++		phy_cpu_access(true);
++		if (!phy_start_dram(&wiring))
++			return false;
++		phy_cpu_access(false);
++		phy_config_after_training();
++		phy_cpu_access(true);
++		phy_write(PHY_UCCLK_HCLK_ENABLES, 0);
++		phy_cpu_access(false);
++		turnaround = a733_dram_tuning.turnaround;
++	} else {
++		phy_load_code();
++		if (!dram_select_frequency())
++			return false;
++		phy_load_params();
++		phy_set_wiring();
++		if (!phy_train())
++			return false;
++		phy_config_after_training();
++		phy_get_turnaround(&turnaround);
++	}
+ 
+ 	for (ch = 0; ch < DRAM_CHANNELS; ch++)
+ 		if (!ddrc_apply_training(ch, &turnaround))
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733_phy.c b/arch/arm/mach-sunxi/dram_sun60i_a733_phy.c
+new file mode 100644
+index 00000000..83eb2abe
+--- /dev/null
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733_phy.c
+@@ -0,0 +1,838 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Allwinner A733: start LPDDR5 DRAM without the vendor's training program
++ *
++ * The DDR PHY has a small processor for this job, and the program for it is
++ * proprietary. This file does the same work from the CPU instead:
++ *
++ *  - calibrate the PHY,
++ *  - start the DRAM as JESD209-5 describes, with the command sequencer of
++ *    the PHY (ACSM),
++ *  - load the signal timings of the board from a table. They depend on the
++ *    traces and packages and were found once by a training,
++ *  - measure the oscillators in the DRAM, the PHY follows them later to
++ *    compensate drift.
++ *
++ * There is no public documentation for the PHY. The registers and their
++ * order were recorded from the accesses of the vendor's program.
++ */
++
++#include <log.h>
++#include <stdio.h>
++#include <time.h>
++#include <linux/bitops.h>
++#include <linux/delay.h>
++#include <linux/kernel.h>
++
++#include "dram_sun60i_a733_phy.h"
++
++const struct dram_tuning a733_dram_tuning = {
++#include CONFIG_DRAM_SUN60I_A733_TUNING
++};
++
++#define TIMEOUT_US		10000
++
++#define PHY_ALL_BYTES		(PHY_BYTE(0) + 0xf000)
++#define PHY_ALL_LANES		(PHY_ALL_BYTES + PHY_LANE(0xf))
++
++/* The command sequencer: each step has four registers and lasts one clock */
++#define ACSM_RUN		0x20020
++#define ACSM_DONE		0x20021
++#define ACSM_FIRST		0x20022
++#define ACSM_LAST		0x20023
++#define ACSM_REPEAT		0x20027
++#define ACSM_CS(ranks)		((ranks) << 14)
++#define ACSM_CA_RISE(ca)	(ca)
++#define ACSM_CA_FALL(ca)	((ca) << 7)
++#define ACSM_RANK1		0x10		/* 4th register */
++#define ACSM_LOOP_END		0x100
++#define ACSM_LOOP		0x200
++#define ACSM_WAIT		0x300
++
++/* LPDDR5 commands: CA pins at the rising clock edge, CA0 is bit 0 */
++#define CMD_MRR			0x18
++#define CMD_SELF_REFRESH_EXIT	0x28
++#define CMD_CAS_WCK_READ	0x2c
++#define CMD_MPC			0x30		/* bit 6: operand bit 7 */
++#define CMD_REFRESH		0x38
++#define CMD_POWER_DOWN		0x40
++#define CMD_MRW1		0x58
++#define CMD_MRW2		0x08		/* bit 6: operand bit 7 */
++#define CMD_SELF_REFRESH	0x68
++
++#define ALL_BANKS		0x40
++#define MPC_START_WCK2DQI_OSC	0x81
++#define MPC_START_WCK2DQO_OSC	0x83
++#define MPC_ZQ_LATCH		0x86
++
++#define ALL_RANKS		3
++#define ALL_CHANNELS		3
++
++struct sequence {
++	int steps;
++	bool slow;		/* a command takes two clocks */
++};
++
++static void seq_step(struct sequence *seq, u16 ca, u16 rx1, u16 rx2, u16 ctrl)
++{
++	const u32 reg = PHY_ACSM + seq->steps++ * 4;
++
++	phy_write(reg, ca);
++	phy_write(reg + 1, rx1);
++	phy_write(reg + 2, rx2);
++	phy_write(reg + 3, ctrl);
++}
++
++static void seq_idle(struct sequence *seq, int steps)
++{
++	while (steps--)
++		seq_step(seq, 0, 0, 0, 0);
++}
++
++/* The time is split over the control words of two steps */
++static void seq_count(struct sequence *seq, u16 op, int clocks)
++{
++	seq_step(seq, 0, 0, 0, op | (clocks & 0xf) << 11);
++	seq_step(seq, 0, 0, 0, (clocks >> 4) << 10);
++}
++
++static void seq_wait(struct sequence *seq, int clocks)
++{
++	seq_count(seq, ACSM_WAIT, clocks);
++}
++
++static void seq_wait_long(struct sequence *seq)
++{
++	seq_count(seq, ACSM_LOOP, 511);
++	seq_idle(seq, 2);
++	seq_step(seq, 0, 0, 0, ACSM_LOOP_END);
++	seq_idle(seq, 1);
++}
++
++static void seq_command(struct sequence *seq, int ranks, u8 rise, u8 fall)
++{
++	const u16 cs = ACSM_CS(ranks);
++	const u16 ctrl = ranks & 2 ? ACSM_RANK1 : 0;
++
++	if (seq->slow) {
++		seq_step(seq, cs | ACSM_CA_RISE(rise) | ACSM_CA_FALL(rise), 0,
++			 0, ctrl);
++		seq_step(seq, ACSM_CA_RISE(fall) | ACSM_CA_FALL(fall), 0, 0, 0);
++	} else {
++		seq_step(seq, cs | ACSM_CA_RISE(rise) | ACSM_CA_FALL(fall), 0,
++			 0, ctrl);
++	}
++}
++
++static void seq_mode_register(struct sequence *seq, int ranks, u8 reg, u8 val)
++{
++	seq_command(seq, ranks, CMD_MRW1, reg);
++	seq_command(seq, ranks, CMD_MRW2 | (val & BIT(7)) >> 1, val & 0x7f);
++}
++
++static void seq_mpc(struct sequence *seq, int ranks, u8 op)
++{
++	seq_command(seq, ranks, CMD_MPC | (op & BIT(7)) >> 1, op & 0x7f);
++}
++
++static bool seq_run(struct sequence *seq)
++{
++	ulong start = timer_get_us();
++	bool done;
++
++	phy_write(ACSM_FIRST, 0);
++	phy_write(ACSM_REPEAT, 0);
++	phy_write(ACSM_LAST, seq->steps - 1);
++	phy_write(ACSM_RUN, 1);
++	do {
++		done = phy_read(ACSM_DONE) & 1;
++	} while (!done && timer_get_us() - start < TIMEOUT_US);
++	phy_write(ACSM_RUN, 0);
++	if (!done)
++		printf(" DRAM command sequence does not end\n");
++
++	return done;
++}
++
++/* Bits of the chip select override that hold the unused channels */
++static u16 cs_override(int channels)
++{
++	return (channels & 1 ? 0 : 0x0f) | (channels & 2 ? 0 : 0xf0);
++}
++
++/* Bit mask of the channels that get the next commands */
++static void select_channels(int channels)
++{
++	phy_write(0x20072, channels & 1 ? 3 : 0);
++	phy_write(0x20073, channels & 2 ? 3 : 0);
++	phy_write(0x2007e, 0);
++	if (channels == ALL_CHANNELS)
++		phy_write(0x2007a, 0x0e);
++	phy_write(0x2007a, cs_override(channels));
++}
++
++/* Before their first setup, the DRAMs get commands at half the speed */
++static void select_command_speed(int channels, bool slow)
++{
++	const u16 override = cs_override(channels);
++
++	phy_write(0x2007e, 0);
++	phy_write(0x2007a, slow ? 0xff : override | 0xcc);
++	phy_write(0x20042, slow ? 0x105 : 0);
++	phy_write(0x20044, slow ? 3 : 0);
++	phy_write(0x2007a, override);
++	phy_write(0x2007e, 0);
++}
++
++static void reset_receive_fifo(void)
++{
++	phy_write(0x2f0a0, 1);
++	udelay(4);
++	phy_write(0x2f0a0, 0);
++}
++
++/* PHY supplies, PLL, impedance and delay lines */
++static bool phy_calibrate(void)
++{
++	static const struct reg16 start[] = {
++		{ 0x20090, 0x0001 }, { 0x9002e, 0x715d }, { 0x9002f, 0x00ce },
++		{ 0x200a2, 0x0001 }, { 0x200f8, 0x0001 },
++	};
++	static const struct reg16 setup[] = {
++		{ 0x20060, 0x0002 }, { 0x20028, 0x0001 }, { 0x2f0a5, 0x0001 },
++		{ 0x2f077, 0x0000 }, { 0x2006e, 0x0001 }, { 0x70060, 0x0000 },
++		{ 0x70011, 0x0000 }, { 0x2008b, 0x0000 }, { 0x20072, 0x0003 },
++		{ 0x20073, 0x0003 }, { 0x20011, 0x000f }, { 0x100a3, 0x000c },
++		{ 0x110a3, 0x0000 }, { 0x120a3, 0x000c }, { 0x130a3, 0x0000 },
++		/* impedance */
++		{ 0x20310, 0x0001 }, { 0x20303, 0x0019 }, { 0x20310, 0x0000 },
++		{ 0x2030d, 0x0001 }, { 0x2030d, 0x0000 }, { 0x20311, 0x0001 },
++	};
++	static const struct reg16 impedance_done[] = {
++		{ 0x20311, 0x0000 }, { 0x20320, 0x0000 }, { 0x20320, 0x0001 },
++		{ 0x20320, 0x0000 }, { 0x20303, 0x0009 }, { 0x1f00f, 0x0906 },
++		{ 0x20061, 0x0001 }, { 0x20049, 0x01f0 }, { 0x20061, 0x0000 },
++		{ 0x200e1, 0x0000 }, { 0x20310, 0x0000 }, { 0x200e0, 0x0000 },
++		{ 0x200c3, 0x0000 }, { 0x200e2, 0x0003 },
++	};
++	static const struct reg16 delay_lines_start[] = {
++		{ 0x200a2, 0x0002 }, { 0x1f0d9, 0x1000 }, { 0x1f00f, 0x0906 },
++		{ 0x1f057, 0x0000 }, { 0x1f0ac, 0x0000 }, { 0x1f00f, 0x0907 },
++	};
++	static const struct reg16 delay_lines_done[] = {
++		{ 0x200e5, 0x0000 }, { 0x200e3, 0x0800 }, { 0x200e3, 0x0c00 },
++		{ 0x200e3, 0x0800 }, { 0x200e3, 0x0000 }, { 0x200e5, 0x0000 },
++		{ 0x2000a, 0x0000 }, { 0x20017, 0x0000 }, { 0x20012, 0x7353 },
++		{ 0x20186, 0x0073 },
++	};
++	u16 length = 0;
++	int i;
++
++	phy_write_list(0, start, ARRAY_SIZE(start));
++	udelay(4);
++	phy_write_list(0, setup, ARRAY_SIZE(setup));
++	udelay(134);
++	phy_write_list(0, impedance_done, ARRAY_SIZE(impedance_done));
++	udelay(4);
++	phy_write(0x200e2, 2);
++	udelay(4);
++	phy_write(0x200e2, 0);
++	udelay(13);
++
++	/* the PLL */
++	phy_write(0x20078, 1);
++	phy_write(0x20200, 0x33);
++	phy_write(0x200a2, 0);
++	phy_write(0x20078, 2);
++	phy_write(0x200a2, 2);
++	udelay(447);
++	phy_write(0x20078, 0);
++	phy_write(0x200a2, 0);
++	phy_write(0x20200, 0);
++	udelay(4);
++	phy_write(0x200f8, 0);
++
++	/* how many steps of the delay lines make up a clock period? */
++	phy_write_list(0, delay_lines_start, ARRAY_SIZE(delay_lines_start));
++	udelay(31);
++	phy_write(0x1f00f, 0x906);
++	for (i = 0; i < PHY_BYTES; i++) {
++		const u32 byte = PHY_BYTE(i);
++		u16 val;
++
++		phy_write(byte + 0xac, 1);
++		phy_write(byte + 0xac, 0);
++		if (!i)
++			length = phy_read(byte + 0xd5);
++		phy_write(byte + 0xad, 0);
++		phy_write(byte + 0x57, 1);
++		phy_write(byte + 0x0f, 0x905);
++		udelay(40);
++		phy_write(byte + 0x57, 0);
++		phy_write(byte + 0x0f, 0x906);
++		phy_write(byte + 0xac, 1);
++		phy_write(byte + 0xac, 0);
++		val = phy_read(byte + 0xd6);
++		phy_write(byte + 0xaf, val);
++		debug("delay line %d: %d\n", i, val);
++		if (!val) {
++			printf(" DRAM PHY calibration failed\n");
++			return false;
++		}
++	}
++	phy_write(0x1f057, 1);
++	phy_write(0x1f00f, 0x905);
++	udelay(40);
++	phy_write(0x1f057, 0);
++	phy_write(0x1f00f, 0x906);
++
++	phy_write_list(0, delay_lines_done, ARRAY_SIZE(delay_lines_done));
++	phy_write(0x20187, length);
++	for (i = 0; i < PHY_BYTES; i++)
++		phy_write(PHY_BYTE(i) + 0xd9, 0x9c);
++
++	return true;
++}
++
++/* Reset the DRAMs and wake them up, up to the first mode register write */
++static bool dram_reset(void)
++{
++	struct sequence wait = { }, wake = { }, settle = { }, zq = { };
++	static const struct reg16 latency[] = {
++		{ 0x200f8, 0x0000 }, { 0x200a2, 0x0002 }, { 0x2002c, 0x0837 },
++		{ 0x2002d, 0x0837 }, { 0x20030, 0x0837 }, { 0x20039, 0x0c14 },
++		{ 0x2003a, 0x0c14 }, { 0x2003b, 0x0420 }, { 0x2003c, 0x2924 },
++		{ 0x20041, 0x0000 }, { 0x2002a, 0x0001 },
++	};
++	int i;
++
++	/* tINIT1: keep the reset for 200 us */
++	seq_wait(&wait, 3);
++	if (!seq_run(&wait))
++		return false;
++	udelay(4);
++	phy_write_list(0, latency, ARRAY_SIZE(latency));
++	udelay(203);
++
++	/* tINIT3: 2 ms from the end of the reset to the first command */
++	phy_write(0x20060, 3);
++	udelay(2004);
++
++	/* toggle the chip selects to leave power down */
++	for (i = 0; i < 3; i++)
++		seq_command(&wake, ALL_RANKS, 0, 0);
++	seq_idle(&wake, 1);
++	if (!seq_run(&wake))
++		return false;
++	select_command_speed(ALL_CHANNELS, true);
++	seq_wait(&settle, 15);
++	seq_wait(&settle, 19);
++	seq_idle(&settle, 2);
++	seq_wait(&settle, 299);
++	seq_wait(&settle, 31);
++	seq_idle(&settle, 2);
++	seq_wait(&settle, 19);
++	if (!seq_run(&settle))
++		return false;
++	select_command_speed(ALL_CHANNELS, false);
++
++	select_channels(ALL_CHANNELS);
++	select_command_speed(ALL_CHANNELS, true);
++	zq.slow = true;
++	seq_wait(&zq, 9);
++	seq_mpc(&zq, ALL_RANKS, MPC_ZQ_LATCH);
++	seq_wait(&zq, 31);
++	seq_wait(&zq, 31);
++	seq_idle(&zq, 2);
++	seq_wait(&zq, 19);
++
++	return seq_run(&zq);
++}
++
++static void seq_slow_begin(struct sequence *seq)
++{
++	seq->steps = 0;
++	seq->slow = true;
++	seq_wait(seq, 9);
++}
++
++static bool seq_slow_run(struct sequence *seq)
++{
++	seq_wait(seq, 31);
++	seq_idle(seq, 2);
++	seq_wait(seq, 19);
++
++	return seq_run(seq);
++}
++
++static void seq_slow_mode_register(struct sequence *seq, int rank, u8 reg,
++				   u8 val)
++{
++	seq_mode_register(seq, BIT(rank), reg, val);
++	if (reg == 16)
++		seq_wait(seq, 47);
++	seq_wait(seq, 11);
++}
++
++/* Drive strength and latch the impedance calibration that follows from it */
++static bool dram_setup_drive(int ch, int rank)
++{
++	struct sequence seq;
++
++	seq_slow_begin(&seq);
++	seq_slow_mode_register(&seq, rank, 16, 0x40);
++	seq_slow_mode_register(&seq, rank, 1, 0x80);
++	seq_slow_mode_register(&seq, rank, 28, 0x04);
++	if (!seq_slow_run(&seq))
++		return false;
++
++	seq_slow_begin(&seq);
++	seq_mpc(&seq, BIT(rank), MPC_ZQ_LATCH);
++	seq_wait(&seq, 31);
++
++	return seq_slow_run(&seq);
++}
++
++/*
++ * All mode registers. There are two sets of them ("frequency set points"),
++ * MR16 selects the one to write and the one to run from. The first call fills
++ * set 1 at the slow command speed, the second one updates it.
++ */
++static bool dram_setup_mode(int ch, int rank, bool final)
++{
++	const struct dram_tuning *tuning = &a733_dram_tuning;
++	const u8 mr12 = tuning->mode[ch][rank].mr12;
++	const struct reg16 mode[] = {
++		{ 16, final ? 0x45 : 0x41 },
++		{ 18, final ? 0x1c : 0x0c },	/* WCK, on demand at first */
++		{ 1, 0x80 },			/* write latency */
++		{ 2, 0x88 },			/* read latency */
++		{ 0 },				/* refresh */
++		{ 3, final ? 0x06 : 0xc6 },	/* drive strength, bus inversion */
++		{ 20, 0x02 },			/* read strobe */
++		{ 10, 0x54 },			/* read strobe lengths */
++		{ 28, 0x04 },			/* impedance calibration */
++		{ 41, 0x60 },			/* termination */
++		{ 46, 0x00 },
++		{ 17, rank ? 0xae : 0x86 },	/* termination */
++		{ 11, 0x1b },			/* termination */
++		{ 13, final ? 0x00 : 0x20 },	/* thermal offset, DMI */
++		{ 22, 0x00 },			/* no link ECC */
++		{ 25, 0x00 },
++		/* reference voltages: CA of both halves, DQ of both bytes */
++		{ 12, mr12 & 0x7f },
++		{ 12, mr12 | 0x80 },
++		{ 14, tuning->mode[ch][rank].mr14 },
++		{ 15, tuning->mode[ch][rank].mr15 },
++		{ 24, tuning->mode[ch][rank].mr24 },	/* equaliser */
++		{ 30, tuning->mode[ch][rank].mr30 },	/* WCK duty cycle */
++		/* patterns for read training, which the PHY repeats later */
++		{ 31, 0x00 },
++		{ 32, 0x00 },
++		{ 33, 0x36 },
++		{ 34, 0xa5 },
++		{ 19, 0x10 },			/* no voltage scaling */
++	};
++	struct sequence seq = { };
++	int i;
++
++	if (!final)
++		seq_slow_begin(&seq);
++	for (i = 0; i < ARRAY_SIZE(mode); i++) {
++		const u8 reg = mode[i].reg;
++
++		if (!reg) {
++			if (!final)
++				seq_wait(&seq, 11);
++			seq_command(&seq, BIT(rank), CMD_REFRESH, ALL_BANKS);
++			if (final)
++				seq_idle(&seq, 3);
++			else
++				seq_wait(&seq, 11);
++		} else if (!final) {
++			if (reg < 31 || reg > 34)
++				seq_slow_mode_register(&seq, rank, reg,
++						       mode[i].val);
++		} else if (reg != 11) {
++			seq_mode_register(&seq, BIT(rank), reg, mode[i].val);
++			seq_wait(&seq, 33);
++			if (reg == 16)
++				seq_wait(&seq, 91);
++			if (reg == 14 || reg == 15)
++				seq_wait(&seq, 113);
++		}
++	}
++	if (!final)
++		return seq_slow_run(&seq);
++	seq_wait(&seq, 65);
++
++	return seq_run(&seq);
++}
++
++static bool dram_zq_latch(int rank)
++{
++	struct sequence seq = { };
++
++	seq_mpc(&seq, BIT(rank), MPC_ZQ_LATCH);
++	seq_idle(&seq, 3);
++
++	return seq_run(&seq);
++}
++
++/* Read a mode register of both bytes of a channel; the inputs are not swapped */
++static bool dram_mode_register_read(const struct dram_wiring *wiring, int ch,
++				    int rank, u8 reg, u8 *vals)
++{
++	const u16 ctrl = rank ? ACSM_RANK1 : 0;
++	const u16 cs = ACSM_CS(BIT(rank));
++	struct sequence seq = { };
++	int i, lane;
++
++	phy_write(PHY_ALL_BYTES + 0x0a, 0);
++	reset_receive_fifo();
++	seq_step(&seq, cs | CMD_CAS_WCK_READ, 0xd00, 0, ctrl);
++	seq_step(&seq, cs | CMD_MRR | ACSM_CA_FALL(reg), 3, 0, ctrl);
++	seq_wait(&seq, 29);
++	seq_idle(&seq, 2);
++	if (!seq_run(&seq))
++		return false;
++	phy_write(PHY_ALL_BYTES + 0x0a, 1);
++
++	for (i = 0; i < 2; i++) {
++		const int n = ch * 2 + i;
++		u8 raw = 0;
++
++		phy_write(PHY_BYTE(n) + 0x72, 0x300);
++		for (lane = 0; lane < 8; lane++)
++			phy_read(PHY_BYTE(n) + PHY_LANE(lane) + 0x70);
++		for (lane = 0; lane < 8; lane++) {
++			phy_write(PHY_BYTE(n) + 0x72, 0xfffc);
++			if (phy_read(PHY_BYTE(n) + PHY_LANE(lane) + 0x73) & 1)
++				raw |= BIT(lane);
++		}
++		phy_write(PHY_BYTE(n) + 0x72, 0);
++
++		vals[i] = 0;
++		for (lane = 0; lane < 8; lane++)
++			if (raw & BIT(wiring->dq[n][lane]))
++				vals[i] |= BIT(lane);
++	}
++
++	return true;
++}
++
++/*
++ * The DRAM has a copy of its internal write (WCK2DQI) and read (WCK2DQO) clock
++ * paths, wired as an oscillator, to measure how they drift. Store the rates
++ * at the time of the tuning as the reference.
++ */
++static bool dram_measure_oscillator(const struct dram_wiring *wiring, int ch,
++				    int rank, bool read)
++{
++	const u8 result = read ? 38 : 35;
++	struct sequence seq = { };
++	u8 low[2], high[2];
++	int i;
++
++	if (!read) {
++		seq_command(&seq, BIT(rank), CMD_SELF_REFRESH, 0);
++		seq_idle(&seq, 1);
++	}
++	seq_wait(&seq, 255);
++	/* stop the oscillator by itself after some time */
++	seq_mode_register(&seq, BIT(rank), read ? 40 : 37, 0x40);
++	seq_wait(&seq, 31);
++	seq_mpc(&seq, BIT(rank), read ? MPC_START_WCK2DQO_OSC :
++					MPC_START_WCK2DQI_OSC);
++	seq_idle(&seq, 3);
++	if (!seq_run(&seq))
++		return false;
++	udelay(8);
++
++	if (!dram_mode_register_read(wiring, ch, rank, result, low) ||
++	    !dram_mode_register_read(wiring, ch, rank, result + 1, high))
++		return false;
++
++	for (i = 0; i < 2; i++) {
++		const u32 count = high[i] << 8 | low[i];
++		const u32 rate = count ? min(0x80000U / count, 0xffffU) :
++					 0xffff;
++
++		debug("oscillator %d.%d.%d %s: %d\n", ch, rank, i,
++		      read ? "read" : "write", count);
++		phy_write(PHY_BYTE(ch * 2 + i) + (read ? 0x15 : 0x0c) + rank,
++			  rate);
++	}
++
++	return true;
++}
++
++static bool dram_measure_oscillators(const struct dram_wiring *wiring, int ch,
++				     int rank)
++{
++	struct sequence seq = { };
++
++	phy_write(0x200a3, 1);
++	udelay(4);
++	phy_write(0x200a3, 0);
++	phy_write(0x000a4, 1);
++	if (!dram_measure_oscillator(wiring, ch, rank, false) ||
++	    !dram_measure_oscillator(wiring, ch, rank, true))
++		return false;
++
++	seq_command(&seq, BIT(rank), CMD_SELF_REFRESH_EXIT, 0);
++	seq_idle(&seq, 3);
++	seq_wait_long(&seq);
++	seq_command(&seq, BIT(rank), CMD_REFRESH, ALL_BANKS);
++	seq_idle(&seq, 3);
++	seq_wait_long(&seq);
++	if (!seq_run(&seq))
++		return false;
++	reset_receive_fifo();
++
++	return true;
++}
++
++/* What the training would have found out */
++static void phy_load_tuning(void)
++{
++	static const struct reg16 lane_regs[] = {
++		{ 0xb0, 0x0004 }, { 0xb5, 0x0001 },
++	};
++	static const struct reg16 byte_regs[] = {
++		{ 0x00, 0x0002 }, { 0xb9, 0x00ff }, { 0xba, 0x0001 },
++		{ 0xbe, 0x0001 },
++		/* functions that only a training needs */
++		{ 0x56, 0x0000 }, { 0x89, 0x0000 }, { 0x8a, 0x0000 },
++		{ 0x8b, 0x0000 }, { 0x8c, 0x0000 }, { 0x94, 0x0000 },
++		{ 0x95, 0x0000 }, { 0x97, 0x0000 }, { 0xa7, 0x0000 },
++		{ 0xbb, 0x0000 },
++	};
++	static const struct reg16 receivers[] = {
++		{ 0x2000d, 0x0002 }, { 0x30084, 0x0001 }, { 0x31084, 0x0001 },
++		{ 0x70011, 0x0010 }, { 0x70060, 0x008c }, { 0x70061, 0xffff },
++		{ 0x70062, 0xffff }, { 0x70063, 0xffff }, { 0x70064, 0xffff },
++		{ 0x700d6, 0x0100 }, { 0x700d7, 0x0100 },
++		/* functions that only a training needs */
++		{ 0x20031, 0x0000 }, { 0x20057, 0x0000 }, { 0x20059, 0x0000 },
++		{ 0x20074, 0x0000 }, { 0x20079, 0x0000 }, { 0x200c0, 0x0000 },
++	};
++	const struct dram_tuning *tuning = &a733_dram_tuning;
++	int i, j, rank;
++
++	phy_write_list(PHY_ALL_LANES, lane_regs, ARRAY_SIZE(lane_regs));
++	phy_write_list(0, receivers, ARRAY_SIZE(receivers));
++
++	for (i = 0; i < PHY_BYTES; i++) {
++		const u32 byte = PHY_BYTE(i);
++
++		phy_write_list(byte, byte_regs, ARRAY_SIZE(byte_regs));
++		phy_write(byte + 0xaa, i < 2 ? 0x0800 : 0x1c00);
++		for (j = 0; j < PHY_LANES; j++) {
++			const u32 lane = byte + PHY_LANE(j);
++
++			for (rank = 0; rank < DRAM_RANKS; rank++) {
++				/* two for each rank */
++				phy_write(lane + 0x10 + rank,
++					  tuning->rx_delay[i][j][rank]);
++				phy_write(lane + 0x12 + rank,
++					  tuning->rx_delay[i][j][2 + rank]);
++				phy_write(lane + 0x26 + rank,
++					  tuning->tx_delay[i][j][rank]);
++			}
++			phy_write(lane + 0x4e, tuning->rx_vref[i][j][0]);
++			phy_write(lane + 0x4f, tuning->rx_vref[i][j][1]);
++		}
++		for (rank = 0; rank < DRAM_RANKS; rank++) {
++			phy_write(byte + 0x20 + rank, tuning->rx_enable[i][rank]);
++			phy_write(byte + 0x28 + rank, tuning->dq_offset[i][rank]);
++			phy_write(byte + 0x2a + rank, tuning->wck_delay[i][rank]);
++		}
++	}
++
++	for (i = 0; i < PHY_ACS; i++) {
++		for (j = 0; j < ARRAY_SIZE(tuning->ca_delay[0]); j++)
++			phy_write(PHY_AC(i) + PHY_LANE(j) + 0x01,
++				  tuning->ca_delay[i][j]);
++		phy_write(PHY_AC(i) + 0x02, tuning->ck_delay[i]);
++	}
++	reset_receive_fifo();
++}
++
++/* Leave the DRAMs in self refresh, where the controller expects them */
++static bool dram_sleep(void)
++{
++	struct sequence seq = { };
++
++	seq_command(&seq, ALL_RANKS, CMD_SELF_REFRESH, 0);
++	seq_idle(&seq, 1);
++	seq_wait(&seq, 29);
++	if (!seq_run(&seq))
++		return false;
++
++	seq.steps = 0;
++	seq_mode_register(&seq, ALL_RANKS, 28, 0x06);
++	seq_wait(&seq, 31);
++	seq_command(&seq, ALL_RANKS, CMD_POWER_DOWN, 0);
++	seq_step(&seq, 0, 0, 0, ACSM_RANK1);
++	seq_idle(&seq, 2);
++	seq_wait(&seq, 27);
++
++	return seq_run(&seq);
++}
++
++static void phy_finish(void)
++{
++	static const struct reg16 finish[] = {
++		{ 0x20011, 0x000f }, { 0x100a3, 0x0b3f }, { 0x110a3, 0x0b33 },
++		{ 0x120a3, 0x0b3f }, { 0x130a3, 0x0b33 }, { 0x90808, 0x0001 },
++		{ 0x90813, 0x0001 }, { 0x1f0b3, 0x0000 }, { 0x1f0b4, 0x0000 },
++	};
++	static const struct reg16 update[] = {
++		{ 0x2f0c3, 0x0001 }, { 0x2f0e0, 0x0000 }, { 0x2f049, 0x03f0 },
++		{ 0x2004e, 0x0000 }, { 0x9f02d, 0x0001 }, { 0x2f009, 0x0000 },
++		{ 0x2011c, 0x0001 }, { 0x2011c, 0x0000 },
++	};
++
++	phy_write(0x200a2, 1);
++	phy_write(0x200f8, 1);
++	udelay(4);
++	phy_write(0x2006e, 0);
++	select_channels(ALL_CHANNELS);
++	phy_write_list(0, finish, ARRAY_SIZE(finish));
++	udelay(4);
++	phy_write(0x2f310, 1);
++	phy_write(0x2f0f8, 1);
++	phy_write(0x2f049, 0x5f0);
++	phy_write(0x2f0e0, 1);
++	udelay(4);
++	phy_write_list(0, update, ARRAY_SIZE(update));
++}
++
++static bool dram_for_each(bool (*func)(int ch, int rank))
++{
++	int ch, rank;
++
++	for (rank = 0; rank < DRAM_RANKS; rank++) {
++		for (ch = 0; ch < DRAM_CHANNELS; ch++) {
++			select_channels(BIT(ch));
++			if (!func(ch, rank))
++				return false;
++		}
++	}
++	select_channels(ALL_CHANNELS);
++
++	return true;
++}
++
++static bool dram_first_setup(int ch, int rank)
++{
++	bool ok;
++
++	select_command_speed(BIT(ch), true);
++	ok = dram_setup_drive(ch, rank);
++	select_command_speed(BIT(ch), false);
++
++	return ok;
++}
++
++static bool dram_first_mode(int ch, int rank)
++{
++	bool ok;
++
++	select_command_speed(BIT(ch), true);
++	ok = dram_setup_mode(ch, rank, false);
++	select_command_speed(BIT(ch), false);
++
++	return ok;
++}
++
++static bool dram_final_mode(int ch, int rank)
++{
++	return dram_setup_mode(ch, rank, true) && dram_zq_latch(rank);
++}
++
++/* Keep running from set 1, but let further writes go to set 0 */
++static bool dram_write_set0(int ch, int rank)
++{
++	struct sequence seq = { };
++
++	seq_mode_register(&seq, BIT(rank), 16, 0x04);
++	seq_wait(&seq, 33);
++	seq_wait(&seq, 91);
++	seq_wait(&seq, 65);
++
++	return seq_run(&seq) && dram_zq_latch(rank);
++}
++
++/* Now run from set 1, which has the settings for the full speed */
++static bool dram_full_speed(void)
++{
++	struct sequence seq;
++
++	select_command_speed(ALL_CHANNELS, true);
++	seq_slow_begin(&seq);
++	seq_mode_register(&seq, ALL_RANKS, 16, 0x45);
++	if (!seq_slow_run(&seq))
++		return false;
++	phy_write(0x20015, 0);
++	phy_write(PHY_ALL_BYTES + 0x0b, 0);
++	phy_write(PHY_ALL_BYTES + 0x05, 0);
++
++	seq_slow_begin(&seq);
++	seq_wait(&seq, 47);
++	seq_wait(&seq, 11);
++	if (!seq_slow_run(&seq))
++		return false;
++	select_command_speed(ALL_CHANNELS, false);
++
++	seq.steps = 0;
++	seq_idle(&seq, 2);
++	seq_wait(&seq, 5);
++
++	return seq_run(&seq);
++}
++
++bool phy_start_dram(const struct dram_wiring *wiring)
++{
++	static const struct reg16 latency[] = {
++		{ 0x2002c, 0x0833 }, { 0x2002d, 0x0833 }, { 0x20030, 0x0833 },
++		{ 0x20039, 0x0c10 }, { 0x2003a, 0x0c10 }, { 0x2003b, 0x041c },
++		{ 0x2003c, 0x2920 },
++	};
++	int ch, rank, i, j;
++
++	if (!phy_calibrate() || !dram_reset())
++		return false;
++	select_command_speed(ALL_CHANNELS, false);
++	if (!dram_for_each(dram_first_setup) ||
++	    !dram_for_each(dram_first_mode) || !dram_full_speed())
++		return false;
++
++	phy_load_tuning();
++
++	/* mode registers can only be read with the inputs in their own order */
++	for (i = 0; i < PHY_BYTES; i++)
++		for (j = 0; j < 8; j++)
++			phy_write(PHY_BYTE(i) + 0x80 + j, j);
++	for (rank = 0; rank < DRAM_RANKS; rank++) {
++		for (ch = 0; ch < DRAM_CHANNELS; ch++) {
++			select_channels(BIT(ch));
++			if (!dram_measure_oscillators(wiring, ch, rank))
++				return false;
++		}
++	}
++	select_channels(ALL_CHANNELS);
++
++	phy_write_list(0, latency, ARRAY_SIZE(latency));
++	if (!dram_for_each(dram_final_mode) ||
++	    !dram_for_each(dram_write_set0) || !dram_sleep())
++		return false;
++
++	phy_finish();
++	for (i = 0; i < PHY_BYTES; i++)
++		for (j = 0; j < 8; j++)
++			phy_write(PHY_BYTE(i) + 0x80 + j, wiring->dq[i][j]);
++
++	return true;
++}
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733_phy.h b/arch/arm/mach-sunxi/dram_sun60i_a733_phy.h
+new file mode 100644
+index 00000000..00d82aa2
+--- /dev/null
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733_phy.h
+@@ -0,0 +1,72 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * Allwinner A733 LPDDR5 PHY, shared by the two files that program it
++ */
++#ifndef _DRAM_SUN60I_A733_PHY_H
++#define _DRAM_SUN60I_A733_PHY_H
++
++#include <asm/io.h>
++#include <asm/arch/cpu.h>
++#include <asm/arch/dram.h>
++#include <linux/types.h>
++
++#define DRAM_CHANNELS		2
++#define DRAM_RANKS		2
++
++struct reg16 {
++	u32 reg;
++	u16 val;
++};
++
++/* How the DRAM is wired: PHY input for each DQ of a byte and each CA pin */
++struct dram_wiring {
++	u8 dq[PHY_BYTES][8];
++	u8 ca[PHY_ACS][7];
++};
++
++/*
++ * Extra clocks between commands that change the direction (read, write) or
++ * the rank, because the ranks and channels are not equally far away.
++ */
++struct turnaround {
++	u8 rr, ww;			/* other rank */
++	u8 rw_rank, wr_rank;		/* other rank */
++	u8 rw, wr;			/* same rank */
++};
++
++/*
++ * Signal timings of a board. The unit is a fraction of the clock period, the
++ * PHY adapts them to the speed of its delay lines each time it starts.
++ */
++struct dram_tuning {
++	u16 rx_delay[PHY_BYTES][PHY_LANES][4];	/* two per rank */
++	u16 tx_delay[PHY_BYTES][PHY_LANES][2];	/* one per rank */
++	u16 rx_vref[PHY_BYTES][PHY_LANES][2];
++	u16 rx_enable[PHY_BYTES][2];		/* one per rank */
++	u16 dq_offset[PHY_BYTES][2];		/* one per rank */
++	u16 wck_delay[PHY_BYTES][2];		/* one per rank */
++	u16 ca_delay[PHY_ACS][10];
++	u16 ck_delay[PHY_ACS];
++	/* mode registers: DRAM side voltages, equaliser and duty cycle */
++	struct {
++		u8 mr12, mr14, mr15, mr24, mr30;
++	} mode[DRAM_CHANNELS][DRAM_RANKS];
++	struct turnaround turnaround;
++};
++
++static inline void phy_write(u32 reg, u16 val)
++{
++	writew(val, DDRPHY_BASE + reg * 2);
++}
++
++static inline u16 phy_read(u32 reg)
++{
++	return readw(DDRPHY_BASE + reg * 2);
++}
++
++void phy_write_list(u32 base, const struct reg16 *list, int count);
++
++bool phy_start_dram(const struct dram_wiring *wiring);
++extern const struct dram_tuning a733_dram_tuning;
++
++#endif
+-- 
+2.56.1
+

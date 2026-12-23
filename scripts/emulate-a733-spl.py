@@ -17,7 +17,8 @@ prompt, separated by semicolons. FAULT = broken RAM: "stuck:address:mask" (bits 
 read as 0) or "alias:n" (address line n has no effect), in hex. PMIC = first values
 of PMIC registers, PMIC_STUCK = values that never change, both as register=value,...;
 PMIC_MISREAD=n = the n-th read is wrong, PMIC_SIDE=a:b:value = a write to a changes b,
-PMIC_DEAD=n[:k] = no answer after n writes (until the bus controller is reset more than k times).
+PMIC_DEAD=n[:k] = no answer after n writes (until the bus controller is reset more than k times),
+PMIC_CUT=n:b = the n-th write breaks off after b bits, PMIC_HOLD=n:k = the data line stays low after n writes until k pulses.
 """
 import os
 import subprocess

@@ -147,6 +147,10 @@ class Board:
         self.pmic_dead = int(dead[0] or 1 << 30)  # no answer after so many writes,
         self.pmic_revive = int(dead[1]) if dead[1:] else 1 << 30  # until so many controller resets
         self.pmic_writes = self.pmic_resets = 0
+        # a write that breaks off after some bits, without START or STOP until a controller reset
+        self.pmic_cut = [int(x) for x in os.environ.get("PMIC_CUT", "").split(":") if x]
+        self.pmic_hold = [int(x) for x in os.environ.get("PMIC_HOLD", "").split(":") if x]
+        self.bits, self.lost, self.lcr, self.lines = None, False, 0x3A, (1, 1)
         self.pmic_side = [int(x, 16) for x in os.environ.get("PMIC_SIDE", "").split(":") if x]
         self.start = time.time()
         self.card = None
@@ -182,8 +186,46 @@ class Board:
         print(f"--- stopped: {self.why} pc={self.pc:#x} lr={self.uc.reg_read(self.lr_reg):#x} "
               f"{time.time() - self.start:.1f}s")
 
+    def holding(self):
+        """The PMIC keeps SDA low until it has seen enough clock pulses."""
+        return len(self.pmic_hold) == 2 and self.pmic_writes >= self.pmic_hold[0] and self.pmic_hold[1] > 0
+
+    def bus_lines(self, v):
+        """The bus driven by hand with the line control register."""
+        scl = v >> 3 & 1 if v & 4 else 1
+        if self.lines[0] and not scl and self.holding():
+            self.pmic_hold[1] -= 1
+        sda = (v >> 1 & 1 if v & 1 else 1) & (not self.holding())
+        if scl and not self.lines[0] and self.bits is not None:
+            self.bits.append(sda)
+            if len(self.bits) == 8:
+                x = int("".join(map(str, self.bits)), 2)
+                self.pmic[self.cut_reg] = x
+                self.pmic_log.write(f"W {self.cut_reg:02x} {x:02x} COMPLETED BY PULSES\n")
+                self.bits = None
+        elif scl and self.lines[0] and sda != self.lines[1]:
+            self.bits = None  # START or STOP
+        self.lines, self.lcr = (scl, sda), v & 15 | sda << 4 | scl << 5
+
     def twi_write(self, reg, v):
         t = self.twi
+        if reg == 0x20:
+            self.bus_lines(v)
+            return
+        if reg == 0x18:
+            self.lost = False
+        if self.lost or self.holding():
+            if reg == 0xC:
+                t.update(cntr=v, int=0, st=0x38, ph="idle")
+            return
+        if reg == 0xC and v & 0x30:
+            self.bits = None
+        if reg == 0xC and v & 0x38 == 8 and t["ph"] == "wr" and self.pmic_cut[:1] == [self.pmic_writes + 1]:
+            self.bits = [t["data"] >> 7 - i & 1 for i in range(self.pmic_cut[1])]
+            self.cut_reg, self.lost, self.pmic_cut = t["ptr"], True, []
+            self.pmic_log.write(f"# write of {t['data']:02x} to {t['ptr']:02x} cut after {len(self.bits)} bits\n")
+            t.update(cntr=v, int=1, st=0x38, ph="idle")
+            return
         if reg == 8:
             t["data"] = v & 255
         if reg == 0x18:
@@ -274,7 +316,7 @@ class Board:
         if 0x07083000 <= a < 0x07083100:
             t = self.twi
             return {0x10: t["st"], 0xC: (t["cntr"] & ~0x38) | (8 if t["int"] else 0),
-                    8: t["data"], 0x18: 0, 0x20: 0x3A}.get(a & 0xFF)
+                    8: t["data"], 0x18: 0, 0x20: self.lcr}.get(a & 0xFF)
         if a == 0x02500014:  # UART LSR: transmitter empty, data ready
             return 0x60 | (1 if self.typing else 0)
         if a == 0x02500000 and self.typing:

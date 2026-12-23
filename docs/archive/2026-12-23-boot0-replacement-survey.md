@@ -16,8 +16,18 @@ With the board ID voltage at 0x580 the emulated UART text agrees with the real b
 (`a733-uart-4k-deploy-20261223.raw`): `select dram para2`, 560 mV, 1800 MHz, type 9,
 four trainings with result 7 in the order 1200, 800, 400, 1800 MHz, 8192 MB,
 `para1 = a10a, para2 = 20001001, dram_tpr13 = 65`. SD card access is not modelled.
-Two runs gave the same accesses (operation, address, value without comments: sha256
-`f9055fe4a3fa89ba0a0e338c19707f0e13fe6e0e4ff7758d57964d93b8098871`).
+Status bits the code waits for are modelled exactly; in the RAM setup no value is
+guessed any more (guessed values carry `GUESS` in the trace, all are in the SD part).
+
+With `CARD=` the emulator replaces the card driver by reads from a card image, and boot0
+runs through to `Jump to ATF`. After the RAM setup it only writes nine bus priority
+registers (0x0202446c, 0x0202466c, 0x02023a14, 0x02023c14, 0x02023e14, 0x02024014,
+0x02024214, 0x0202200c, 0x0202220c) and the SD pins, then enters BL31 through
+0x08001004 and an RMR reset.
+
+Clearing bit 2 of `dram_tpr13` (image offset 0x46c, 0x65 to 0x61) makes boot0 use its
+own path for a single frequency: one training at 1800 MHz, same size and parameters.
+This is the reference for the SPL, which has no use for frequency scaling.
 
 | Written to | Writes |
 |---|---|
@@ -33,7 +43,7 @@ boot0 changes few PMIC registers (0x10, 0x13-0x1a, 0x22, 0x3a).
 
 The DDR PHY (Synopsys DesignWare) holds an ARC processor that calibrates the RAM. boot0
 copies a program for it from offset `0x27cfe` (LPDDR5, 64160 bytes, the same one for all
-four frequencies). A second one near `0x194ac` is presumably for LPDDR4. This program is
+four frequencies). Its initial data (1334 bytes from offset `0x277c8`) lies before it. A second one near `0x194ac` is presumably for LPDDR4. This program is
 closed and belongs to the PHY vendor. An open SPL still has to load it, as mainline
 U-Boot does on the i.MX8M.
 

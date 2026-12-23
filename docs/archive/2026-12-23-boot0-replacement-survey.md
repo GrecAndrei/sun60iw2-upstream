@@ -67,13 +67,13 @@ SPL over USB, so a first test needs no change to the card.
 
 ## Our SPL
 
-U-Boot branch `wip/a733-spl`, patches 0020-0023 in `bootloader/patches/mainline-u-boot/`
-(all 23 apply to `901903cd` and give the tree of the branch), configuration
+U-Boot branch `wip/a733-spl`, patches 0020-0024 in `bootloader/patches/mainline-u-boot/`
+(all 24 apply to `901903cd` and give the tree of the branch), configuration
 `orangepi_4_pro_spl_defconfig`. The driver is our own, written from the recording; no code
 from the projects above is in it. The training program is not in U-Boot or in this
 repository: `scripts/extract-a733-training-fw.py` takes it from the owner's boot0 and
-`CONFIG_DRAM_SUN60I_A733_TRAINING_FW` names the file. So the SPL is open, but this
-64 KB program for the PHY stays closed.
+`CONFIG_DRAM_SUN60I_A733_TRAINING_FW` names the file. Patch 0024 makes that program
+unnecessary at boot, see [the RAM start without it](2026-12-23-open-dram-training.md).
 
 Results in the emulator, against boot0 with a single frequency:
 

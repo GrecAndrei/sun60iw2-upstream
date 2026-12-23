@@ -42,6 +42,7 @@ before every command that uses `sudo`.
   boot partition with backup and read-back verification.
 - `build-a733-boot-package.py` — put mainline U-Boot and an open BL31 into a boot package.
 - `build-a733-uboot.sh` — build the separate legacy recovery U-Boot package.
+- `emulate-a733-boot0.py` — run the vendor boot0 in an emulator and record its register accesses
 - `flash-a733-uboot.sh` — **Board write**; backup, raw write, and verify a U-Boot
   package on an explicitly selected device.
 - `fix-vendor-root-mmcblk1.sh` — **Board write**; repair vendor root-device boot

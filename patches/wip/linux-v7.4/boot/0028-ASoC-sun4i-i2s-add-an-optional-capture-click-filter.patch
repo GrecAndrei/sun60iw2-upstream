@@ -1,9 +1,9 @@
-From 2bf131471e9cc4bc6de311fbc2f9f79a305cdd68 Mon Sep 17 00:00:00 2001
+From 0b91af0a2715c5b883c975e3d909bfd64f5f86c9 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 17:24:39 +0200
+Date: Wed, 23 Dec 2026 18:01:00 +0200
 Subject: [PATCH 28/33] ASoC: sun4i-i2s: add an optional capture click filter
 
-Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
+Reconstructed boot split of integration 76e47a7cdb77c974731135c950c751070fa7e716.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

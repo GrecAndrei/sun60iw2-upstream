@@ -1,26 +1,26 @@
-From 6e557c9875fa7ab5460a0efb83783ea34b7141c6 Mon Sep 17 00:00:00 2001
+From 7bb2078846bd68bd8a723b30d12003d9e3d5e025 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 17:24:39 +0200
+Date: Wed, 23 Dec 2026 18:01:00 +0200
 Subject: [PATCH 33/33] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-Reconstructed integration split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
+Reconstructed integration split of integration 76e47a7cdb77c974731135c950c751070fa7e716.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig         | 327 ++++++++++++++++++
+ arch/arm64/configs/sun60iw2_defconfig         | 330 ++++++++++++++++++
  arch/arm64/configs/sun60iw2_minimal_defconfig |  49 +++
- 2 files changed, 376 insertions(+)
+ 2 files changed, 379 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
  create mode 100644 arch/arm64/configs/sun60iw2_minimal_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..91864183bdd183e81df5fd3b8407a3ba0db31536
+index 0000000000000000000000000000000000000000..a32c4e4363e0943d558a44c36e97bc0d8c5ed941
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,327 @@
+@@ -0,0 +1,330 @@
 +# Automatically generated defconfig
 +# Board: Orange Pi 4 Pro
 +# SoC: Allwinner A733 (sun60iw2)
@@ -189,6 +189,8 @@ index 0000000000000000000000000000000000000000..91864183bdd183e81df5fd3b8407a3ba
 +CONFIG_BLK_DEV_SD=m
 +CONFIG_EXTCON=y
 +CONFIG_INPUT_EVDEV=y
++CONFIG_INPUT_MISC=y
++CONFIG_INPUT_UINPUT=m
 +CONFIG_PHY_SUN4I_USB=m
 +CONFIG_PHY_SUN60I_A733_DWC3_USB2=y
 +CONFIG_PHY_SUN60I_A733_SERDES=y
@@ -294,6 +296,7 @@ index 0000000000000000000000000000000000000000..91864183bdd183e81df5fd3b8407a3ba
 +# GPU
 +CONFIG_DRM=m
 +CONFIG_DRM_BRIDGE=y
++CONFIG_DRM_DW_HDMI_I2S_AUDIO=m
 +CONFIG_DRM_EXEC=m
 +CONFIG_DRM_FBDEV_EMULATION=y
 +CONFIG_DRM_GEM_SHMEM_HELPER=m
@@ -322,7 +325,7 @@ index 0000000000000000000000000000000000000000..91864183bdd183e81df5fd3b8407a3ba
 +CONFIG_SRAM=y
 +CONFIG_CMA=y
 +CONFIG_DMA_CMA=y
-+CONFIG_CMA_SIZE_MBYTES=256
++CONFIG_CMA_SIZE_MBYTES=512
 +
 +# CPU PERFORMANCE
 +CONFIG_NO_HZ_IDLE=y

@@ -1,10 +1,10 @@
-From 3bf82b4ba406ddf778dadb4f895da72482f586a7 Mon Sep 17 00:00:00 2001
+From 2828b01f62910147d71e9107ca153a5eab0a3562 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 17:24:39 +0200
+Date: Wed, 23 Dec 2026 18:01:00 +0200
 Subject: [PATCH 01/33] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
+Reconstructed boot split of integration 76e47a7cdb77c974731135c950c751070fa7e716.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -16,7 +16,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../allwinner,sun4i-a10-display-engine.yaml   |   1 +
  .../display/allwinner,sun4i-a10-tcon.yaml     |   5 +
  .../allwinner,sun8i-a83t-de2-mixer.yaml       |   5 +
- .../display/allwinner,sun8i-a83t-dw-hdmi.yaml |  68 ++--
+ .../display/allwinner,sun8i-a83t-dw-hdmi.yaml |  71 +++--
  .../allwinner,sun8i-a83t-hdmi-phy.yaml        | 104 ++++---
  .../gpu/allwinner,sun60i-a733-gpu.yaml        |  97 ++++++
  .../allwinner,sun6i-a31-hwspinlock.yaml       |   6 +-
@@ -42,7 +42,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 33 files changed, 1850 insertions(+), 61 deletions(-)
+ 33 files changed, 1853 insertions(+), 61 deletions(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml
  create mode 100644 Documentation/devicetree/bindings/crypto/allwinner,sun60i-a733-crypto.yaml
@@ -512,7 +512,7 @@ index cbd18fd83e52739447613c83904f03621bb7a3f3..72c45367460b830a095985c3f13c0bb6
        properties:
          reg:
 diff --git a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml
-index c43b02ec884feea3493229212c96e4d1814a0f30..3ef1d9ebf91316634e534235dc63b3a9e4c34bb2 100644
+index c43b02ec884feea3493229212c96e4d1814a0f30..ead19ff9c049e07583ce4ee99e58d230ddf618bd 100644
 --- a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml
 +++ b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml
 @@ -27,6 +27,7 @@ properties:
@@ -523,17 +523,20 @@ index c43b02ec884feea3493229212c96e4d1814a0f30..3ef1d9ebf91316634e534235dc63b3a9
  
        - items:
            - enum:
-@@ -84,6 +85,9 @@ properties:
+@@ -84,6 +85,12 @@ properties:
    phy-names:
      const: phy
  
 +  power-domains:
 +    maxItems: 1
 +
++  "#sound-dai-cells":
++    const: 0
++
    hvcc-supply:
      description:
        The VCC power supply of the controller
-@@ -121,26 +125,50 @@ required:
+@@ -121,26 +128,50 @@ required:
    - phy-names
    - ports
  

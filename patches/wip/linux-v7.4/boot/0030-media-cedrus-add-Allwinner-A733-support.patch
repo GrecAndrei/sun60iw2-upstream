@@ -1,9 +1,9 @@
-From 36bf624bbc10ead36e9c3881f4f1b7ec22f78408 Mon Sep 17 00:00:00 2001
+From 24c25c0abda6e033f8bb8d9ccb24b10d96317a8b Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 17:24:39 +0200
+Date: Wed, 23 Dec 2026 18:01:00 +0200
 Subject: [PATCH 30/33] media: cedrus: add Allwinner A733 support
 
-Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
+Reconstructed boot split of integration 76e47a7cdb77c974731135c950c751070fa7e716.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

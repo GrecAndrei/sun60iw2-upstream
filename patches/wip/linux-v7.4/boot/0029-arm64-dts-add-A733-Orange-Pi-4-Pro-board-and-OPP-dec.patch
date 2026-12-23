@@ -1,21 +1,21 @@
-From 643db9c34a3a65b5fac67c4b887f2b3afc9c6757 Mon Sep 17 00:00:00 2001
+From e806d39a9d50e122752b143b57c607715e9fa311 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 17:24:39 +0200
+Date: Wed, 23 Dec 2026 18:01:00 +0200
 Subject: [PATCH 29/33] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
+Reconstructed boot split of integration 76e47a7cdb77c974731135c950c751070fa7e716.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |    2 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  315 ++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    |  745 +++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  772 +++++++++
  .../sun60i-a733-orangepi-4-pro-pvr-lab.dts    |   15 +
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   41 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1458 +++++++++++++++++
- 6 files changed, 2576 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1473 +++++++++++++++++
+ 6 files changed, 2618 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-pvr-lab.dts
@@ -355,10 +355,10 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..1d040a6b4afb7547ffffce8185a982e9fd686438
+index 0000000000000000000000000000000000000000..1c53c9af8cd5e2264d99f8c575d41bde8aa1cf2f
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,745 @@
+@@ -0,0 +1,772 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -481,6 +481,26 @@ index 0000000000000000000000000000000000000000..1d040a6b4afb7547ffffce8185a982e9
 +		reset-gpios = <&r_pio 1 1 GPIO_ACTIVE_LOW>; /* PM1 WL_REG_ON */
 +		post-power-on-delay-ms = <50>;
 +		power-off-delay-us = <100000>;
++	};
++
++	hdmi_sound: sound-hdmi {
++		compatible = "simple-audio-card";
++		simple-audio-card,name = "HDMI";
++		simple-audio-card,format = "i2s";
++		simple-audio-card,mclk-fs = <128>;
++		simple-audio-card,bitclock-master = <&hdmi_sound_cpu>;
++		simple-audio-card,frame-master = <&hdmi_sound_cpu>;
++
++		hdmi_sound_cpu: simple-audio-card,cpu {
++			sound-dai = <&i2s3>;
++			/* The HDMI controller expects 64 bit clocks per frame. */
++			dai-tdm-slot-num = <2>;
++			dai-tdm-slot-width = <32>;
++		};
++
++		simple-audio-card,codec {
++			sound-dai = <&hdmi>;
++		};
 +	};
 +
 +	analog_sound: sound {
@@ -915,6 +935,13 @@ index 0000000000000000000000000000000000000000..1d040a6b4afb7547ffffce8185a982e9
 +	};
 +};
 +
++&i2s3 {
++	assigned-clocks = <&ccu CLK_I2SPCM3>;
++	assigned-clock-parents = <&ccu CLK_PLL_AUDIO1_DIV5>;
++	assigned-clock-rates = <24576000>;
++	status = "okay";
++};
++
 +&i2s4 {
 +	pinctrl-names = "default";
 +	pinctrl-0 = <&i2s4_bclk_pin &i2s4_mclk_pin &i2s4_lrck_pin
@@ -1174,10 +1201,10 @@ index 0000000000000000000000000000000000000000..d69997b02552a7ccff079c1f89bb01ee
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..6257b623f1b0299026520010616cd7ed8a1677e8
+index 0000000000000000000000000000000000000000..2fe075d5639922663c2d6f9979661c971168a28c
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1458 @@
+@@ -0,0 +1,1473 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1893,12 +1920,26 @@ index 0000000000000000000000000000000000000000..6257b623f1b0299026520010616cd7ed
 +			status = "disabled";
 +		};
 +
++		/* Wired to the HDMI controller, has no pins. */
++		i2s3: i2s@2535000 {
++			compatible = "allwinner,sun60i-a733-i2s",
++				     "allwinner,sun50i-r329-i2s";
++			reg = <0x02535000 0x1000>;
++			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_I2SPCM3>, <&ccu CLK_I2SPCM3>;
++			clock-names = "apb", "mod";
++			resets = <&ccu RST_BUS_I2SPCM3>;
++			dmas = <&dma 6>, <&dma 6>;
++			dma-names = "rx", "tx";
++			#sound-dai-cells = <0>;
++			status = "disabled";
++		};
++
 +		i2s4: i2s@2536000 {
 +			compatible = "allwinner,sun60i-a733-i2s",
 +				     "allwinner,sun50i-r329-i2s";
 +			reg = <0x02536000 0x1000>;
-+			/* Vendor DTB omits i2s0-4 IRQs; sun4i-i2s uses DMA and never requests the IRQ. */
-+			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
++			interrupts = <GIC_SPI 29 IRQ_TYPE_LEVEL_HIGH>;
 +			clocks = <&ccu CLK_BUS_I2SPCM4>, <&ccu CLK_I2SPCM4>;
 +			clock-names = "apb", "mod";
 +			resets = <&ccu RST_BUS_I2SPCM4>;
@@ -2451,6 +2492,7 @@ index 0000000000000000000000000000000000000000..6257b623f1b0299026520010616cd7ed
 +			reset-names = "ctrl";
 +			phys = <&hdmi_phy>;
 +			phy-names = "phy";
++			#sound-dai-cells = <0>;
 +			power-domains = <&pck600 PD_VO1>;
 +			status = "disabled";
 +

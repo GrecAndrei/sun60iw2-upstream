@@ -1,9 +1,9 @@
-From d4b32bb9223802ba868596020a58f9d0cf495df7 Mon Sep 17 00:00:00 2001
+From af79d17132b968366b82a1eee17e7500e3155828 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 17:24:39 +0200
+Date: Wed, 23 Dec 2026 18:01:00 +0200
 Subject: [PATCH 23/33] drm/sun4i: add A733 display engine and HDMI output
 
-Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
+Reconstructed boot split of integration 76e47a7cdb77c974731135c950c751070fa7e716.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -13,12 +13,17 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/gpu/drm/sun4i/sun4i_drv.c         |   1 +
  drivers/gpu/drm/sun4i/sun4i_tcon.c        |  62 ++++++--
  drivers/gpu/drm/sun4i/sun4i_tcon.h        |   1 +
- drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c     |  53 +++++++
+ drivers/gpu/drm/sun4i/sun8i_csc.c         |  45 ++++++
+ drivers/gpu/drm/sun4i/sun8i_csc.h         |   7 +
+ drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c     |  57 +++++++
  drivers/gpu/drm/sun4i/sun8i_dw_hdmi.h     |  21 +++
  drivers/gpu/drm/sun4i/sun8i_hdmi_phy.c    | 174 ++++++++++++++++++++++
- drivers/gpu/drm/sun4i/sun8i_mixer.c       |  38 ++++-
+ drivers/gpu/drm/sun4i/sun8i_mixer.c       |  52 ++++++-
+ drivers/gpu/drm/sun4i/sun8i_mixer.h       |   2 +
+ drivers/gpu/drm/sun4i/sun8i_vi_scaler.c   |  73 ++++++++-
+ drivers/gpu/drm/sun4i/sun8i_vi_scaler.h   |  21 +++
  include/drm/bridge/dw_hdmi.h              |   1 +
- 10 files changed, 340 insertions(+), 15 deletions(-)
+ 15 files changed, 498 insertions(+), 23 deletions(-)
 
 diff --git a/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c b/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
 index e75b128fad2c3043580a1d029438904a090525f9..bc6eabbef0c0b8717a943f047cfc497c5d296226 100644
@@ -204,11 +209,92 @@ index fa23aa23fe4a45e0d24f871c8326c2ffc466dafc..9e6ed8a664b570e76f24e1e0ca71b6c2
  	u8	dclk_min_div;	/* minimum divider for TCON0 DCLK */
  
  	/* callback to handle tcon muxing options */
+diff --git a/drivers/gpu/drm/sun4i/sun8i_csc.c b/drivers/gpu/drm/sun4i/sun8i_csc.c
+index ce81c12f511d564b47fbfe6186887a9e8c2485e6..5a8308bd054c411ca3cc61d0996fec5477fff435 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_csc.c
++++ b/drivers/gpu/drm/sun4i/sun8i_csc.c
+@@ -205,6 +205,42 @@ static void sun8i_de3_ccsc_setup(struct regmap *map, int layer,
+ 			   mask, val);
+ }
+ 
++/*
++ * The channel CSC of the DE33 takes the DE3 factors, but the differences have
++ * registers of their own and are subtracted.
++ */
++static void sun50i_de33_ccsc_setup(struct regmap *map, u32 base,
++				   enum sun8i_csc_mode mode,
++				   enum drm_color_encoding encoding,
++				   enum drm_color_range range)
++{
++	const u32 *table = yuv2rgb_de3[range][encoding];
++	int row, u, v;
++
++	if (mode == SUN8I_CSC_MODE_OFF) {
++		regmap_write(map, SUN50I_DE33_CCSC_CTRL(base), 0);
++		return;
++	}
++
++	u = mode == SUN8I_CSC_MODE_YVU2RGB ? 2 : 1;
++	v = mode == SUN8I_CSC_MODE_YVU2RGB ? 1 : 2;
++
++	for (row = 0; row < 3; row++, table += 4) {
++		regmap_write(map, SUN50I_DE33_CCSC_DIFF(base, row),
++			     -(s16)upper_16_bits(table[3]));
++		regmap_write(map, SUN50I_DE33_CCSC_COEFF(base, row * 4),
++			     table[0]);
++		regmap_write(map, SUN50I_DE33_CCSC_COEFF(base, row * 4 + u),
++			     table[1]);
++		regmap_write(map, SUN50I_DE33_CCSC_COEFF(base, row * 4 + v),
++			     table[2]);
++		regmap_write(map, SUN50I_DE33_CCSC_COEFF(base, row * 4 + 3),
++			     lower_16_bits(table[3]));
++	}
++
++	regmap_write(map, SUN50I_DE33_CCSC_CTRL(base), SUN8I_CSC_CTRL_EN);
++}
++
+ static u32 sun8i_csc_get_mode(struct drm_plane_state *state)
+ {
+ 	const struct drm_format_info *format;
+@@ -240,6 +276,15 @@ void sun8i_csc_config(struct sun8i_layer *layer,
+ 		return;
+ 	}
+ 
++	if (layer->cfg->de_type == SUN8I_MIXER_DE33) {
++		sun50i_de33_ccsc_setup(layer->regs,
++				       layer->channel * DE33_CH_SIZE +
++				       DE33_CCSC_OFFSET,
++				       mode, state->color_encoding,
++				       state->color_range);
++		return;
++	}
++
+ 	base = ccsc_base[layer->cfg->ccsc][layer->channel];
+ 
+ 	sun8i_csc_setup(layer->regs, base,
+diff --git a/drivers/gpu/drm/sun4i/sun8i_csc.h b/drivers/gpu/drm/sun4i/sun8i_csc.h
+index 2a4b79599610d972f9c7ea5c78d434a547d4ecd8..19e4f4f3e82697c0a00aefc511611feda53e2432 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_csc.h
++++ b/drivers/gpu/drm/sun4i/sun8i_csc.h
+@@ -18,6 +18,13 @@ struct sun8i_layer;
+ #define CCSC10_OFFSET 0xA0000
+ #define CCSC11_OFFSET 0xF0000
+ 
++/* The CSC of a DE33 channel sits below its overlay registers. */
++#define DE33_CCSC_OFFSET 0x800
++
++#define SUN50I_DE33_CCSC_CTRL(base)		((base) + 0x0)
++#define SUN50I_DE33_CCSC_DIFF(base, i)		((base) + 0x4 + 4 * (i))
++#define SUN50I_DE33_CCSC_COEFF(base, i)		((base) + 0x10 + 4 * (i))
++
+ #define SUN8I_CSC_CTRL(base)		((base) + 0x0)
+ #define SUN8I_CSC_COEFF(base, i)	((base) + 0x10 + 4 * (i))
+ 
 diff --git a/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c b/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c
-index cf1994341595dffdce3df6ce6523140436ee5da7..475efad0c7b4319366fe1fca6181d1422502aa6f 100644
+index cf1994341595dffdce3df6ce6523140436ee5da7..50e55aeed10bdbf33a2e8ca973e759adb0747840 100644
 --- a/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c
-@@ -58,6 +58,31 @@ sun8i_dw_hdmi_mode_valid_h6(struct dw_hdmi *hdmi, void *data,
+@@ -58,6 +58,35 @@ sun8i_dw_hdmi_mode_valid_h6(struct dw_hdmi *hdmi, void *data,
  	return MODE_OK;
  }
  
@@ -219,8 +305,12 @@ index cf1994341595dffdce3df6ce6523140436ee5da7..475efad0c7b4319366fe1fca6181d142
 +{
 +	int div;
 +
-+	/* Higher rates have not been tested. */
-+	if (mode->clock > 165000)
++	if (mode->clock > 594000 ||
++	    (info->max_tmds_clock && mode->clock > info->max_tmds_clock))
++		return MODE_CLOCK_HIGH;
++
++	/* Above 340 MHz the sink has to support scrambling. */
++	if (mode->clock > 340000 && !info->hdmi.scdc.scrambling.supported)
 +		return MODE_CLOCK_HIGH;
 +
 +	/*
@@ -240,13 +330,13 @@ index cf1994341595dffdce3df6ce6523140436ee5da7..475efad0c7b4319366fe1fca6181d142
  static bool sun8i_dw_hdmi_node_is_tcon_top(struct device_node *node)
  {
  	return IS_ENABLED(CONFIG_DRM_SUN8I_TCON_TOP) &&
-@@ -229,8 +254,26 @@ static void sun8i_dw_hdmi_unbind(struct device *dev, struct device *master,
+@@ -229,8 +258,26 @@ static void sun8i_dw_hdmi_unbind(struct device *dev, struct device *master,
  	clk_disable_unprepare(hdmi->clk_tmds);
  	reset_control_assert(hdmi->rst_ctrl);
  	regulator_disable(hdmi->regulator);
 +	dev_set_drvdata(dev, NULL);
-+}
-+
+ }
+ 
 +/* Hotplug detection has to work again before the mode is restored. */
 +static int sun8i_dw_hdmi_resume_early(struct device *dev)
 +{
@@ -258,8 +348,8 @@ index cf1994341595dffdce3df6ce6523140436ee5da7..475efad0c7b4319366fe1fca6181d142
 +	}
 +
 +	return 0;
- }
- 
++}
++
 +static const struct dev_pm_ops sun8i_dw_hdmi_pm_ops = {
 +	LATE_SYSTEM_SLEEP_PM_OPS(NULL, sun8i_dw_hdmi_resume_early)
 +};
@@ -267,7 +357,7 @@ index cf1994341595dffdce3df6ce6523140436ee5da7..475efad0c7b4319366fe1fca6181d142
  static const struct component_ops sun8i_dw_hdmi_ops = {
  	.bind	= sun8i_dw_hdmi_bind,
  	.unbind	= sun8i_dw_hdmi_unbind,
-@@ -255,6 +298,11 @@ static const struct sun8i_dw_hdmi_quirks sun50i_h6_quirks = {
+@@ -255,6 +302,11 @@ static const struct sun8i_dw_hdmi_quirks sun50i_h6_quirks = {
  	.use_drm_infoframe = true,
  };
  
@@ -279,7 +369,7 @@ index cf1994341595dffdce3df6ce6523140436ee5da7..475efad0c7b4319366fe1fca6181d142
  static const struct of_device_id sun8i_dw_hdmi_dt_ids[] = {
  	{
  		.compatible = "allwinner,sun8i-a83t-dw-hdmi",
-@@ -264,6 +312,10 @@ static const struct of_device_id sun8i_dw_hdmi_dt_ids[] = {
+@@ -264,6 +316,10 @@ static const struct of_device_id sun8i_dw_hdmi_dt_ids[] = {
  		.compatible = "allwinner,sun50i-h6-dw-hdmi",
  		.data = &sun50i_h6_quirks,
  	},
@@ -290,7 +380,7 @@ index cf1994341595dffdce3df6ce6523140436ee5da7..475efad0c7b4319366fe1fca6181d142
  	{ /* sentinel */ },
  };
  MODULE_DEVICE_TABLE(of, sun8i_dw_hdmi_dt_ids);
-@@ -274,6 +326,7 @@ static struct platform_driver sun8i_dw_hdmi_pltfm_driver = {
+@@ -274,6 +330,7 @@ static struct platform_driver sun8i_dw_hdmi_pltfm_driver = {
  	.driver = {
  		.name = "sun8i-dw-hdmi",
  		.of_match_table = sun8i_dw_hdmi_dt_ids,
@@ -569,7 +659,7 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
  	if (IS_ERR(phy->rst_phy))
  		return dev_err_probe(dev, PTR_ERR(phy->rst_phy),
 diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.c b/drivers/gpu/drm/sun4i/sun8i_mixer.c
-index dbde80b320808672af0cf681c6e0db6b032c31d5..e7961ece6b6ae45e6a126ee4b360fafea2015671 100644
+index dbde80b320808672af0cf681c6e0db6b032c31d5..4b0308eed2efab02b7f1e6930ec91c4a666ad295 100644
 --- a/drivers/gpu/drm/sun4i/sun8i_mixer.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_mixer.c
 @@ -426,6 +426,15 @@ static const struct regmap_config sun8i_mixer_regmap_config = {
@@ -607,8 +697,8 @@ index dbde80b320808672af0cf681c6e0db6b032c31d5..e7961ece6b6ae45e6a126ee4b360fafe
  	clk_disable_unprepare(mixer->bus_clk);
  	reset_control_assert(mixer->reset);
 +	dev_set_drvdata(dev, NULL);
-+}
-+
+ }
+ 
 +/* The planes come back with the atomic state, the rest is set up only once. */
 +static int sun8i_mixer_resume_early(struct device *dev)
 +{
@@ -618,8 +708,8 @@ index dbde80b320808672af0cf681c6e0db6b032c31d5..e7961ece6b6ae45e6a126ee4b360fafe
 +		sun8i_mixer_init(mixer);
 +
 +	return 0;
- }
- 
++}
++
 +static const struct dev_pm_ops sun8i_mixer_pm_ops = {
 +	LATE_SYSTEM_SLEEP_PM_OPS(NULL, sun8i_mixer_resume_early)
 +};
@@ -627,19 +717,40 @@ index dbde80b320808672af0cf681c6e0db6b032c31d5..e7961ece6b6ae45e6a126ee4b360fafe
  static const struct component_ops sun8i_mixer_ops = {
  	.bind	= sun8i_mixer_bind,
  	.unbind	= sun8i_mixer_unbind,
-@@ -928,6 +956,11 @@ static const struct of_device_id sun8i_mixer_of_table[] = {
+@@ -879,6 +907,21 @@ static const struct sun8i_mixer_cfg sun50i_h616_mixer0_cfg = {
+ 	.map		= {0, 6, 7, 8},
+ };
+ 
++/* Same channel and blender layout as the H616, but with another VI scaler. */
++static const struct sun8i_mixer_cfg sun60i_a733_mixer0_cfg = {
++	.lay_cfg = {
++		.de_type	= SUN8I_MIXER_DE33,
++		.scaler_mask	= 0xf,
++		.scanline_yuv	= 4096,
++		.asu_mask	= BIT(0),
++	},
++	.de_type	= SUN8I_MIXER_DE33,
++	.mod_rate	= 600000000,
++	.ui_num		= 3,
++	.vi_num		= 1,
++	.map		= {0, 6, 7, 8},
++};
++
+ static const struct of_device_id sun8i_mixer_of_table[] = {
+ 	{
+ 		.compatible = "allwinner,sun8i-a83t-de2-mixer-0",
+@@ -928,6 +971,10 @@ static const struct of_device_id sun8i_mixer_of_table[] = {
  		.compatible = "allwinner,sun50i-h616-de33-mixer-0",
  		.data = &sun50i_h616_mixer0_cfg,
  	},
 +	{
-+		/* Same channel and blender layout as the H616. */
 +		.compatible = "allwinner,sun60i-a733-de352-mixer-0",
-+		.data = &sun50i_h616_mixer0_cfg,
++		.data = &sun60i_a733_mixer0_cfg,
 +	},
  	{ }
  };
  MODULE_DEVICE_TABLE(of, sun8i_mixer_of_table);
-@@ -938,6 +971,7 @@ static struct platform_driver sun8i_mixer_platform_driver = {
+@@ -938,6 +985,7 @@ static struct platform_driver sun8i_mixer_platform_driver = {
  	.driver		= {
  		.name		= "sun8i-mixer",
  		.of_match_table	= sun8i_mixer_of_table,
@@ -647,6 +758,196 @@ index dbde80b320808672af0cf681c6e0db6b032c31d5..e7961ece6b6ae45e6a126ee4b360fafe
  	},
  };
  module_platform_driver(sun8i_mixer_platform_driver);
+diff --git a/drivers/gpu/drm/sun4i/sun8i_mixer.h b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+index e2f83301aae8dcf6a91f0bf2745edb0b95d3fda1..8c3d2eb4bb2bcaf4f4a164beffef04c8e95bf090 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_mixer.h
++++ b/drivers/gpu/drm/sun4i/sun8i_mixer.h
+@@ -175,6 +175,7 @@ enum sun8i_mixer_type {
+  * @scaline_yuv: size of a scanline for VI scaler for YUV formats.
+  * @de2_fcc_alpha: use FCC for missing DE2 VI alpha capability
+  *	Most DE2 cores has FCC. If number of VI planes is one, enable this.
++ * @asu_mask: bitmask of the channels whose VI scaler is an ASU
+  */
+ struct sun8i_layer_cfg {
+ 	unsigned int	vi_scaler_num;
+@@ -183,6 +184,7 @@ struct sun8i_layer_cfg {
+ 	unsigned int	de_type;
+ 	unsigned int	scanline_yuv;
+ 	unsigned int	de2_fcc_alpha : 1;
++	unsigned int	asu_mask;
+ };
+ 
+ /**
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
+index a5cc99981006aaf0254a0431aa75b64ddb6feb6b..96246400b6da4e7aeb89f6087f022c9a024bf70b 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
+@@ -870,10 +870,17 @@ static int sun8i_vi_scaler_coef_index(unsigned int step)
+ 	}
+ }
+ 
+-static void sun8i_vi_scaler_set_coeff(struct regmap *map, u32 base,
++static bool sun8i_vi_scaler_is_asu(struct sun8i_layer *layer)
++{
++	return layer->cfg->asu_mask & BIT(layer->channel);
++}
++
++static void sun8i_vi_scaler_set_coeff(struct sun8i_layer *layer, u32 base,
+ 				      u32 hstep, u32 vstep,
+ 				      const struct drm_format_info *format)
+ {
++	bool asu = sun8i_vi_scaler_is_asu(layer);
++	struct regmap *map = layer->regs;
+ 	const u32 *ch_left, *ch_right, *cy;
+ 	int offset, i;
+ 
+@@ -890,29 +897,35 @@ static void sun8i_vi_scaler_set_coeff(struct regmap *map, u32 base,
+ 	offset = sun8i_vi_scaler_coef_index(hstep) *
+ 			SUN8I_VI_SCALER_COEFF_COUNT;
+ 	for (i = 0; i < SUN8I_VI_SCALER_COEFF_COUNT; i++) {
+-		regmap_write(map, SUN8I_SCALER_VSU_YHCOEFF0(base, i),
++		regmap_write(map, asu ? SUN60I_SCALER_ASU_YHCOEFF0(base, i) :
++					SUN8I_SCALER_VSU_YHCOEFF0(base, i),
+ 			     lan3coefftab32_left[offset + i]);
+-		regmap_write(map, SUN8I_SCALER_VSU_YHCOEFF1(base, i),
++		regmap_write(map, asu ? SUN60I_SCALER_ASU_YHCOEFF1(base, i) :
++					SUN8I_SCALER_VSU_YHCOEFF1(base, i),
+ 			     lan3coefftab32_right[offset + i]);
+ 	}
+ 	offset = sun8i_vi_scaler_coef_index(vstep) *
+ 			SUN8I_VI_SCALER_COEFF_COUNT;
+ 	for (i = 0; i < SUN8I_VI_SCALER_COEFF_COUNT; i++)
+-		regmap_write(map, SUN8I_SCALER_VSU_YVCOEFF(base, i),
++		regmap_write(map, asu ? SUN60I_SCALER_ASU_YVCOEFF(base, i) :
++					SUN8I_SCALER_VSU_YVCOEFF(base, i),
+ 			     lan2coefftab32[offset + i]);
+ 
+ 	offset = sun8i_vi_scaler_coef_index(hstep / format->hsub) *
+ 			SUN8I_VI_SCALER_COEFF_COUNT;
+ 	for (i = 0; i < SUN8I_VI_SCALER_COEFF_COUNT; i++) {
+-		regmap_write(map, SUN8I_SCALER_VSU_CHCOEFF0(base, i),
++		regmap_write(map, asu ? SUN60I_SCALER_ASU_CHCOEFF0(base, i) :
++					SUN8I_SCALER_VSU_CHCOEFF0(base, i),
+ 			     ch_left[offset + i]);
+-		regmap_write(map, SUN8I_SCALER_VSU_CHCOEFF1(base, i),
++		regmap_write(map, asu ? SUN60I_SCALER_ASU_CHCOEFF1(base, i) :
++					SUN8I_SCALER_VSU_CHCOEFF1(base, i),
+ 			     ch_right[offset + i]);
+ 	}
+ 	offset = sun8i_vi_scaler_coef_index(vstep / format->vsub) *
+ 			SUN8I_VI_SCALER_COEFF_COUNT;
+ 	for (i = 0; i < SUN8I_VI_SCALER_COEFF_COUNT; i++)
+-		regmap_write(map, SUN8I_SCALER_VSU_CVCOEFF(base, i),
++		regmap_write(map, asu ? SUN60I_SCALER_ASU_CVCOEFF(base, i) :
++					SUN8I_SCALER_VSU_CVCOEFF(base, i),
+ 			     cy[offset + i]);
+ }
+ 
+@@ -923,6 +936,7 @@ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable)
+ 	base = sun8i_vi_scaler_base(layer);
+ 
+ 	if (enable)
++		/* On the ASU, bit 4 enables the chroma part instead. */
+ 		val = SUN8I_SCALER_VSU_CTRL_EN |
+ 		      SUN8I_SCALER_VSU_CTRL_COEFF_RDY;
+ 	else
+@@ -932,6 +946,39 @@ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable)
+ 		     SUN8I_SCALER_VSU_CTRL(base), val);
+ }
+ 
++static void sun60i_vi_scaler_asu_setup(struct sun8i_layer *layer, u32 base,
++				       u32 insize, u32 outsize,
++				       u32 hscale, u32 vscale,
++				       u32 hphase, u32 vphase,
++				       u32 chphase, u32 cvphase, u32 cinsize,
++				       const struct drm_format_info *format)
++{
++	struct regmap *map = layer->regs;
++	u32 mode;
++
++	if (format->hsub == 1 && format->vsub == 1)
++		mode = SUN50I_SCALER_VSU_SCALE_MODE_UI;
++	else
++		mode = SUN50I_SCALER_VSU_SCALE_MODE_NORMAL;
++
++	regmap_write(map, SUN60I_SCALER_ASU_GLB_ALPHA(base), 0xff);
++	regmap_write(map, SUN60I_SCALER_ASU_SCALE_MODE(base), mode);
++	regmap_write(map, SUN60I_SCALER_ASU_OUTSIZE(base), outsize);
++	regmap_write(map, SUN60I_SCALER_ASU_YINSIZE(base), insize);
++	regmap_write(map, SUN60I_SCALER_ASU_YHSTEP(base), hscale);
++	regmap_write(map, SUN60I_SCALER_ASU_YVSTEP(base), vscale);
++	regmap_write(map, SUN60I_SCALER_ASU_YHPHASE(base), hphase);
++	regmap_write(map, SUN60I_SCALER_ASU_YVPHASE(base), vphase);
++	regmap_write(map, SUN60I_SCALER_ASU_CINSIZE(base), cinsize);
++	regmap_write(map, SUN60I_SCALER_ASU_CHSTEP(base),
++		     hscale / format->hsub);
++	regmap_write(map, SUN60I_SCALER_ASU_CVSTEP(base),
++		     vscale / format->vsub);
++	regmap_write(map, SUN60I_SCALER_ASU_CHPHASE(base), chphase);
++	regmap_write(map, SUN60I_SCALER_ASU_CVPHASE(base), cvphase);
++	sun8i_vi_scaler_set_coeff(layer, base, hscale, vscale, format);
++}
++
+ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 			   u32 src_w, u32 src_h, u32 dst_w, u32 dst_h,
+ 			   u32 hscale, u32 vscale, u32 hphase, u32 vphase,
+@@ -965,6 +1012,16 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 		cvphase = vphase;
+ 	}
+ 
++	if (sun8i_vi_scaler_is_asu(layer)) {
++		sun60i_vi_scaler_asu_setup(layer, base, insize, outsize,
++					   hscale, vscale, hphase, vphase,
++					   chphase, cvphase,
++					   SUN8I_VI_SCALER_SIZE(src_w / format->hsub,
++								src_h / format->vsub),
++					   format);
++		return;
++	}
++
+ 	if (layer->cfg->de_type >= SUN8I_MIXER_DE3) {
+ 		u32 val;
+ 
+@@ -1005,6 +1062,6 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 		     SUN8I_SCALER_VSU_CHPHASE(base), chphase);
+ 	regmap_write(layer->regs,
+ 		     SUN8I_SCALER_VSU_CVPHASE(base), cvphase);
+-	sun8i_vi_scaler_set_coeff(layer->regs, base,
++	sun8i_vi_scaler_set_coeff(layer, base,
+ 				  hscale, vscale, format);
+ }
+diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h
+index d89c0cbe188dd0df530b78c427b044247ead8d2f..dcdf2a90fc3156d2e74a2d687bd0ddb244b52c61 100644
+--- a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h
++++ b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.h
+@@ -72,6 +72,27 @@
+ #define SUN50I_SCALER_VSU_ANGLE_SHIFT(x)		(((x) << 16) & 0xF)
+ #define SUN50I_SCALER_VSU_ANGLE_OFFSET(x)		((x) & 0xFF)
+ 
++/* The ASU is the VI scaler of the DE352, it sits in place of the VSU. */
++#define SUN60I_SCALER_ASU_GLB_ALPHA(base)	((base) + 0x4)
++#define SUN60I_SCALER_ASU_SCALE_MODE(base)	((base) + 0x10)
++#define SUN60I_SCALER_ASU_OUTSIZE(base)		((base) + 0x40)
++#define SUN60I_SCALER_ASU_YINSIZE(base)		((base) + 0x50)
++#define SUN60I_SCALER_ASU_YHSTEP(base)		((base) + 0x54)
++#define SUN60I_SCALER_ASU_YVSTEP(base)		((base) + 0x58)
++#define SUN60I_SCALER_ASU_YHPHASE(base)		((base) + 0x60)
++#define SUN60I_SCALER_ASU_YVPHASE(base)		((base) + 0x64)
++#define SUN60I_SCALER_ASU_CINSIZE(base)		((base) + 0x70)
++#define SUN60I_SCALER_ASU_CHSTEP(base)		((base) + 0x74)
++#define SUN60I_SCALER_ASU_CVSTEP(base)		((base) + 0x78)
++#define SUN60I_SCALER_ASU_CHPHASE(base)		((base) + 0x80)
++#define SUN60I_SCALER_ASU_CVPHASE(base)		((base) + 0x84)
++#define SUN60I_SCALER_ASU_YHCOEFF0(base, i)	((base) + 0x100 + 0x4 * (i))
++#define SUN60I_SCALER_ASU_YHCOEFF1(base, i)	((base) + 0x200 + 0x4 * (i))
++#define SUN60I_SCALER_ASU_YVCOEFF(base, i)	((base) + 0x300 + 0x4 * (i))
++#define SUN60I_SCALER_ASU_CHCOEFF0(base, i)	((base) + 0x400 + 0x4 * (i))
++#define SUN60I_SCALER_ASU_CHCOEFF1(base, i)	((base) + 0x500 + 0x4 * (i))
++#define SUN60I_SCALER_ASU_CVCOEFF(base, i)	((base) + 0x600 + 0x4 * (i))
++
+ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable);
+ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+ 			   u32 src_w, u32 src_h, u32 dst_w, u32 dst_h,
 diff --git a/include/drm/bridge/dw_hdmi.h b/include/drm/bridge/dw_hdmi.h
 index 8500dd4f99d8c19455402ccb19e82b64ae7a7f33..eb9d481a88ec7d0a0c2a97097e51eeb93316c76f 100644
 --- a/include/drm/bridge/dw_hdmi.h

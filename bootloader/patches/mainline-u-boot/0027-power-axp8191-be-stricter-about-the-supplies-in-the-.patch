@@ -1,0 +1,418 @@
+From 81453059d3fe45faca383b424badafb4e63d49c1 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 21:32:44 +0200
+Subject: [PATCH] power: axp8191: be stricter about the supplies in the SPL
+
+Read each register twice, check the register page and all limits before the
+first write, leave alone DCDC8 and DCDC9, and compare all supply registers at
+the end. Keep trying to switch off after a failure and say so if the board
+stays on. Run the bus at 100 kHz.
+
+An error can leave the PMIC waiting for the rest of a byte. Free the bus in a
+way that ends such a write and never completes it with ones, which would be
+the highest voltage.
+
+AXP8191_READ_ONLY builds an SPL for the first start on a board: it shows the
+registers, writes nothing to the PMIC and stops before the DRAM setup.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ configs/orangepi_4_pro_spl_defconfig |   2 +-
+ drivers/power/Kconfig                |   8 +
+ drivers/power/axp_spl.c              | 283 +++++++++++++++++++++------
+ 3 files changed, 228 insertions(+), 65 deletions(-)
+
+diff --git a/configs/orangepi_4_pro_spl_defconfig b/configs/orangepi_4_pro_spl_defconfig
+index 9fadcfbc..cd9acebd 100644
+--- a/configs/orangepi_4_pro_spl_defconfig
++++ b/configs/orangepi_4_pro_spl_defconfig
+@@ -10,7 +10,7 @@ CONFIG_SPL_I2C=y
+ CONFIG_SPL_SYS_I2C_LEGACY=y
+ CONFIG_SYS_I2C_MVTWSI=y
+ CONFIG_SYS_I2C_SLAVE=0x7f
+-CONFIG_SYS_I2C_SPEED=400000
++CONFIG_SYS_I2C_SPEED=100000
+ CONFIG_AXP8191_POWER=y
+ CONFIG_SYS_MALLOC_CLEAR_ON_INIT=y
+ CONFIG_ENV_IS_NOWHERE=y
+diff --git a/drivers/power/Kconfig b/drivers/power/Kconfig
+index 9562a8b2..3b4bf841 100644
+--- a/drivers/power/Kconfig
++++ b/drivers/power/Kconfig
+@@ -126,6 +126,14 @@ config AXP8191_POWER
+ 	  Select this to enable support for the AXP8191 PMIC found on some
+ 	  A733 boards.
+ 
++config AXP8191_READ_ONLY
++	bool "Only show the supplies of the axp8191, then stop"
++	depends on AXP8191_POWER
++	help
++	  For the first start on a board: the SPL prints what the PMIC is set
++	  to and what it would change, without writing to the PMIC, and stops
++	  before the DRAM setup.
++
+ config AXP803_POWER
+ 	bool "AXP803 PMIC support"
+ 	select AXP_PMIC_BUS
+diff --git a/drivers/power/axp_spl.c b/drivers/power/axp_spl.c
+index 278ab7e8..9176a7bb 100644
+--- a/drivers/power/axp_spl.c
++++ b/drivers/power/axp_spl.c
+@@ -6,9 +6,13 @@
+ 
+ #include <errno.h>
+ #include <hang.h>
++#include <i2c.h>
+ #include <stdio.h>
++#include <asm/io.h>
+ #include <linux/build_bug.h>
++#include <linux/delay.h>
+ #include <linux/types.h>
++#include <asm/arch/cpu.h>
+ #include <asm/arch/pmic_bus.h>
+ #include <axp_pmic.h>
+ 
+@@ -235,124 +239,275 @@ static_assert(CONFIG_AXP_DCDC6_VOLT >= 470 && CONFIG_AXP_DCDC6_VOLT <= 570);
+ 
+ /* DCDC4 keeps the voltage that the PMIC chose; the GPU allows up to 960 mV */
+ #define AXP8191_DCDC4_MAX_MV	960
++/* So do DCDC3 and DCDC5; this is the highest operating point of the CPUs */
++#define AXP8191_CPU_MAX_MV	1050
++
++/* All registers that switch or set supplies */
++#define AXP8191_FIRST		0x10
++#define AXP8191_LAST		0x3f
++/* Selects the extended registers */
++#define AXP8191_PAGE		0xff
++
++/* What the registers have to contain, kept up to date with each change */
++struct axp8191_state {
++	u8 regs[AXP8191_LAST - AXP8191_FIRST + 1];
++};
++
++/* A read error could end up in a voltage, so do not trust a single read */
++static int axp8191_read(u8 reg, u8 *val)
++{
++	u8 again;
++	int ret = pmic_bus_read(reg, val);
++
++	if (!ret)
++		ret = pmic_bus_read(reg, &again);
++	if (!ret && again != *val) {
++		printf("PMIC: register %x reads %x, then %x\n", reg, *val,
++		       again);
++		ret = -EIO;
++	}
++
++	return ret;
++}
+ 
+-static int axp8191_write(u8 reg, u8 val)
++static int axp8191_read_all(struct axp8191_state *state)
+ {
+-	int ret = pmic_bus_write(reg, val);
++	int i, ret = 0;
++
++	for (i = 0; !ret && i < ARRAY_SIZE(state->regs); i++)
++		ret = axp8191_read(AXP8191_FIRST + i, &state->regs[i]);
++
++	return ret;
++}
++
++static int axp8191_change(struct axp8191_state *state, u8 reg, u8 mask, u8 bits)
++{
++	u8 *now = &state->regs[reg - AXP8191_FIRST];
++	const u8 val = (*now & ~mask) | bits;
+ 	u8 check;
++	int ret;
++
++	if (*now == val)
++		return 0;
+ 
++	ret = pmic_bus_write(reg, val);
+ 	if (!ret)
+-		ret = pmic_bus_read(reg, &check);
++		ret = axp8191_read(reg, &check);
+ 	if (!ret && check != val) {
+ 		printf("PMIC: register %x is %x instead of %x\n", reg, check,
+ 		       val);
+ 		ret = -EIO;
+ 	}
++	*now = val;
+ 
+ 	return ret;
+ }
+ 
+-static int axp8191_enable(const struct axp_reg_desc_spl *reg)
++static int axp8191_enable(struct axp8191_state *state,
++			  const struct axp_reg_desc_spl *reg)
+ {
+-	u8 val;
+-	int ret = pmic_bus_read(reg->enable_reg, &val);
++	return axp8191_change(state, reg->enable_reg, 0, reg->enable_mask);
++}
+ 
+-	if (ret || (val & reg->enable_mask))
+-		return ret;
++/* Supplies that keep their voltage: DCDC number and what their users allow */
++static int axp8191_check_limit(const struct axp8191_state *state, int dcdc,
++			       int max_mvolt)
++{
++	const struct axp_reg_desc_spl *reg = &axp_spl_dcdc_regulators[dcdc - 1];
++	const u8 val = state->regs[reg->volt_reg - AXP8191_FIRST];
++
++	if ((val & reg->volt_mask) <= axp_mvolt_to_cfg(max_mvolt, reg))
++		return 0;
+ 
+-	return axp8191_write(reg->enable_reg, val | reg->enable_mask);
++	printf("PMIC: DCDC%d is too high: %x\n", dcdc, val);
++
++	return -ERANGE;
+ }
+ 
+-static int axp8191_set(const struct axp8191_supply *supply)
++static int axp8191_set_all(struct axp8191_state *state)
+ {
+-	const struct axp_reg_desc_spl *reg = supply->reg;
+-	u8 val;
+-	int ret = pmic_bus_read(reg->volt_reg, &val);
++	struct axp8191_state after;
++	int i, ret;
+ 
+-	if (ret)
+-		return ret;
++	/* before the first write */
++	ret = axp8191_check_limit(state, 3, AXP8191_CPU_MAX_MV);
++	if (!ret)
++		ret = axp8191_check_limit(state, 4, AXP8191_DCDC4_MAX_MV);
++	if (!ret)
++		ret = axp8191_check_limit(state, 5, AXP8191_CPU_MAX_MV);
+ 
+-	/* the other bit makes the voltage follow a ramp */
+-	val &= ~reg->volt_mask;
+-	val |= axp_mvolt_to_cfg(supply->mvolt, reg);
+-	ret = axp8191_write(reg->volt_reg, val);
+-	if (ret)
+-		return ret;
++	if (!ret)
++		ret = axp8191_enable(state, &axp_spl_dcdc_regulators[3]);
++
++	/*
++	 * Let voltages change slowly. This writes back the present voltage, so
++	 * leave alone DCDC1, DCDC8 and DCDC9, which nothing here needs.
++	 */
++	for (i = 1; !ret && i < 7; i++)
++		ret = axp8191_change(state, axp_spl_dcdc_regulators[i].volt_reg,
++				     0, BIT(7));
++
++	for (i = 0; !ret && i < ARRAY_SIZE(axp8191_supplies); i++) {
++		const struct axp8191_supply *supply = &axp8191_supplies[i];
++
++		/* first the voltage, then switch it on */
++		ret = axp8191_change(state, supply->reg->volt_reg,
++				     supply->reg->volt_mask,
++				     axp_mvolt_to_cfg(supply->mvolt,
++						      supply->reg));
++		if (!ret)
++			ret = axp8191_enable(state, supply->reg);
++	}
+ 
+-	return axp8191_enable(reg);
++	/* nothing else may have changed, also in the other supplies */
++	if (!ret)
++		ret = axp8191_read_all(&after);
++	for (i = 0; !ret && i < ARRAY_SIZE(after.regs); i++) {
++		if (after.regs[i] != state->regs[i]) {
++			printf("PMIC: register %x changed to %x from %x\n",
++			       AXP8191_FIRST + i, after.regs[i],
++			       state->regs[i]);
++			ret = -EIO;
++		}
++	}
++
++	return ret;
+ }
+ 
+-static int axp8191_check(const struct axp8191_supply *supply)
++/* Line control register of the bus controller */
++#define TWI_LCR			(SUNXI_R_TWI_BASE + 0x20)
++#define  TWI_LCR_SDA_EN		BIT(0)
++#define  TWI_LCR_SDA_HIGH	BIT(1)
++#define  TWI_LCR_SCL_EN		BIT(2)
++#define  TWI_LCR_SCL_HIGH	BIT(3)
++#define  TWI_LCR_SDA_STATE	BIT(4)
++
++static void axp8191_bus_lines(u32 high)
+ {
+-	const struct axp_reg_desc_spl *reg = supply->reg;
+-	u8 volt, enable;
+-	int ret = pmic_bus_read(reg->volt_reg, &volt);
++	writel(TWI_LCR_SDA_EN | TWI_LCR_SCL_EN | high, TWI_LCR);
++	udelay(10);
++}
+ 
+-	if (!ret)
+-		ret = pmic_bus_read(reg->enable_reg, &enable);
+-	if (ret)
+-		return ret;
+-	if ((volt & reg->volt_mask) != axp_mvolt_to_cfg(supply->mvolt, reg) ||
+-	    !(enable & reg->enable_mask)) {
+-		printf("PMIC: %s is wrong: %x, %x\n", supply->name, volt,
+-		       enable);
+-		return -EIO;
++/*
++ * After an error, the PMIC may still be in the middle of a byte. Clocking the
++ * bus with SDA high would complete a write to a voltage register with ones, so
++ * only do that while the PMIC itself holds SDA low, when it is not receiving.
++ * A START and a STOP then end the transfer without any further clock.
++ */
++static void axp8191_bus_recover(void)
++{
++	int i;
++
++	axp8191_bus_lines(TWI_LCR_SDA_HIGH | TWI_LCR_SCL_HIGH);
++	for (i = 0; i < 9 && !(readl(TWI_LCR) & TWI_LCR_SDA_STATE); i++) {
++		axp8191_bus_lines(TWI_LCR_SDA_HIGH);
++		axp8191_bus_lines(TWI_LCR_SDA_HIGH | TWI_LCR_SCL_HIGH);
+ 	}
++	axp8191_bus_lines(TWI_LCR_SCL_HIGH);
++	axp8191_bus_lines(TWI_LCR_SDA_HIGH | TWI_LCR_SCL_HIGH);
++	writel(0, TWI_LCR);
+ 
+-	return 0;
++	i2c_init_board();
++	i2c_init(CONFIG_SYS_I2C_SPEED, CONFIG_SYS_I2C_SLAVE);
+ }
+ 
+-static int axp8191_set_all(void)
++/* Does not return, and does not give up as long as the board has power */
++static void axp8191_power_off(void)
+ {
+-	const struct axp_reg_desc_spl *dcdc4 = &axp_spl_dcdc_regulators[3];
+-	int i, ret;
+ 	u8 val;
+ 
+-	ret = pmic_bus_read(dcdc4->volt_reg, &val);
+-	if (ret)
+-		return ret;
+-	if ((val & dcdc4->volt_mask) >
+-	    axp_mvolt_to_cfg(AXP8191_DCDC4_MAX_MV, dcdc4)) {
+-		printf("PMIC: DCDC4 is too high: %x\n", val);
+-		return -ERANGE;
++	while (1) {
++		axp8191_bus_recover();
++		/* write in any case, also if the bit reads as set already */
++		if (axp8191_read(AXP_SHUTDOWN_REG, &val))
++			val = 0;
++		pmic_bus_write(AXP_SHUTDOWN_REG, val | AXP_SHUTDOWN_MASK);
++		mdelay(1000);
++		printf("PMIC: STILL ON, REMOVE THE POWER NOW\n");
+ 	}
+-	ret = axp8191_enable(dcdc4);
++}
+ 
+-	/* let voltages change slowly */
+-	for (i = 1; !ret && i < ARRAY_SIZE(axp_spl_dcdc_regulators); i++) {
+-		const u8 reg = axp_spl_dcdc_regulators[i].volt_reg;
++static void axp8191_show(const struct axp8191_state *state)
++{
++	int i;
+ 
+-		ret = pmic_bus_read(reg, &val);
+-		if (!ret)
+-			ret = axp8191_write(reg, val | BIT(7));
++	for (i = 0; i < ARRAY_SIZE(state->regs); i++)
++		printf("%s%02x", i % 16 ? " " : i ? "\n " : " ",
++		       state->regs[i]);
++	printf("\n");
++	for (i = 0; i < ARRAY_SIZE(axp8191_supplies); i++) {
++		const struct axp_reg_desc_spl *reg = axp8191_supplies[i].reg;
++
++		printf(" %s: register %02x, %s; boot would set %02x (%d mV)\n",
++		       axp8191_supplies[i].name,
++		       state->regs[reg->volt_reg - AXP8191_FIRST],
++		       state->regs[reg->enable_reg - AXP8191_FIRST] &
++		       reg->enable_mask ? "on" : "off",
++		       axp_mvolt_to_cfg(axp8191_supplies[i].mvolt, reg) |
++		       (reg->volt_reg <= 0x1a ? 0x80 : 0),
++		       axp8191_supplies[i].mvolt);
+ 	}
++}
+ 
+-	for (i = 0; !ret && i < ARRAY_SIZE(axp8191_supplies); i++)
+-		ret = axp8191_set(&axp8191_supplies[i]);
+-	/* once more, a later step must not have changed an earlier one */
+-	for (i = 0; !ret && i < ARRAY_SIZE(axp8191_supplies); i++)
+-		ret = axp8191_check(&axp8191_supplies[i]);
++/* What else says something about the state before the first real start */
++static void axp8191_show_others(void)
++{
++	static const u8 pmic[] = {
++		0x0e, 0x0f, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47,
++		0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50, 0x51,
++		0x52, 0x53, 0x54, 0x55, 0xf0, 0xff,
++	};
++	u8 val;
++	int i;
+ 
+-	return ret;
++	for (i = 0; i < ARRAY_SIZE(pmic); i++) {
++		if (axp8191_read(pmic[i], &val))
++			printf(" %x=?", pmic[i]);
++		else
++			printf(" %x=%02x", pmic[i], val);
++	}
++	printf("\n chip %08x, crystal %08x, pads %08x\n",
++	       readl(0x03000024), readl(0x07090160), readl(0x02000040));
+ }
+ 
+ /* Returns only if all supplies are as they should be */
+ void axp8191_power_up(void)
+ {
++	struct axp8191_state state;
+ 	int i, ret;
++	u8 page;
+ 
+-	/* do not write anything to a chip that is not the expected one */
++	/*
++	 * Do not write anything to a chip that is not the expected one, or that
++	 * has its extended registers selected.
++	 */
+ 	ret = axp_init();
++	if (!ret)
++		ret = axp8191_read(AXP8191_PAGE, &page);
++	if (!ret)
++		ret = axp8191_read_all(&state);
++	if (!ret && page && !IS_ENABLED(CONFIG_AXP8191_READ_ONLY)) {
++		printf("PMIC: register page is %x\n", page);
++		ret = -EINVAL;
++	}
+ 	if (ret) {
+-		printf("PMIC: no AXP8191 found (%d), stopping\n", ret);
++		printf("PMIC: cannot read the AXP8191 (%d), stopping\n", ret);
+ 		hang();
+ 	}
+ 
+-	ret = axp8191_set_all();
++	if (IS_ENABLED(CONFIG_AXP8191_READ_ONLY)) {
++		printf("PMIC: only looking, registers from %x:\n",
++		       AXP8191_FIRST);
++		axp8191_show(&state);
++		axp8191_show_others();
++		printf("Nothing was changed. Stopping here.\n");
++		hang();
++	}
++
++	ret = axp8191_set_all(&state);
+ 	if (ret) {
+ 		printf("PMIC: setup failed (%d), switching off\n", ret);
+-		pmic_bus_setbits(AXP_SHUTDOWN_REG, AXP_SHUTDOWN_MASK);
+-		hang();
++		axp8191_power_off();
+ 	}
+ 
+ 	printf("PMIC:");
+-- 
+2.56.1
+

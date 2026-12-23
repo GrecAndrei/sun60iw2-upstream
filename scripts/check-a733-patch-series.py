@@ -68,8 +68,8 @@ def validate(kernel, series, build):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kernel", type=Path, default=WORKSPACE / "kernels/a733-v7.2.9")
-    parser.add_argument("--series", type=Path, default=ROOT / "patches/wip/linux-v7.2.9")
+    parser.add_argument("--kernel", type=Path, default=WORKSPACE / "kernels/a733-v7.4")
+    parser.add_argument("--series", type=Path, default=ROOT / "patches/wip/linux-v7.4")
     parser.add_argument("--build", action="store_true", help="clean full defconfig build (managed job recommended)")
     args = parser.parse_args()
     validate(args.kernel.resolve(), args.series.resolve(), args.build)

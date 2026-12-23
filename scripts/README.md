@@ -100,7 +100,7 @@ commands unless copied to the board:
 
 ### Maintained WIP integration patches
 
-- `export-a733-patch-series.py` — export the clean committed 7.2.9 integration
+- `export-a733-patch-series.py` — export the clean committed 7.4 integration
   delta as subsystem-split `git format-patch` files, recording base/tip/tree,
   ordered series, and SHA256 hashes. Unclassified paths or a dirty integration
   tree are refused. `--replace` preserves the previous export under artifacts.
@@ -113,7 +113,7 @@ commands unless copied to the board:
 Use `python3 scripts/export-a733-patch-series.py --replace` after committed
 integration changes, then `python3 scripts/check-a733-patch-series.py --build`.
 Run the full build through managed background-process tooling. The maintained
-export lives under `patches/wip/linux-v7.2.9/`; it is not an active series or an
+export lives under `patches/wip/linux-v7.4/`; it is not an active series or an
 upstream submission. Intermediate commits and boot-only subsets are not
 independently validated. AIC8800 drafts remain separate from platform patches.
 
@@ -121,7 +121,7 @@ independently validated. AIC8800 drafts remain separate from platform patches.
 
 - `check-kernel-releases.py` — fetch kernel.org release metadata only; notify
   about newer patches, new stable branches, and explicit EOL or an unlisted
-  branch. Default host integration baseline: 7.2.9 (not the board version).
+  branch. Default host integration baseline: 7.4 (not the board version).
   Atomic state under `$XDG_STATE_HOME/a733-kernel-monitor/` suppresses repeats;
   failed feed/desktop delivery does not consume alerts. `--feed-file` is offline.
 - `test-kernel-release-monitor.py` — offline notifier regressions.

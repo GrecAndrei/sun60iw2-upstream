@@ -23,7 +23,7 @@ WORKSPACE = ROOT.parents[1]
 STATUS_PATH = ROOT / "docs" / "status.md"
 TREES = {
     "source": ROOT,
-    "integration": WORKSPACE / "kernels" / "a733-v7.2.9",
+    "integration": WORKSPACE / "kernels" / "a733-v7.4",
     "baseline": WORKSPACE / "kernels" / "mainline-v7",
     "debug": WORKSPACE / "kernels" / "a733-debug",
     "vendor": WORKSPACE / "references" / "orangepi-vendor-linux-6.6",
@@ -351,13 +351,13 @@ def render_snapshot() -> str:
             contains(debug_soc, 'nvmem-cell-names = "calibration"'),
         ),
         (
-            "CPU thermal policy (70/90 passive)",
+            "CPU thermal policy (70/80 passive)",
             contains(source_soc, "cpu-l-thermal")
-            and contains(source_soc, "temperature = <90000>"),
+            and contains(source_soc, "temperature = <80000>"),
             contains(integration_soc, "cpu-l-thermal")
-            and contains(integration_soc, "temperature = <90000>"),
+            and contains(integration_soc, "temperature = <80000>"),
             contains(debug_soc, "cpu-l-thermal")
-            and contains(debug_soc, "temperature = <90000>"),
+            and contains(debug_soc, "temperature = <80000>"),
         ),
         (
             "R-TWI0 enabled",
@@ -391,7 +391,7 @@ def render_snapshot() -> str:
         (
             "AXP8191 I2C/regulator stack",
             (
-                "CONFIG_I2C_SUNXI",
+                "CONFIG_I2C_MV64XXX",
                 "CONFIG_MFD_AXP20X",
                 "CONFIG_MFD_AXP20X_I2C",
                 "CONFIG_REGULATOR_AXP20X",
@@ -422,8 +422,9 @@ def render_snapshot() -> str:
         "",
         "Refresh with `python3 scripts/refresh-documentation.py`; verify with `python3 scripts/refresh-documentation.py --check`.",
         "",
-        "Guarded 7.2.9 clean-series board evidence is recorded in "
-        "[the hardware trial](archive/2026-10-08-linux-7.2.9-hardware-trial.md). "
+        "Board evidence for the Linux 7.4 default is recorded in "
+        "[the promotion record](archive/2026-12-22-linux-7.4-default.md) and "
+        "[the open BL31 record](archive/2026-12-22-open-bl31-kvm.md). "
         "Hardware validation is artifact-specific; checkout rebuilds do not inherit earlier results.",
         "",
         "## Workspace roles",
@@ -437,7 +438,7 @@ def render_snapshot() -> str:
         ),
         (
             f"| `{display_path(TREES['integration'])}` | primary integration "
-            f"build (`a733-v7.2.9`; match exact payload to hardware evidence) | {snapshot_state(integration)} |"
+            f"build (`a733-v7.4`; match exact payload to hardware evidence) | {snapshot_state(integration)} |"
         ),
         (
             f"| `{display_path(TREES['baseline'])}` | Linux v7.0 comparison / "
@@ -517,7 +518,7 @@ def render_snapshot() -> str:
             "",
             "The active `.config` is local build state. Reproducible integration depends on the checked-in defconfig, which may lag it.",
             "",
-            "## Integration build artifacts (`a733-v7.2.9`)",
+            "## Integration build artifacts (`a733-v7.4`)",
             "",
             (
                 f"- `{display_path(integration_tree)}arch/arm64/boot/Image`: "
@@ -557,7 +558,7 @@ def render_snapshot() -> str:
         ]
     )
     for label, snapshot in (
-        ("Integration `a733-v7.2.9`", integration),
+        ("Integration `a733-v7.4`", integration),
         ("Linux v7.0", baseline),
         ("Debug worktree", debug),
     ):

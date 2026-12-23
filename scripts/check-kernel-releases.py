@@ -12,7 +12,7 @@ import tempfile
 import urllib.request
 
 FEED_URL = "https://www.kernel.org/releases.json"
-BASELINE = "7.2.9"
+BASELINE = "7.4"
 MAX_FEED_BYTES = 1024 * 1024
 
 
@@ -46,14 +46,17 @@ def alerts(feed, baseline):
     for release in releases:
         if not isinstance(release, dict):
             raise ValueError("invalid release record")
-        if release.get("moniker") not in ("stable", "longterm"):
+        moniker = release.get("moniker")
+        # kernel.org lists a new X.Y as mainline until its first stable update.
+        new_release = moniker == "mainline" and release.get("version") == latest
+        if moniker not in ("stable", "longterm") and not new_release:
             continue
         parsed = version(release["version"])
         eol = release.get("iseol", False)
         if not isinstance(eol, bool):
             raise ValueError("invalid end-of-life flag")
         maintained.append((release, parsed, eol))
-    if not any(r["moniker"] == "stable" and r["version"] == latest
+    if not any(r["moniker"] in ("stable", "mainline") and r["version"] == latest
                for r, _, _ in maintained):
         raise ValueError("latest stable disagrees with release list")
     result = []

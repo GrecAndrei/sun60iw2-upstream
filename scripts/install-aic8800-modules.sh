@@ -10,7 +10,7 @@ WORKSPACE_DIR=$(CDPATH= cd -- "$PROJECT_DIR/../.." && pwd)
 MNT=${MNT:-/mnt/sun60i-a733-rootfs}
 PART=${PART:-/dev/mmcblk0p1}
 STAGING=${STAGING:-"$WORKSPACE_DIR/artifacts/aic8800-board-install"}
-K=${KERNEL_DIR:-"$WORKSPACE_DIR/kernels/a733-v7.2.9"}
+K=${KERNEL_DIR:-"$WORKSPACE_DIR/kernels/a733-v7.4"}
 IMG=$K/arch/arm64/boot/Image
 DTB=$K/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb
 SKIP_MOUNT=${SKIP_MOUNT:-0}

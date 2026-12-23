@@ -169,8 +169,8 @@ def export(kernel, base, tip, replace):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kernel", type=Path, default=ROOT.parents[1] / "kernels/a733-v7.2.9")
-    parser.add_argument("--base", default="v7.2.9")
+    parser.add_argument("--kernel", type=Path, default=ROOT.parents[1] / "kernels/a733-v7.4")
+    parser.add_argument("--base", default="v7.4")
     parser.add_argument("--tip", default="HEAD")
     parser.add_argument("--replace", action="store_true")
     args = parser.parse_args()

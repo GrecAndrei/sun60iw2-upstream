@@ -396,14 +396,15 @@ class IntegrationDefaultsTests(unittest.TestCase):
         for name in ("deploy-a733-ota.sh", "deploy-a733-ota-offline.sh",
                      "install-aic8800-modules.sh"):
             text = (ROOT / "scripts" / name).read_text()
-            self.assertIn("kernels/a733-v7.2.9", text)
+            self.assertIn("kernels/a733-v7.4", text)
+            self.assertNotIn("kernels/a733-v7.2.9", text)
             self.assertNotIn("kernels/a733-v7.1.3", text)
 
     def test_status_targets_candidate_not_hardware_fallback(self):
         text = (ROOT / "scripts/refresh-documentation.py").read_text()
-        self.assertIn('"integration": WORKSPACE / "kernels" / "a733-v7.2.9"', text)
+        self.assertIn('"integration": WORKSPACE / "kernels" / "a733-v7.4"', text)
         self.assertIn("Hardware validation is artifact-specific", text)
-        self.assertIn("archive/2026-10-08-linux-7.2.9-hardware-trial.md", text)
+        self.assertIn("archive/2026-12-22-linux-7.4-default.md", text)
 
 
 class WatchdogExpiryTests(unittest.TestCase):

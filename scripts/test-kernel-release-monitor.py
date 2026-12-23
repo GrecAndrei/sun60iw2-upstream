@@ -37,6 +37,13 @@ class ReleaseMonitorTests(unittest.TestCase):
         self.assertEqual([key for key, _ in findings], ['unlisted:7.2', 'branch:7.3'])
         self.assertIn('check maintenance/EOL', findings[0][1])
 
+    def test_new_release_still_listed_as_mainline(self):
+        value = {'latest_stable': {'version': '7.4'}, 'releases': [
+            {'moniker': 'mainline', 'version': '7.4', 'iseol': False},
+            {'moniker': 'stable', 'version': '7.3.11', 'iseol': False}]}
+        self.assertEqual(monitor.alerts(value, '7.4'), ([], '7.4'))
+        self.assertEqual([key for key, _ in monitor.alerts(value, '7.3.11')[0]], ['branch:7.4'])
+
     def test_explicit_eol(self):
         findings, _ = monitor.alerts(feed('7.2.9', True), '7.2.9')
         self.assertEqual([key for key, _ in findings], ['eol:7.2'])
@@ -59,7 +66,7 @@ class ReleaseMonitorTests(unittest.TestCase):
             fixture = Path(temp) / 'feed.json'
             state = Path(temp) / 'state.json'
             def run():
-                return subprocess.run([sys.executable, str(SCRIPT), '--state', str(state),
+                return subprocess.run([sys.executable, str(SCRIPT), '--baseline', '7.2.9', '--state', str(state),
                                        '--feed-file', str(fixture)], capture_output=True, text=True)
             fixture.write_text(json.dumps(feed()))
             first = run()
@@ -80,7 +87,7 @@ class ReleaseMonitorTests(unittest.TestCase):
             fixture = Path(temp) / 'feed.json'
             state = Path(temp) / 'state.json'
             fixture.write_text(json.dumps(feed()))
-            argv = ['check', '--state', str(state), '--feed-file', str(fixture), '--desktop-notify']
+            argv = ['check', '--baseline', '7.2.9', '--state', str(state), '--feed-file', str(fixture), '--desktop-notify']
             with patch.object(sys, 'argv', argv), \
                  patch.object(monitor.subprocess, 'run', side_effect=OSError('no notification bus')):
                 self.assertEqual(monitor.main(), 1)

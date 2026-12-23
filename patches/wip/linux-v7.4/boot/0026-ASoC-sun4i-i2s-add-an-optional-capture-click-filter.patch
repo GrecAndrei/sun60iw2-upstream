@@ -1,0 +1,284 @@
+From 25dde550f19b1df65c41d67a336ac3c23739e38b Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@duck.com>
+Date: Wed, 23 Dec 2026 15:59:09 +0200
+Subject: [PATCH 26/31] ASoC: sun4i-i2s: add an optional capture click filter
+
+Reconstructed boot split of integration f1d8108d442732bb5894298a8bffa0eaff649104.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ sound/soc/sunxi/sun4i-i2s.c | 205 +++++++++++++++++++++++++++++++++++-
+ 1 file changed, 202 insertions(+), 3 deletions(-)
+
+diff --git a/sound/soc/sunxi/sun4i-i2s.c b/sound/soc/sunxi/sun4i-i2s.c
+index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfacbd448dc 100644
+--- a/sound/soc/sunxi/sun4i-i2s.c
++++ b/sound/soc/sunxi/sun4i-i2s.c
+@@ -208,6 +208,33 @@ struct sun4i_i2s_quirks {
+ 	int	(*set_fmt)(const struct sun4i_i2s *i2s, unsigned int fmt);
+ };
+ 
++#define SUN4I_I2S_MAX_CHANNELS		8
++
++/* Samples on each side of the one that is checked */
++#define SUN4I_I2S_DECLICK_HALF		4
++#define SUN4I_I2S_DECLICK_WIN		(2 * SUN4I_I2S_DECLICK_HALF + 1)
++#define SUN4I_I2S_DECLICK_SMOOTH	7
++
++enum sun4i_i2s_declick_mode {
++	SUN4I_I2S_DECLICK_OFF,
++	SUN4I_I2S_DECLICK_NORMAL,
++	SUN4I_I2S_DECLICK_STRONG,
++};
++
++/**
++ * struct sun4i_i2s_declick - Capture click filter state of one channel
++ * @hist: last input samples, a ring buffer
++ * @pos: next position in @hist
++ * @smooth: last samples without clicks, newest first
++ * @level: mean deviation from the median, with 8 fractional bits
++ */
++struct sun4i_i2s_declick {
++	s32		hist[SUN4I_I2S_DECLICK_WIN];
++	unsigned int	pos;
++	s32		smooth[SUN4I_I2S_DECLICK_SMOOTH];
++	s64		level;
++};
++
+ struct sun4i_i2s {
+ 	struct clk	*bus_clk;
+ 	struct clk	*mod_clk;
+@@ -227,6 +254,11 @@ struct sun4i_i2s {
+ 	struct regmap_field	*field_fmt_wss;
+ 	struct regmap_field	*field_fmt_sr;
+ 
++	/* Requested mode, and the one the open capture stream uses */
++	unsigned int			declick_mode;
++	unsigned int			declick_active;
++	struct sun4i_i2s_declick	declick[SUN4I_I2S_MAX_CHANNELS];
++
+ 	const struct sun4i_i2s_quirks	*variant;
+ };
+ 
+@@ -1097,11 +1129,134 @@ static int sun4i_i2s_dai_probe(struct snd_soc_dai *dai)
+ 	return 0;
+ }
+ 
++static s32 sun4i_i2s_declick_median(const s32 *hist)
++{
++	s32 sorted[SUN4I_I2S_DECLICK_WIN];
++	int i, j;
++
++	for (i = 0; i < SUN4I_I2S_DECLICK_WIN; i++) {
++		for (j = i; j > 0 && sorted[j - 1] > hist[i]; j--)
++			sorted[j] = sorted[j - 1];
++		sorted[j] = hist[i];
++	}
++
++	return sorted[SUN4I_I2S_DECLICK_HALF];
++}
++
++/*
++ * Replace a sample that is far from its neighbours, compared with the usual
++ * deviation, by their median. The strong mode also applies a triangular low
++ * pass. The output is SUN4I_I2S_DECLICK_HALF samples late, or 3 more with the
++ * low pass.
++ */
++static s32 sun4i_i2s_declick_sample(struct sun4i_i2s_declick *d, s32 in,
++				    bool strong)
++{
++	unsigned int limit = strong ? 4 : 6;
++	s32 mid, med;
++	s64 dev, sum;
++	int i;
++
++	d->hist[d->pos] = in;
++	d->pos = (d->pos + 1) % SUN4I_I2S_DECLICK_WIN;
++	mid = d->hist[(d->pos + SUN4I_I2S_DECLICK_HALF) % SUN4I_I2S_DECLICK_WIN];
++
++	med = sun4i_i2s_declick_median(d->hist);
++	dev = abs((s64)mid - med) << 8;
++	if (dev > d->level * limit)
++		mid = med;
++
++	/* A single click must not raise the level much */
++	dev = min(dev, 4 * d->level + BIT(8));
++	d->level += (dev - d->level) >> 8;
++	d->level = max_t(s64, d->level, BIT(8));
++
++	if (!strong)
++		return mid;
++
++	memmove(&d->smooth[1], &d->smooth[0],
++		sizeof(d->smooth) - sizeof(d->smooth[0]));
++	d->smooth[0] = mid;
++
++	/* The weights 1 2 3 4 3 2 1 add up to 16 */
++	sum = 0;
++	for (i = 0; i < SUN4I_I2S_DECLICK_SMOOTH; i++)
++		sum += (s64)d->smooth[i] *
++		       (min(i, SUN4I_I2S_DECLICK_SMOOTH - 1 - i) + 1);
++
++	return sum >> 4;
++}
++
++static int sun4i_i2s_pcm_process(struct snd_pcm_substream *substream,
++				 int channel, unsigned long hwoff,
++				 unsigned long bytes)
++{
++	struct snd_soc_pcm_runtime *rtd = snd_soc_substream_to_rtd(substream);
++	struct snd_soc_dai *dai = snd_soc_rtd_to_cpu(rtd, 0);
++	struct sun4i_i2s *i2s = snd_soc_dai_get_drvdata(dai);
++	struct snd_pcm_runtime *runtime = substream->runtime;
++	void *buf = runtime->dma_area + hwoff;
++	unsigned int channels = runtime->channels;
++	unsigned long i, samples;
++	bool strong;
++
++	if (substream->stream != SNDRV_PCM_STREAM_CAPTURE ||
++	    i2s->declick_active == SUN4I_I2S_DECLICK_OFF)
++		return 0;
++
++	strong = i2s->declick_active == SUN4I_I2S_DECLICK_STRONG;
++	samples = bytes_to_samples(runtime, bytes);
++
++	/* The stream is interleaved, and a copy starts with the first channel */
++	if (snd_pcm_format_physical_width(runtime->format) == 16) {
++		s16 *s = buf;
++
++		for (i = 0; i < samples; i++)
++			s[i] = sun4i_i2s_declick_sample(&i2s->declick[i % channels],
++							s[i], strong);
++	} else {
++		unsigned int sign = snd_pcm_format_width(runtime->format) - 1;
++		s32 *s = buf;
++
++		for (i = 0; i < samples; i++)
++			s[i] = sun4i_i2s_declick_sample(&i2s->declick[i % channels],
++							sign_extend32(s[i], sign),
++							strong);
++	}
++
++	return 0;
++}
++
++static const struct snd_dmaengine_pcm_config sun4i_i2s_pcm_config = {
++	.prepare_slave_config	= snd_dmaengine_pcm_prepare_slave_config,
++	.process		= sun4i_i2s_pcm_process,
++};
++
++static int sun4i_i2s_dai_prepare(struct snd_pcm_substream *sub,
++				 struct snd_soc_dai *dai)
++{
++	struct sun4i_i2s *i2s = snd_soc_dai_get_drvdata(dai);
++
++	if (sub->stream == SNDRV_PCM_STREAM_CAPTURE)
++		memset(i2s->declick, 0, sizeof(i2s->declick));
++
++	return 0;
++}
++
+ static int sun4i_i2s_dai_startup(struct snd_pcm_substream *sub, struct snd_soc_dai *dai)
+ {
+ 	struct sun4i_i2s *i2s = snd_soc_dai_get_drvdata(dai);
+ 	struct snd_pcm_runtime *runtime = sub->runtime;
+ 
++	if (sub->stream == SNDRV_PCM_STREAM_CAPTURE) {
++		i2s->declick_active = i2s->declick_mode;
++
++		/* A mapped buffer would bypass the filter */
++		if (i2s->declick_active != SUN4I_I2S_DECLICK_OFF)
++			runtime->hw.info &= ~(SNDRV_PCM_INFO_MMAP |
++					      SNDRV_PCM_INFO_MMAP_VALID);
++	}
++
+ 	return snd_pcm_hw_constraint_mask64(runtime, SNDRV_PCM_HW_PARAM_FORMAT,
+ 					    i2s->variant->pcm_formats);
+ }
+@@ -1120,6 +1275,7 @@ static const u64 sun4i_i2s_selectable_format =
+ static const struct snd_soc_dai_ops sun4i_i2s_dai_ops = {
+ 	.probe		= sun4i_i2s_dai_probe,
+ 	.startup	= sun4i_i2s_dai_startup,
++	.prepare	= sun4i_i2s_dai_prepare,
+ 	.hw_params	= sun4i_i2s_hw_params,
+ 	.set_fmt	= sun4i_i2s_set_fmt,
+ 	.set_sysclk	= sun4i_i2s_set_sysclk,
+@@ -1138,14 +1294,14 @@ static struct snd_soc_dai_driver sun4i_i2s_dai = {
+ 	.capture = {
+ 		.stream_name = "Capture",
+ 		.channels_min = 1,
+-		.channels_max = 8,
++		.channels_max = SUN4I_I2S_MAX_CHANNELS,
+ 		.rates = SNDRV_PCM_RATE_8000_192000,
+ 		.formats = SUN4I_FORMATS_ALL,
+ 	},
+ 	.playback = {
+ 		.stream_name = "Playback",
+ 		.channels_min = 1,
+-		.channels_max = 8,
++		.channels_max = SUN4I_I2S_MAX_CHANNELS,
+ 		.rates = SNDRV_PCM_RATE_8000_192000,
+ 		.formats = SUN4I_FORMATS_ALL,
+ 	},
+@@ -1153,8 +1309,51 @@ static struct snd_soc_dai_driver sun4i_i2s_dai = {
+ 	.symmetric_rate = 1,
+ };
+ 
++static const char *const sun4i_i2s_declick_texts[] = {
++	"Off", "Normal", "Strong",
++};
++
++static SOC_ENUM_SINGLE_EXT_DECL(sun4i_i2s_declick_enum, sun4i_i2s_declick_texts);
++
++static int sun4i_i2s_declick_get(struct snd_kcontrol *kcontrol,
++				 struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
++	struct sun4i_i2s *i2s = snd_soc_component_get_drvdata(component);
++
++	ucontrol->value.enumerated.item[0] = i2s->declick_mode;
++
++	return 0;
++}
++
++/* A new mode applies from the next time the capture stream is opened */
++static int sun4i_i2s_declick_put(struct snd_kcontrol *kcontrol,
++				 struct snd_ctl_elem_value *ucontrol)
++{
++	struct snd_soc_component *component = snd_kcontrol_chip(kcontrol);
++	struct sun4i_i2s *i2s = snd_soc_component_get_drvdata(component);
++	unsigned int mode = ucontrol->value.enumerated.item[0];
++
++	if (mode > SUN4I_I2S_DECLICK_STRONG)
++		return -EINVAL;
++
++	if (mode == i2s->declick_mode)
++		return 0;
++
++	i2s->declick_mode = mode;
++
++	return 1;
++}
++
++static const struct snd_kcontrol_new sun4i_i2s_controls[] = {
++	SOC_ENUM_EXT("Capture Click Filter", sun4i_i2s_declick_enum,
++		     sun4i_i2s_declick_get, sun4i_i2s_declick_put),
++};
++
+ static const struct snd_soc_component_driver sun4i_i2s_component = {
+ 	.name			= "sun4i-dai",
++	.controls		= sun4i_i2s_controls,
++	.num_controls		= ARRAY_SIZE(sun4i_i2s_controls),
+ 	.legacy_dai_naming	= 1,
+ };
+ 
+@@ -1614,7 +1813,7 @@ static int sun4i_i2s_probe(struct platform_device *pdev)
+ 		goto err_suspend;
+ 	}
+ 
+-	ret = devm_snd_dmaengine_pcm_register(&pdev->dev, NULL, 0);
++	ret = devm_snd_dmaengine_pcm_register(&pdev->dev, &sun4i_i2s_pcm_config, 0);
+ 	if (ret) {
+ 		dev_err(&pdev->dev, "Could not register PCM\n");
+ 		goto err_suspend;

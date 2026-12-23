@@ -52,6 +52,7 @@ GROUPS = [
     ("boot", "hwspinlock: sun6i: request the clock and reset without a name", ["drivers/hwspinlock/"]),
     ("boot", "crypto: sun60i-ce: add A733 crypto engine AES driver", ["drivers/crypto/"]),
     ("boot", "ASoC: codecs: es8389: balance MCLK enable and disable", ["sound/soc/codecs/"]),
+    ("boot", "ASoC: sun4i-i2s: add an optional capture click filter", ["sound/soc/sunxi/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
     ("boot", "media: cedrus: add Allwinner A733 support", ["drivers/staging/media/sunxi/cedrus/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [

@@ -10,13 +10,20 @@ import os
 import time
 
 MMIO = (0x01000000, 0x3F000000)
+
+
+def registers(name):
+    """Values from the environment, in hex: register=value,register=value"""
+    return {int(k, 16): int(v, 16) for k, v in
+            (x.split("=") for x in os.environ.get(name, "").split(",") if x)}
+
+
 # The board ID voltage of the 8 GB Orange Pi 4 Pro
 BOARD_ID = "2521038=ffffffff,2521080=580,2521084=580,2521088=580,252108c=580"
 PLLS = set(range(0x02002020, 0x02002300, 0x20)) | {0x08871000, 0x08872000, 0x08873000}
 # Results of the training that the emulated PHY reports: offset in its data
 # memory = 16-bit value, in hex, for example RESULTS=26=0102,28=0304
-TRAINING_RESULTS = {int(k, 16): int(v, 16) for k, v in
-                    (x.split("=") for x in os.environ.get("RESULTS", "").split(",") if x)}
+TRAINING_RESULTS = registers("RESULTS")
 
 
 def bit(n):
@@ -132,6 +139,9 @@ class Board:
         self.repeats = collections.OrderedDict()
         self.twi = {"st": 0xF8, "int": 0, "ph": "idle", "data": 0, "ptr": 0, "cntr": 0}
         self.pmic = collections.defaultdict(int, {0x0E: 0x03})
+        self.pmic.update(registers("PMIC"))
+        self.pmic_stuck = registers("PMIC_STUCK")
+        self.pmic.update(self.pmic_stuck)
         self.start = time.time()
         self.card = None
         # commands for the U-Boot prompt, separated by semicolons
@@ -185,7 +195,7 @@ class Board:
             elif t["ph"] == "ptr":
                 t.update(ptr=t["data"], ph="wr", st=0x28, int=1)
             elif t["ph"] == "wr":
-                self.pmic[t["ptr"]] = t["data"]
+                self.pmic[t["ptr"]] = self.pmic_stuck.get(t["ptr"], t["data"])
                 self.pmic_log.write(f"W {t['ptr']:02x} {t['data']:02x}\n")
                 t.update(ptr=t["ptr"] + 1, st=0x28, int=1)
             elif t["ph"] == "rd":

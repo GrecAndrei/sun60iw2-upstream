@@ -14,7 +14,8 @@ a model of the controller. Use the entry point of BL31 as the stop address.
 DUMP = address,size,file (hex) saves memory at the end. UNTIL = stop at this UART
 text, SECONDS_MAX = stop after this time (default 50), TYPE = commands for the U-Boot
 prompt, separated by semicolons. FAULT = broken RAM: "stuck:address:mask" (bits that
-read as 0) or "alias:n" (address line n has no effect), in hex.
+read as 0) or "alias:n" (address line n has no effect), in hex. PMIC = first values
+of PMIC registers, PMIC_STUCK = values that never change, both as register=value,...
 """
 import os
 import subprocess

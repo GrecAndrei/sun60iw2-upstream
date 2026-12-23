@@ -1,0 +1,309 @@
+From 7068205413c7abfda53faabe7ac41eef0e51e2b6 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 21:06:18 +0200
+Subject: [PATCH] sunxi: a733: check the PMIC before starting the DRAM
+
+A wrong supply voltage can damage the SoC or the DRAM. So far the SPL
+ignored errors of the PMIC and started the DRAM anyway, wrote to a PMIC
+that it did not know, and changed a voltage outside the range of a
+regulator to the nearest possible one.
+
+Give the AXP8191 its own setup, which
+
+- writes nothing if the chip ID is wrong,
+- does not build with voltages outside narrow limits,
+- reads back each register that it writes, and all supplies again at the
+  end,
+- does not enable DCDC4 above the 960 mV that the GPU allows,
+- switches the board off if anything is wrong, before the DRAM starts.
+
+The registers and their order are still those of boot0.
+
+Not tested on hardware.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ board/sunxi/board.c     |  13 ++-
+ drivers/power/axp_spl.c | 176 +++++++++++++++++++++++++++++++++-------
+ include/axp_pmic.h      |   3 +-
+ 3 files changed, 154 insertions(+), 38 deletions(-)
+
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 139a2832..e634acbd 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -605,7 +605,7 @@ void sunxi_board_init(void)
+ 	defined CONFIG_AXP221_POWER || defined CONFIG_AXP305_POWER || \
+ 	defined CONFIG_AXP809_POWER || defined CONFIG_AXP818_POWER || \
+ 	defined CONFIG_AXP313_POWER || defined CONFIG_AXP717_POWER || \
+-	defined CONFIG_AXP803_POWER || defined CONFIG_AXP8191_POWER
++	defined CONFIG_AXP803_POWER
+ 	power_failed = axp_init();
+ 
+ 	if (IS_ENABLED(CONFIG_AXP_DISABLE_BOOT_ON_POWERON) && !power_failed) {
+@@ -655,12 +655,7 @@ void sunxi_board_init(void)
+ 	power_failed |= axp_set_dldo(3, CONFIG_AXP_DLDO3_VOLT);
+ 	power_failed |= axp_set_dldo(4, CONFIG_AXP_DLDO4_VOLT);
+ #endif
+-#ifdef CONFIG_AXP8191_POWER
+-	/* the supplies of the DRAM, in the order it needs them */
+-	power_failed |= axp_set_dcdc7(CONFIG_AXP_DCDC7_VOLT);
+-	power_failed |= axp_set_eldo(1, CONFIG_AXP_ELDO1_VOLT);
+-	power_failed |= axp_set_dcdc6(CONFIG_AXP_DCDC6_VOLT);
+-#elif defined(CONFIG_AXP_ELDO1_VOLT)
++#ifdef CONFIG_AXP_ELDO1_VOLT
+ 	power_failed |= axp_set_eldo(1, CONFIG_AXP_ELDO1_VOLT);
+ 	power_failed |= axp_set_eldo(2, CONFIG_AXP_ELDO2_VOLT);
+ 	power_failed |= axp_set_eldo(3, CONFIG_AXP_ELDO3_VOLT);
+@@ -676,6 +671,10 @@ void sunxi_board_init(void)
+ 	power_failed |= axp_set_sw(IS_ENABLED(CONFIG_AXP_SW_ON));
+ #endif
+ #endif	/* CONFIG_AXPxxx_POWER */
++#ifdef CONFIG_AXP8191_POWER
++	/* stops here if a voltage is not right */
++	axp8191_power_up();
++#endif
+ 	printf("DRAM:");
+ 	gd->ram_size = sunxi_dram_init();
+ 	printf(" %d MiB\n", (int)(gd->ram_size >> 20));
+diff --git a/drivers/power/axp_spl.c b/drivers/power/axp_spl.c
+index 68ca5468..278ab7e8 100644
+--- a/drivers/power/axp_spl.c
++++ b/drivers/power/axp_spl.c
+@@ -5,6 +5,9 @@
+  */
+ 
+ #include <errno.h>
++#include <hang.h>
++#include <stdio.h>
++#include <linux/build_bug.h>
+ #include <linux/types.h>
+ #include <asm/arch/pmic_bus.h>
+ #include <axp_pmic.h>
+@@ -164,16 +167,6 @@ static int axp_set_regulator(const struct axp_reg_desc_spl *reg,
+ 	if (mvolt == 0)
+ 		return pmic_bus_clrbits(reg->enable_reg, reg->enable_mask);
+ 
+-	if (IS_ENABLED(CONFIG_AXP8191_POWER)) {
+-		u8 val;
+-
+-		/* keep the ramp bit */
+-		ret = pmic_bus_read(reg->volt_reg, &val);
+-		if (ret)
+-			return ret;
+-		cfg |= val & ~reg->volt_mask;
+-	}
+-
+ 	ret = pmic_bus_write(reg->volt_reg, cfg);
+ 	if (ret)
+ 		return ret;
+@@ -215,22 +208,158 @@ int axp_set_dcdc5(unsigned int mvolt)
+ }
+ 
+ #ifdef CONFIG_AXP8191_POWER
+-int axp_set_dcdc6(unsigned int mvolt)
++/*
++ * The supplies that boot0 sets, in the order the board needs them. A wrong
++ * voltage can damage the SoC or the DRAM, so nothing outside the limits gets
++ * built, and each step is read back.
++ */
++struct axp8191_supply {
++	const char *name;
++	const struct axp_reg_desc_spl *reg;
++	unsigned int mvolt;
++};
++
++static const struct axp8191_supply axp8191_supplies[] = {
++	{ "DCDC2", &axp_spl_dcdc_regulators[1], CONFIG_AXP_DCDC2_VOLT },
++	{ "DCDC7", &axp_spl_dcdc_regulators[6], CONFIG_AXP_DCDC7_VOLT },
++	{ "ELDO1", &axp_spl_eldo_regulators[0], CONFIG_AXP_ELDO1_VOLT },
++	{ "DCDC6", &axp_spl_dcdc_regulators[5], CONFIG_AXP_DCDC6_VOLT },
++};
++
++static_assert(CONFIG_AXP_DCDC2_VOLT >= 750 && CONFIG_AXP_DCDC2_VOLT <= 850);
++/* LPDDR5 VDD2H: 1.01 to 1.12 V */
++static_assert(CONFIG_AXP_DCDC7_VOLT >= 1010 && CONFIG_AXP_DCDC7_VOLT <= 1120);
++static_assert(CONFIG_AXP_ELDO1_VOLT >= 1050 && CONFIG_AXP_ELDO1_VOLT <= 1100);
++/* LPDDR5 VDDQ: 0.47 to 0.57 V */
++static_assert(CONFIG_AXP_DCDC6_VOLT >= 470 && CONFIG_AXP_DCDC6_VOLT <= 570);
++
++/* DCDC4 keeps the voltage that the PMIC chose; the GPU allows up to 960 mV */
++#define AXP8191_DCDC4_MAX_MV	960
++
++static int axp8191_write(u8 reg, u8 val)
+ {
+-	return axp_set_dcdc(6, mvolt);
++	int ret = pmic_bus_write(reg, val);
++	u8 check;
++
++	if (!ret)
++		ret = pmic_bus_read(reg, &check);
++	if (!ret && check != val) {
++		printf("PMIC: register %x is %x instead of %x\n", reg, check,
++		       val);
++		ret = -EIO;
++	}
++
++	return ret;
+ }
+ 
+-int axp_set_dcdc7(unsigned int mvolt)
++static int axp8191_enable(const struct axp_reg_desc_spl *reg)
+ {
+-	return axp_set_dcdc(7, mvolt);
++	u8 val;
++	int ret = pmic_bus_read(reg->enable_reg, &val);
++
++	if (ret || (val & reg->enable_mask))
++		return ret;
++
++	return axp8191_write(reg->enable_reg, val | reg->enable_mask);
+ }
+ 
+-int axp_set_eldo(int eldo_num, unsigned int mvolt)
++static int axp8191_set(const struct axp8191_supply *supply)
+ {
+-	if (eldo_num < 1 || eldo_num > ARRAY_SIZE(axp_spl_eldo_regulators))
+-		return -EINVAL;
++	const struct axp_reg_desc_spl *reg = supply->reg;
++	u8 val;
++	int ret = pmic_bus_read(reg->volt_reg, &val);
++
++	if (ret)
++		return ret;
+ 
+-	return axp_set_regulator(&axp_spl_eldo_regulators[eldo_num - 1], mvolt);
++	/* the other bit makes the voltage follow a ramp */
++	val &= ~reg->volt_mask;
++	val |= axp_mvolt_to_cfg(supply->mvolt, reg);
++	ret = axp8191_write(reg->volt_reg, val);
++	if (ret)
++		return ret;
++
++	return axp8191_enable(reg);
++}
++
++static int axp8191_check(const struct axp8191_supply *supply)
++{
++	const struct axp_reg_desc_spl *reg = supply->reg;
++	u8 volt, enable;
++	int ret = pmic_bus_read(reg->volt_reg, &volt);
++
++	if (!ret)
++		ret = pmic_bus_read(reg->enable_reg, &enable);
++	if (ret)
++		return ret;
++	if ((volt & reg->volt_mask) != axp_mvolt_to_cfg(supply->mvolt, reg) ||
++	    !(enable & reg->enable_mask)) {
++		printf("PMIC: %s is wrong: %x, %x\n", supply->name, volt,
++		       enable);
++		return -EIO;
++	}
++
++	return 0;
++}
++
++static int axp8191_set_all(void)
++{
++	const struct axp_reg_desc_spl *dcdc4 = &axp_spl_dcdc_regulators[3];
++	int i, ret;
++	u8 val;
++
++	ret = pmic_bus_read(dcdc4->volt_reg, &val);
++	if (ret)
++		return ret;
++	if ((val & dcdc4->volt_mask) >
++	    axp_mvolt_to_cfg(AXP8191_DCDC4_MAX_MV, dcdc4)) {
++		printf("PMIC: DCDC4 is too high: %x\n", val);
++		return -ERANGE;
++	}
++	ret = axp8191_enable(dcdc4);
++
++	/* let voltages change slowly */
++	for (i = 1; !ret && i < ARRAY_SIZE(axp_spl_dcdc_regulators); i++) {
++		const u8 reg = axp_spl_dcdc_regulators[i].volt_reg;
++
++		ret = pmic_bus_read(reg, &val);
++		if (!ret)
++			ret = axp8191_write(reg, val | BIT(7));
++	}
++
++	for (i = 0; !ret && i < ARRAY_SIZE(axp8191_supplies); i++)
++		ret = axp8191_set(&axp8191_supplies[i]);
++	/* once more, a later step must not have changed an earlier one */
++	for (i = 0; !ret && i < ARRAY_SIZE(axp8191_supplies); i++)
++		ret = axp8191_check(&axp8191_supplies[i]);
++
++	return ret;
++}
++
++/* Returns only if all supplies are as they should be */
++void axp8191_power_up(void)
++{
++	int i, ret;
++
++	/* do not write anything to a chip that is not the expected one */
++	ret = axp_init();
++	if (ret) {
++		printf("PMIC: no AXP8191 found (%d), stopping\n", ret);
++		hang();
++	}
++
++	ret = axp8191_set_all();
++	if (ret) {
++		printf("PMIC: setup failed (%d), switching off\n", ret);
++		pmic_bus_setbits(AXP_SHUTDOWN_REG, AXP_SHUTDOWN_MASK);
++		hang();
++	}
++
++	printf("PMIC:");
++	for (i = 0; i < ARRAY_SIZE(axp8191_supplies); i++)
++		printf(" %s %d mV", axp8191_supplies[i].name,
++		       axp8191_supplies[i].mvolt);
++	printf("\n");
+ }
+ #endif
+ 
+@@ -254,17 +383,6 @@ int axp_init(void)
+ 		}
+ 	}
+ 
+-	if (IS_ENABLED(CONFIG_AXP8191_POWER)) {
+-		int i;
+-
+-		/* DCDC4 has to run too, at the voltage that the PMIC chose */
+-		ret = pmic_bus_setbits(0x10, BIT(3));
+-		/* change voltages in small steps */
+-		for (i = 1; !ret && i < ARRAY_SIZE(axp_spl_dcdc_regulators); i++)
+-			ret = pmic_bus_setbits(axp_spl_dcdc_regulators[i].volt_reg,
+-					       BIT(7));
+-	}
+-
+ 	return ret;
+ }
+ 
+diff --git a/include/axp_pmic.h b/include/axp_pmic.h
+index 33e80015..037b05ff 100644
+--- a/include/axp_pmic.h
++++ b/include/axp_pmic.h
+@@ -49,8 +49,6 @@ int axp_set_dcdc2(unsigned int mvolt);
+ int axp_set_dcdc3(unsigned int mvolt);
+ int axp_set_dcdc4(unsigned int mvolt);
+ int axp_set_dcdc5(unsigned int mvolt);
+-int axp_set_dcdc6(unsigned int mvolt);
+-int axp_set_dcdc7(unsigned int mvolt);
+ int axp_set_aldo1(unsigned int mvolt);
+ int axp_set_aldo2(unsigned int mvolt);
+ int axp_set_aldo3(unsigned int mvolt);
+@@ -58,6 +56,7 @@ int axp_set_aldo4(unsigned int mvolt);
+ int axp_set_dldo(int dldo_num, unsigned int mvolt);
+ int axp_set_eldo(int eldo_num, unsigned int mvolt);
+ int axp_set_fldo(int fldo_num, unsigned int mvolt);
++void axp8191_power_up(void);
+ int axp_set_sw(bool on);
+ int axp_init(void);
+ int axp_get_sid(unsigned int *sid);
+-- 
+2.56.1
+

@@ -273,6 +273,9 @@ the headset microphone records speech on the right channel, with clicks that fol
 traffic. An optional capture filter removes most of them while Wi-Fi is quiet. One of five
 cold starts in that session did not come up; it ended before BL31, cause unknown.
 
+The [2026-12-23 HDMI record](archive/2026-12-23-hdmi-first-contact.md) covers a lab module
+that read the HDMI controller ID, hotplug and the EDID of a TV. There is no video output.
+
 ## Trees
 
 | Tree | Role |

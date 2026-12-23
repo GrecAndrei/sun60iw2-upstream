@@ -270,8 +270,8 @@ model); the DRBG writes nothing.
 The [2026-12-23 audio jack record](archive/2026-12-23-audio-jack.md) covers the first
 listening test on 7.4: headphone output works with the channels the right way round, and
 the headset microphone records speech on the right channel, with clicks that follow Wi-Fi
-traffic. An optional capture filter removes most of them while Wi-Fi is quiet. One of two
-cold starts in that session did not come up, cause unknown.
+traffic. An optional capture filter removes most of them while Wi-Fi is quiet. One of five
+cold starts in that session did not come up; it ended before BL31, cause unknown.
 
 ## Trees
 

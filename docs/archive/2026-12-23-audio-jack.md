@@ -80,26 +80,52 @@ last 3 s of 4 s recordings:
 
 Script and output: `artifacts/logs/a733-click-filter-20261223.{py,log}`.
 
-## Do not unload the sound card
+## Codec lost after unloading the sound card: fixed
 
-Unbinding the card runs `es8389_remove()`, which puts the codec in deep power-down. It
-then stopped answering on I2C. Reloading the modules and a warm reboot did not help; its
-rails stay on. Removing power did. Install a new module and reboot instead.
+The codec stopped answering at I2C `0x10` once the sound card had been removed, until
+power was cut. It had moved to address `0x12`.
 
-## Cold starts: one of two confirmed
+- Replaying the driver's power-down one write at a time, the codec answered at `0x10`
+  after every write up to `ISO_CTL` = `0xC1`. After the last one, `PULL_DOWN` (`0xF2`) =
+  `0x00`, only `0x12` answered, with chip ID `83 89 01`.
+- `0xF2` reads `0x7F` after a cold start. Clearing it alone did not move the codec; with
+  the power-down it did. Writing `0x7F` at `0x12` brought it back to `0x10` without a
+  power cut. That the address pin depends on the internal pull is an inference.
+- Why earlier warm reboots survived the same write in the shutdown handler is not known.
 
-- First power-on: a short burst on the UART, then no network for at least 90 s and no
-  journal for that boot. The UART was at 9600 baud because two loggers had overlapped, so
-  where it stopped is unknown.
-- Second power-on: booted, no failed units, codec ID `0x83`. The logger was not receiving,
-  so there is no console log of this boot either.
+Kernel commits: `15ddb98e062c` leaves `0xF2` alone, `21537f8e1202` releases the supplies on
+removal, `c63d343178a2` stops MCLK from being disabled twice when the card is removed
+within the power-down delay after playback.
 
-This was the first power removal recorded with the open BL31. Cold start is not proven
-reliable.
+Tested as `updates/snd-soc-es8389.ko`, SHA-256 `56629fa03d91…1ce3e2`: nine load and unload
+cycles (after playback, after capture, unused) with the codec at `0x10` and no new clock
+warning; one warm reboot; two cold starts. The version before the MCLK change passed five
+cycles with playback and capture. To recover a lost codec by hand:
+`i2cset -f -y 3 0x12 0xf2 0x7f`.
+
+Logs: `artifacts/logs/a733-es8389-{lockup1,reload,recover,clk,clkfix}-20261223.log`.
+
+## Cold starts: four of five
+
+Power removed for about 30 s each time, open BL31, no power button needed in the last three.
+
+| Start | Result | Serial log |
+|---|---|---|
+| 1 | no network for at least 90 s, no journal | 9600 baud, unreadable |
+| 2 | booted | none, logger fault |
+| 3, 4 | booted, no failed units | complete |
+| 5 | booted, no failed units | none, adapter unplugged |
+
+Start 1 sent serial data for about 0.2 s and then nothing. In starts 3 and 4 the vendor
+boot0 trains the DRAM until 5.8 s and only then starts BL31, so start 1 ended in boot0 or
+lost power, before the open BL31. The cause is not known.
+
+UART: `artifacts/logs/uart/a733-uart-coldstarts-20261223.{log,raw}`.
 
 ## Open
 
-- Several cold starts with a working UART log.
+- A readable log of a failed cold start.
+- The I2S controller was still runtime active 12 s after playback.
 - Repeat with the Wi-Fi and Bluetooth module unpowered.
 - A thump fills the first 0.5 s of a recording.
 - The board DTS routes the microphone to `INPUT1` as well, which this test contradicts.

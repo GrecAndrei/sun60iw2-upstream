@@ -12,7 +12,7 @@ Board evidence for the Linux 7.4 default is recorded in [the promotion record](a
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-v7.4`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.4/` | primary integration build (`a733-v7.4`; match exact payload to hardware evidence) | `feature/a733-v7.4` at `627f8c7c369b`; 0 working-tree change(s) |
+| `kernels/a733-v7.4/` | primary integration build (`a733-v7.4`; match exact payload to hardware evidence) | `feature/a733-v7.4` at `76e47a7cdb77`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96e96`; 0 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | missing or not a Git checkout |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`; 0 working-tree change(s) |
@@ -62,8 +62,8 @@ The active `.config` is local build state. Reproducible integration depends on t
 
 ## Integration build artifacts (`a733-v7.4`)
 
-- `kernels/a733-v7.4/arch/arm64/boot/Image`: 20,761,088 bytes; modified 2026-12-23T17:26+02:00
-- `kernels/a733-v7.4/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 37,415 bytes; modified 2026-12-23T17:25+02:00
+- `kernels/a733-v7.4/arch/arm64/boot/Image`: 20,761,088 bytes; modified 2026-12-23T18:20+02:00
+- `kernels/a733-v7.4/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 38,115 bytes; modified 2026-12-23T18:05+02:00
 
 ## Debug build artifacts (experimental)
 

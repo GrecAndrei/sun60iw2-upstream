@@ -278,7 +278,8 @@ that read the HDMI controller ID, hotplug and the EDID of a TV. A second lab mod
 a [1080p60 test picture](archive/2026-12-23-hdmi-first-picture.md). A third showed an
 [image from memory](archive/2026-12-23-display-engine-first-image.md) through the display engine.
 The [DRM driver record](archive/2026-12-23-hdmi-drm-driver.md) covers the real driver: a 1080p60
-console on HDMI at boot that survives s2idle and replugging the cable. 4K and HDMI audio are open.
+console on HDMI at boot that survives s2idle and replugging the cable. The
+[4K record](archive/2026-12-23-hdmi-4k-sound-video.md) adds 3840x2160 at 60 Hz, HDMI sound and 4K video.
 
 ## Trees
 

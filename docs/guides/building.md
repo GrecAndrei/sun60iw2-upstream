@@ -8,21 +8,21 @@ python3 scripts/check-repository-layout.py
 python3 scripts/validate-factory.py
 ```
 
-## Reconstruct the 7.2.9 integration baseline
+## Reconstruct the 7.4 integration baseline
 
-Use the [maintained WIP export](../../patches/wip/linux-v7.2.9/manifest.json),
+Use the [maintained WIP export](../../patches/wip/linux-v7.4/manifest.json),
 not the loose source mirrors or `scripts/apply-patches.sh`. The complete
 export reconstructs the integration tree; it is not an active upstream
 submission. The manifest pins the base commit, integration tip, final tree,
 patch order, and SHA-256 of every patch.
 
 From the source project, with a full Linux Git checkout containing the signed
-`v7.2.9` tag, a configured Git committer identity, and an
+`v7.4` tag, a configured Git committer identity, and an
 `aarch64-linux-gnu-` toolchain:
 
 ```bash
-kernel=../../kernels/a733-v7.2.9  # Or a separate Linux checkout with the tag
-git -C "$kernel" verify-tag v7.2.9  # Use the trusted stable release keyring
+kernel=../../kernels/a733-v7.4  # Or a separate Linux checkout with the tag
+git -C "$kernel" verify-tag v7.4  # Use the trusted release keyring
 python3 scripts/check-a733-patch-series.py --kernel "$kernel" --build
 ```
 
@@ -35,9 +35,10 @@ The input worktree is left untouched. The replay, build outputs, and
 `artifacts/patch-series/`. Omit `--build` for source-only verification.
 
 This reconstructs source and configuration, not the hardware-tested binary
-hashes. The [sealed normal-boot deployment](../archive/2026-11-12-combo0-superspeed-trial.md#default-deployment--2026-11-19)
-has the exact hashes and USB3 evidence. Retain the proven 7.1.3 boot bundle
-for rollback; do not substitute a build from the replay without a guarded trial.
+hashes. The [open BL31 record](../archive/2026-12-22-open-bl31-kvm.md#installed)
+has the hashes of the installed Image and DTB. Do not substitute a build from the
+replay without a guarded trial. The 7.2.9 fallback is rebuilt the same way with
+`--kernel ../../kernels/a733-v7.2.9 --series patches/wip/linux-v7.2.9`.
 
 ## Build the integration checkout for development
 
@@ -47,20 +48,20 @@ and validate the resulting replay before relying on them as a baseline:
 ```bash
 # Record this value with the build; dirty revisions alone are not unique.
 trial_version=-a733-trial-$(date -u +%Y%m%dT%H%M%S)
-make -C ../../kernels/a733-v7.2.9 \
+make -C ../../kernels/a733-v7.4 \
   ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$trial_version" \
   sun60iw2_defconfig
-make -C ../../kernels/a733-v7.2.9 \
+make -C ../../kernels/a733-v7.4 \
   ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- LOCALVERSION="$trial_version" -j"$(nproc)" \
   Image dtbs modules
-python3 scripts/check-a733-build.py ../../kernels/a733-v7.2.9
+python3 scripts/check-a733-build.py ../../kernels/a733-v7.4
 ```
 
 Expected outputs are `arch/arm64/boot/Image` and
 `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb` inside that
 kernel tree. The full defconfig includes IPv4/IPv6, Unix and packet sockets,
 cgroups, embedded configuration reporting, and the temporary `/dev/mem` clock
-workaround. Its initial CPU governor is **userspace**, not schedutil; see
+workaround. Its default CPU governor is schedutil, with throttling from 80 C; see
 [testing.md](testing.md) for the hardware validation boundary. When running
 additional module compile checks, pass the same `LOCALVERSION` in the environment
 so they do not silently rebuild modules with a different release.

@@ -5,14 +5,14 @@ This is an evidence report generated from the workspace. It records source and a
 
 Refresh with `python3 scripts/refresh-documentation.py`; verify with `python3 scripts/refresh-documentation.py --check`.
 
-Guarded 7.2.9 clean-series board evidence is recorded in [the hardware trial](archive/2026-10-08-linux-7.2.9-hardware-trial.md). Hardware validation is artifact-specific; checkout rebuilds do not inherit earlier results.
+Board evidence for the Linux 7.4 default is recorded in [the promotion record](archive/2026-12-22-linux-7.4-default.md) and [the open BL31 record](archive/2026-12-22-open-bl31-kvm.md). Hardware validation is artifact-specific; checkout rebuilds do not inherit earlier results.
 
 ## Workspace roles
 
 | Path | Role | Observable state |
 |---|---|---|
 | `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-v7.4`; source Git changes are intentionally omitted |
-| `kernels/a733-v7.2.9/` | primary integration build (`a733-v7.2.9`; match exact payload to hardware evidence) | `feature/a733-next` at `dd4231ace31f`; 0 working-tree change(s) |
+| `kernels/a733-v7.4/` | primary integration build (`a733-v7.4`; match exact payload to hardware evidence) | `feature/a733-v7.4` at `b9622468e3ce`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96e96`; 0 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | missing or not a Git checkout |
 | `references/orangepi-vendor-linux-6.6/` | vendor reference tree | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`; 0 working-tree change(s) |
@@ -36,16 +36,14 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 54
+- Exact file matches: 58
 - Integrated fragment checks: 2
-- Different files: 5
-- Missing integration files: 0
+- Different files: 1
+- Missing integration files: 1
 - Different source/integration files:
-  - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
-  - `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
-  - `drivers/clk/sunxi-ng/ccu-sun60i-a733.c`
-  - `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c`
-  - `include/dt-bindings/clock/sun60i-a733-ccu.h`
+  - `drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c`
+- Missing or unapplied files/fragments:
+  - `drivers/pinctrl/sunxi/pinctrl-sun60i-a733-r.c`
 
 ## Defconfig capabilities
 
@@ -58,10 +56,10 @@ Userspace installation files under `configs/` are not kernel inputs.
 
 The active `.config` is local build state. Reproducible integration depends on the checked-in defconfig, which may lag it.
 
-## Integration build artifacts (`a733-v7.2.9`)
+## Integration build artifacts (`a733-v7.4`)
 
-- `kernels/a733-v7.2.9/arch/arm64/boot/Image`: 14,045,696 bytes; modified 2026-12-22T14:33+02:00
-- `kernels/a733-v7.2.9/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 32,944 bytes; modified 2026-12-22T14:31+02:00
+- `kernels/a733-v7.4/arch/arm64/boot/Image`: 15,567,360 bytes; modified 2026-12-22T21:09+02:00
+- `kernels/a733-v7.4/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb`: 34,648 bytes; modified 2026-12-22T21:09+02:00
 
 ## Debug build artifacts (experimental)
 
@@ -79,7 +77,7 @@ The active `.config` is local build state. Reproducible integration depends on t
 | `AXP DCDC5 (little CPU supply)` | yes | yes | no |
 | `CPU OPP tables (`sun60i-a733-cpu-opp.dtsi`)` | yes | yes | no |
 | `THS nvmem calibration reference` | yes | yes | no |
-| `CPU thermal policy (70/90 passive)` | no | yes | no |
+| `CPU thermal policy (70/80 passive)` | yes | yes | no |
 | `R-TWI0 enabled` | yes | yes | no |
 | `R-PIO PL supply declared` | no | no | no |
 
@@ -87,7 +85,7 @@ These rows describe DTS text only. They do not establish driver availability, el
 
 ## Uncommitted integration changes
 
-### Integration `a733-v7.2.9`
+### Integration `a733-v7.4`
 - No source or integration changes outside documentation/generated artifacts.
 
 ### Linux v7.0

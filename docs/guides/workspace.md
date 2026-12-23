@@ -8,9 +8,9 @@ trees as interchangeable copies.
 
 1. `projects/sun60iw2-upstream/` — reviewable source, generators, maintained
    documentation, and generated outputs.
-2. `kernels/a733-v7.2.9/` — current migration/integration build; hardware
-   validation is artifact-specific. `kernels/a733-v7.1.3/` and its captured build bundles are
-   the hardware-proven fallback. Neither branch represents merged upstream work.
+2. `kernels/a733-v7.4/` — current integration build and board default; hardware
+   validation is artifact-specific. `kernels/a733-v7.2.9/`, and `kernels/a733-v7.1.3/`
+   with its captured build bundles, are the fallbacks. No branch represents merged upstream work.
 3. `artifacts/` — local binaries, logs, root filesystems, backups, and test
    material. An artifact is evidence only when its revision/checksum and test
    record are known. The hashed, proven-working vendor-image extraction under

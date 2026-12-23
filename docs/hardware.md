@@ -58,7 +58,11 @@ active throttling and safe load/DVFS behavior remain unvalidated.
 - Pin controllers: hardware-managed I/O-voltage domains (auto-hard /
   TYPE_4 layout)
 
-## Last tested feature boundary (7.2.9)
+## Feature history before 7.4 (7.2.9)
+
+The current default is 7.4: see its [promotion record](archive/2026-12-22-linux-7.4-default.md)
+and the [open BL31 and KVM record](archive/2026-12-22-open-bl31-kvm.md). This section
+keeps the 7.2.9 results.
 
 This inventory refers specifically to the sealed
 `7.2.9-a733-series-check-00016-g94deac78d3f7` candidate, not every earlier
@@ -268,7 +272,8 @@ model); the DRBG writes nothing.
 | Tree | Role |
 |---|---|
 | `projects/sun60iw2-upstream/` | Reviewable source |
-| `kernels/a733-v7.2.9/` | Integration source; checkout Image not deployed; clean-series board evidence linked above |
+| `kernels/a733-v7.4/` | Integration source and board default; evidence linked above |
+| `kernels/a733-v7.2.9/` | Previous integration tree, kept as fallback |
 | `kernels/a733-v7.1.3/` | Preserved hardware-proven fallback |
 | `kernels/a733-debug/` | Experimental only; not authority for upstream choices |
 

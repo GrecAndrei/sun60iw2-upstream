@@ -2,30 +2,29 @@
 
 There is currently **no reproducible active Linux patch series** in this
 repository. The authoritative integration reference is
-`../../../kernels/a733-v7.2.9/` on branch `debug/a733-v7.2.9`, with hardware
-validation pending. The 7.1.3 tree and captured boot bundles remain the proven
-fallback. The migration checkpoint is not a submission-ready series.
+`../../../kernels/a733-v7.4/` on branch `feature/a733-v7.4`, the board default.
+The 7.2.9 tree and the 7.1.3 tree with its captured boot bundles are fallbacks. The migration checkpoint is not a submission-ready series.
 
 ## Layout
 
 - `archive/linux-v7.0/` — historical six-patch Linux v7.0 series. It is kept
   for provenance only; patch 0001 has malformed hunk counts and the sequence
   must not be applied to Linux v7.1.3.
+- `archive/superseded/` — drafts that upstream has since fixed on its own.
+  `serial-8250_dw-fractional-divisor-idle.patch` is covered by tty-next commit
+  `89b74afc167a` (James Hilliard, tagged for stable); do not submit it.
 - `wip/` — standalone drafts and the maintained candidate below; not active
   or submission-ready. Their presence alone is not build or boot evidence.
 
-## Maintained Linux 7.2.9 WIP export
+## Maintained WIP exports
 
-`wip/linux-v7.2.9/` contains 16 subsystem-split `git format-patch` files, an
+`wip/linux-v7.4/` contains 30 subsystem-split `git format-patch` files, an
 ordered `series`, and base/tip/tree/hash manifest. Platform drafts are under
 `boot/`; AIC8800 drafts remain separate under `aic8800/`; the final development
 configuration patch depends on both. Clean `git am` replay of the complete
-sequence reconstructs the exact committed integration tree. The initial `a77404314` export passed a fresh full Image/DTB/modules and
-AIC8800 build. The RTC YAML indentation fix at `27276740a` has been exported;
-its separate clean replay/build also passed Image/DTB/modules and AIC8800
-checks. The current validated candidate is sealed under workspace artifacts
-`builds/a733-series-rtc-fixed-7.2.9/`. Hardware testing remains
-pending. Evidence is under workspace `artifacts/patch-series/`.
+sequence reconstructs the exact committed integration tree. `wip/linux-v7.2.9/`
+is the same kind of export for the fallback tree. Replay and build evidence is
+under workspace `artifacts/patch-series/`.
 
 Regenerate after committed integration changes with
 `python3 scripts/export-a733-patch-series.py --replace`. The previous owned

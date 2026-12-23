@@ -86,6 +86,7 @@ Exact handoff state (2026-12-12):
 
 | Tree | Branch | Tip | Tags | Reconstruct from |
 |---|---|---|---|---|
+| `kernels/a733-v7.4` (added 2026-12-22) | `feature/a733-v7.4` | `b9622468e` | `v7.4` | `patches/wip/linux-v7.4/` |
 | `kernels/a733-v7.2.9` | `debug/a733-v7.2.9` | `5530a41f3` | `v7.2.9` | `patches/wip/linux-v7.2.9/` |
 | `kernels/a733-v7.1.3` | `debug/a733-v7.1.3` | `92c4720ef` | `v7.1.3` | `patches/wip/linux-v7.1.3/` |
 | `kernels/a733-debug` | `wip/a733-debug-checkpoint-20261212` | `9e1325a71` | `wip-a733-debug-20261212` | local patch export under `artifacts/patch-series/handoff-20261212/` |
@@ -108,20 +109,20 @@ Their patches are exported under
 `artifacts/patch-series/handoff-20261212/{u-boot,orangepi-build}/`. They are
 also lost by a plain clone, because neither vendor remote accepts local pushes.
 
-### Rebuild the current 7.2.9 integration tree
+### Rebuild the current 7.4 integration tree
 
 The maintained WIP export reconstructs the exact tree even though the export is
 not a submission-ready series. Use a Linux checkout that can resolve the signed
-`v7.2.9` tag:
+`v7.4` tag:
 
 ```bash
 git clone https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git \
-    kernels/a733-v7.2.9
-git -C kernels/a733-v7.2.9 verify-tag v7.2.9
+    kernels/a733-v7.4
+git -C kernels/a733-v7.4 verify-tag v7.4
 
 cd projects/sun60iw2-upstream
 python3 scripts/check-a733-patch-series.py \
-    --kernel ../../kernels/a733-v7.2.9 --build
+    --kernel ../../kernels/a733-v7.4 --build
 ```
 
 The checker verifies the manifest (base commit, integration tip, final tree,
@@ -270,7 +271,7 @@ A successful compile is not hardware validation.
 - `patches/wip/` is an inventory of WIP exports and drafts, not a reproducible
   active upstream series. Do not submit it as one.
 - The `a733-debug` and `mainline-v7` checkpoints are older experimental states
-  (June-August 2026) than the current 7.2.9 source; treat them as evidence, not
+  (June-August 2026) than the current 7.4 source; treat them as evidence, not
   as the integration baseline.
 - Orphaned Git tips from earlier experiments were preserved locally as
   `refs/archive/dangling-20261212/<sha>` in the shared kernel object store.

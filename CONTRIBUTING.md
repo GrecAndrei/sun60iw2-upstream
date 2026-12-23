@@ -13,7 +13,7 @@ repository license, GPL-2.0-or-later (see [`LICENSE`](LICENSE)).
   a fresh machine: clones, toolchain, kernel reconstruction, board access,
   and the untracked `artifacts/` evidence tree.
 - [`docs/guides/building.md`](docs/guides/building.md) — rebuilding the exact
-  7.2.9 integration tree from the tracked patch export.
+  7.4 integration tree from the tracked patch export.
 
 ## Branches
 

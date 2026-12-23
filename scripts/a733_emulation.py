@@ -23,6 +23,12 @@ def bit(n):
     return 1 << n
 
 
+DELAY_LINE = 100  # length of a clock period in steps, made up
+OSCILLATOR = 1000  # count of the RAM's internal oscillator, made up
+DQ_WIRING = ((4, 3, 5, 7, 0, 1, 6, 2), (3, 2, 1, 0, 5, 7, 6, 4),  # PHY input of each data line
+             (1, 4, 5, 2, 7, 6, 0, 3), (6, 7, 3, 0, 4, 5, 1, 2))
+
+
 class SdCard:
     """SD host controller 0 with an 8 GB SDHC card whose first sectors come from a file."""
     BASE = 0x04020000
@@ -207,6 +213,28 @@ class Board:
                 return 0x36000000  # queues and pipelines empty
         if a >> 16 == 0x0A9B and a & 0xFFFF in TRAINING_RESULTS:
             return TRAINING_RESULTS[a & 0xFFFF]
+        if 0x0A900000 <= a < 0x0A980000:
+            return self.ddr_phy((a - 0x0A900000) // 2)
+        return None
+
+    def ddr_phy(self, reg):
+        """What our SPL reads from the PHY when it starts the RAM on its own"""
+        def last_written(r):
+            return int.from_bytes(self.uc.mem_read(0x0A900000 + r * 2, 2), "little")
+
+        if reg == 0x20021:  # command sequencer: done
+            return last_written(0x20020) & 1
+        if reg >> 16 != 1:
+            return None
+        byte, lane, offset = reg >> 12 & 15, reg >> 8 & 15, reg & 0xFF
+        if offset in (0xD5, 0xD6):
+            return DELAY_LINE
+        if offset == 0x73:  # answer to a mode register read
+            command = last_written(0x41004)  # chip select, register
+            read, high = divmod((command >> 7 & 0x7F) - 35, 3)
+            count = OSCILLATOR + 100 * byte + 50 * read + 25 * (command >> 15)
+            value = count >> 8 if high else count & 0xFF
+            return 0xFFFF * (value >> DQ_WIRING[byte].index(lane) & 1)
         return None
 
     def quiet(self, a):

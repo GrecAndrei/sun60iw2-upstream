@@ -45,6 +45,7 @@ before every command that uses `sudo`.
 - `emulate-a733-boot0.py` — run the vendor boot0 in an emulator and record its register accesses.
 - `emulate-a733-spl.py` — the same for our open SPL, optionally up to the start of BL31.
 - `compare-a733-dram-traces.py` — compare the RAM setup in two such recordings.
+- `capture-a733-dram-tuning.py` — turn the results of a memory training into the timing table of our SPL.
 - `a733_emulation.py` — the board model that both emulators use (a module, not a command).
 - `extract-a733-training-fw.py` — take the closed RAM training program out of your own
   boot0 image; the SPL build needs it as a file. Do not commit the result.

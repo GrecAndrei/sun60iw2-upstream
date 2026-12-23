@@ -67,8 +67,8 @@ SPL over USB, so a first test needs no change to the card.
 
 ## Our SPL
 
-U-Boot branch `wip/a733-spl`, patches 0020-0024 in `bootloader/patches/mainline-u-boot/`
-(all 24 apply to `901903cd` and give the tree of the branch), configuration
+U-Boot branch `wip/a733-spl`, patches 0020-0025 in `bootloader/patches/mainline-u-boot/`
+(all 25 apply to `901903cd` and give the tree of the branch), configuration
 `orangepi_4_pro_spl_defconfig`. The driver is our own, written from the recording; no code
 from the projects above is in it. The training program is not in U-Boot or in this
 repository: `scripts/extract-a733-training-fw.py` takes it from the owner's boot0 and
@@ -107,6 +107,27 @@ UART logs of this board show the set used here (`select dram para2`).
 
 `sunxi-fel` needs an entry for the A733 in `soc_info.c`; the values of pull request 258
 fit the current sources by hand. The tool is built but has not talked to the board.
+
+## Supply voltages
+
+A wrong voltage can damage the board, so patch 0025 makes the SPL strict about the AXP8191.
+It writes nothing to an unknown chip, reads every written register back, checks all
+supplies again before the RAM starts, and switches the board off if anything differs.
+Voltages outside narrow limits do not build.
+
+| Supply | Set to | Allowed | Evidence for the value |
+|---|---|---|---|
+| DCDC2 | 800 mV | 750-850 | boot0 in the emulator; read from the PMIC on the board |
+| DCDC7 | 1080 mV | 1010-1120 | boot0 in the emulator |
+| ELDO1 | 1075 mV | 1050-1100 | boot0 in the emulator |
+| DCDC6 | 560 mV | 470-570 | boot0 in the emulator; `DRAM_VCC set to 560 mv` in 336 recorded boots |
+| DCDC4 | not changed, only enabled | up to 960 | boot0 in the emulator; limit from the GPU supply in our device tree |
+
+The conversion between voltage and register value agrees with our Linux driver. All changes
+to the PMIC are the same as those of boot0, in the same order. Twelve cases in the emulator
+(wrong chip, values that do not change, supplies that do not switch on, supplies already on
+with other values) end as intended. The registers only show what was requested; the SPL
+cannot measure the real voltage. This code has not run on the board.
 
 ## Plan
 

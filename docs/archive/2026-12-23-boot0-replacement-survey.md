@@ -2,8 +2,9 @@
 
 boot0 is the last closed program the CPU runs on this board. It sets up power,
 clocks and LPDDR5, then loads the boot package. This record covers what it does and
-what an open replacement (U-Boot SPL) needs. **No replacement exists yet and nothing
-was written to the card.** All results are from the laptop; the board was off.
+what an open replacement (U-Boot SPL) needs. **An SPL now exists and passes in the
+emulator (see [below](#our-spl)). It has not run on the board, and nothing was written to
+the card.** All results are from the laptop; the board was off.
 
 ## Reference recording
 
@@ -64,10 +65,44 @@ RAM driver by Alastair D'Silva, reported to work on the 6 GB Radxa Cubie A7A.
 `sunxi-fel` support for the A733 (linux-sunxi/sunxi-tools pull request 258) can start an
 SPL over USB, so a first test needs no change to the card.
 
+## Our SPL
+
+U-Boot branch `wip/a733-spl`, patches 0020-0023 in `bootloader/patches/mainline-u-boot/`
+(all 23 apply to `901903cd` and give the tree of the branch), configuration
+`orangepi_4_pro_spl_defconfig`. The driver is our own, written from the recording; no code
+from the projects above is in it. The training program is not in U-Boot or in this
+repository: `scripts/extract-a733-training-fw.py` takes it from the owner's boot0 and
+`CONFIG_DRAM_SUN60I_A733_TRAINING_FW` names the file. So the SPL is open, but this
+64 KB program for the PHY stays closed.
+
+Results in the emulator, against boot0 with a single frequency:
+
+| Check | Result |
+|---|---|
+| RAM clocks, controllers and PHY: 70320 registers | same values when the training starts and at the end |
+| Order of the PLL, clock, reset, DFI and refresh steps | same |
+| Three more sets of invented training results | same timings as boot0 |
+| PMIC | same final values |
+| Damaged traces (wrong value, missing write, swapped order) | all three reported |
+| Training fails, never answers, controller hangs | SPL reports it and stops |
+| Load from a card image | TF-A and U-Boot equal the built files, BL31 entered at 0x48001000 |
+
+`compare-a733-dram-traces.py` does not compare delays, reads, or the number of times a
+step is repeated. The model always reports a good training and has no real RAM, so none of
+this shows that the RAM works.
+
+Known differences from boot0: one frequency instead of four; no write to the RTC register
+0x07090000; no reading of the board ID voltage (GPADC, 0x02002fc0), so the SPL does not
+notice when it runs on another board variant; one pull-up fewer on the console pins; card
+pins and clocks are left to the MMC driver, which the emulator skips. Only the 8 GB Orange
+Pi 4 Pro is supported.
+
+`sunxi-fel` needs an entry for the A733 in `soc_info.c`; the values of pull request 258
+fit the current sources by hand. The tool is built but has not talked to the board.
+
 ## Plan
 
-1. SPL for the board in our U-Boot tree. Compare its register writes in the emulator with
-   the recording.
+1. Done: SPL for the board, compared with the recording in the emulator.
 2. Start it over USB with `sunxi-fel` and test the RAM.
 3. Load TF-A and U-Boot from the card. Install only with the owner's approval, with the
    vendor boot0 kept for recovery.

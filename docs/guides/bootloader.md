@@ -87,6 +87,10 @@ vendor's. Records: [U-Boot](../archive/2026-12-22-mainline-u-boot-installed.md),
 [BL31 and KVM](../archive/2026-12-22-open-bl31-kvm.md) with the current hashes and the
 way back. The build and flash commands above are for the vendor U-Boot.
 
+The last patches add an SPL that is meant to replace boot0. It has only run in an emulator;
+do not write it to a card. See the
+[boot0 record](../archive/2026-12-23-boot0-replacement-survey.md#our-spl).
+
 | Part | Base | Patches |
 |---|---|---|
 | U-Boot | `901903cd` | `bootloader/patches/mainline-u-boot/` |

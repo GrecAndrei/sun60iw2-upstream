@@ -25,14 +25,36 @@ Five seconds of speech per input setting, 24 dB PGA gain. RMS of 50 ms blocks, m
 
 - Only the second input pair carries the signal, so the jack microphone is on
   `INPUT2`, the right channel, and `Differential` is the strongest setting.
-- The owner recognised their voice in the playback, with scratching behind it. The
-  cause is unknown: the old headset or the board.
+- The owner recognised their voice in the playback, with scratching behind it.
 - The left channel had 341 full-scale samples around 3.07 s of the differential
   recording. Not explained.
 
+## Scratching: mostly Wi-Fi activity
+
+A SteelSeries Arctis 3 (right input, 36 dB) gave a clear voice, with a pitch near 110 Hz,
+and the same scratching. It is a series of clicks one or two samples long. The unused
+right input had none at 36 dB, idle, with all CPUs loaded or during SD reads, so they
+enter on the microphone line or its supply, not in the ADC or DMA.
+
+Clicks per second on the microphone input, headset mute button pressed (mute not
+confirmed), two rounds of 6 s recordings:
+
+| Wi-Fi | Round 1 | Round 2 |
+|---|---|---|
+| idle | 17.6 | 19.2 |
+| flood ping to the gateway | 326.2 | 336.4 |
+| `wlan0` down | 13.4 | 15.2 |
+
+Traffic raises them about 18 times. Not separated: radio pickup, the SDIO lines and the
+3.3 V or microphone supply. The clicks left with `wlan0` down have no known source; the
+module stayed powered and Bluetooth was not switched off.
+
+Script and output: `artifacts/logs/a733-mic-wifi-20261223.{py,log}`.
+
 ## Open
 
-- Repeat with another headset and more PGA gain (42 dB maximum).
+- Repeat with the Wi-Fi and Bluetooth module unpowered.
+- A thump fills the first 0.5 s of a recording.
 - The board DTS routes the microphone to `INPUT1` as well, which this test contradicts.
 - Jack detection is not described; the vendor DTB has a `hp-det-gpio` that has not been
   matched to this jack.

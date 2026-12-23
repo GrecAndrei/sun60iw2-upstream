@@ -269,7 +269,8 @@ model); the DRBG writes nothing.
 
 The [2026-12-23 audio jack record](archive/2026-12-23-audio-jack.md) covers the first
 listening test on 7.4: headphone output works with the channels the right way round, and
-the headset microphone records speech on the right channel, with noise not yet explained.
+the headset microphone records speech on the right channel, with clicks that follow Wi-Fi
+traffic.
 
 ## Trees
 

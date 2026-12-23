@@ -1,0 +1,248 @@
+From 9124800e229ef648a3654de2b1e60b9c19a3b62f Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 19:40:27 +0200
+Subject: [PATCH 20/23] power: axp: add the AXP8191 for SPL
+
+Add the DCDC regulators and ELDO1 of the AXP8191, which feed the SoC and
+the LPDDR5 DRAM on A733 boards. As the vendor boot0 does, switch on DCDC4
+and make all voltage changes follow a ramp; keep that setting when a
+voltage is changed.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ drivers/power/Kconfig   | 31 +++++++++++++-
+ drivers/power/Makefile  |  1 +
+ drivers/power/axp_spl.c | 91 +++++++++++++++++++++++++++++++++++++----
+ include/axp_pmic.h      |  2 +
+ 4 files changed, 114 insertions(+), 11 deletions(-)
+
+diff --git a/drivers/power/Kconfig b/drivers/power/Kconfig
+index b3fd0232..9562a8b2 100644
+--- a/drivers/power/Kconfig
++++ b/drivers/power/Kconfig
+@@ -118,6 +118,14 @@ config AXP717_POWER
+ 	help
+ 	  Select this to enable support for the AXP717 PMIC found on some boards.
+ 
++config AXP8191_POWER
++	bool "axp8191 pmic support"
++	select AXP_PMIC_BUS
++	select CMD_POWEROFF
++	help
++	  Select this to enable support for the AXP8191 PMIC found on some
++	  A733 boards.
++
+ config AXP803_POWER
+ 	bool "AXP803 PMIC support"
+ 	select AXP_PMIC_BUS
+@@ -164,6 +172,7 @@ config AXP_I2C_ADDRESS
+ 	default 0x36 if AXP305_POWER
+ 	default 0x36 if AXP313_POWER
+ 	default 0x36 if AXP318W_POWER
++	default 0x36 if AXP8191_POWER
+ 	default 0x30 if AXP152_POWER
+ 	default 0x34
+ 	help
+@@ -185,8 +194,9 @@ config AXP_DCDC1_VOLT
+ 
+ config AXP_DCDC2_VOLT
+ 	int "axp pmic dcdc2 voltage"
+-	depends on AXP152_POWER || AXP209_POWER || AXP221_POWER || AXP809_POWER || AXP818_POWER || AXP313_POWER || AXP717_POWER || AXP803_POWER
++	depends on AXP152_POWER || AXP209_POWER || AXP221_POWER || AXP809_POWER || AXP818_POWER || AXP313_POWER || AXP717_POWER || AXP803_POWER || AXP8191_POWER
+ 	default 900 if AXP818_POWER
++	default 800 if AXP8191_POWER
+ 	default 1400 if AXP152_POWER || (AXP209_POWER && !MACH_SUN8I_V3S)
+ 	default 1000 if AXP313_POWER
+ 	default 1000 if AXP717_POWER
+@@ -394,9 +404,26 @@ config AXP_DLDO4_VOLT
+ 	  Set the voltage (mV) to program the axp pmic dldo4 at, set to 0 to
+ 	  disable dldo4.
+ 
++config AXP_DCDC6_VOLT
++	int "axp pmic dcdc6 voltage"
++	depends on AXP8191_POWER
++	default 560
++	help
++	  Set the voltage (mV) to program the axp pmic dcdc6 at, set to 0 to
++	  disable dcdc6. On A733 boards this is VDDQ of the LPDDR5 DRAM.
++
++config AXP_DCDC7_VOLT
++	int "axp pmic dcdc7 voltage"
++	depends on AXP8191_POWER
++	default 1080
++	help
++	  Set the voltage (mV) to program the axp pmic dcdc7 at, set to 0 to
++	  disable dcdc7. On A733 boards this is VDD2 of the LPDDR5 DRAM.
++
+ config AXP_ELDO1_VOLT
+ 	int "axp pmic eldo1 voltage"
+-	depends on AXP221_POWER || AXP809_POWER || AXP818_POWER
++	depends on AXP221_POWER || AXP809_POWER || AXP818_POWER || AXP8191_POWER
++	default 1075 if AXP8191_POWER
+ 	default 0
+ 	help
+ 	  Set the voltage (mV) to program the axp pmic eldo1 at, set to 0 to
+diff --git a/drivers/power/Makefile b/drivers/power/Makefile
+index 1a54898c..e02ea517 100644
+--- a/drivers/power/Makefile
++++ b/drivers/power/Makefile
+@@ -18,6 +18,7 @@ obj-$(CONFIG_AXP318W_POWER)	+= axp_spl.o
+ obj-$(CONFIG_AXP717_POWER)	+= axp_spl.o
+ obj-$(CONFIG_AXP809_POWER)	+= axp809.o
+ obj-$(CONFIG_AXP818_POWER)	+= axp818.o
++obj-$(CONFIG_AXP8191_POWER)	+= axp_spl.o
+ obj-$(CONFIG_AXP803_POWER)	+= axp_spl.o
+ endif
+ obj-$(CONFIG_EXYNOS_TMU)	+= exynos-tmu.o
+diff --git a/drivers/power/axp_spl.c b/drivers/power/axp_spl.c
+index 0162ef5e..68ca5468 100644
+--- a/drivers/power/axp_spl.c
++++ b/drivers/power/axp_spl.c
+@@ -103,6 +103,34 @@ static const struct axp_reg_desc_spl axp_spl_dcdc_regulators[] = {
+ #define AXP_SHUTDOWN_REG	0x32
+ #define AXP_SHUTDOWN_MASK	BIT(7)
+ 
++#elif defined(CONFIG_AXP8191_POWER)				/* AXP8191 */
++
++/*
++ * DCDC6, DCDC8 and DCDC9 have more ranges above 1540 mV, which are not used
++ * here. Bit 7 of the voltage registers makes changes follow a ramp.
++ */
++static const struct axp_reg_desc_spl axp_spl_dcdc_regulators[] = {
++	{ 0x10, BIT(0), 0x12, 0x1f, 1000, 3800, 100, NA },
++	{ 0x10, BIT(1), 0x13, 0x7f,  500, 1540,  10, 70 },
++	{ 0x10, BIT(2), 0x14, 0x7f,  500, 1540,  10, 70 },
++	{ 0x10, BIT(3), 0x15, 0x7f,  500, 1540,  10, 70 },
++	{ 0x10, BIT(4), 0x16, 0x7f,  500, 1540,  10, 70 },
++	{ 0x10, BIT(5), 0x17, 0x7f,  500, 1540,  10, 70 },
++	{ 0x10, BIT(6), 0x18, 0x7f,  500, 1540,  10, 70 },
++	{ 0x10, BIT(7), 0x19, 0x7f,  500, 1540,  10, 70 },
++	{ 0x11, BIT(0), 0x1a, 0x7f,  500, 1540,  10, 70 },
++};
++
++static const struct axp_reg_desc_spl axp_spl_eldo_regulators[] = {
++	{ 0x22, BIT(6), 0x3a, 0x3f,  500, 1500,  25, NA },
++};
++
++#define AXP_CHIP_VERSION	0x0e
++#define AXP_CHIP_VERSION_MASK	0xff
++#define AXP_CHIP_ID		0x03
++#define AXP_SHUTDOWN_REG	0x55
++#define AXP_SHUTDOWN_MASK	BIT(7)
++
+ #else
+ 
+ 	#error "Please define the regulator registers in axp_spl_regulators[]."
+@@ -127,26 +155,40 @@ static u8 axp_mvolt_to_cfg(int mvolt, const struct axp_reg_desc_spl *reg)
+ 	return reg->split + mvolt / (reg->step_mV * 2);
+ }
+ 
+-static int axp_set_dcdc(int dcdc_num, unsigned int mvolt)
++static int axp_set_regulator(const struct axp_reg_desc_spl *reg,
++			     unsigned int mvolt)
+ {
+-	const struct axp_reg_desc_spl *reg;
++	u8 cfg = axp_mvolt_to_cfg(mvolt, reg);
+ 	int ret;
+ 
+-	if (dcdc_num < 1 || dcdc_num > ARRAY_SIZE(axp_spl_dcdc_regulators))
+-		return -EINVAL;
+-
+-	reg = &axp_spl_dcdc_regulators[dcdc_num - 1];
+-
+ 	if (mvolt == 0)
+ 		return pmic_bus_clrbits(reg->enable_reg, reg->enable_mask);
+ 
+-	ret = pmic_bus_write(reg->volt_reg, axp_mvolt_to_cfg(mvolt, reg));
++	if (IS_ENABLED(CONFIG_AXP8191_POWER)) {
++		u8 val;
++
++		/* keep the ramp bit */
++		ret = pmic_bus_read(reg->volt_reg, &val);
++		if (ret)
++			return ret;
++		cfg |= val & ~reg->volt_mask;
++	}
++
++	ret = pmic_bus_write(reg->volt_reg, cfg);
+ 	if (ret)
+ 		return ret;
+ 
+ 	return pmic_bus_setbits(reg->enable_reg, reg->enable_mask);
+ }
+ 
++static int axp_set_dcdc(int dcdc_num, unsigned int mvolt)
++{
++	if (dcdc_num < 1 || dcdc_num > ARRAY_SIZE(axp_spl_dcdc_regulators))
++		return -EINVAL;
++
++	return axp_set_regulator(&axp_spl_dcdc_regulators[dcdc_num - 1], mvolt);
++}
++
+ int axp_set_dcdc1(unsigned int mvolt)
+ {
+ 	return axp_set_dcdc(1, mvolt);
+@@ -172,6 +214,26 @@ int axp_set_dcdc5(unsigned int mvolt)
+ 	return axp_set_dcdc(5, mvolt);
+ }
+ 
++#ifdef CONFIG_AXP8191_POWER
++int axp_set_dcdc6(unsigned int mvolt)
++{
++	return axp_set_dcdc(6, mvolt);
++}
++
++int axp_set_dcdc7(unsigned int mvolt)
++{
++	return axp_set_dcdc(7, mvolt);
++}
++
++int axp_set_eldo(int eldo_num, unsigned int mvolt)
++{
++	if (eldo_num < 1 || eldo_num > ARRAY_SIZE(axp_spl_eldo_regulators))
++		return -EINVAL;
++
++	return axp_set_regulator(&axp_spl_eldo_regulators[eldo_num - 1], mvolt);
++}
++#endif
++
+ int axp_init(void)
+ {
+ 	int ret = pmic_bus_init();
+@@ -192,7 +254,18 @@ int axp_init(void)
+ 		}
+ 	}
+ 
+-	return 0;
++	if (IS_ENABLED(CONFIG_AXP8191_POWER)) {
++		int i;
++
++		/* DCDC4 has to run too, at the voltage that the PMIC chose */
++		ret = pmic_bus_setbits(0x10, BIT(3));
++		/* change voltages in small steps */
++		for (i = 1; !ret && i < ARRAY_SIZE(axp_spl_dcdc_regulators); i++)
++			ret = pmic_bus_setbits(axp_spl_dcdc_regulators[i].volt_reg,
++					       BIT(7));
++	}
++
++	return ret;
+ }
+ 
+ #if !CONFIG_IS_ENABLED(ARM_PSCI_FW) && !IS_ENABLED(CONFIG_SYSRESET_CMD_POWEROFF)
+diff --git a/include/axp_pmic.h b/include/axp_pmic.h
+index 5df0e269..33e80015 100644
+--- a/include/axp_pmic.h
++++ b/include/axp_pmic.h
+@@ -49,6 +49,8 @@ int axp_set_dcdc2(unsigned int mvolt);
+ int axp_set_dcdc3(unsigned int mvolt);
+ int axp_set_dcdc4(unsigned int mvolt);
+ int axp_set_dcdc5(unsigned int mvolt);
++int axp_set_dcdc6(unsigned int mvolt);
++int axp_set_dcdc7(unsigned int mvolt);
+ int axp_set_aldo1(unsigned int mvolt);
+ int axp_set_aldo2(unsigned int mvolt);
+ int axp_set_aldo3(unsigned int mvolt);
+-- 
+2.56.1
+

@@ -1,0 +1,82 @@
+From 656c86f7e622e4b0388c7a83bf918c3d1adb68bd Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 19:40:27 +0200
+Subject: [PATCH 23/23] configs: add Orange Pi 4 Pro (A733) with SPL
+
+Build an image that replaces the vendor boot0 and boot package: SPL, TF-A
+and U-Boot proper. The configuration for the vendor boot0 stays.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ board/sunxi/board.c                  | 11 ++++++++---
+ configs/orangepi_4_pro_spl_defconfig | 21 +++++++++++++++++++++
+ 2 files changed, 29 insertions(+), 3 deletions(-)
+ create mode 100644 configs/orangepi_4_pro_spl_defconfig
+
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index fb335253..139a2832 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -288,7 +288,7 @@ int dram_init(void)
+ {
+ 	struct boot_file_head *spl;
+ 
+-#if defined(CONFIG_MACH_SUN60I_A733) && !defined(CONFIG_XPL_BUILD)
++#if defined(CONFIG_MACH_SUN60I_A733) && !defined(CONFIG_SPL)
+ 	return sun60i_dram_init();
+ #endif
+ 	spl = get_spl_header(SPL_DRAM_HEADER_VERSION);
+@@ -605,7 +605,7 @@ void sunxi_board_init(void)
+ 	defined CONFIG_AXP221_POWER || defined CONFIG_AXP305_POWER || \
+ 	defined CONFIG_AXP809_POWER || defined CONFIG_AXP818_POWER || \
+ 	defined CONFIG_AXP313_POWER || defined CONFIG_AXP717_POWER || \
+-	defined CONFIG_AXP803_POWER
++	defined CONFIG_AXP803_POWER || defined CONFIG_AXP8191_POWER
+ 	power_failed = axp_init();
+ 
+ 	if (IS_ENABLED(CONFIG_AXP_DISABLE_BOOT_ON_POWERON) && !power_failed) {
+@@ -655,7 +655,12 @@ void sunxi_board_init(void)
+ 	power_failed |= axp_set_dldo(3, CONFIG_AXP_DLDO3_VOLT);
+ 	power_failed |= axp_set_dldo(4, CONFIG_AXP_DLDO4_VOLT);
+ #endif
+-#ifdef CONFIG_AXP_ELDO1_VOLT
++#ifdef CONFIG_AXP8191_POWER
++	/* the supplies of the DRAM, in the order it needs them */
++	power_failed |= axp_set_dcdc7(CONFIG_AXP_DCDC7_VOLT);
++	power_failed |= axp_set_eldo(1, CONFIG_AXP_ELDO1_VOLT);
++	power_failed |= axp_set_dcdc6(CONFIG_AXP_DCDC6_VOLT);
++#elif defined(CONFIG_AXP_ELDO1_VOLT)
+ 	power_failed |= axp_set_eldo(1, CONFIG_AXP_ELDO1_VOLT);
+ 	power_failed |= axp_set_eldo(2, CONFIG_AXP_ELDO2_VOLT);
+ 	power_failed |= axp_set_eldo(3, CONFIG_AXP_ELDO3_VOLT);
+diff --git a/configs/orangepi_4_pro_spl_defconfig b/configs/orangepi_4_pro_spl_defconfig
+new file mode 100644
+index 00000000..2bf03dca
+--- /dev/null
++++ b/configs/orangepi_4_pro_spl_defconfig
+@@ -0,0 +1,21 @@
++CONFIG_ARM=y
++CONFIG_ARCH_SUNXI=y
++CONFIG_DEFAULT_DEVICE_TREE="sun60i-a733-orangepi-4-pro"
++CONFIG_SPL=y
++CONFIG_MACH_SUN60I_A733=y
++CONFIG_UART0_PORT_B0=y
++CONFIG_R_I2C_ENABLE=y
++CONFIG_SYS_CLK_FREQ=1008000000
++CONFIG_SPL_I2C=y
++CONFIG_SPL_SYS_I2C_LEGACY=y
++CONFIG_SYS_I2C_MVTWSI=y
++CONFIG_SYS_I2C_SLAVE=0x7f
++CONFIG_SYS_I2C_SPEED=400000
++CONFIG_AXP8191_POWER=y
++CONFIG_SYS_MALLOC_CLEAR_ON_INIT=y
++CONFIG_ENV_IS_NOWHERE=y
++# CONFIG_ENV_IS_IN_FAT is not set
++# CONFIG_ENV_IS_IN_EXT4 is not set
++# CONFIG_ENV_IS_IN_MMC is not set
++CONFIG_WATCHDOG_AUTOSTART=y
++CONFIG_ENV_SOURCE_FILE="orangepi_4_pro"
+-- 
+2.56.1
+

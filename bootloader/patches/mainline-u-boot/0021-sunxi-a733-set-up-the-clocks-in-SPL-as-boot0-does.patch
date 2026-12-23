@@ -1,0 +1,203 @@
+From ff2784fd66556fb71cc87329d07ecd57081c472a Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 19:40:27 +0200
+Subject: [PATCH 21/23] sunxi: a733: set up the clocks in SPL as boot0 does
+
+Enable the supplies of the PLLs, set the roots of the NSI and APB1 clocks
+and run the CPU clusters at 1008 MHz. Drop the writes to the MBUS gates:
+the vendor boot0 leaves them at their reset values.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ .../include/asm/arch-sunxi/clock_sun50i_h6.h  |  15 +++
+ arch/arm/mach-sunxi/clock_sun50i_h6.c         | 112 +++++++++++++-----
+ 2 files changed, 99 insertions(+), 28 deletions(-)
+
+diff --git a/arch/arm/include/asm/arch-sunxi/clock_sun50i_h6.h b/arch/arm/include/asm/arch-sunxi/clock_sun50i_h6.h
+index 2443cf36..ffab0b25 100644
+--- a/arch/arm/include/asm/arch-sunxi/clock_sun50i_h6.h
++++ b/arch/arm/include/asm/arch-sunxi/clock_sun50i_h6.h
+@@ -44,6 +44,10 @@
+ 
+ /* A733 CCU register offsets */
+ #define CCU_A733_PLL6_CFG		0x0a0
++#define  CCM_A733_PLL_LDO_EN		BIT(24)
++#define CCU_A733_APB1_CFG		0x518
++#define CCU_A733_NSI_CFG		0x580
++#define  CCM_A733_CLK_UPDATE		BIT(27)
+ #define CCU_A733_APB_UART_CFG		0x538
+ #define CCU_A733_MMC_CLK_STRIDE		0x10
+ #define CCU_A733_MMC_BGR_BASE		0x0d0c
+@@ -53,6 +57,17 @@
+ #define CCU_A733_I2C_BGR_BASE		0x0e80
+ #define CCU_A733_I2C_BGR_REG(n)		(CCU_A733_I2C_BGR_BASE + (n) * 4)
+ 
++/* A733 PRCM register offset */
++#define CCU_A733_R_APB1_CFG		0x010
++
++/* A733 CPU PLLs: one block each, the PLL comes first */
++#define CPC_A733_PLL_UPDATE		BIT(26)
++#define CPC_A733_PLL_FACTORS_MASK	(GENMASK(21, 8) | GENMASK(3, 0))
++#define CPC_A733_CLK_REG		0x01c
++#define  CPC_A733_CLK_SRC_MASK		GENMASK(26, 24)
++#define  CPC_A733_CLK_SRC_PLL		(3 << 24)
++#define  CPC_A733_CLK_P_MASK		GENMASK(17, 16)
++
+ /* A523 CPU PLL offsets */
+ #define CPC_CPUA_PLL_CTRL		0x04
+ #define CPC_DSU_PLL_CTRL		0x08
+diff --git a/arch/arm/mach-sunxi/clock_sun50i_h6.c b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+index 517fdcb5..87c2e39f 100644
+--- a/arch/arm/mach-sunxi/clock_sun50i_h6.c
++++ b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+@@ -5,6 +5,7 @@
+ #include <asm/arch/clock.h>
+ #include <asm/arch/prcm.h>
+ #include <linux/delay.h>
++#include <linux/kernel.h>
+ 
+ #ifndef SUNXI_CPU_PLL_CFG_BASE
+ #define SUNXI_CPU_PLL_CFG_BASE 0
+@@ -12,45 +13,99 @@
+ 
+ #ifdef CONFIG_XPL_BUILD
+ #ifdef CONFIG_MACH_SUN60I_A733
+-#define SUNXI_CCU_MBUS_MAT_CLK_GATING		(SUNXI_CCM_BASE + 0x05c0UL)
+-#define SUNXI_CCU_MBUS_MAT_CLK_GATING_VAL	0x110103ffU
+-#define SUNXI_CCU_MBUS_MAT_CLK_ENABLE		(SUNXI_CCM_BASE + 0x05e0UL)
+-#define SUNXI_CCU_MBUS_MAT_CLK_ENABLE_VAL	0xf1055803U
+-#define SUNXI_CCU_MBUS_MASTER_GATE		(SUNXI_CCM_BASE + 0x05e4UL)
+-#define SUNXI_CCU_MBUS_MASTER_GATE_VAL		0x0007ffffU
+-
+ #define SUNXI_SYSCTRL_RESCAL_CTRL		(SUNXI_SRAMC_BASE + 0x0160UL)
+ #define SUNXI_SYSCTRL_RESCAL_CTRL_EN		BIT(8)
+ #define SUNXI_SYSCTRL_RESCAL_CAL		(SUNXI_SRAMC_BASE + 0x0168UL)
+ #define SUNXI_SYSCTRL_RESCAL_CAL_MASK		0xffU
+ 
++/* Offsets of the PLL control registers that boot code has to prepare */
++static const u16 a733_plls[] = {
++	0x020, 0x0a0, 0x0c0, 0x0e0, 0x120, 0x140, 0x160,
++	0x220, 0x240, 0x260, 0x280, 0x2a0, 0x2e0,
++};
++
+ /*
+- * On A733, the BROM configures PLL_PERIPH0 and APB/AXI root dividers before
+- * SPL entry, while TF-A BL31 (sunxi_security_setup) configures TrustZone SPC,
+- * CCU/PRCM security switches, and IOMMU bypass before Non-Secure EL2 entry.
+- * SPL only needs to ungate the MBUS matrix clocks and enable SYSCTRL ZQ/pad
+- * resistor calibration prior to LPDDR5 training.
++ * The BROM leaves PLL_PERIPH0 running and the bus clocks at usable rates.
++ * BL31 sets up the access rights, so what is left are the supplies of the
++ * PLLs, the root of the DRAM bus clocks and the pad calibration that the
++ * DRAM training relies on.
+  */
+-static void sunxi_a733_bus_and_rescal_init(void)
++static void sunxi_a733_clock_init(void)
++{
++	void *const ccm = (void *)SUNXI_CCM_BASE;
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(a733_plls); i++)
++		setbits_le32(ccm + a733_plls[i], CCM_A733_PLL_LDO_EN);
++
++	clrbits_le32(ccm + CCU_A733_APB1_CFG, GENMASK(25, 24) | GENMASK(4, 0));
++	clrsetbits_le32(SUNXI_PRCM_BASE + CCU_A733_R_APB1_CFG,
++			GENMASK(26, 24), 4 << 24);
++
++	/* set the divider while gated, then switch to the PLL */
++	clrsetbits_le32(ccm + CCU_A733_NSI_CFG, BIT(31) | GENMASK(4, 0),
++			CCM_A733_CLK_UPDATE | 5);
++	udelay(1);
++	clrsetbits_le32(ccm + CCU_A733_NSI_CFG, GENMASK(26, 24),
++			BIT(31) | CCM_A733_CLK_UPDATE | 3 << 24);
++	udelay(1);
++
++	setbits_le32(SUNXI_SYSCTRL_RESCAL_CTRL, SUNXI_SYSCTRL_RESCAL_CTRL_EN);
++	clrbits_le32(SUNXI_SYSCTRL_RESCAL_CAL, SUNXI_SYSCTRL_RESCAL_CAL_MASK);
++}
++
++static void clock_a733_set_cpu_pll(ulong base, unsigned int n_factor)
++{
++	void *const pll = (void *)base;
++	void *const clk = (void *)base + CPC_A733_CLK_REG;
++	u32 val;
++
++	/* Run from 24 MHz while the PLL changes */
++	clrbits_le32(clk, CPC_A733_CLK_SRC_MASK | CPC_A733_CLK_P_MASK);
++	udelay(20);
++
++	val = readl(pll);
++	val &= ~(CCM_PLL_LOCK_EN | CCM_PLL_OUT_EN | CPC_A733_PLL_FACTORS_MASK);
++	writel(val, pll);
++	val |= CCM_PLL_LDO_EN | n_factor << 8;
++	writel(val, pll);
++	udelay(20);
++	val |= CCM_PLL_CTRL_EN;
++	writel(val, pll);
++	val |= CCM_PLL_LOCK_EN;
++	writel(val, pll);
++	writel(val | CPC_A733_PLL_UPDATE, pll);
++	while (readl(pll) & CPC_A733_PLL_UPDATE)
++		;
++	while (!(readl(pll) & CCM_PLL_LOCK))
++		;
++	udelay(20);
++	setbits_le32(pll, CCM_PLL_OUT_EN);
++	udelay(20);
++
++	setbits_le32(clk, CPC_A733_CLK_SRC_PLL);
++	udelay(20);
++}
++
++/* PLLs of both CPU clusters and of the unit with their shared cache */
++static void clock_a733_set_cpu_plls(unsigned int n_factor)
+ {
+-	writel(SUNXI_CCU_MBUS_MAT_CLK_GATING_VAL,
+-	       (void __iomem *)SUNXI_CCU_MBUS_MAT_CLK_GATING);
+-	writel(SUNXI_CCU_MBUS_MAT_CLK_ENABLE_VAL,
+-	       (void __iomem *)SUNXI_CCU_MBUS_MAT_CLK_ENABLE);
+-	writel(SUNXI_CCU_MBUS_MASTER_GATE_VAL,
+-	       (void __iomem *)SUNXI_CCU_MBUS_MASTER_GATE);
+-
+-	setbits_le32((void __iomem *)SUNXI_SYSCTRL_RESCAL_CTRL,
+-		     SUNXI_SYSCTRL_RESCAL_CTRL_EN);
+-	clrbits_le32((void __iomem *)SUNXI_SYSCTRL_RESCAL_CAL,
+-		     SUNXI_SYSCTRL_RESCAL_CAL_MASK);
++	/* supply of these PLLs; the first chip revision needs another setting */
++	writel((readl(SUNXI_SRAMC_BASE + 0x24) & 7) == 1 ? 0xa7060025 :
++	       0xa7070025, SUNXI_CPUCFG_BASE + 0x144);
++
++	clock_a733_set_cpu_pll(SUNXI_CPU_PLL_CFG_BASE + 0x1000, n_factor);
++	clock_a733_set_cpu_pll(SUNXI_CPU_PLL_CFG_BASE + 0x2000, n_factor);
++	/* the vendor runs this one at 744 MHz with the CPUs at 1008 MHz */
++	clock_a733_set_cpu_pll(SUNXI_CPU_PLL_CFG_BASE + 0x3000,
++			       n_factor * 31 / 42);
+ }
+ #endif
+ 
+ void clock_init_safe(void)
+ {
+ #ifdef CONFIG_MACH_SUN60I_A733
+-	sunxi_a733_bus_and_rescal_init();
++	sunxi_a733_clock_init();
+ #else
+ 	void *const ccm = (void *)SUNXI_CCM_BASE;
+ 	void *const prcm = (void *)SUNXI_PRCM_BASE;
+@@ -252,9 +307,10 @@ void clock_set_pll1(unsigned int clk)
+ 
+ 	clk /= 24000000;
+ 
+-	/* BROM and TF-A configure cluster PLLs on A733 */
+-	if (IS_ENABLED(CONFIG_MACH_SUN60I_A733))
+-		return;
++#ifdef CONFIG_MACH_SUN60I_A733
++	clock_a733_set_cpu_plls(clk);
++	return;
++#endif
+ 
+ 	if (IS_ENABLED(CONFIG_MACH_SUN55I_A523))
+ 		clock_a523_set_cpu_plls(clk);
+-- 
+2.56.1
+

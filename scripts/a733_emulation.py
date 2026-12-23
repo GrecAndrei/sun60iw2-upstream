@@ -23,6 +23,95 @@ def bit(n):
     return 1 << n
 
 
+class SdCard:
+    """SD host controller 0 with an 8 GB SDHC card whose first sectors come from a file."""
+    BASE = 0x04020000
+    SECTORS = 8 << 21
+
+    def __init__(self, image, first, note):
+        self.image, self.first, self.note = image, first, note
+        self.reg = collections.defaultdict(int)
+        self.resp, self.data, self.rint = [0] * 4, b"", 0
+        self.app = False
+
+    def read_sectors(self, start, count):
+        out = bytearray(count * 512)
+        if start + count > self.first:
+            skip = max(self.first - start, 0)
+            self.image.seek((start + skip - self.first) * 512)
+            part = self.image.read((count - skip) * 512)
+            out[skip * 512:skip * 512 + len(part)] = part
+        return bytes(out)
+
+    def read(self, reg):
+        if 0x20 <= reg < 0x30:
+            return self.resp[(reg - 0x20) // 4]
+        if reg == 0x38:
+            return self.rint
+        if reg == 0x3C:  # FIFO level, empty bit
+            words = min(len(self.data) // 4, 32)
+            return words << 17 | (0 if words else bit(2))
+        if reg == 0x200:
+            word, self.data = self.data[:4], self.data[4:]
+            return int.from_bytes(word, "little")
+        if reg == 0:
+            return self.reg[0] & ~7  # resets finish at once
+        return self.reg[reg]
+
+    def write(self, reg, v):
+        if reg == 0x38:
+            self.rint &= ~v
+            return
+        self.reg[reg] = v
+        if reg == 0x18 and v & bit(31):
+            self.reg[reg] = v & ~bit(31)
+            if not v & bit(21):  # not only a clock update
+                self.command(v & 63, self.reg[0x1C], v)
+
+    def command(self, n, arg, flags):
+        app, self.app = self.app, False
+        name = f"ACMD{n}" if app else f"CMD{n}"
+        size, r = self.reg[0x14], 0x900  # state "transfer", ready
+        self.rint |= bit(2)
+        self.data = b""
+        if app and n == 41:
+            r = 0xC0FF8000 if arg & bit(30) else 0x80FF8000
+        elif app and n == 51:
+            self.data = bytes.fromhex("0235800000000000")
+        elif app and n == 13:
+            self.data = bytes(64)  # SD status
+        elif n == 55:
+            self.app, r = True, 0x920
+        elif n == 8 and not size_of(flags):
+            r = arg & 0xFFF
+        elif n == 2:
+            self.resp = [0x12345678, 0x55555555, 0x41424344, 0x03534453]
+        elif n == 3:
+            r = 0xAAAA0500
+        elif n == 9:  # CSD version 2
+            c = self.SECTORS // 1024 - 1
+            csd = (1 << 126 | 0x0E << 112 | 0x32 << 96 | 0x5B5 << 84 | 9 << 80 | c << 48 | 0x7F << 39 | 9 << 22)
+            self.resp = [csd >> 32 * i & 0xFFFFFFFF for i in range(4)]
+        elif n == 6 and not app:  # switch function: high speed is there
+            s = bytearray(64)
+            s[13], s[16] = 0x03, (arg & 15) if arg & 15 != 15 else 0
+            self.data = bytes(s)
+        elif n in (17, 18):
+            self.data = self.read_sectors(arg, size // 512)
+        elif n not in (0, 7, 12, 13, 16) and not (app and n in (6, 13)):
+            self.rint |= bit(8)  # no response
+            name += " (not supported)"
+        if n not in (2, 9):
+            self.resp[0] = r
+        if size_of(flags):
+            self.rint |= bit(3) | bit(14)
+        self.note(f"card {name} arg {arg:08x}" + (f" {size} bytes" if size_of(flags) else ""))
+
+
+def size_of(flags):
+    return flags & bit(9)  # the command has a data phase
+
+
 class Board:
     def __init__(self, uc, pc, lr, trace):
         self.uc, self.pc_reg, self.lr_reg = uc, pc, lr
@@ -38,6 +127,10 @@ class Board:
         self.twi = {"st": 0xF8, "int": 0, "ph": "idle", "data": 0, "ptr": 0, "cntr": 0}
         self.pmic = collections.defaultdict(int, {0x0E: 0x03})
         self.start = time.time()
+        self.card = None
+        # commands for the U-Boot prompt, separated by semicolons
+        self.keys = [k for k in os.environ.get("TYPE", "").split(";") if k]
+        self.typing = b""
 
     @property
     def pc(self):
@@ -120,12 +213,17 @@ class Board:
         """Registers whose accesses are not worth a trace line."""
         if a in self.fixed:
             return self.fixed[a]
+        if self.card and a >> 12 == SdCard.BASE >> 12:
+            return self.card.read(a & 0xFFF)
         if 0x07083000 <= a < 0x07083100:
             t = self.twi
             return {0x10: t["st"], 0xC: (t["cntr"] & ~0x38) | (8 if t["int"] else 0),
                     8: t["data"], 0x18: 0, 0x20: 0x3A}.get(a & 0xFF)
-        if a == 0x02500014:
-            return 0x60  # UART LSR: empty
+        if a == 0x02500014:  # UART LSR: transmitter empty, data ready
+            return 0x60 | (1 if self.typing else 0)
+        if a == 0x02500000 and self.typing:
+            c, self.typing = self.typing[0], self.typing[1:]
+            return c
         if a == 0x0250007C:
             return 0x06
         if a == 0x08010008:
@@ -140,6 +238,8 @@ class Board:
         if a == 0x0AAA0008:
             self.shadow ^= 1
             return self.shadow
+        if a == 0x03000024:
+            return 0x19030000  # chip ID and revision
         if a == 0x03006200:
             return 0x19030000
         return None
@@ -176,10 +276,12 @@ class Board:
         v &= (1 << 8 * s) - 1
         if a == 0x02500000:
             self.uart.append(v & 255)
+            if self.keys and self.uart.endswith(b"=> "):
+                self.typing = self.keys.pop(0).encode() + b"\r"
+            elif self.uart.endswith(self.until):
+                self.stop("until")
             if v & 255 == 10:
                 self.note(self.uart.split(b"\n")[-2].decode(errors="replace").strip())
-                if self.until in self.uart:
-                    self.stop("until")
                 if self.uart.count(b"HELLO! BOOT0") > 1:
                     self.stop("rebooted")
             return
@@ -188,5 +290,8 @@ class Board:
         self.last = None
         if 0x07083000 <= a < 0x07083100:
             self.twi_write(a & 0xFF, v)
+            return
+        if self.card and a >> 12 == SdCard.BASE >> 12:
+            self.card.write(a & 0xFFF, v)
             return
         self.trace.write(f"W{s} {a:08x} {v:0{2 * s}x} pc={self.pc:x}\n")

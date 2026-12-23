@@ -3,15 +3,18 @@
 
 usage: emulate-a733-spl.py U-BOOT-BUILD-DIR [stop-symbol-or-address]
 
-Needs the Python package unicorn, aarch64-linux-gnu-nm and, for CARD, gdb. Runs
+Needs the Python package unicorn and aarch64-linux-gnu-nm. Runs
 spl/sunxi-spl.bin at EL3 on the board model of a733_emulation.py, by default
 up to board_init_r, which is after the RAM setup. Compare the trace with the one
 of the vendor boot0 with compare-a733-dram-traces.py.
 
 Environment: OUT = trace file (default spl-trace.txt), CARD = image that starts
-at sector 16 of the SD card (u-boot-sunxi-with-spl.bin); the card driver is then
-replaced by reads from it. Use the entry point of BL31 as the stop address.
-DUMP = address,size,file (hex) saves memory at the end.
+at sector 16 of the SD card (u-boot-sunxi-with-spl.bin); the real card driver runs on
+a model of the controller. Use the entry point of BL31 as the stop address.
+DUMP = address,size,file (hex) saves memory at the end. UNTIL = stop at this UART
+text, SECONDS_MAX = stop after this time (default 50), TYPE = commands for the U-Boot
+prompt, separated by semicolons. FAULT = broken RAM: "stuck:address:mask" (bits that
+read as 0) or "alias:n" (address line n has no effect), in hex.
 """
 import os
 import subprocess
@@ -20,7 +23,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import unicorn  # noqa: E402
 from unicorn.arm64_const import *  # noqa: E402,F403
-from a733_emulation import MMIO, Board  # noqa: E402
+from a733_emulation import MMIO, Board, SdCard  # noqa: E402
 
 BASE, DRAM, DRAM_SIZE = 0x47000, 0x40000000, 8 << 30
 build = sys.argv[1]
@@ -30,15 +33,7 @@ for line in subprocess.check_output(["aarch64-linux-gnu-nm", build + "/spl/u-boo
     addr, _, name = line.split()
     symbols[name] = int(addr, 16)
 
-def member(name):
-    """Offset of a member of struct mmc, from the debug information."""
-    out = subprocess.check_output(["gdb", "-batch", "-ex", f"p/d &((struct mmc *)0)->{name}",
-                                   build + "/spl/u-boot-spl"], text=True)
-    return int(out.split()[-1])
-
-
 stop_addr = symbols[stop] if stop in symbols else int(stop, 16)
-card = open(os.environ["CARD"], "rb") if "CARD" in os.environ else None
 uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
 uc.ctl_set_cpu_model(UC_CPU_ARM64_MAX)
 uc.mem_map(0, 0x200000)
@@ -47,7 +42,20 @@ uc.mem_map(DRAM, DRAM_SIZE)
 uc.mem_map(*MMIO)
 board = Board(uc, UC_ARM64_REG_PC, UC_ARM64_REG_LR, os.environ.get("OUT", "spl-trace.txt"))
 board.attach(unicorn)
-uc.reg_write(UC_ARM64_REG_PSTATE, 0x3CD)  # EL3h, interrupts masked
+# PLL_PERIPH0 as the boot ROM leaves it: 1200, 800 and 480 MHz (from the clock
+# rates that Linux shows on the board, not read back from the register)
+uc.mem_write(0x020020A0, (0xF8126310).to_bytes(4, "little"))
+if "CARD" in os.environ:
+    board.card = SdCard(open(os.environ["CARD"], "rb"), 16, board.note)
+
+# Unicorn starts at EL1 whatever PSTATE says. An exception return with PSTATE
+# already at EL3h takes it to EL3 for real.
+ERET, EL3H = 0x100, 0x3CD
+uc.mem_write(ERET, bytes.fromhex("e0039fd6"))
+uc.reg_write(UC_ARM64_REG_PSTATE, EL3H)
+uc.reg_write(UC_ARM64_REG_CP_REG, (4, 0, 3, 6, 0, EL3H))  # SPSR_EL3
+uc.reg_write(UC_ARM64_REG_CP_REG, (4, 0, 3, 6, 1, symbols["_start"]))  # ELR_EL3
+uc.reg_write(UC_ARM64_REG_ELR_EL1, symbols["_start"])
 
 
 def code(_uc, addr, size, data):
@@ -60,28 +68,73 @@ def code(_uc, addr, size, data):
         board.us += us
         board.note(f"udelay {us}")
         uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
-    elif addr == symbols.get("mmc_init"):
-        for name, value in (("read_bl_len", 512), ("block_dev.blksz", 512), ("block_dev.log2blksz", 9)):
-            uc.mem_write(uc.reg_read(UC_ARM64_REG_X0) + members[name], value.to_bytes(4, "little"))
-        uc.reg_write(UC_ARM64_REG_X0, 0)
-        uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
-    elif addr == symbols.get("mmc_bread"):  # mmc_bread(device, start, count, buffer)
-        start, count, buf = (uc.reg_read(r) for r in (UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X3))
-        card.seek((start - 16) * 512)
-        uc.mem_write(buf, card.read(count * 512).ljust(count * 512, b"\0"))
-        board.note(f"card read sector {start} count {count} to {buf:08x}")
-        uc.reg_write(UC_ARM64_REG_X0, count)
-        uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
 
 
 hooked = [symbols["__udelay"], symbols["hang"], stop_addr]
-if card:
-    members = {n: member(n) for n in ("read_bl_len", "block_dev.blksz", "block_dev.log2blksz")}
-    hooked += [symbols["mmc_init"], symbols["mmc_bread"]]
+NOP = 0xD503201F
+patched = {}
+
+
+def replace_missing(cp, replacement):
+    """Take out an access to a system register that Unicorn does not have.
+
+    True if this instruction is one and was replaced."""
+    gic = cp.crn == 12 and cp.crm >= 8 or (cp.crn, cp.crm) == (4, 6)
+    disr = (cp.crn, cp.crm, cp.op2) == (12, 1, 1)
+    if cp.op0 != 3 or not (gic or disr or cp.crn == 15):  # 15: specific to a core
+        return False
+    pc = board.pc
+    patched[pc] = patched.get(pc, 0) + 1
+    if patched[pc] > 10:
+        board.stop(f"cannot replace the instruction at {pc:#x}")
+    uc.mem_write(pc, replacement.to_bytes(4, "little"))
+    uc.ctl_remove_cache(pc, pc + 4)
+    uc.reg_write(UC_ARM64_REG_PC, pc)
+    return True
+
+
+def write_sysreg(_uc, reg, cp, data):
+    return replace_missing(cp, NOP)
+
+
+def read_sysreg(_uc, reg, cp, data):
+    """Let the ID registers name the boot core, a Cortex-A55; TF-A looks for it."""
+    if replace_missing(cp, 0xD2800000 | instruction_register(board.pc)):  # mov xN, #0
+        return True
+    ids = {(0, 0): 0x412FD050, (0, 5): 0x81000000}  # MIDR_EL1, MPIDR_EL1
+    if (cp.op0, cp.op1, cp.crn) == (3, 0, 0) and (cp.crm, cp.op2) in ids:
+        uc.reg_write(reg, ids[cp.crm, cp.op2])
+        return True
+    return False
+
+
+def instruction_register(pc):
+    return int.from_bytes(uc.mem_read(pc, 4), "little") & 31
+
+
+uc.hook_add(unicorn.UC_HOOK_INSN, read_sysreg, aux1=UC_ARM64_INS_MRS)
+uc.hook_add(unicorn.UC_HOOK_INSN, write_sysreg, aux1=UC_ARM64_INS_MSR)
 for a in hooked:
     uc.hook_add(unicorn.UC_HOOK_CODE, code, begin=a, end=a)
+
+
+def broken_ram(_uc, access, addr, size, value, data):
+    kind, where, mask = fault
+    if kind == "stuck":
+        word = int.from_bytes(uc.mem_read(where, 8), "little")
+        uc.mem_write(where, (word & ~mask).to_bytes(8, "little"))
+    elif access == unicorn.UC_MEM_WRITE:  # the two halves hold the same data
+        uc.mem_write(DRAM + ((addr - DRAM) ^ 1 << where), (value & (1 << 8 * size) - 1).to_bytes(size, "little"))
+
+
+if "FAULT" in os.environ:
+    f = os.environ["FAULT"].split(":")
+    fault = f[0], int(f[1], 16), int(f[2], 16) if len(f) > 2 else 0
+    first, last = (fault[1], fault[1] + 7) if f[0] == "stuck" else (DRAM, DRAM + DRAM_SIZE - 1)
+    uc.hook_add(unicorn.UC_HOOK_MEM_READ | unicorn.UC_HOOK_MEM_WRITE, broken_ram, begin=first, end=last)
+
 try:
-    uc.emu_start(symbols["_start"], 0xFFFFFFFF, timeout=50000000)
+    uc.emu_start(ERET, 0xFFFFFFFF, timeout=int(float(os.environ.get("SECONDS_MAX", "50")) * 1e6))
 except unicorn.UcError as e:
     board.why += f" {e} at EL{uc.reg_read(UC_ARM64_REG_PSTATE) >> 2 & 3}"
 if "DUMP" in os.environ:  # DUMP=address,size,file

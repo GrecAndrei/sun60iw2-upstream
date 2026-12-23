@@ -15,7 +15,9 @@ DUMP = address,size,file (hex) saves memory at the end. UNTIL = stop at this UAR
 text, SECONDS_MAX = stop after this time (default 50), TYPE = commands for the U-Boot
 prompt, separated by semicolons. FAULT = broken RAM: "stuck:address:mask" (bits that
 read as 0) or "alias:n" (address line n has no effect), in hex. PMIC = first values
-of PMIC registers, PMIC_STUCK = values that never change, both as register=value,...
+of PMIC registers, PMIC_STUCK = values that never change, both as register=value,...;
+PMIC_MISREAD=n = the n-th read is wrong, PMIC_SIDE=a:b:value = a write to a changes b,
+PMIC_DEAD=n[:k] = no answer after n writes (until the bus controller is reset more than k times).
 """
 import os
 import subprocess

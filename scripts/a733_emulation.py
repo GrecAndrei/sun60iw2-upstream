@@ -142,6 +142,12 @@ class Board:
         self.pmic.update(registers("PMIC"))
         self.pmic_stuck = registers("PMIC_STUCK")
         self.pmic.update(self.pmic_stuck)
+        self.pmic_misread = int(os.environ.get("PMIC_MISREAD", "0"))  # number of the read that is wrong
+        dead = os.environ.get("PMIC_DEAD", "").split(":")
+        self.pmic_dead = int(dead[0] or 1 << 30)  # no answer after so many writes,
+        self.pmic_revive = int(dead[1]) if dead[1:] else 1 << 30  # until so many controller resets
+        self.pmic_writes = self.pmic_resets = 0
+        self.pmic_side = [int(x, 16) for x in os.environ.get("PMIC_SIDE", "").split(":") if x]
         self.start = time.time()
         self.card = None
         # commands for the U-Boot prompt, separated by semicolons
@@ -180,6 +186,8 @@ class Board:
         t = self.twi
         if reg == 8:
             t["data"] = v & 255
+        if reg == 0x18:
+            self.pmic_resets += 1
         if reg != 0xC:
             return
         t["cntr"] = v
@@ -190,16 +198,26 @@ class Board:
         elif v & 8:
             if t["ph"] == "addr":
                 reading, ok = t["data"] & 1, t["data"] >> 1 == 0x36
+                if self.pmic_writes >= self.pmic_dead and self.pmic_resets <= self.pmic_revive:
+                    ok = False
                 t.update(int=1, ph="rd" if reading else "ptr",
                          st=(0x40 if reading else 0x18) if ok else (0x48 if reading else 0x20))
             elif t["ph"] == "ptr":
                 t.update(ptr=t["data"], ph="wr", st=0x28, int=1)
             elif t["ph"] == "wr":
                 self.pmic[t["ptr"]] = self.pmic_stuck.get(t["ptr"], t["data"])
+                if self.pmic_side and t["ptr"] == self.pmic_side[0]:
+                    self.pmic[self.pmic_side[1]] = self.pmic_side[2]
                 self.pmic_log.write(f"W {t['ptr']:02x} {t['data']:02x}\n")
+                self.pmic_writes += 1
+                if t["ptr"] == 0x55 and t["data"] & 0x80:
+                    self.stop("switched off by the PMIC")
                 t.update(ptr=t["ptr"] + 1, st=0x28, int=1)
             elif t["ph"] == "rd":
                 t["data"] = self.pmic[t["ptr"]]
+                self.pmic_misread -= 1
+                if self.pmic_misread == 0:
+                    t["data"] ^= 0x55
                 self.pmic_log.write(f"R {t['ptr']:02x} {t['data']:02x}\n")
                 t.update(ptr=t["ptr"] + 1, st=0x50 if v & 4 else 0x58, int=1)
 
@@ -277,7 +295,9 @@ class Board:
             self.shadow ^= 1
             return self.shadow
         if a == 0x03000024:
-            return 0x19030000  # chip ID and revision
+            return 0x19030001  # chip ID and revision, as on the board
+        if a == 0x07090160:
+            return 0x983FB0F7  # 26 MHz crystal, read on the board
         if a == 0x03006200:
             return 0x19030000
         return None

@@ -281,6 +281,8 @@ The [DRM driver record](archive/2026-12-23-hdmi-drm-driver.md) covers the real d
 console on HDMI at boot that survives s2idle and replugging the cable. The
 [4K record](archive/2026-12-23-hdmi-4k-sound-video.md) adds 3840x2160 at 60 Hz, HDMI sound and 4K video.
 
+PCIe and the M.2 slot have a [driver](archive/2026-12-23-pcie-nvme-driver.md) that has not run on the board yet.
+
 ## Trees
 
 | Tree | Role |

@@ -1,19 +1,19 @@
-From ed23da33d748b1e0242c245e5eb7c83994c718b0 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 23 Dec 2026 16:11:38 +0200
-Subject: [PATCH 26/32] ASoC: codecs: es8389: fix power-down, supplies and MCLK
+From 84d8c71f7a5c3ab92166578c06ecf2a8ef0281c6 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 17:24:39 +0200
+Subject: [PATCH 27/33] ASoC: codecs: es8389: fix power-down, supplies and MCLK
  handling
 
-Reconstructed boot split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
+Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- sound/soc/codecs/es8389.c | 66 +++++++++++++++++++++++++--------------
- 1 file changed, 43 insertions(+), 23 deletions(-)
+ sound/soc/codecs/es8389.c | 69 ++++++++++++++++++++++++++-------------
+ 1 file changed, 46 insertions(+), 23 deletions(-)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index 1a8e56506fe3ac7b7d040f241f53c4e7fd16a499..ba3b3061d8ec7ed7c7f3620efc7b529a9061dab9 100644
+index 1a8e56506fe3ac7b7d040f241f53c4e7fd16a499..c5c188da6025b2ef92036a4db7f3f6f414e9c5df 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
 @@ -43,6 +43,8 @@ struct	es8389_private {
@@ -126,7 +126,17 @@ index 1a8e56506fe3ac7b7d040f241f53c4e7fd16a499..ba3b3061d8ec7ed7c7f3620efc7b529a
  }
  
  static const struct snd_soc_component_driver soc_codec_dev_es8389 = {
-@@ -1139,22 +1174,7 @@ static const struct regmap_config es8389_regmap = {
+@@ -1131,6 +1166,9 @@ static const struct regmap_config es8389_regmap = {
+ 	.reg_bits = 8,
+ 	.val_bits = 8,
+ 
++	/* No address auto-increment: a second data byte is not acknowledged. */
++	.use_single_write = true,
++
+ 	.max_register = ES8389_MAX_REGISTER,
+ 
+ 	.volatile_reg = es8389_volatile_register,
+@@ -1139,22 +1177,7 @@ static const struct regmap_config es8389_regmap = {
  
  static void es8389_i2c_shutdown(struct i2c_client *i2c)
  {

@@ -1,27 +1,35 @@
-From 61a1c387fa23b6e6319e0947e646df71c73d3bc3 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 23 Dec 2026 16:11:38 +0200
-Subject: [PATCH 01/32] dt-bindings: describe A733 clock reset RTC watchdog and
+From 3bf82b4ba406ddf778dadb4f895da72482f586a7 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 17:24:39 +0200
+Subject: [PATCH 01/33] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
+Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  .../clock/allwinner,sun60i-a733-ccu.yaml      | 107 +++++++
+ .../allwinner,sun60i-a733-tcon-top1.yaml      |  82 +++++
+ .../clock/allwinner,sun8i-a83t-de2-clk.yaml   |  41 +++
  .../crypto/allwinner,sun60i-a733-crypto.yaml  |  92 ++++++
+ .../allwinner,sun4i-a10-display-engine.yaml   |   1 +
+ .../display/allwinner,sun4i-a10-tcon.yaml     |   5 +
+ .../allwinner,sun8i-a83t-de2-mixer.yaml       |   5 +
+ .../display/allwinner,sun8i-a83t-dw-hdmi.yaml |  68 ++--
+ .../allwinner,sun8i-a83t-hdmi-phy.yaml        | 104 ++++---
  .../gpu/allwinner,sun60i-a733-gpu.yaml        |  97 ++++++
  .../allwinner,sun6i-a31-hwspinlock.yaml       |   6 +-
  .../mailbox/allwinner,sun60i-a733-msgbox.yaml |  95 ++++++
  .../allwinner,sun4i-a10-video-engine.yaml     |  31 ++
  .../net/allwinner,sun60i-a733-gmac210.yaml    | 148 +++++++++
  .../allwinner,sun50i-h6-operating-points.yaml |   1 +
- .../allwinner,sun60i-a733-dwc3-usb2-phy.yaml  |  82 +++++
+ .../allwinner,sun60i-a733-dwc3-usb2-phy.yaml  |  80 +++++
  .../phy/allwinner,sun60i-a733-serdes.yaml     | 103 +++++++
  .../pwm/allwinner,sun60i-a733-pwm.yaml        |  72 +++++
  .../allwinner,sun60i-a733-rproc.yaml          |  97 ++++++
  .../bindings/serial/snps-dw-apb-uart.yaml     |   1 +
+ ...nner,sun60i-a733-resistor-calibration.yaml |  46 +++
  .../allwinner,sun4i-a10-system-control.yaml   |   1 +
  .../usb/allwinner,sun60i-a733-dwc3.yaml       |  79 +++++
  .../devicetree/bindings/usb/generic-ohci.yaml |   5 +-
@@ -29,12 +37,14 @@ Preserve generated sources as committed; generated inputs live in the source pro
  include/dt-bindings/clock/sun60i-a733-ccu.h   | 291 ++++++++++++++++++
  .../clock/sun60i-a733-cpupll-ccu.h            |  15 +
  include/dt-bindings/clock/sun60i-a733-r-ccu.h |  39 +++
+ .../dt-bindings/clock/sun60i-a733-tcon-top.h  |   9 +
  .../dt-bindings/phy/phy-sun60i-a733-serdes.h  |  18 ++
  include/dt-bindings/power/sun60i-a733-power.h |  17 +
  include/dt-bindings/reset/sun60i-a733-ccu.h   | 129 ++++++++
  include/dt-bindings/reset/sun60i-a733-r-ccu.h |  23 ++
- 24 files changed, 1550 insertions(+), 2 deletions(-)
+ 33 files changed, 1850 insertions(+), 61 deletions(-)
  create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-ccu.yaml
+ create mode 100644 Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml
  create mode 100644 Documentation/devicetree/bindings/crypto/allwinner,sun60i-a733-crypto.yaml
  create mode 100644 Documentation/devicetree/bindings/gpu/allwinner,sun60i-a733-gpu.yaml
  create mode 100644 Documentation/devicetree/bindings/mailbox/allwinner,sun60i-a733-msgbox.yaml
@@ -43,10 +53,12 @@ Preserve generated sources as committed; generated inputs live in the source pro
  create mode 100644 Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml
  create mode 100644 Documentation/devicetree/bindings/pwm/allwinner,sun60i-a733-pwm.yaml
  create mode 100644 Documentation/devicetree/bindings/remoteproc/allwinner,sun60i-a733-rproc.yaml
+ create mode 100644 Documentation/devicetree/bindings/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml
  create mode 100644 Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
  create mode 100644 include/dt-bindings/clock/sun60i-a733-ccu.h
  create mode 100644 include/dt-bindings/clock/sun60i-a733-cpupll-ccu.h
  create mode 100644 include/dt-bindings/clock/sun60i-a733-r-ccu.h
+ create mode 100644 include/dt-bindings/clock/sun60i-a733-tcon-top.h
  create mode 100644 include/dt-bindings/phy/phy-sun60i-a733-serdes.h
  create mode 100644 include/dt-bindings/power/sun60i-a733-power.h
  create mode 100644 include/dt-bindings/reset/sun60i-a733-ccu.h
@@ -165,6 +177,170 @@ index 0000000000000000000000000000000000000000..5a831b5c4029abce1df43b7975494b34
 +    };
 +
 +...
+diff --git a/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b47a8c2587e9d5ab3787d39523e614d5635d256f
+--- /dev/null
++++ b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml
+@@ -0,0 +1,82 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/clock/allwinner,sun60i-a733-tcon-top1.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Allwinner A733 TCON TOP1 Clock Gates
++
++maintainers:
++  - GrecAndrei <alex092lap@gmail.com>
++
++description: |
++  TCON TOP1 belongs to the second video output subsystem. It gates the
++  pixel clock on its way to the TV timing controller TCON-TV0 and to the
++  HDMI controller. Unlike the TCON TOP of older SoCs it does not route
++  video data; the display engine selects the timing controller itself.
++
++  The HDMI controller and HDMI PHY registers are not accessible while the
++  HDMI gate is off. An access in that state hangs the bus.
++
++properties:
++  compatible:
++    const: allwinner,sun60i-a733-tcon-top1
++
++  reg:
++    maxItems: 1
++
++  clocks:
++    items:
++      - description: Video output subsystem bus clock
++      - description: TCON TOP1 bus clock
++      - description: Pixel clock
++
++  clock-names:
++    items:
++      - const: ahb
++      - const: bus
++      - const: tv
++
++  resets:
++    items:
++      - description: Video output subsystem reset
++      - description: TCON TOP1 reset
++
++  power-domains:
++    maxItems: 1
++
++  "#clock-cells":
++    const: 1
++    description:
++      Clock indices are defined in dt-bindings/clock/sun60i-a733-tcon-top.h.
++
++required:
++  - compatible
++  - reg
++  - clocks
++  - clock-names
++  - resets
++  - power-domains
++  - "#clock-cells"
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/sun60i-a733-ccu.h>
++    #include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
++    #include <dt-bindings/reset/sun60i-a733-ccu.h>
++
++    clock-controller@5510000 {
++        compatible = "allwinner,sun60i-a733-tcon-top1";
++        reg = <0x05510000 0x1000>;
++        clocks = <&ccu CLK_AHB_VID_COUT1>,
++                 <&ccu CLK_BUS_DPSS_TOP1>,
++                 <&ccu CLK_HDMI_TV>;
++        clock-names = "ahb", "bus", "tv";
++        resets = <&ccu RST_BUS_VIDEO_OUT1>,
++                 <&ccu RST_BUS_DPSS_TOP1>;
++        power-domains = <&pck600 PD_VO1>;
++        #clock-cells = <1>;
++    };
++...
+diff --git a/Documentation/devicetree/bindings/clock/allwinner,sun8i-a83t-de2-clk.yaml b/Documentation/devicetree/bindings/clock/allwinner,sun8i-a83t-de2-clk.yaml
+index 7fcd55d468d49c0c0c28d5f455b077e4ab3673ef..bc75d709ecdcc3ccee76c29294e2575c91f62afa 100644
+--- a/Documentation/devicetree/bindings/clock/allwinner,sun8i-a83t-de2-clk.yaml
++++ b/Documentation/devicetree/bindings/clock/allwinner,sun8i-a83t-de2-clk.yaml
+@@ -26,6 +26,7 @@ properties:
+       - const: allwinner,sun50i-h5-de2-clk
+       - const: allwinner,sun50i-h6-de3-clk
+       - const: allwinner,sun50i-h616-de33-clk
++      - const: allwinner,sun60i-a733-de352-clk
+       - items:
+           - const: allwinner,sun8i-r40-de2-clk
+           - const: allwinner,sun8i-h3-de2-clk
+@@ -37,16 +38,28 @@ properties:
+     maxItems: 1
+ 
+   clocks:
++    minItems: 2
+     items:
+       - description: Bus Clock
+       - description: Module Clock
++      - description: Display subsystem bus clock
++      - description: Display subsystem memory bus clock
+ 
+   clock-names:
++    minItems: 2
+     items:
+       - const: bus
+       - const: mod
++      - const: ahb
++      - const: mbus
+ 
+   resets:
++    minItems: 1
++    items:
++      - description: Display engine reset
++      - description: Display subsystem reset
++
++  power-domains:
+     maxItems: 1
+ 
+ required:
+@@ -58,6 +71,34 @@ required:
+   - clock-names
+   - resets
+ 
++if:
++  properties:
++    compatible:
++      contains:
++        const: allwinner,sun60i-a733-de352-clk
++
++then:
++  properties:
++    clocks:
++      minItems: 4
++
++    clock-names:
++      minItems: 4
++
++    resets:
++      minItems: 2
++
++else:
++  properties:
++    clocks:
++      maxItems: 2
++
++    clock-names:
++      maxItems: 2
++
++    resets:
++      maxItems: 1
++
+ additionalProperties: false
+ 
+ examples:
 diff --git a/Documentation/devicetree/bindings/crypto/allwinner,sun60i-a733-crypto.yaml b/Documentation/devicetree/bindings/crypto/allwinner,sun60i-a733-crypto.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..cb5fd780e895498168d3b7c0c699adab14776bbf
@@ -263,6 +439,300 @@ index 0000000000000000000000000000000000000000..cb5fd780e895498168d3b7c0c699adab
 +        clock-names = "bus", "mod", "ram", "sys", "msi-ahb", "msi-mbus";
 +        resets = <&ccu RST_BUS_CE>;
 +    };
+diff --git a/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-display-engine.yaml b/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-display-engine.yaml
+index e6088f379f7042146cd2c4b15cca7824a71f799c..e5102cc587281ec6f211b0d96e61fd20248e403b 100644
+--- a/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-display-engine.yaml
++++ b/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-display-engine.yaml
+@@ -65,6 +65,7 @@ properties:
+       - allwinner,sun20i-d1-display-engine
+       - allwinner,sun50i-a64-display-engine
+       - allwinner,sun50i-h6-display-engine
++      - allwinner,sun60i-a733-display-engine
+ 
+   allwinner,pipelines:
+     $ref: /schemas/types.yaml#/definitions/phandle-array
+diff --git a/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-tcon.yaml b/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-tcon.yaml
+index 724d93b9193bc788b180c5306553fd40fd8fb99d..4cd072fc6041e0365dd7a85bbf433b941e5d651e 100644
+--- a/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-tcon.yaml
++++ b/Documentation/devicetree/bindings/display/allwinner,sun4i-a10-tcon.yaml
+@@ -35,6 +35,7 @@ properties:
+       - const: allwinner,sun9i-a80-tcon-tv
+       - const: allwinner,sun20i-d1-tcon-lcd
+       - const: allwinner,sun20i-d1-tcon-tv
++      - const: allwinner,sun60i-a733-tcon-tv
+ 
+       - items:
+           - enum:
+@@ -80,6 +81,9 @@ properties:
+   dmas:
+     maxItems: 1
+ 
++  power-domains:
++    maxItems: 1
++
+   resets:
+     anyOf:
+       - items:
+@@ -254,6 +258,7 @@ allOf:
+               - allwinner,sun8i-r40-tcon-tv
+               - allwinner,sun9i-a80-tcon-tv
+               - allwinner,sun20i-d1-tcon-tv
++              - allwinner,sun60i-a733-tcon-tv
+ 
+     then:
+       properties:
+diff --git a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-de2-mixer.yaml b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-de2-mixer.yaml
+index cbd18fd83e52739447613c83904f03621bb7a3f3..72c45367460b830a095985c3f13c0bb610d85378 100644
+--- a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-de2-mixer.yaml
++++ b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-de2-mixer.yaml
+@@ -25,6 +25,7 @@ properties:
+       - allwinner,sun50i-a64-de2-mixer-1
+       - allwinner,sun50i-h6-de3-mixer-0
+       - allwinner,sun50i-h616-de33-mixer-0
++      - allwinner,sun60i-a733-de352-mixer-0
+ 
+   reg: true
+ 
+@@ -43,6 +44,9 @@ properties:
+   iommus:
+     maxItems: 1
+ 
++  power-domains:
++    maxItems: 1
++
+   resets:
+     maxItems: 1
+ 
+@@ -70,6 +74,7 @@ allOf:
+           contains:
+             enum:
+               - allwinner,sun50i-h616-de33-mixer-0
++              - allwinner,sun60i-a733-de352-mixer-0
+     then:
+       properties:
+         reg:
+diff --git a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml
+index c43b02ec884feea3493229212c96e4d1814a0f30..3ef1d9ebf91316634e534235dc63b3a9e4c34bb2 100644
+--- a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml
++++ b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-dw-hdmi.yaml
+@@ -27,6 +27,7 @@ properties:
+     oneOf:
+       - const: allwinner,sun8i-a83t-dw-hdmi
+       - const: allwinner,sun50i-h6-dw-hdmi
++      - const: allwinner,sun60i-a733-dw-hdmi
+ 
+       - items:
+           - enum:
+@@ -84,6 +85,9 @@ properties:
+   phy-names:
+     const: phy
+ 
++  power-domains:
++    maxItems: 1
++
+   hvcc-supply:
+     description:
+       The VCC power supply of the controller
+@@ -121,26 +125,50 @@ required:
+   - phy-names
+   - ports
+ 
+-if:
+-  properties:
+-    compatible:
+-      contains:
+-        enum:
+-          - allwinner,sun50i-h6-dw-hdmi
+-
+-then:
+-  properties:
+-    clocks:
+-      minItems: 6
+-
+-    clock-names:
+-      minItems: 6
+-
+-    resets:
+-      minItems: 2
+-
+-    reset-names:
+-      minItems: 2
++allOf:
++  - if:
++      properties:
++        compatible:
++          contains:
++            enum:
++              - allwinner,sun50i-h6-dw-hdmi
++
++    then:
++      properties:
++        clocks:
++          minItems: 6
++
++        clock-names:
++          minItems: 6
++
++        resets:
++          minItems: 2
++
++        reset-names:
++          minItems: 2
++
++  - if:
++      properties:
++        compatible:
++          contains:
++            enum:
++              - allwinner,sun60i-a733-dw-hdmi
++
++    then:
++      properties:
++        clocks:
++          minItems: 4
++          maxItems: 4
++
++        clock-names:
++          minItems: 4
++          maxItems: 4
++
++        resets:
++          maxItems: 1
++
++        reset-names:
++          maxItems: 1
+ 
+ additionalProperties: false
+ 
+diff --git a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-hdmi-phy.yaml b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-hdmi-phy.yaml
+index 1b47f3d99a78e5c79ac68bc768f395a9ccc1b240..a4dcc49494f04a58484075ddcddb657cad0e646c 100644
+--- a/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-hdmi-phy.yaml
++++ b/Documentation/devicetree/bindings/display/allwinner,sun8i-a83t-hdmi-phy.yaml
+@@ -21,6 +21,7 @@ properties:
+       - allwinner,sun8i-r40-hdmi-phy
+       - allwinner,sun50i-a64-hdmi-phy
+       - allwinner,sun50i-h6-hdmi-phy
++      - allwinner,sun60i-a733-hdmi-phy
+ 
+   reg:
+     maxItems: 1
+@@ -47,6 +48,15 @@ properties:
+   reset-names:
+     const: phy
+ 
++  power-domains:
++    maxItems: 1
++
++  allwinner,resistor-calibration:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description:
++      Phandle to the resistor calibration registers, which are shared
++      with the USB PHYs.
++
+ required:
+   - compatible
+   - reg
+@@ -55,45 +65,61 @@ required:
+   - resets
+   - reset-names
+ 
+-if:
+-  properties:
+-    compatible:
+-      contains:
+-        enum:
+-          - allwinner,sun8i-r40-hdmi-phy
+-
+-then:
+-  properties:
+-    clocks:
+-      minItems: 4
+-
+-    clock-names:
+-      minItems: 4
+-
+-else:
+-  if:
+-    properties:
+-      compatible:
+-        contains:
+-          enum:
+-            - allwinner,sun8i-h3-hdmi-phy
+-            - allwinner,sun50i-a64-hdmi-phy
+-
+-  then:
+-    properties:
+-      clocks:
+-        minItems: 3
+-
+-      clock-names:
+-        minItems: 3
+-
+-  else:
+-    properties:
+-      clocks:
+-        maxItems: 2
+-
+-      clock-names:
+-        maxItems: 2
++allOf:
++  - if:
++      properties:
++        compatible:
++          contains:
++            enum:
++              - allwinner,sun8i-r40-hdmi-phy
++
++    then:
++      properties:
++        clocks:
++          minItems: 4
++
++        clock-names:
++          minItems: 4
++
++    else:
++      if:
++        properties:
++          compatible:
++            contains:
++              enum:
++                - allwinner,sun8i-h3-hdmi-phy
++                - allwinner,sun50i-a64-hdmi-phy
++
++      then:
++        properties:
++          clocks:
++            minItems: 3
++
++          clock-names:
++            minItems: 3
++
++      else:
++        properties:
++          clocks:
++            maxItems: 2
++
++          clock-names:
++            maxItems: 2
++
++  - if:
++      properties:
++        compatible:
++          contains:
++            enum:
++              - allwinner,sun60i-a733-hdmi-phy
++
++    then:
++      required:
++        - allwinner,resistor-calibration
++
++    else:
++      properties:
++        allwinner,resistor-calibration: false
+ 
+ additionalProperties: false
+ 
 diff --git a/Documentation/devicetree/bindings/gpu/allwinner,sun60i-a733-gpu.yaml b/Documentation/devicetree/bindings/gpu/allwinner,sun60i-a733-gpu.yaml
 new file mode 100644
 index 0000000000000000000000000000000000000000..3b74a46d9e8d4fca90ffb70ec80df5d80fc58f2d
@@ -718,10 +1188,10 @@ index 75ab552f6ecd6000d75407ae737c8302f884adaf..84d71862fdb061369752f0ed1494b8dc
      description: |
 diff --git a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..079909f3da949770bb63704268c65fb06fab2289
+index 0000000000000000000000000000000000000000..d60873d14f490878e8a63c55f6b54c6c89553aff
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,80 @@
 +# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
 +%YAML 1.2
 +---
@@ -737,23 +1207,15 @@ index 0000000000000000000000000000000000000000..079909f3da949770bb63704268c65fb0
 +  The dedicated USB2 PHY for the A733 DWC3 controller is separate from
 +  the two EHCI/OHCI PHYs. Its reset is provided by the SerDes subsystem.
 +  Only fixed host mode with manual resistor trimming is described.
-+  The calibration window includes shared control bits; it must have exactly
-+  one Linux owner. A future shared calibration provider is needed before
-+  supporting other clients that modify this window concurrently.
++  The resistor calibration registers are shared with other PHYs and are
++  reached through a separate syscon node.
 +
 +properties:
 +  compatible:
 +    const: allwinner,sun60i-a733-dwc3-usb2-phy
 +
 +  reg:
-+    items:
-+      - description: USB2 PHY register block
-+      - description: Shared calibration registers at system-control offset 0x160
-+
-+  reg-names:
-+    items:
-+      - const: phy
-+      - const: calibration
++    maxItems: 1
 +
 +  clocks:
 +    maxItems: 1
@@ -770,6 +1232,12 @@ index 0000000000000000000000000000000000000000..079909f3da949770bb63704268c65fb0
 +  phy-supply:
 +    description: VBUS supply for the host socket
 +
++  allwinner,resistor-calibration:
++    $ref: /schemas/types.yaml#/definitions/phandle
++    description:
++      Phandle to the resistor calibration registers, which are shared
++      with the HDMI PHY.
++
 +  allwinner,phy-tuning:
 +    $ref: /schemas/types.yaml#/definitions/uint32
 +    description: |
@@ -779,11 +1247,11 @@ index 0000000000000000000000000000000000000000..079909f3da949770bb63704268c65fb0
 +required:
 +  - compatible
 +  - reg
-+  - reg-names
 +  - clocks
 +  - clock-names
 +  - resets
 +  - "#phy-cells"
++  - allwinner,resistor-calibration
 +  - allwinner,phy-tuning
 +
 +additionalProperties: false
@@ -795,12 +1263,12 @@ index 0000000000000000000000000000000000000000..079909f3da949770bb63704268c65fb0
 +
 +    phy@6b00000 {
 +        compatible = "allwinner,sun60i-a733-dwc3-usb2-phy";
-+        reg = <0x06b00000 0x800>, <0x03000160 0xc>;
-+        reg-names = "phy", "calibration";
++        reg = <0x06b00000 0x800>;
 +        clocks = <&ccu CLK_RES_DCAP_24M>;
 +        clock-names = "calibration";
 +        resets = <&serdes SERDES_RST_USB2_PHY>;
 +        #phy-cells = <0>;
++        allwinner,resistor-calibration = <&rescal>;
 +        allwinner,phy-tuning = <0x143338d6>;
 +    };
 +...
@@ -1106,6 +1574,58 @@ index e2ca126d58ba829003651401fba133410503e5ef..532392dd54cf15003c88d52503ece041
                - anlogic,dr1v90-uart
                - brcm,bcm11351-dw-apb-uart
                - brcm,bcm21664-dw-apb-uart
+diff --git a/Documentation/devicetree/bindings/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml b/Documentation/devicetree/bindings/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..0491f0d28b7dfc47598c98828bd6898a650e7ca5
+--- /dev/null
++++ b/Documentation/devicetree/bindings/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml
+@@ -0,0 +1,46 @@
++# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
++%YAML 1.2
++---
++$id: http://devicetree.org/schemas/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml#
++$schema: http://devicetree.org/meta-schemas/core.yaml#
++
++title: Allwinner A733 Resistor Calibration Registers
++
++maintainers:
++  - GrecAndrei <alex092lap@gmail.com>
++
++description:
++  Control and trim registers for the on-chip termination resistors. They
++  hold independent fields for several PHYs, among them the USB2 PHY of the
++  DWC3 controller and the HDMI PHY, so the PHYs reach them through this
++  shared node.
++
++properties:
++  compatible:
++    items:
++      - const: allwinner,sun60i-a733-resistor-calibration
++      - const: syscon
++
++  reg:
++    maxItems: 1
++
++  clocks:
++    maxItems: 1
++
++required:
++  - compatible
++  - reg
++  - clocks
++
++additionalProperties: false
++
++examples:
++  - |
++    #include <dt-bindings/clock/sun60i-a733-ccu.h>
++
++    syscon@3000160 {
++        compatible = "allwinner,sun60i-a733-resistor-calibration", "syscon";
++        reg = <0x03000160 0xc>;
++        clocks = <&ccu CLK_RES_DCAP_24M>;
++    };
++...
 diff --git a/Documentation/devicetree/bindings/sram/allwinner,sun4i-a10-system-control.yaml b/Documentation/devicetree/bindings/sram/allwinner,sun4i-a10-system-control.yaml
 index 6e6ab2168a2a28f9ef921954a5f3a9a44554155a..1b6d27760a98df1d6a2616ecccd08cdcb5151eb8 100644
 --- a/Documentation/devicetree/bindings/sram/allwinner,sun4i-a10-system-control.yaml
@@ -1603,6 +2123,21 @@ index 0000000000000000000000000000000000000000..1d3845b483bf0fdfef312205d2a16231
 +#define CLK_BUS_R_CPUCFG	28
 +
 +#endif /* _DT_BINDINGS_CLK_SUN60I_A733_R_CCU_H_ */
+diff --git a/include/dt-bindings/clock/sun60i-a733-tcon-top.h b/include/dt-bindings/clock/sun60i-a733-tcon-top.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b649c612fd376c38c46aebedcf7831624b32d5c
+--- /dev/null
++++ b/include/dt-bindings/clock/sun60i-a733-tcon-top.h
+@@ -0,0 +1,9 @@
++/* SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause) */
++
++#ifndef _DT_BINDINGS_CLK_SUN60I_A733_TCON_TOP_H_
++#define _DT_BINDINGS_CLK_SUN60I_A733_TCON_TOP_H_
++
++#define CLK_TCON_TOP1_TV0	0
++#define CLK_TCON_TOP1_HDMI	1
++
++#endif /* _DT_BINDINGS_CLK_SUN60I_A733_TCON_TOP_H_ */
 diff --git a/include/dt-bindings/phy/phy-sun60i-a733-serdes.h b/include/dt-bindings/phy/phy-sun60i-a733-serdes.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..b32efabb6497b08310bfce83bd3a4242813ade1e

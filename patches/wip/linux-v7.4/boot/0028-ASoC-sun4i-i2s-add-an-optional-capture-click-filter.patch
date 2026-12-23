@@ -1,9 +1,9 @@
-From fafdd8b1bf149fa0abe71a443a48702a52ed6b5e Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 23 Dec 2026 16:11:38 +0200
-Subject: [PATCH 27/32] ASoC: sun4i-i2s: add an optional capture click filter
+From 2bf131471e9cc4bc6de311fbc2f9f79a305cdd68 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 17:24:39 +0200
+Subject: [PATCH 28/33] ASoC: sun4i-i2s: add an optional capture click filter
 
-Reconstructed boot split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
+Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

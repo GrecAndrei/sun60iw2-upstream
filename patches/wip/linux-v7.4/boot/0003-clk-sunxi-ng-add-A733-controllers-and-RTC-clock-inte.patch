@@ -1,31 +1,34 @@
-From baf90b843098400cac31ed8f8a777600e4244bd7 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 23 Dec 2026 16:11:38 +0200
-Subject: [PATCH 03/32] clk: sunxi-ng: add A733 controllers and RTC clock
+From b1f4022d80631f95c50039ff87f93f1c6dc27a06 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 17:24:39 +0200
+Subject: [PATCH 03/33] clk: sunxi-ng: add A733 controllers and RTC clock
  integration
 
-Reconstructed boot split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
+Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/clk/sunxi-ng/Kconfig                  |   10 +
- drivers/clk/sunxi-ng/Makefile                 |    5 +
+ drivers/clk/sunxi-ng/Kconfig                  |   20 +
+ drivers/clk/sunxi-ng/Makefile                 |    7 +
  drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c |  208 ++
  drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c      |  277 ++
+ .../clk/sunxi-ng/ccu-sun60i-a733-tcon-top.c   |  158 ++
  drivers/clk/sunxi-ng/ccu-sun60i-a733.c        | 2401 +++++++++++++++++
  drivers/clk/sunxi-ng/ccu-sun6i-rtc.c          |    5 +-
+ drivers/clk/sunxi-ng/ccu-sun8i-de2.c          |  154 +-
  drivers/clk/sunxi-ng/ccu_gate.c               |    5 +
- 7 files changed, 2910 insertions(+), 1 deletion(-)
+ 9 files changed, 3232 insertions(+), 3 deletions(-)
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-r.c
+ create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733-tcon-top.c
  create mode 100644 drivers/clk/sunxi-ng/ccu-sun60i-a733.c
 
 diff --git a/drivers/clk/sunxi-ng/Kconfig b/drivers/clk/sunxi-ng/Kconfig
-index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..cffa83056934ad107cac4f73783d37c927808d79 100644
+index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..6559f1646adb946f0e04a4b6759ef6fe1d6ab12e 100644
 --- a/drivers/clk/sunxi-ng/Kconfig
 +++ b/drivers/clk/sunxi-ng/Kconfig
-@@ -67,6 +67,16 @@ config SUN55I_A523_R_CCU
+@@ -67,6 +67,26 @@ config SUN55I_A523_R_CCU
  	default ARCH_SUNXI
  	depends on ARM64 || COMPILE_TEST
  
@@ -39,29 +42,41 @@ index 6af2d020e03e9fc06a3482048d89fc795a3d1a47..cffa83056934ad107cac4f73783d37c9
 +	default ARCH_SUNXI
 +	depends on ARM64 || COMPILE_TEST
 +
++config SUN60I_A733_TCON_TOP
++	tristate "Support for the Allwinner A733 TCON TOP clock gates"
++	default ARCH_SUNXI
++	depends on ARM64 || COMPILE_TEST
++	help
++	  Support for the clock gates in TCON TOP 1 of the Allwinner A733.
++	  They pass the pixel clock to the TV timing controller and to the
++	  HDMI controller, and are needed for HDMI output. If built as a
++	  module, it is called sun60i-a733-tcon-top.
++
  config SUN4I_A10_CCU
  	tristate "Support for the Allwinner A10/A20 CCU"
  	default ARCH_SUNXI
 diff --git a/drivers/clk/sunxi-ng/Makefile b/drivers/clk/sunxi-ng/Makefile
-index a1c4087d72417321e431d67e81289508b312448c..9da47aab55c36921f35a1791f95e967dde4e6c7e 100644
+index a1c4087d72417321e431d67e81289508b312448c..d7cf3e3556a59611a1f6b4794204462875bd38f0 100644
 --- a/drivers/clk/sunxi-ng/Makefile
 +++ b/drivers/clk/sunxi-ng/Makefile
-@@ -36,6 +36,8 @@ obj-$(CONFIG_SUN50I_H616_CCU)	+= sun50i-h616-ccu.o
+@@ -36,6 +36,9 @@ obj-$(CONFIG_SUN50I_H616_CCU)	+= sun50i-h616-ccu.o
  obj-$(CONFIG_SUN55I_A523_CCU)	+= sun55i-a523-ccu.o
  obj-$(CONFIG_SUN55I_A523_MCU_CCU)	+= sun55i-a523-mcu-ccu.o
  obj-$(CONFIG_SUN55I_A523_R_CCU)	+= sun55i-a523-r-ccu.o
 +obj-$(CONFIG_SUN60I_A733_CCU)	+= sun60i-a733-ccu.o
 +obj-$(CONFIG_SUN60I_A733_R_CCU)	+= sun60i-a733-r-ccu.o
++obj-$(CONFIG_SUN60I_A733_TCON_TOP)	+= sun60i-a733-tcon-top.o
  obj-$(CONFIG_SUN4I_A10_CCU)	+= sun4i-a10-ccu.o
  obj-$(CONFIG_SUN5I_CCU)		+= sun5i-ccu.o
  obj-$(CONFIG_SUN6I_A31_CCU)	+= sun6i-a31-ccu.o
-@@ -64,6 +66,9 @@ sun50i-h616-ccu-y		+= ccu-sun50i-h616.o
+@@ -64,6 +67,10 @@ sun50i-h616-ccu-y		+= ccu-sun50i-h616.o
  sun55i-a523-ccu-y		+= ccu-sun55i-a523.o
  sun55i-a523-mcu-ccu-y		+= ccu-sun55i-a523-mcu.o
  sun55i-a523-r-ccu-y		+= ccu-sun55i-a523-r.o
 +sun60i-a733-ccu-y		+= ccu-sun60i-a733.o
 +sun60i-a733-ccu-y		+= ccu-sun60i-a733-cpupll.o
 +sun60i-a733-r-ccu-y		+= ccu-sun60i-a733-r.o
++sun60i-a733-tcon-top-y		+= ccu-sun60i-a733-tcon-top.o
  sun4i-a10-ccu-y			+= ccu-sun4i-a10.o
  sun5i-ccu-y			+= ccu-sun5i.o
  sun6i-a31-ccu-y			+= ccu-sun6i-a31.o
@@ -561,6 +576,170 @@ index 0000000000000000000000000000000000000000..48db9417cbfab836951435606f968bc3
 +
 +MODULE_IMPORT_NS("SUNXI_CCU");
 +MODULE_DESCRIPTION("Support for the Allwinner A733 PRCM CCU");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733-tcon-top.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733-tcon-top.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9499a4a54699be7c4acb9a6b8bffe8917e3f9998
+--- /dev/null
++++ b/drivers/clk/sunxi-ng/ccu-sun60i-a733-tcon-top.c
+@@ -0,0 +1,158 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Allwinner A733 TCON TOP 1
++ *
++ * This block sits between the CCU and the TV timing controllers. It gates the
++ * pixel clock of TCON-TV0 and of the HDMI controller and selects where that
++ * clock comes from. Unlike on earlier SoCs it does not route any video data,
++ * the display engine does that.
++ *
++ * The HDMI gate also covers the register interface of the HDMI controller:
++ * accessing it with the gate closed hangs the bus.
++ */
++
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/platform_device.h>
++#include <linux/reset.h>
++
++#include <dt-bindings/clock/sun60i-a733-tcon-top.h>
++
++#include "ccu_common.h"
++#include "ccu_gate.h"
++
++#define TCON_TOP_SETUP		0x00
++/* 0: PLL in the HDMI PHY, 1: HDMI TV clock from the CCU */
++#define TCON_TOP_SETUP_HDMI_CCU	BIT(3)
++#define TCON_TOP_GATE		0x20
++
++static SUNXI_CCU_GATE_FW(top1_tv0_clk, "tcon-top1-tv0", "tv",
++			 TCON_TOP_GATE, BIT(20), CLK_SET_RATE_PARENT);
++static SUNXI_CCU_GATE_FW(top1_hdmi_clk, "tcon-top1-hdmi", "tv",
++			 TCON_TOP_GATE, BIT(28), CLK_SET_RATE_PARENT);
++
++struct sun60i_a733_tcon_top {
++	void __iomem	*reg;
++	u32		setup;
++	u32		gate;
++};
++
++static struct ccu_common *sun60i_a733_tcon_top1_clks[] = {
++	&top1_tv0_clk.common,
++	&top1_hdmi_clk.common,
++};
++
++static struct clk_hw_onecell_data sun60i_a733_tcon_top1_hw_clks = {
++	.hws	= {
++		[CLK_TCON_TOP1_TV0]	= &top1_tv0_clk.common.hw,
++		[CLK_TCON_TOP1_HDMI]	= &top1_hdmi_clk.common.hw,
++	},
++	.num	= 2,
++};
++
++static const struct sunxi_ccu_desc sun60i_a733_tcon_top1_desc = {
++	.ccu_clks	= sun60i_a733_tcon_top1_clks,
++	.num_ccu_clks	= ARRAY_SIZE(sun60i_a733_tcon_top1_clks),
++	.hw_clks	= &sun60i_a733_tcon_top1_hw_clks,
++};
++
++static int sun60i_a733_tcon_top_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct sun60i_a733_tcon_top *top;
++	struct reset_control *rstc;
++	void __iomem *reg;
++	struct clk *clk;
++	int ret;
++
++	top = devm_kzalloc_obj(dev, *top);
++	if (!top)
++		return -ENOMEM;
++
++	reg = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(reg))
++		return PTR_ERR(reg);
++	top->reg = reg;
++	platform_set_drvdata(pdev, top);
++
++	rstc = devm_reset_control_array_get_exclusive(dev);
++	if (IS_ERR(rstc))
++		return dev_err_probe(dev, PTR_ERR(rstc),
++				     "Couldn't get the resets\n");
++
++	clk = devm_clk_get_enabled(dev, "ahb");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk),
++				     "Couldn't enable the ahb clock\n");
++
++	clk = devm_clk_get_enabled(dev, "bus");
++	if (IS_ERR(clk))
++		return dev_err_probe(dev, PTR_ERR(clk),
++				     "Couldn't enable the bus clock\n");
++
++	ret = reset_control_deassert(rstc);
++	if (ret)
++		return dev_err_probe(dev, ret, "Couldn't deassert the resets\n");
++
++	/*
++	 * The CCU clock hits the common HDMI rates exactly, and one clock
++	 * then drives both the timing controller and the HDMI transmitter.
++	 */
++	writel(readl(reg + TCON_TOP_SETUP) | TCON_TOP_SETUP_HDMI_CCU,
++	       reg + TCON_TOP_SETUP);
++
++	ret = devm_sunxi_ccu_probe(dev, reg, &sun60i_a733_tcon_top1_desc);
++	if (ret)
++		reset_control_assert(rstc);
++
++	return ret;
++}
++
++/* The power domain loses its registers in system suspend. */
++static int sun60i_a733_tcon_top_suspend_noirq(struct device *dev)
++{
++	struct sun60i_a733_tcon_top *top = dev_get_drvdata(dev);
++
++	top->setup = readl(top->reg + TCON_TOP_SETUP);
++	top->gate = readl(top->reg + TCON_TOP_GATE);
++
++	return 0;
++}
++
++static int sun60i_a733_tcon_top_resume_noirq(struct device *dev)
++{
++	struct sun60i_a733_tcon_top *top = dev_get_drvdata(dev);
++
++	writel(top->setup, top->reg + TCON_TOP_SETUP);
++	writel(top->gate, top->reg + TCON_TOP_GATE);
++
++	return 0;
++}
++
++static const struct dev_pm_ops sun60i_a733_tcon_top_pm_ops = {
++	NOIRQ_SYSTEM_SLEEP_PM_OPS(sun60i_a733_tcon_top_suspend_noirq,
++				  sun60i_a733_tcon_top_resume_noirq)
++};
++
++static const struct of_device_id sun60i_a733_tcon_top_ids[] = {
++	{ .compatible = "allwinner,sun60i-a733-tcon-top1" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, sun60i_a733_tcon_top_ids);
++
++static struct platform_driver sun60i_a733_tcon_top_driver = {
++	.probe	= sun60i_a733_tcon_top_probe,
++	.driver	= {
++		.name			= "sun60i-a733-tcon-top",
++		.suppress_bind_attrs	= true,
++		.of_match_table		= sun60i_a733_tcon_top_ids,
++		.pm			= pm_sleep_ptr(&sun60i_a733_tcon_top_pm_ops),
++	},
++};
++module_platform_driver(sun60i_a733_tcon_top_driver);
++
++MODULE_IMPORT_NS("SUNXI_CCU");
++MODULE_DESCRIPTION("Allwinner A733 TCON TOP clock driver");
 +MODULE_LICENSE("GPL");
 diff --git a/drivers/clk/sunxi-ng/ccu-sun60i-a733.c b/drivers/clk/sunxi-ng/ccu-sun60i-a733.c
 new file mode 100644
@@ -2986,6 +3165,229 @@ index 98ae10307f43803c30a6d47fd20d85bc411cdec3..9a5ca871decd4e46b72ec79164ceb8bd
  	.div	= _SUNXI_CCU_DIV_TABLE_FLAGS(14, 2,
  					     osc24M_32k_div_a733_table,
  					     CLK_DIVIDER_READ_ONLY),
+diff --git a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c b/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
+index a6cd0f988859d9da28a26de25dac25e223e5669f..64228ead3d9fc5288a19246a02930ce9f697b267 100644
+--- a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
++++ b/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
+@@ -3,6 +3,7 @@
+  * Copyright (c) 2017 Icenowy Zheng <icenowy@aosc.io>
+  */
+ 
++#include <linux/bitfield.h>
+ #include <linux/clk.h>
+ #include <linux/clk-provider.h>
+ #include <linux/io.h>
+@@ -54,6 +55,21 @@ static SUNXI_CCU_M(wb_div_a83_clk, "wb-div", "pll-de", 0x0c, 8, 4,
+ static SUNXI_CCU_M(rot_div_a83_clk, "rot-div", "pll-de", 0x0c, 0x0c, 4,
+ 		   CLK_SET_RATE_PARENT);
+ 
++/*
++ * DE35x moved the resets to 0x00 and keeps one group of four bits per
++ * display in 0x00 and 0x04. Bit 16 is common to all displays. There are no
++ * module clock dividers.
++ */
++static SUNXI_CCU_GATE_FW(sun60i_a733_bus_mixer0_clk, "bus-mixer0", "bus",
++			 0x04, BIT(16), 0);
++static SUNXI_CCU_GATE_FW(sun60i_a733_mixer0_clk, "mixer0", "mod",
++			 0x04, BIT(0), CLK_SET_RATE_PARENT);
++
++static struct ccu_common *sun60i_a733_de352_ccu_clks[] = {
++	&sun60i_a733_bus_mixer0_clk.common,
++	&sun60i_a733_mixer0_clk.common,
++};
++
+ static struct ccu_common *sun8i_de2_ccu_clks[] = {
+ 	&mixer0_clk.common,
+ 	&mixer1_clk.common,
+@@ -147,6 +163,14 @@ static struct clk_hw_onecell_data sun50i_a64_de2_hw_clks = {
+ 	.num	= CLK_NUMBER_WITH_ROT,
+ };
+ 
++static struct clk_hw_onecell_data sun60i_a733_de352_hw_clks = {
++	.hws	= {
++		[CLK_MIXER0]		= &sun60i_a733_mixer0_clk.common.hw,
++		[CLK_BUS_MIXER0]	= &sun60i_a733_bus_mixer0_clk.common.hw,
++	},
++	.num	= CLK_MIXER0 + 1,
++};
++
+ static const struct ccu_reset_map sun8i_a83t_de2_resets[] = {
+ 	[RST_MIXER0]	= { 0x08, BIT(0) },
+ 	/*
+@@ -180,6 +204,10 @@ static const struct ccu_reset_map sun50i_h5_de2_resets[] = {
+ 	[RST_WB]	= { 0x08, BIT(2) },
+ };
+ 
++static const struct ccu_reset_map sun60i_a733_de352_resets[] = {
++	[RST_MIXER0]	= { 0x00, BIT(0) },
++};
++
+ static const struct sunxi_ccu_desc sun8i_a83t_de2_clk_desc = {
+ 	.ccu_clks	= sun8i_de2_ccu_clks,
+ 	.num_ccu_clks	= ARRAY_SIZE(sun8i_de2_ccu_clks),
+@@ -250,9 +278,100 @@ static const struct sunxi_ccu_desc sun50i_h616_de33_clk_desc = {
+ 	.num_resets	= ARRAY_SIZE(sun50i_h5_de2_resets),
+ };
+ 
++static const struct sunxi_ccu_desc sun60i_a733_de352_clk_desc = {
++	.ccu_clks	= sun60i_a733_de352_ccu_clks,
++	.num_ccu_clks	= ARRAY_SIZE(sun60i_a733_de352_ccu_clks),
++
++	.hw_clks	= &sun60i_a733_de352_hw_clks,
++
++	.resets		= sun60i_a733_de352_resets,
++	.num_resets	= ARRAY_SIZE(sun60i_a733_de352_resets),
++};
++
++#define DE352_RESET			0x00
++#define DE352_RESET_COMMON		BIT(16)
++#define DE352_CLK			0x04
++#define DE352_MBUS			0x08
++#define DE352_MBUS_CLK_EN		BIT(0)
++#define DE352_MBUS_RESET_N		BIT(4)
++#define DE352_DISP_TO_TCON		0x10
++#define DE352_VCH_TO_DISP		0x28
++#define DE352_UCH_TO_DISP		0x2c
++#define DE352_DISP0_PORT_TO_CH		0x30
++#define DE352_BUF_DEPTH			0x50
++#define DE352_URGENCY			0x80
++#define DE352_URGENCY_DEPTH		GENMASK(31, 16)
++
++static void sun60i_a733_de352_init(void __iomem *reg)
++{
++	u32 val;
++
++	writel(readl(reg + DE352_RESET) | DE352_RESET_COMMON,
++	       reg + DE352_RESET);
++	writel(DE352_MBUS_RESET_N | DE352_MBUS_CLK_EN, reg + DE352_MBUS);
++
++	/*
++	 * Four bits per display select its timing controller. Display 0
++	 * feeds number 4, TCON-TV0. The others are left unconnected.
++	 */
++	writel(0xfff4, reg + DE352_DISP_TO_TCON);
++
++	/*
++	 * Give all channels to display 0 and connect its blender ports 0-3
++	 * to video channel 0 and UI channels 0-2, as the mixer driver
++	 * expects. UI channels are numbered from 8 here.
++	 */
++	writel(0, reg + DE352_VCH_TO_DISP);
++	writel(0, reg + DE352_UCH_TO_DISP);
++	writel(0xa980, reg + DE352_DISP0_PORT_TO_CH);
++
++	/* Line buffer depth, and the fill level that raises bus priority. */
++	writel(0x2000, reg + DE352_BUF_DEPTH);
++	val = readl(reg + DE352_URGENCY) & ~DE352_URGENCY_DEPTH;
++	writel(val | FIELD_PREP(DE352_URGENCY_DEPTH, 2048),
++	       reg + DE352_URGENCY);
++}
++
++struct sun60i_a733_de352 {
++	void __iomem	*reg;
++	u32		reset;
++	u32		clk;
++};
++
++/* The power domain loses its registers in system suspend. */
++static int sunxi_de2_clk_suspend_noirq(struct device *dev)
++{
++	struct sun60i_a733_de352 *de = dev_get_drvdata(dev);
++
++	if (de) {
++		de->reset = readl(de->reg + DE352_RESET);
++		de->clk = readl(de->reg + DE352_CLK);
++	}
++
++	return 0;
++}
++
++static int sunxi_de2_clk_resume_noirq(struct device *dev)
++{
++	struct sun60i_a733_de352 *de = dev_get_drvdata(dev);
++
++	if (de) {
++		sun60i_a733_de352_init(de->reg);
++		writel(de->reset, de->reg + DE352_RESET);
++		writel(de->clk, de->reg + DE352_CLK);
++	}
++
++	return 0;
++}
++
++static const struct dev_pm_ops sunxi_de2_clk_pm_ops = {
++	NOIRQ_SYSTEM_SLEEP_PM_OPS(sunxi_de2_clk_suspend_noirq,
++				  sunxi_de2_clk_resume_noirq)
++};
++
+ static int sunxi_de2_clk_probe(struct platform_device *pdev)
+ {
+-	struct clk *bus_clk, *mod_clk;
++	struct clk *bus_clk, *mod_clk, *clk;
+ 	struct reset_control *rstc;
+ 	void __iomem *reg;
+ 	const struct sunxi_ccu_desc *ccu_desc;
+@@ -276,7 +395,18 @@ static int sunxi_de2_clk_probe(struct platform_device *pdev)
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(mod_clk),
+ 				     "Couldn't get mod clk\n");
+ 
+-	rstc = devm_reset_control_get_exclusive(&pdev->dev, NULL);
++	/* The A733 has separate interface clocks for the display system. */
++	clk = devm_clk_get_optional_enabled(&pdev->dev, "ahb");
++	if (IS_ERR(clk))
++		return dev_err_probe(&pdev->dev, PTR_ERR(clk),
++				     "Couldn't get ahb clk\n");
++
++	clk = devm_clk_get_optional_enabled(&pdev->dev, "mbus");
++	if (IS_ERR(clk))
++		return dev_err_probe(&pdev->dev, PTR_ERR(clk),
++				     "Couldn't get mbus clk\n");
++
++	rstc = devm_reset_control_array_get_exclusive(&pdev->dev);
+ 	if (IS_ERR(rstc))
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(rstc),
+ 				     "Couldn't get reset control\n");
+@@ -312,6 +442,21 @@ static int sunxi_de2_clk_probe(struct platform_device *pdev)
+ 		writel(0x0000a980, reg + 0x28);
+ 	}
+ 
++	if (of_device_is_compatible(pdev->dev.of_node,
++				    "allwinner,sun60i-a733-de352-clk")) {
++		struct sun60i_a733_de352 *de;
++
++		de = devm_kzalloc_obj(&pdev->dev, *de);
++		if (!de) {
++			ret = -ENOMEM;
++			goto err_assert_reset;
++		}
++
++		de->reg = reg;
++		sun60i_a733_de352_init(reg);
++		platform_set_drvdata(pdev, de);
++	}
++
+ 	ret = devm_sunxi_ccu_probe(&pdev->dev, reg, ccu_desc);
+ 	if (ret)
+ 		goto err_assert_reset;
+@@ -360,6 +505,10 @@ static const struct of_device_id sunxi_de2_clk_ids[] = {
+ 		.compatible = "allwinner,sun50i-h616-de33-clk",
+ 		.data = &sun50i_h616_de33_clk_desc,
+ 	},
++	{
++		.compatible = "allwinner,sun60i-a733-de352-clk",
++		.data = &sun60i_a733_de352_clk_desc,
++	},
+ 	{ }
+ };
+ MODULE_DEVICE_TABLE(of, sunxi_de2_clk_ids);
+@@ -369,6 +518,7 @@ static struct platform_driver sunxi_de2_clk_driver = {
+ 	.driver	= {
+ 		.name	= "sunxi-de2-clks",
+ 		.of_match_table	= sunxi_de2_clk_ids,
++		.pm	= pm_sleep_ptr(&sunxi_de2_clk_pm_ops),
+ 	},
+ };
+ module_platform_driver(sunxi_de2_clk_driver);
 diff --git a/drivers/clk/sunxi-ng/ccu_gate.c b/drivers/clk/sunxi-ng/ccu_gate.c
 index 30673fe4e3c2cd2c86f94a21929b144ba4cf01fe..6aa6d6daaccecf18a031798e3843c5f02b3d5b03 100644
 --- a/drivers/clk/sunxi-ng/ccu_gate.c

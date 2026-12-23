@@ -1,23 +1,23 @@
-From 93bc936a23a2bb794b4cb3e3c5866a7768278092 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
-Date: Wed, 23 Dec 2026 16:11:38 +0200
-Subject: [PATCH 16/32] usb: add experimental A733 USB PHYs and shared-bus
+From fcdc738213bee6feeb3a0218ddc1587e4fab46a6 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 17:24:39 +0200
+Subject: [PATCH 16/33] usb: add experimental A733 USB PHYs and shared-bus
  wrapper
 
-Reconstructed boot split of integration c63d343178a28cd7bd0e4ad55afae8915a1afeeb.
+Reconstructed boot split of integration 627f8c7c369b7b1ac74dde0833ab05b39198fc1e.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  drivers/phy/allwinner/Kconfig                 |   2 +
- drivers/phy/allwinner/Kconfig.a733            |  23 +
+ drivers/phy/allwinner/Kconfig.a733            |  24 +
  drivers/phy/allwinner/Makefile                |   2 +
  drivers/phy/allwinner/Makefile.a733           |   3 +
- .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 176 ++++++
+ .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 189 +++++++
  .../phy-sun60i-a733-serdes-usb3-profile.h     | 236 +++++++++
  .../phy/allwinner/phy-sun60i-a733-serdes.c    | 500 ++++++++++++++++++
  drivers/usb/dwc3/dwc3-of-simple.c             |   1 +
- 8 files changed, 943 insertions(+)
+ 8 files changed, 957 insertions(+)
  create mode 100644 drivers/phy/allwinner/Kconfig.a733
  create mode 100644 drivers/phy/allwinner/Makefile.a733
  create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
@@ -36,10 +36,10 @@ index fb584518b2d0fd9ff7ceeced3f7e6ccd20c57914..c3bc0b3d0d0882d83a065b6234338758
 +source "drivers/phy/allwinner/Kconfig.a733"
 diff --git a/drivers/phy/allwinner/Kconfig.a733 b/drivers/phy/allwinner/Kconfig.a733
 new file mode 100644
-index 0000000000000000000000000000000000000000..02a83049fcec7a45d5afadaa62718b18842895ab
+index 0000000000000000000000000000000000000000..ad09e5bfd614eee3d73832cdd7e2cb219b4e5dc7
 --- /dev/null
 +++ b/drivers/phy/allwinner/Kconfig.a733
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +# SPDX-License-Identifier: GPL-2.0-only
 +config PHY_SUN60I_A733_DWC3_USB2
 +	tristate "Allwinner A733 DWC3 USB2 PHY driver"
@@ -47,6 +47,7 @@ index 0000000000000000000000000000000000000000..02a83049fcec7a45d5afadaa62718b18
 +	depends on HAS_IOMEM && OF
 +	depends on RESET_CONTROLLER
 +	select GENERIC_PHY
++	select MFD_SYSCON
 +	help
 +	  Enable this to support the dedicated USB2 PHY of the USB 3.1
 +	  (DWC3) controller on Allwinner A733 SoCs. Only host mode is
@@ -84,10 +85,10 @@ index 0000000000000000000000000000000000000000..1fcc7ef68bed8a0f559244d2d6935289
 +obj-$(CONFIG_PHY_SUN60I_A733_SERDES) += phy-sun60i-a733-serdes.o
 diff --git a/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..25708ecfa6ec071d89cf95f01ea447a42fd05e67
+index 0000000000000000000000000000000000000000..ae596a7b565256825edb01979d9d89d37230f9b7
 --- /dev/null
 +++ b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,189 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Allwinner A733 DWC3 USB2 PHY
@@ -104,10 +105,12 @@ index 0000000000000000000000000000000000000000..25708ecfa6ec071d89cf95f01ea447a4
 +#include <linux/bits.h>
 +#include <linux/clk.h>
 +#include <linux/io.h>
++#include <linux/mfd/syscon.h>
 +#include <linux/module.h>
 +#include <linux/of.h>
 +#include <linux/phy/phy.h>
 +#include <linux/platform_device.h>
++#include <linux/regmap.h>
 +#include <linux/reset.h>
 +
 +#define PHY_CTRL		0x10
@@ -116,18 +119,19 @@ index 0000000000000000000000000000000000000000..25708ecfa6ec071d89cf95f01ea447a4
 +#define PHY_CTRL_ENABLE		(BIT(10) | BIT(5))
 +#define PHY_TUNE		0x18
 +
-+/* Resistor calibration, at system-control offset 0x160 */
++/* Resistor calibration, shared with other PHYs */
 +#define RESCAL_CTRL		0x0
 +#define RESCAL_AUTO_EN		BIT(0)
 +#define RESCAL_MANUAL_MASK	GENMASK(5, 4)
 +#define RESCAL_USB2_MANUAL	BIT(10)
++#define RESCAL_HDMI_MANUAL	BIT(12)
 +#define RESCAL_TRIM		0x8
 +#define RESCAL_USB2_TRIM	GENMASK(15, 8)
 +#define RESCAL_USB2_TRIM_VAL	0xc800
 +
 +struct sun60i_dwc3_usb2_phy {
 +	void __iomem *base;
-+	void __iomem *rescal;
++	struct regmap *rescal;
 +	struct clk *clk;
 +	struct reset_control *reset;
 +	u32 tuning;
@@ -152,9 +156,14 @@ index 0000000000000000000000000000000000000000..25708ecfa6ec071d89cf95f01ea447a4
 +		goto err_disable_clk;
 +
 +	/* Manual USB2 resistor trim instead of automatic calibration. */
-+	sun60i_usb2_rmw(data->rescal + RESCAL_CTRL, RESCAL_AUTO_EN,
-+			RESCAL_USB2_MANUAL);
-+	sun60i_usb2_rmw(data->rescal + RESCAL_TRIM, 0, RESCAL_USB2_TRIM_VAL);
++	ret = regmap_update_bits(data->rescal, RESCAL_CTRL,
++				 RESCAL_AUTO_EN | RESCAL_USB2_MANUAL,
++				 RESCAL_USB2_MANUAL);
++	if (ret)
++		goto err_disable_clk;
++	ret = regmap_set_bits(data->rescal, RESCAL_TRIM, RESCAL_USB2_TRIM_VAL);
++	if (ret)
++		goto err_disable_clk;
 +
 +	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_SIDDQ, PHY_CTRL_ENABLE);
 +	writel(data->tuning, data->base + PHY_TUNE);
@@ -173,17 +182,20 @@ index 0000000000000000000000000000000000000000..25708ecfa6ec071d89cf95f01ea447a4
 +static int sun60i_usb2_phy_exit(struct phy *phy)
 +{
 +	struct sun60i_dwc3_usb2_phy *data = phy_get_drvdata(phy);
-+	u32 val;
++	u32 mask, val;
 +
 +	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_ENABLE, PHY_CTRL_SIDDQ);
 +	reset_control_assert(data->reset);
 +
 +	/* Return to automatic calibration unless another channel is manual. */
-+	val = readl(data->rescal + RESCAL_CTRL);
-+	if (!(val & RESCAL_MANUAL_MASK))
-+		val |= RESCAL_AUTO_EN;
-+	writel(val & ~RESCAL_USB2_MANUAL, data->rescal + RESCAL_CTRL);
-+	sun60i_usb2_rmw(data->rescal + RESCAL_TRIM, RESCAL_USB2_TRIM, 0);
++	if (!regmap_read(data->rescal, RESCAL_CTRL, &val)) {
++		mask = RESCAL_USB2_MANUAL;
++		if (!(val & (RESCAL_MANUAL_MASK | RESCAL_HDMI_MANUAL)))
++			mask |= RESCAL_AUTO_EN;
++		regmap_update_bits(data->rescal, RESCAL_CTRL, mask,
++				   RESCAL_AUTO_EN);
++	}
++	regmap_clear_bits(data->rescal, RESCAL_TRIM, RESCAL_USB2_TRIM);
 +
 +	clk_disable_unprepare(data->clk);
 +
@@ -216,12 +228,14 @@ index 0000000000000000000000000000000000000000..25708ecfa6ec071d89cf95f01ea447a4
 +	if (!data)
 +		return -ENOMEM;
 +
-+	data->base = devm_platform_ioremap_resource_byname(pdev, "phy");
++	data->base = devm_platform_ioremap_resource(pdev, 0);
 +	if (IS_ERR(data->base))
 +		return PTR_ERR(data->base);
-+	data->rescal = devm_platform_ioremap_resource_byname(pdev, "calibration");
++	data->rescal = syscon_regmap_lookup_by_phandle(dev->of_node,
++						       "allwinner,resistor-calibration");
 +	if (IS_ERR(data->rescal))
-+		return PTR_ERR(data->rescal);
++		return dev_err_probe(dev, PTR_ERR(data->rescal),
++				     "failed to get resistor calibration registers\n");
 +
 +	data->clk = devm_clk_get(dev, "calibration");
 +	if (IS_ERR(data->clk))

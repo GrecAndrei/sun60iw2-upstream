@@ -1,4 +1,4 @@
-From 656c86f7e622e4b0388c7a83bf918c3d1adb68bd Mon Sep 17 00:00:00 2001
+From cc39532bdd2aceb7b526ee7aaded1e14b15b9844 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 19:40:27 +0200
 Subject: [PATCH 23/23] configs: add Orange Pi 4 Pro (A733) with SPL
@@ -10,8 +10,8 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  board/sunxi/board.c                  | 11 ++++++++---
- configs/orangepi_4_pro_spl_defconfig | 21 +++++++++++++++++++++
- 2 files changed, 29 insertions(+), 3 deletions(-)
+ configs/orangepi_4_pro_spl_defconfig | 26 ++++++++++++++++++++++++++
+ 2 files changed, 34 insertions(+), 3 deletions(-)
  create mode 100644 configs/orangepi_4_pro_spl_defconfig
 
 diff --git a/board/sunxi/board.c b/board/sunxi/board.c
@@ -52,10 +52,10 @@ index fb335253..139a2832 100644
  	power_failed |= axp_set_eldo(3, CONFIG_AXP_ELDO3_VOLT);
 diff --git a/configs/orangepi_4_pro_spl_defconfig b/configs/orangepi_4_pro_spl_defconfig
 new file mode 100644
-index 00000000..2bf03dca
+index 00000000..9fadcfbc
 --- /dev/null
 +++ b/configs/orangepi_4_pro_spl_defconfig
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,26 @@
 +CONFIG_ARM=y
 +CONFIG_ARCH_SUNXI=y
 +CONFIG_DEFAULT_DEVICE_TREE="sun60i-a733-orangepi-4-pro"
@@ -76,7 +76,12 @@ index 00000000..2bf03dca
 +# CONFIG_ENV_IS_IN_EXT4 is not set
 +# CONFIG_ENV_IS_IN_MMC is not set
 +CONFIG_WATCHDOG_AUTOSTART=y
-+CONFIG_ENV_SOURCE_FILE="orangepi_4_pro"
++CONFIG_CMD_MEMINFO=y
++CONFIG_CMD_MEMTEST=y
++CONFIG_SYS_MEMTEST_START=0x50000000
++CONFIG_SYS_MEMTEST_END=0xf0000000
++CONFIG_SYS_ALT_MEMTEST=y
++CONFIG_SYS_ALT_MEMTEST_BITFLIP=y
 -- 
 2.56.1
 

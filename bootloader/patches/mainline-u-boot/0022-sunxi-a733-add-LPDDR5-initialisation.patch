@@ -1,4 +1,4 @@
-From e755c45e31bfa541351dd757467b45b56de7bdbd Mon Sep 17 00:00:00 2001
+From c2f3c94cd2877d58be60bcfc4db6031224e615f2 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 19:40:27 +0200
 Subject: [PATCH 22/23] sunxi: a733: add LPDDR5 initialisation
@@ -10,7 +10,9 @@ The training program for the PHY is proprietary; take it from a file that
 is not part of U-Boot.
 
 Only the 8 GB Orange Pi 4 Pro is supported, other boards need another
-address map and wiring. Check all address lines before using the DRAM.
+address map and wiring. As boot0 does, tell the boards apart by a voltage
+on the GPADC, and stop on any other board. Check all address lines and,
+in every GiB, all data lines before using the DRAM.
 
 In the emulator the SPL leaves the same values as boot0 in all 70320
 registers of the DRAM setup. Not tested on hardware yet.
@@ -18,15 +20,15 @@ registers of the DRAM setup. Not tested on hardware yet.
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
- arch/arm/include/asm/arch-sunxi/dram.h        |   2 +
- .../include/asm/arch-sunxi/dram_sun60i_a733.h | 158 +++
- arch/arm/include/asm/arch-sunxi/sys_proto.h   |   2 +-
- arch/arm/mach-sunxi/Kconfig                   |  21 +-
- arch/arm/mach-sunxi/Makefile                  |   1 +
- arch/arm/mach-sunxi/dram_sun60i_a733.c        | 913 ++++++++++++++++++
- arch/arm/mach-sunxi/dram_sun60i_a733_fw.S     |  16 +
- .../dram_timings/a733_lpddr5_1800.h           | 525 ++++++++++
- 8 files changed, 1635 insertions(+), 3 deletions(-)
+ arch/arm/include/asm/arch-sunxi/dram.h        |    2 +
+ .../include/asm/arch-sunxi/dram_sun60i_a733.h |  169 +++
+ arch/arm/include/asm/arch-sunxi/sys_proto.h   |    2 +-
+ arch/arm/mach-sunxi/Kconfig                   |   21 +-
+ arch/arm/mach-sunxi/Makefile                  |    1 +
+ arch/arm/mach-sunxi/dram_sun60i_a733.c        | 1001 +++++++++++++++++
+ arch/arm/mach-sunxi/dram_sun60i_a733_fw.S     |   16 +
+ .../dram_timings/a733_lpddr5_1800.h           |  525 +++++++++
+ 8 files changed, 1734 insertions(+), 3 deletions(-)
  create mode 100644 arch/arm/include/asm/arch-sunxi/dram_sun60i_a733.h
  create mode 100644 arch/arm/mach-sunxi/dram_sun60i_a733.c
  create mode 100644 arch/arm/mach-sunxi/dram_sun60i_a733_fw.S
@@ -47,10 +49,10 @@ index 59e2e980..7bffb7f0 100644
  #endif
 diff --git a/arch/arm/include/asm/arch-sunxi/dram_sun60i_a733.h b/arch/arm/include/asm/arch-sunxi/dram_sun60i_a733.h
 new file mode 100644
-index 00000000..1df64fc2
+index 00000000..a70f1635
 --- /dev/null
 +++ b/arch/arm/include/asm/arch-sunxi/dram_sun60i_a733.h
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,169 @@
 +/* SPDX-License-Identifier: GPL-2.0+ */
 +/*
 + * Allwinner A733 DRAM controller and PHY registers
@@ -207,6 +209,17 @@ index 00000000..1df64fc2
 +#define  DRAM_CCU_UPDATE		BIT(27)
 +#define  DRAM_CCU_SRC_MASK		GENMASK(26, 24)
 +#define  DRAM_CCU_SRC(n)		((n) << 24)
++#define CCU_A733_GPADC0_24M_CLK		0xfc0
++#define CCU_A733_GPADC0_BGR		0xfc4
++
++/* ADC that measures the board ID voltage */
++#define GPADC0_BASE			0x02521000
++#define GPADC_SR_CON			0x00
++#define GPADC_CTRL			0x04
++#define GPADC_CS_EN			0x08
++#define GPADC_DATA_INTC			0x28
++#define GPADC_DATA_INTS			0x38
++#define GPADC_DATA(n)			(0x80 + (n) * 4)
 +
 +#endif /* _SUNXI_DRAM_SUN60I_A733_H */
 diff --git a/arch/arm/include/asm/arch-sunxi/sys_proto.h b/arch/arm/include/asm/arch-sunxi/sys_proto.h
@@ -287,10 +300,10 @@ index ff475d8f..b22e70c0 100644
  endif
 diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733.c b/arch/arm/mach-sunxi/dram_sun60i_a733.c
 new file mode 100644
-index 00000000..ac2e0eb0
+index 00000000..40e46cec
 --- /dev/null
 +++ b/arch/arm/mach-sunxi/dram_sun60i_a733.c
-@@ -0,0 +1,913 @@
+@@ -0,0 +1,1001 @@
 +// SPDX-License-Identifier: GPL-2.0+
 +/*
 + * Allwinner A733 LPDDR5 initialisation
@@ -658,7 +671,7 @@ index 00000000..ac2e0eb0
 +
 +	while ((readl(addr) & mask) != val) {
 +		if (timer_get_us() - start > TIMEOUT_US) {
-+			printf("DRAM: timeout at %lx: %x\n", addr, readl(addr));
++			printf(" timeout at %lx: %x\n", addr, readl(addr));
 +			return false;
 +		}
 +	}
@@ -913,7 +926,7 @@ index 00000000..ac2e0eb0
 +
 +	for (;;) {
 +		if (!phy_get_message(&msg, start)) {
-+			printf("DRAM: no answer from the training\n");
++			printf(" no answer from the training\n");
 +			break;
 +		}
 +		msg &= 0xffff;
@@ -922,7 +935,7 @@ index 00000000..ac2e0eb0
 +			break;
 +		}
 +		if (msg == 0xff) {
-+			printf("DRAM: training failed\n");
++			printf(" training failed\n");
 +			break;
 +		}
 +		debug("training message %x\n", msg);
@@ -1169,12 +1182,98 @@ index 00000000..ac2e0eb0
 + * Write a different value for each address line, then read them all back.
 + * This finds broken and missing lines, and a DRAM of another size.
 + */
++/*
++ * A voltage on input 1 of the GPADC tells the variants of the board apart, as
++ * they need different wiring tables. These readings stand for the 8 GB
++ * Orange Pi 4 Pro.
++ */
++#define BOARD_ID_MIN		1127
++#define BOARD_ID_MAX		1612
++
++static bool board_id_check(void)
++{
++	void *const ccm = (void *)SUNXI_CCM_BASE;
++	const ulong adc = GPADC0_BASE;
++	uint sum = 0;
++	int i;
++
++	setbits_le32(ccm + CCU_A733_GPADC0_24M_CLK, BIT(31));
++	clrbits_le32(ccm + CCU_A733_GPADC0_BGR, BIT(16));
++	udelay(2);
++	setbits_le32(ccm + CCU_A733_GPADC0_BGR, BIT(16));
++	setbits_le32(ccm + CCU_A733_GPADC0_BGR, BIT(0));
++
++	clrsetbits_le32(adc + GPADC_SR_CON, GENMASK(31, 16), 0x5dbf << 16);
++	/* continuous conversion, then enable */
++	clrsetbits_le32(adc + GPADC_CTRL, GENMASK(19, 18), BIT(19));
++	setbits_le32(adc + GPADC_CTRL, BIT(16));
++	writel(0, adc + GPADC_DATA_INTC);
++	writel(BIT(0), adc + GPADC_DATA_INTS);
++
++	for (i = 0; i < 3; i++) {
++		setbits_le32(adc + GPADC_CS_EN, BIT(1));
++		udelay(1500);
++		if (!(readl(adc + GPADC_DATA_INTS) & BIT(1))) {
++			printf(" no board ID\n");
++			return false;
++		}
++		writel(BIT(1), adc + GPADC_DATA_INTS);
++		sum += readl(adc + GPADC_DATA(1)) & GENMASK(11, 0);
++	}
++
++	sum /= 3;
++	if (sum < BOARD_ID_MIN || sum > BOARD_ID_MAX) {
++		printf(" board ID %u is not a supported board\n", sum);
++		return false;
++	}
++
++	return true;
++}
++
++static ulong dram_pattern(ulong offset, ulong invert)
++{
++	ulong val = (offset + 8) * 0x9e3779b97f4a7c15UL;
++
++	return val ^ (val >> 32) ^ invert;
++}
++
++/*
++ * Fill 64 KiB in every GiB, to use all data lines, both channels and ranks.
++ * The second round holds the inverse, so that every bit has to be 0 and 1.
++ */
++static bool dram_check_data(phys_size_t size)
++{
++	const ulong base = CFG_SYS_SDRAM_BASE + SZ_1M;
++	ulong gib, offset, val, invert = 0;
++	int round, bad = 0;
++
++	for (round = 0; round < 2; round++, invert = ~invert) {
++		for (gib = 0; gib < size; gib += SZ_1G)
++			for (offset = gib; offset < gib + SZ_64K; offset += 8)
++				writeq(dram_pattern(offset, invert), base + offset);
++		dsb();
++
++		for (gib = 0; gib < size; gib += SZ_1G) {
++			for (offset = gib; offset < gib + SZ_64K; offset += 8) {
++				val = readq(base + offset);
++				val ^= dram_pattern(offset, invert);
++				if (val && bad++ < 8)
++					printf(" %lx has wrong bits %lx\n",
++					       base + offset, val);
++			}
++		}
++	}
++	if (bad)
++		printf(" %d errors\n", bad);
++
++	return !bad;
++}
++
 +static bool dram_check(phys_size_t size)
 +{
 +	const ulong base = CFG_SYS_SDRAM_BASE;
-+	const u64 pattern = 0x5aa5c33c0ff0a55aULL;
-+	ulong offset;
-+	u64 val;
++	const ulong pattern = 0x5aa5c33c0ff0a55aUL;
++	ulong offset, val;
 +
 +	writeq(~pattern, base);
 +	for (offset = 8; offset < size; offset <<= 1)
@@ -1183,13 +1282,13 @@ index 00000000..ac2e0eb0
 +
 +	val = readq(base);
 +	if (val != ~pattern) {
-+		printf("DRAM: base reads %llx\n", val);
++		printf(" base reads %lx\n", val);
 +		return false;
 +	}
 +	for (offset = 8; offset < size; offset <<= 1) {
 +		val = readq(base + offset);
 +		if (val != (pattern ^ offset)) {
-+			printf("DRAM: offset %lx reads %llx\n", offset, val);
++			printf(" offset %lx reads %lx\n", offset, val);
 +			return false;
 +		}
 +	}
@@ -1199,7 +1298,9 @@ index 00000000..ac2e0eb0
 +
 +unsigned long sunxi_dram_init(void)
 +{
-+	if (!dram_init_all() || !dram_check(DRAM_SIZE))
++	if (!board_id_check() || !dram_init_all())
++		return 0;
++	if (!dram_check(DRAM_SIZE) || !dram_check_data(DRAM_SIZE))
 +		return 0;
 +
 +	return DRAM_SIZE;

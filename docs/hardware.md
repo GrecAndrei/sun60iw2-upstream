@@ -274,7 +274,8 @@ traffic. An optional capture filter removes most of them while Wi-Fi is quiet. O
 cold starts in that session did not come up; it ended before BL31, cause unknown.
 
 The [2026-12-23 HDMI record](archive/2026-12-23-hdmi-first-contact.md) covers a lab module
-that read the HDMI controller ID, hotplug and the EDID of a TV. There is no video output.
+that read the HDMI controller ID, hotplug and the EDID of a TV. A second lab module then showed
+a [1080p60 test picture](archive/2026-12-23-hdmi-first-picture.md). There is no display driver yet.
 
 ## Trees
 

@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 22:03:37 +0200
+Subject: [PATCH 1/6] dt-bindings: phy: sun60i-a733-serdes: add combo PHY 1 for
+ PCIe
+
+Describe the registers and the reference clock of combo PHY 1.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ .../phy/allwinner,sun60i-a733-serdes.yaml     | 19 ++++++++++++++-----
+ .../dt-bindings/phy/phy-sun60i-a733-serdes.h  |  1 +
+ 2 files changed, 15 insertions(+), 5 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml
+index 8ac33bdcbd9f..42c0d4f3c3f0 100644
+--- a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml
++++ b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml
+@@ -29,6 +29,8 @@ properties:
+       - description: Combo PHY 0 wrapper registers
+       - description: Registers shared by the combo PHYs
+       - description: Combo PHY 0 PMA registers
++      - description: Combo PHY 1 wrapper registers
++      - description: Combo PHY 1 PMA registers
+ 
+   reg-names:
+     items:
+@@ -36,13 +38,16 @@ properties:
+       - const: combo0
+       - const: common
+       - const: combo0-pma
++      - const: combo1
++      - const: combo1-pma
+ 
+   clocks:
+     items:
+       - description: Bus (AHB) clock
+       - description: Memory bus clock
+       - description: PHY configuration clock
+-      - description: Crystal-derived PHY reference clock
++      - description: Crystal-derived reference clock of combo PHY 0
++      - description: Crystal-derived reference clock of combo PHY 1
+ 
+   clock-names:
+     items:
+@@ -50,6 +55,7 @@ properties:
+       - const: mbus
+       - const: cfg
+       - const: ref
++      - const: combo1-ref
+ 
+   resets:
+     maxItems: 1
+@@ -89,11 +95,14 @@ examples:
+     phy@6c00000 {
+         compatible = "allwinner,sun60i-a733-serdes";
+         reg = <0x06c00000 0x400>, <0x06c01000 0xa00>,
+-              <0x06c06000 0x2000>, <0x06c80000 0x20000>;
+-        reg-names = "sys", "combo0", "common", "combo0-pma";
++              <0x06c06000 0x2000>, <0x06c80000 0x20000>,
++              <0x06c02000 0xa00>, <0x06ca0000 0x20000>;
++        reg-names = "sys", "combo0", "common", "combo0-pma",
++                    "combo1", "combo1-pma";
+         clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>,
+-                 <&ccu CLK_SERDES_PHY>, <&rtc_ccu CLK_HOSC_SERDES0>;
+-        clock-names = "bus", "mbus", "cfg", "ref";
++                 <&ccu CLK_SERDES_PHY>, <&rtc_ccu CLK_HOSC_SERDES0>,
++                 <&rtc_ccu CLK_HOSC_SERDES1>;
++        clock-names = "bus", "mbus", "cfg", "ref", "combo1-ref";
+         resets = <&ccu RST_BUS_SERDES>;
+         vdd18-supply = <&reg_cldo5>;
+         #clock-cells = <1>;
+diff --git a/include/dt-bindings/phy/phy-sun60i-a733-serdes.h b/include/dt-bindings/phy/phy-sun60i-a733-serdes.h
+index b32efabb6497..92be0214d129 100644
+--- a/include/dt-bindings/phy/phy-sun60i-a733-serdes.h
++++ b/include/dt-bindings/phy/phy-sun60i-a733-serdes.h
+@@ -7,6 +7,7 @@
+ 
+ /* #phy-cells = <1> */
+ #define SERDES_PHY_COMBO0_USB3		0
++#define SERDES_PHY_COMBO1_PCIE		1
+ 
+ /* #clock-cells = <1>: bus gates of the USB 3.1 controller */
+ #define SERDES_CLK_USB3_HCLK		0

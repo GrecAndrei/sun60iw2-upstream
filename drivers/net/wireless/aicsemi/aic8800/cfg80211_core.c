@@ -132,7 +132,7 @@ static struct ieee80211_supported_band aic8800_band_2ghz = {
 	.n_bitrates = ARRAY_SIZE(aic8800_rates_2ghz),
 	.ht_cap = {
 		.ht_supported = true,
-		.cap = IEEE80211_HT_CAP_LDPC_CODING | IEEE80211_HT_CAP_SUP_WIDTH_20_40 | IEEE80211_HT_CAP_SGI_20 | IEEE80211_HT_CAP_SGI_40 | IEEE80211_HT_CAP_MAX_AMSDU,
+		.cap = AIC8800_HT_CAP,
 		.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K,
 		.ampdu_density = IEEE80211_HT_MPDU_DENSITY_16,
 		.mcs = {
@@ -150,7 +150,7 @@ static struct ieee80211_supported_band aic8800_band_5ghz = {
 	.n_bitrates = ARRAY_SIZE(aic8800_rates_5ghz),
 	.ht_cap = {
 		.ht_supported = true,
-		.cap = IEEE80211_HT_CAP_LDPC_CODING | IEEE80211_HT_CAP_SUP_WIDTH_20_40 | IEEE80211_HT_CAP_SGI_20 | IEEE80211_HT_CAP_SGI_40 | IEEE80211_HT_CAP_MAX_AMSDU,
+		.cap = AIC8800_HT_CAP,
 		.ampdu_factor = IEEE80211_HT_MAX_AMPDU_64K,
 		.ampdu_density = IEEE80211_HT_MPDU_DENSITY_16,
 		.mcs = {
@@ -161,7 +161,7 @@ static struct ieee80211_supported_band aic8800_band_5ghz = {
 	},
 	.vht_cap = {
 		.vht_supported = true,
-		.cap = (7 << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT) | IEEE80211_VHT_CAP_SHORT_GI_80 | IEEE80211_VHT_CAP_RXSTBC_1 | IEEE80211_VHT_CAP_RXLDPC,
+		.cap = AIC8800_VHT_CAP,
 		.vht_mcs = {
 			.rx_mcs_map = cpu_to_le16(0xfffe),
 			.rx_highest = cpu_to_le16(390),
@@ -179,9 +179,6 @@ static const u32 aic8800_cipher_suites[] = {
 
 static struct aic8800_core *aic8800_wiphy_to_core(struct wiphy *wiphy)
 {
-	if (!wiphy)
-		return NULL;
-
 	return *((struct aic8800_core **)wiphy_priv(wiphy));
 }
 
@@ -202,9 +199,6 @@ static int aic8800_cfg80211_scan(struct wiphy *wiphy,
 	struct aic8800_core *core;
 	int ret;
 
-	if (!request || !request->wdev || !request->wdev->netdev)
-		return -EINVAL;
-
 	ret = aic8800_cfg80211_get_core(wiphy, request->wdev->netdev, &core);
 	if (ret)
 		return ret;
@@ -221,9 +215,6 @@ static int aic8800_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 	struct aic8800_core *core;
 	int ret;
 
-	if (!dev || !sme)
-		return -EINVAL;
-
 	ret = aic8800_cfg80211_get_core(wiphy, dev, &core);
 	if (ret)
 		return ret;
@@ -236,9 +227,6 @@ static int aic8800_cfg80211_disconnect(struct wiphy *wiphy,
 {
 	struct aic8800_core *core;
 	int ret;
-
-	if (!dev)
-		return -EINVAL;
 
 	ret = aic8800_cfg80211_get_core(wiphy, dev, &core);
 	if (ret)
@@ -257,7 +245,7 @@ static int aic8800_cfg80211_add_key(struct wiphy *wiphy,
 	struct aic8800_core *core;
 	int ret;
 
-	if (!wdev || !wdev->netdev || !params || link_id != -1)
+	if (link_id != -1)
 		return -EOPNOTSUPP;
 
 	if (key_type != NL80211_KEYTYPE_PAIRWISE &&
@@ -282,7 +270,7 @@ static int aic8800_cfg80211_del_key(struct wiphy *wiphy,
 	struct aic8800_core *core;
 	int ret;
 
-	if (!wdev || !wdev->netdev || link_id != -1)
+	if (link_id != -1)
 		return -EOPNOTSUPP;
 
 	if (key_type != NL80211_KEYTYPE_PAIRWISE &&
@@ -301,13 +289,10 @@ static int aic8800_cfg80211_set_default_key(struct wiphy *wiphy,
 					    u8 key_index, bool unicast,
 					    bool multicast)
 {
-	if (!dev || link_id != -1 || key_index > 3)
+	if (link_id != -1 || key_index > 3)
 		return -EINVAL;
 
-	/*
-	 * Draft: pairwise/group default selection is tracked in FW
-	 * via add_key; keep the ops pair complete for wiphy_new().
-	 */
+	/* The firmware selects the key by itself */
 	return 0;
 }
 
@@ -319,8 +304,6 @@ static int aic8800_cfg80211_change_station(struct wiphy *wiphy,
 	struct aic8800_core *core;
 	int ret;
 
-	if (!wdev || !wdev->netdev || !mac || !params)
-		return -EINVAL;
 	if (!(params->sta_flags_mask & BIT(NL80211_STA_FLAG_AUTHORIZED)))
 		return 0;
 
@@ -347,10 +330,6 @@ static int aic8800_cfg80211_change_virtual_intf(struct wiphy *wiphy,
 	struct aic8800_core *core;
 	int ret;
 
-	(void)params;
-
-	if (!dev || !dev->ieee80211_ptr)
-		return -EINVAL;
 	if (type != NL80211_IFTYPE_STATION && type != NL80211_IFTYPE_MONITOR)
 		return -EOPNOTSUPP;
 
@@ -358,16 +337,10 @@ static int aic8800_cfg80211_change_virtual_intf(struct wiphy *wiphy,
 	if (ret)
 		return ret;
 
-	/*
-	 * Match shipped aic8800_fdrv: allow type change while the
-	 * netdev is up by REMOVE_IF + ADD_IF with the new VIF type.
-	 * Returning -EBUSY here forced "ip link set down" every time.
-	 */
-	if (type == NL80211_IFTYPE_MONITOR) {
+	if (type == NL80211_IFTYPE_MONITOR)
 		dev->type = ARPHRD_IEEE80211_RADIOTAP;
-	} else {
+	else
 		dev->type = ARPHRD_ETHER;
-	}
 	dev->ieee80211_ptr->iftype = type;
 
 	ret = aic8800_protocol_change_vif_type(core, type);
@@ -387,13 +360,10 @@ aic8800_cfg80211_set_monitor_channel(struct wiphy *wiphy,
 	struct aic8800_core *core;
 	int ret;
 
-	if (!wiphy || !dev || !chandef)
-		return -EINVAL;
 	ret = aic8800_cfg80211_get_core(wiphy, dev, &core);
 	if (ret)
 		return ret;
-	if (!dev->ieee80211_ptr ||
-	    dev->ieee80211_ptr->iftype != NL80211_IFTYPE_MONITOR)
+	if (dev->ieee80211_ptr->iftype != NL80211_IFTYPE_MONITOR)
 		return -EOPNOTSUPP;
 
 	return aic8800_protocol_set_monitor_channel(core, chandef);
@@ -423,10 +393,6 @@ static int aic8800_cfg80211_mgmt_tx(struct wiphy *wiphy,
 	bool robust;
 	int ret;
 
-	if (!wiphy || !wdev || !wdev->netdev || !params || !params->buf ||
-	    !params->len)
-		return -EINVAL;
-
 	ret = aic8800_cfg80211_get_core(wiphy, wdev->netdev, &core);
 	if (ret)
 		return ret;
@@ -441,10 +407,7 @@ static int aic8800_cfg80211_mgmt_tx(struct wiphy *wiphy,
 
 	ret = aic8800_protocol_mgmt_tx(core, params->buf, params->len,
 				       params->no_cck, robust);
-	/*
-	 * Draft path does not yet wait for firmware TX confirmation;
-	 * report submitted status so userspace can continue.
-	 */
+	/* The driver does not get a TX status, so report what it knows */
 	cfg80211_mgmt_tx_status(wdev, cookie, params->buf, params->len, !ret,
 				GFP_KERNEL);
 	return ret;
@@ -468,9 +431,6 @@ int aic8800_cfg80211_register(struct aic8800_core *core)
 	struct wiphy *wiphy;
 	int ret;
 
-	if (!core || !core->dev)
-		return -EINVAL;
-
 	wiphy = wiphy_new(&aic8800_cfg80211_ops, sizeof(struct aic8800_core *));
 	if (!wiphy)
 		return -ENOMEM;
@@ -487,7 +447,6 @@ int aic8800_cfg80211_register(struct aic8800_core *core)
 	wiphy->bands[NL80211_BAND_5GHZ] = &aic8800_band_5ghz;
 	wiphy->cipher_suites = aic8800_cipher_suites;
 	wiphy->n_cipher_suites = ARRAY_SIZE(aic8800_cipher_suites);
-	strscpy(wiphy->fw_version, "aic8800-draft", sizeof(wiphy->fw_version));
 
 	ret = wiphy_register(wiphy);
 	if (ret) {
@@ -501,9 +460,6 @@ int aic8800_cfg80211_register(struct aic8800_core *core)
 
 void aic8800_cfg80211_unregister(struct aic8800_core *core)
 {
-	if (!core || !core->wiphy)
-		return;
-
 	wiphy_unregister(core->wiphy);
 	wiphy_free(core->wiphy);
 	core->wiphy = NULL;

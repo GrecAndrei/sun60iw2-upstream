@@ -14,6 +14,7 @@ struct cfg80211_connect_params;
 struct key_params;
 struct cfg80211_scan_request;
 
+u8 aic8800_crc8(const u8 *data, size_t len);
 int aic8800_protocol_init(struct aic8800_core *core);
 void aic8800_protocol_deinit(struct aic8800_core *core);
 int aic8800_protocol_boot(struct aic8800_core *core);

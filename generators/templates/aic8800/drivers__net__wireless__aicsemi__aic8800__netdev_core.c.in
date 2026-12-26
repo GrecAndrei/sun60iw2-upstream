@@ -23,9 +23,6 @@ static int aic8800_ndo_open(struct net_device *ndev)
 	struct aic8800_vif *vif = netdev_priv(ndev);
 	int ret;
 
-	if (!vif || !vif->core || !vif->core->protocol)
-		return -ENODEV;
-
 	netif_carrier_off(ndev);
 	ret = aic8800_protocol_runtime_config(vif->core);
 	if (ret) {
@@ -48,8 +45,7 @@ static int aic8800_ndo_stop(struct net_device *ndev)
 
 	netif_stop_queue(ndev);
 	netif_carrier_off(ndev);
-	if (vif && vif->core && vif->core->protocol)
-		aic8800_protocol_close(vif->core);
+	aic8800_protocol_close(vif->core);
 	return 0;
 }
 
@@ -61,16 +57,7 @@ static netdev_tx_t aic8800_ndo_start_xmit(struct sk_buff *skb,
 	size_t wrapped_len = 0;
 	int ret;
 
-	if (!vif || !vif->core || !vif->core->tx_frame) {
-		ndev->stats.tx_dropped++;
-		dev_kfree_skb_any(skb);
-		return NETDEV_TX_OK;
-	}
-
-	/*
-	 * Monitor inject probe: strip radiotap and push the remaining
-	 * 802.11 MPDU with TXU_CNTRL_MGMT (host-built frame path).
-	 */
+	/* Injected frames are sent as they are, without the radiotap header */
 	if (ndev->ieee80211_ptr &&
 	    ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_MONITOR) {
 		unsigned int rtap_len;
@@ -103,11 +90,7 @@ static netdev_tx_t aic8800_ndo_start_xmit(struct sk_buff *skb,
 	kfree(wrapped);
 done:
 	if (ret == -ENOSPC) {
-		/*
-		 * Never return NETDEV_TX_BUSY for monitor inject —
-		 * a stopped queue makes AF_PACKET/scapy block forever
-		 * when firmware flow-control is empty.
-		 */
+		/* Do not block packet sockets while the firmware is busy */
 		if (ndev->ieee80211_ptr &&
 		    ndev->ieee80211_ptr->iftype == NL80211_IFTYPE_MONITOR) {
 			ndev->stats.tx_dropped++;
@@ -150,9 +133,6 @@ int aic8800_netdev_register(struct aic8800_core *core)
 	u8 mac_addr[ETH_ALEN];
 	int ret;
 
-	if (!core || !core->wiphy || !core->dev)
-		return -EINVAL;
-
 	ndev = alloc_etherdev(sizeof(*vif));
 	if (!ndev)
 		return -ENOMEM;
@@ -193,9 +173,6 @@ int aic8800_netdev_register(struct aic8800_core *core)
 
 void aic8800_netdev_unregister(struct aic8800_core *core)
 {
-	if (!core || !core->ndev)
-		return;
-
 	rtnl_lock();
 	cfg80211_unregister_netdevice(core->ndev);
 	rtnl_unlock();

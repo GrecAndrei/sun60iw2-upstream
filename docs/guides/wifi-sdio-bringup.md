@@ -30,8 +30,7 @@ Orange Pi 4 Pro soldered AIC8800 on SMHC1 (`mmc1`). Integration tree:
 1. **Rails / REG_ON** — BLDO5/CLDO1 at 1.8 V; PM1 high after pwrseq.
 2. **SDIO enum** — `mmc1: new high speed SDIO card`; functions
    `c8a1:0182` (boot) and `c8a1:0082` (runtime).
-3. **Firmware handoff** — dmesg: bootloader probe → firmware started →
-   runtime normal mode probe (no `-110` / probe deadlock).
+3. **Firmware handoff** — dmesg: `firmware started`, then `wlan0` (no `-110` / probe deadlock).
 4. **netdev** — `wlan0` present after `aic8800-wifi.service`.
 5. **Station** — `iw` / `wpa_supplicant` scan and associate.
 6. **Monitor** — `wifi-monitor.sh 6` (or `iw dev wlan0 set type monitor`
@@ -40,17 +39,14 @@ Orange Pi 4 Pro soldered AIC8800 on SMHC1 (`mmc1`). Integration tree:
 7. **Inject** — `wifi-inject-probe.py wlan0`; expect non-blocking sends and
    rising `tx_packets` / possible `tx_dropped` under queue pressure.
 
-Soft rescan without pulsing REG_ON:
-`echo 1 > /sys/devices/platform/soc/4021000.mmc/rescan`
-(or `/root/wifi-up.sh`).
+If the module was not found, `/root/wifi-up.sh` probes the slot again.
 
 ## Current diagnostic baseline
 
 Use a wall / PD supply (≥3 A). After a normal systemd boot:
 
 ```text
-aic8800_boot_sdio ... firmware started; runtime handoff ready
-aic8800_runtime_sdio ... normal mode probe
+aic8800_boot_sdio ... firmware started
 aic8800-wifi: wlan0 UP
 ```
 

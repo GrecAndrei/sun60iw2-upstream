@@ -7,6 +7,16 @@
 
 #include "core_types.h"
 
+#define AIC8800_HT_CAP	(IEEE80211_HT_CAP_LDPC_CODING | \
+			 IEEE80211_HT_CAP_SUP_WIDTH_20_40 | \
+			 IEEE80211_HT_CAP_SGI_20 | \
+			 IEEE80211_HT_CAP_SGI_40 | \
+			 IEEE80211_HT_CAP_MAX_AMSDU)
+#define AIC8800_VHT_CAP	((7 << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT) | \
+			 IEEE80211_VHT_CAP_SHORT_GI_80 | \
+			 IEEE80211_VHT_CAP_RXSTBC_1 | \
+			 IEEE80211_VHT_CAP_RXLDPC)
+
 int aic8800_cfg80211_register(struct aic8800_core *core);
 void aic8800_cfg80211_unregister(struct aic8800_core *core);
 

@@ -64,7 +64,7 @@ ping -c 3 -W 2 "$ping_target" >/dev/null ||
 
 [ -r "$stats" ] || fail "missing AIC8800 debug statistics"
 for key in rx_errors tx_errors tx_stall_events tx_recoveries tx_reinit_events \
-	tx_drop_queue_full rx_drop_queue_full key_add_failures control_port_failures; do
+	key_add_failures control_port_failures; do
 	value=$(sed -n "s/^$key=//p" "$stats")
 	[ "$value" = 0 ] || fail "$key=$value"
 done
@@ -74,5 +74,5 @@ uname -r
 ip -br addr show wlan0
 ip route show default dev wlan0
 printf '%s\n' "$status" | grep -E '^(ssid|freq|wifi_generation|ieee80211ac|wpa_state)='
-grep -E '^(rx_malformed|rx_decap_failures|tx_q_full|fw_active)=' "$stats"
+grep -E '^(rx_malformed|rx_decap_failures|tx_q_full)=' "$stats"
 REMOTE

@@ -12,104 +12,101 @@
 #include <linux/slab.h>
 #include <linux/spinlock.h>
 #include <linux/unaligned.h>
-#include <linux/workqueue.h>
 #include <net/cfg80211.h>
 #include <net/ieee80211_radiotap.h>
+#include "cfg80211_core.h"
 #include "core_types.h"
 #include "fw_protocol.h"
 
-#define AIC_TASK_MM 0
-#define AIC_TASK_DBG 1
-#define AIC_TASK_SCANU 4
-#define AIC_TASK_ME 5
-#define AIC_TASK_SM 6
+#define AIC_TASK_MM	0
+#define AIC_TASK_DBG	1
+#define AIC_TASK_SCANU	4
+#define AIC_TASK_ME	5
+#define AIC_TASK_SM	6
 #define AIC_MSG(task, index) (((task) << 10) | (index))
 
-#define AIC_MM_RESET_REQ AIC_MSG(AIC_TASK_MM, 0)
-#define AIC_MM_RESET_CFM AIC_MSG(AIC_TASK_MM, 1)
-#define AIC_MM_START_REQ AIC_MSG(AIC_TASK_MM, 2)
-#define AIC_MM_START_CFM AIC_MSG(AIC_TASK_MM, 3)
-#define AIC_MM_ADD_IF_REQ AIC_MSG(AIC_TASK_MM, 6)
-#define AIC_MM_ADD_IF_CFM AIC_MSG(AIC_TASK_MM, 7)
-#define AIC_MM_REMOVE_IF_REQ AIC_MSG(AIC_TASK_MM, 8)
-#define AIC_MM_REMOVE_IF_CFM AIC_MSG(AIC_TASK_MM, 9)
-#define AIC_MM_KEY_ADD_REQ AIC_MSG(AIC_TASK_MM, 36)
-#define AIC_MM_KEY_ADD_CFM AIC_MSG(AIC_TASK_MM, 37)
-#define AIC_MM_KEY_DEL_REQ AIC_MSG(AIC_TASK_MM, 38)
-#define AIC_MM_KEY_DEL_CFM AIC_MSG(AIC_TASK_MM, 39)
-/* Shipped aic8800_fdrv.ko rwnx_send_set_stack_start_req: id=123/124. */
-#define AIC_MM_SET_STACK_START_REQ AIC_MSG(AIC_TASK_MM, 123)
-#define AIC_MM_SET_STACK_START_CFM AIC_MSG(AIC_TASK_MM, 124)
-#define AIC_MM_SET_RF_CALIB_REQ AIC_MSG(AIC_TASK_MM, 105)
-#define AIC_MM_SET_RF_CALIB_CFM AIC_MSG(AIC_TASK_MM, 106)
-/* Shipped aic8800_fdrv.ko rwnx_send_get_macaddr_req: id=115/116. */
-#define AIC_MM_GET_MAC_ADDR_REQ AIC_MSG(AIC_TASK_MM, 115)
-#define AIC_MM_GET_MAC_ADDR_CFM AIC_MSG(AIC_TASK_MM, 116)
+#define AIC_MM_RESET_REQ		AIC_MSG(AIC_TASK_MM, 0)
+#define AIC_MM_RESET_CFM		AIC_MSG(AIC_TASK_MM, 1)
+#define AIC_MM_START_REQ		AIC_MSG(AIC_TASK_MM, 2)
+#define AIC_MM_START_CFM		AIC_MSG(AIC_TASK_MM, 3)
+#define AIC_MM_ADD_IF_REQ		AIC_MSG(AIC_TASK_MM, 6)
+#define AIC_MM_ADD_IF_CFM		AIC_MSG(AIC_TASK_MM, 7)
+#define AIC_MM_REMOVE_IF_REQ		AIC_MSG(AIC_TASK_MM, 8)
+#define AIC_MM_REMOVE_IF_CFM		AIC_MSG(AIC_TASK_MM, 9)
+#define AIC_MM_KEY_ADD_REQ		AIC_MSG(AIC_TASK_MM, 36)
+#define AIC_MM_KEY_ADD_CFM		AIC_MSG(AIC_TASK_MM, 37)
+#define AIC_MM_KEY_DEL_REQ		AIC_MSG(AIC_TASK_MM, 38)
+#define AIC_MM_KEY_DEL_CFM		AIC_MSG(AIC_TASK_MM, 39)
+#define AIC_MM_SET_STACK_START_REQ	AIC_MSG(AIC_TASK_MM, 123)
+#define AIC_MM_SET_STACK_START_CFM	AIC_MSG(AIC_TASK_MM, 124)
+#define AIC_MM_SET_RF_CALIB_REQ		AIC_MSG(AIC_TASK_MM, 105)
+#define AIC_MM_SET_RF_CALIB_CFM		AIC_MSG(AIC_TASK_MM, 106)
+#define AIC_MM_GET_MAC_ADDR_REQ		AIC_MSG(AIC_TASK_MM, 115)
+#define AIC_MM_GET_MAC_ADDR_CFM		AIC_MSG(AIC_TASK_MM, 116)
 
-#define AIC_DBG_MEM_READ_REQ AIC_MSG(AIC_TASK_DBG, 0)
-#define AIC_DBG_MEM_READ_CFM AIC_MSG(AIC_TASK_DBG, 1)
-#define AIC_DBG_MEM_WRITE_REQ AIC_MSG(AIC_TASK_DBG, 2)
-#define AIC_DBG_MEM_WRITE_CFM AIC_MSG(AIC_TASK_DBG, 3)
-#define AIC_DBG_BLOCK_WRITE_REQ AIC_MSG(AIC_TASK_DBG, 11)
-#define AIC_DBG_BLOCK_WRITE_CFM AIC_MSG(AIC_TASK_DBG, 12)
-#define AIC_DBG_START_APP_REQ AIC_MSG(AIC_TASK_DBG, 13)
-#define AIC_DBG_START_APP_CFM AIC_MSG(AIC_TASK_DBG, 14)
+#define AIC_DBG_MEM_READ_REQ	AIC_MSG(AIC_TASK_DBG, 0)
+#define AIC_DBG_MEM_READ_CFM	AIC_MSG(AIC_TASK_DBG, 1)
+#define AIC_DBG_MEM_WRITE_REQ	AIC_MSG(AIC_TASK_DBG, 2)
+#define AIC_DBG_MEM_WRITE_CFM	AIC_MSG(AIC_TASK_DBG, 3)
+#define AIC_DBG_BLOCK_WRITE_REQ	AIC_MSG(AIC_TASK_DBG, 11)
+#define AIC_DBG_BLOCK_WRITE_CFM	AIC_MSG(AIC_TASK_DBG, 12)
+#define AIC_DBG_START_APP_REQ	AIC_MSG(AIC_TASK_DBG, 13)
+#define AIC_DBG_START_APP_CFM	AIC_MSG(AIC_TASK_DBG, 14)
 
-#define AIC_SCAN_START_REQ AIC_MSG(AIC_TASK_SCANU, 0)
-#define AIC_SCAN_START_CFM AIC_MSG(AIC_TASK_SCANU, 1)
-#define AIC_SCAN_RESULT_IND AIC_MSG(AIC_TASK_SCANU, 4)
-#define AIC_SCAN_VENDOR_IE_REQ AIC_MSG(AIC_TASK_SCANU, 7)
-#define AIC_SCAN_VENDOR_IE_CFM AIC_MSG(AIC_TASK_SCANU, 8)
-#define AIC_SCAN_ACCEPT_CFM AIC_MSG(AIC_TASK_SCANU, 9)
-#define AIC_ME_CONFIG_REQ AIC_MSG(AIC_TASK_ME, 0)
-#define AIC_ME_CONFIG_CFM AIC_MSG(AIC_TASK_ME, 1)
-#define AIC_ME_CHAN_CONFIG_REQ AIC_MSG(AIC_TASK_ME, 2)
-#define AIC_ME_CHAN_CONFIG_CFM AIC_MSG(AIC_TASK_ME, 3)
-#define AIC_ME_SET_CONTROL_PORT_REQ AIC_MSG(AIC_TASK_ME, 4)
-#define AIC_ME_SET_CONTROL_PORT_CFM AIC_MSG(AIC_TASK_ME, 5)
-/* Shipped aic8800_fdrv.ko: ME_CONFIG_MONITOR_REQ/CFM = 5137/5138. */
-#define AIC_ME_CONFIG_MONITOR_REQ AIC_MSG(AIC_TASK_ME, 17)
-#define AIC_ME_CONFIG_MONITOR_CFM AIC_MSG(AIC_TASK_ME, 18)
-#define AIC_SM_CONNECT_REQ AIC_MSG(AIC_TASK_SM, 0)
-#define AIC_SM_CONNECT_CFM AIC_MSG(AIC_TASK_SM, 1)
-#define AIC_SM_CONNECT_IND AIC_MSG(AIC_TASK_SM, 2)
-#define AIC_SM_DISCONNECT_REQ AIC_MSG(AIC_TASK_SM, 3)
-#define AIC_SM_DISCONNECT_CFM AIC_MSG(AIC_TASK_SM, 4)
-#define AIC_SM_DISCONNECT_IND AIC_MSG(AIC_TASK_SM, 5)
+#define AIC_SCAN_START_REQ		AIC_MSG(AIC_TASK_SCANU, 0)
+#define AIC_SCAN_START_CFM		AIC_MSG(AIC_TASK_SCANU, 1)
+#define AIC_SCAN_RESULT_IND		AIC_MSG(AIC_TASK_SCANU, 4)
+#define AIC_SCAN_VENDOR_IE_REQ		AIC_MSG(AIC_TASK_SCANU, 7)
+#define AIC_SCAN_VENDOR_IE_CFM		AIC_MSG(AIC_TASK_SCANU, 8)
+#define AIC_SCAN_ACCEPT_CFM		AIC_MSG(AIC_TASK_SCANU, 9)
+#define AIC_ME_CONFIG_REQ		AIC_MSG(AIC_TASK_ME, 0)
+#define AIC_ME_CONFIG_CFM		AIC_MSG(AIC_TASK_ME, 1)
+#define AIC_ME_CHAN_CONFIG_REQ		AIC_MSG(AIC_TASK_ME, 2)
+#define AIC_ME_CHAN_CONFIG_CFM		AIC_MSG(AIC_TASK_ME, 3)
+#define AIC_ME_SET_CONTROL_PORT_REQ	AIC_MSG(AIC_TASK_ME, 4)
+#define AIC_ME_SET_CONTROL_PORT_CFM	AIC_MSG(AIC_TASK_ME, 5)
+#define AIC_ME_CONFIG_MONITOR_REQ	AIC_MSG(AIC_TASK_ME, 17)
+#define AIC_ME_CONFIG_MONITOR_CFM	AIC_MSG(AIC_TASK_ME, 18)
+#define AIC_SM_CONNECT_REQ		AIC_MSG(AIC_TASK_SM, 0)
+#define AIC_SM_CONNECT_CFM		AIC_MSG(AIC_TASK_SM, 1)
+#define AIC_SM_CONNECT_IND		AIC_MSG(AIC_TASK_SM, 2)
+#define AIC_SM_DISCONNECT_REQ		AIC_MSG(AIC_TASK_SM, 3)
+#define AIC_SM_DISCONNECT_CFM		AIC_MSG(AIC_TASK_SM, 4)
+#define AIC_SM_DISCONNECT_IND		AIC_MSG(AIC_TASK_SM, 5)
 
-#define AIC_DRIVER_TASK 100
-#define AIC_CMD_TIMEOUT msecs_to_jiffies(3000)
-#define AIC_SCAN_CHANNELS 42
-#define AIC_SCAN_SSIDS 3
-#define AIC_FW_ADDR 0x00120000
-#define AIC_FW_BLOCK 1024
-#define AIC_RX_DATA_HEADER 60
+#define AIC_DRIVER_TASK		100
+#define AIC_CMD_TIMEOUT		msecs_to_jiffies(3000)
+#define AIC_SCAN_CHANNELS	42
+#define AIC_SCAN_SSIDS		3
+#define AIC_FW_ADDR		0x00120000
+#define AIC_FW_BLOCK		1024
+#define AIC_RX_DATA_HEADER	60
 
 /* Firmware MM_* interface types (not nl80211_iftype). */
-#define AIC_MM_STA 0
-#define AIC_MM_MONITOR 4
+#define AIC_MM_STA	0
+#define AIC_MM_MONITOR	4
 
-#define AIC_PHY_CHNL_BW_20 0
-#define AIC_PHY_CHNL_BW_40 1
-#define AIC_PHY_CHNL_BW_80 2
-#define AIC_PHY_CHNL_BW_160 3
-#define AIC_PHY_CHNL_BW_80P80 4
+#define AIC_PHY_CHNL_BW_20	0
+#define AIC_PHY_CHNL_BW_40	1
+#define AIC_PHY_CHNL_BW_80	2
+#define AIC_PHY_CHNL_BW_160	3
+#define AIC_PHY_CHNL_BW_80P80	4
 
-/* hostdesc.flags — matches shipped aic8800_fdrv rwnx_tx.h */
-#define AIC_TXU_CNTRL_RETRY BIT(0)
-#define AIC_TXU_CNTRL_MORE_DATA BIT(2)
-#define AIC_TXU_CNTRL_MGMT BIT(3)
-#define AIC_TXU_CNTRL_MGMT_NO_CCK BIT(4)
-#define AIC_TXU_CNTRL_AMSDU BIT(6)
-#define AIC_TXU_CNTRL_MGMT_ROBUST BIT(7)
-#define AIC_TXU_CNTRL_USE_4ADDR BIT(8)
-#define AIC_TXU_CNTRL_EOSP BIT(9)
-#define AIC_TXU_CNTRL_MESH_FWD BIT(10)
-#define AIC_TXU_CNTRL_TDLS BIT(11)
+/* Flags of struct aic_tx_descriptor */
+#define AIC_TXU_CNTRL_RETRY		BIT(0)
+#define AIC_TXU_CNTRL_MORE_DATA		BIT(2)
+#define AIC_TXU_CNTRL_MGMT		BIT(3)
+#define AIC_TXU_CNTRL_MGMT_NO_CCK	BIT(4)
+#define AIC_TXU_CNTRL_AMSDU		BIT(6)
+#define AIC_TXU_CNTRL_MGMT_ROBUST	BIT(7)
+#define AIC_TXU_CNTRL_USE_4ADDR		BIT(8)
+#define AIC_TXU_CNTRL_EOSP		BIT(9)
+#define AIC_TXU_CNTRL_MESH_FWD		BIT(10)
+#define AIC_TXU_CNTRL_TDLS		BIT(11)
 
-#define AIC_TX_AC_VO 3
-#define AIC_INVALID_STA 0xff
-#define AIC_INVALID_TID 0xff
+#define AIC_TX_AC_VO	3
+#define AIC_INVALID_STA	0xff
+#define AIC_INVALID_TID	0xff
 
 struct aic_mac_addr {
 	__le16 word[3];
@@ -159,13 +156,9 @@ struct aic_me_config_req {
 	bool dynamic_power_save;
 } __aligned(4);
 
-/*
- * D80 firmware expects this packed MAC HT capability payload in ME_CONFIG.
- * Keep it aligned with the cfg80211 profile generated from the board data.
- */
 static void aic8800_fill_ht_config(struct aic_me_config_req *config)
 {
-	put_unaligned_le16(__HT_CAP_FLAGS__, &config->ht_capability[0]);
+	put_unaligned_le16(AIC8800_HT_CAP, &config->ht_capability[0]);
 	config->ht_capability[2] = IEEE80211_HT_MAX_AMPDU_64K |
 				   (IEEE80211_HT_MPDU_DENSITY_16
 				    << IEEE80211_HT_AMPDU_PARM_DENSITY_SHIFT);
@@ -173,7 +166,7 @@ static void aic8800_fill_ht_config(struct aic_me_config_req *config)
 	config->ht_capability[7] = __HT_MCS32__;
 	put_unaligned_le16(__HT_RX_HIGHEST__, &config->ht_capability[13]);
 	config->ht_capability[15] = IEEE80211_HT_MCS_TX_DEFINED;
-	put_unaligned_le32(__VHT_CAP_FLAGS__, &config->vht_capability[0]);
+	put_unaligned_le32(AIC8800_VHT_CAP, &config->vht_capability[0]);
 	put_unaligned_le16(__VHT_MCS_MAP__, &config->vht_capability[4]);
 	put_unaligned_le16(__VHT_RX_HIGHEST__, &config->vht_capability[6]);
 	put_unaligned_le16(__VHT_MCS_MAP__, &config->vht_capability[8]);
@@ -236,13 +229,6 @@ struct aic_scan_vendor_ie_req {
 	u8 data[256];
 };
 
-/*
- * Layout matches vendor sm_connect_req (lmac_msg.h) exactly. Field order
- * after flags is ctrl_port_ethertype, ie_len, listen_interval — swapping
- * ctrl_port_ethertype with listen_interval stops the firmware from
- * recognising the EAPOL control-port Ethertype and the 4-way handshake
- * never completes.
- */
 struct aic_sm_connect_req {
 	struct aic_mac_ssid ssid;
 	u8 pad0;
@@ -302,12 +288,6 @@ struct aic_me_set_control_port_req {
 	bool control_port_open;
 } __packed;
 
-/*
- * Layout matches vendor rwnx_send_key_add (aic8800_fdrv.ko) exactly:
- *   [0] key_index, [1] station_index, [4] key_length,
- *   [8..40] key material, [40] cipher, [41] instance (vif index),
- *   [43] pairwise. 44 bytes total.
- */
 struct aic_mm_key_add_req {
 	u8 key_index;
 	u8 station_index;
@@ -352,9 +332,6 @@ struct aic8800_protocol {
 	size_t confirmation_size;
 	int command_status;
 	struct cfg80211_scan_request *scan_request;
-	/* cfg80211_scan_done must not run under wiphy mutex — defer it. */
-	struct cfg80211_scan_request *pending_scan_done;
-	struct work_struct scan_done_work;
 	u8 vif_index;
 	u8 ap_index;
 	u8 key_hardware_index[4];
@@ -378,46 +355,22 @@ static_assert(offsetof(struct aic_sm_connect_req, ie_len) == 54);
 static_assert(offsetof(struct aic_sm_connect_req, listen_interval) == 56);
 static_assert(sizeof(struct aic_tx_descriptor) == 28);
 
-static void aic8800_scan_done_workfn(struct work_struct *work)
-{
-	struct aic8800_protocol *protocol =
-		container_of(work, struct aic8800_protocol, scan_done_work);
-	struct cfg80211_scan_request *request;
-	struct cfg80211_scan_info info = { .aborted = true };
-	unsigned long flags;
-
-	spin_lock_irqsave(&protocol->state_lock, flags);
-	request = protocol->pending_scan_done;
-	protocol->pending_scan_done = NULL;
-	spin_unlock_irqrestore(&protocol->state_lock, flags);
-	if (request)
-		cfg80211_scan_done(request, &info);
-}
-
-static void aic8800_abort_scan_deferred(struct aic8800_protocol *protocol)
+static void aic8800_scan_done(struct aic8800_protocol *protocol, bool aborted)
 {
 	struct cfg80211_scan_request *request;
+	struct cfg80211_scan_info info = { .aborted = aborted };
 	unsigned long flags;
 
 	spin_lock_irqsave(&protocol->state_lock, flags);
 	request = protocol->scan_request;
 	protocol->scan_request = NULL;
-	if (request) {
-		/*
-		 * change_virtual_intf / other cfg80211 ops hold the wiphy
-		 * mutex. cfg80211_scan_done() must not run there — queue it.
-		 */
-		if (!protocol->pending_scan_done)
-			protocol->pending_scan_done = request;
-		else
-			request = NULL;
-	}
 	spin_unlock_irqrestore(&protocol->state_lock, flags);
 	if (request)
-		schedule_work(&protocol->scan_done_work);
+		cfg80211_scan_done(request, &info);
 }
 
-static u8 aic8800_crc8(const u8 *data, size_t len)
+/* Polynomial 0x07, most significant bit first */
+u8 aic8800_crc8(const u8 *data, size_t len)
 {
 	u8 crc = 0;
 	size_t index;
@@ -438,6 +391,7 @@ static u8 aic8800_crc8(const u8 *data, size_t len)
 
 	return crc;
 }
+EXPORT_SYMBOL_GPL(aic8800_crc8);
 
 static int aic8800_send_message(struct aic8800_protocol *protocol, u16 id,
 				u16 destination, const void *parameters,
@@ -605,17 +559,24 @@ static int aic8800_write_blob(struct aic8800_protocol *protocol,
 	return ret;
 }
 
-static int aic8800_write_firmware(struct aic8800_protocol *protocol,
-				  const struct firmware *firmware)
+static int aic8800_request_firmware(struct device *dev,
+				    const struct firmware **firmware)
 {
-	return aic8800_write_blob(protocol, AIC_FW_ADDR, firmware);
+	static const char *const names[] = {
+		"__FW_FALLBACKS__",
+	};
+	int ret = -ENOENT;
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(names) && ret; i++)
+		ret = request_firmware(firmware, names[i], dev);
+
+	return ret;
 }
 
 /*
- * Load AIC8800D80 Bluetooth ADID, patch blob, and patch table over SDIO
- * before starting the Wi-Fi application (matches shipped aic8800_bsp.ko
- * aicbt_init_0 / aicbt_patch_table_load). Best-effort so missing BT
- * blobs do not block Wi-Fi bring-up.
+ * The Bluetooth part gets its firmware over SDIO too, before the Wi-Fi
+ * firmware starts. Wi-Fi works without it, so errors are not fatal.
  */
 static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 {
@@ -787,57 +748,34 @@ int aic8800_protocol_init(struct aic8800_core *core)
 {
 	struct aic8800_protocol *protocol;
 
-	if (!core)
-		return -EINVAL;
-	/*
-	 * Non-devm: boot uses function-1 as transport while bound to
-	 * function-2. A managed alloc on function-1 would survive the
-	 * function-2 probe teardown and block the runtime 0x0082 bind
-	 * with "Resources present before probing".
-	 */
-	protocol = kzalloc(sizeof(*protocol), GFP_KERNEL);
+	protocol = kzalloc_obj(*protocol, GFP_KERNEL);
 	if (!protocol)
 		return -ENOMEM;
 
 	protocol->core = core;
 	protocol->vif_index = 0xff;
-	protocol->ap_index = 0xff;
+	protocol->ap_index = AIC_INVALID_STA;
 	mutex_init(&protocol->command_mutex);
 	spin_lock_init(&protocol->state_lock);
 	init_completion(&protocol->command_done);
-	INIT_WORK(&protocol->scan_done_work, aic8800_scan_done_workfn);
 	core->protocol = protocol;
+
 	return 0;
 }
+EXPORT_SYMBOL_GPL(aic8800_protocol_init);
 
 void aic8800_protocol_deinit(struct aic8800_core *core)
 {
-	struct aic8800_protocol *protocol;
-	struct cfg80211_scan_request *request = NULL;
-	struct cfg80211_scan_request *pending = NULL;
-	struct cfg80211_scan_info info = { .aborted = true };
-	unsigned long flags;
+	struct aic8800_protocol *protocol = core->protocol;
 
-	if (!core || !core->protocol)
+	if (!protocol)
 		return;
-	protocol = core->protocol;
-	cancel_work_sync(&protocol->scan_done_work);
-	spin_lock_irqsave(&protocol->state_lock, flags);
-	request = protocol->scan_request;
-	pending = protocol->pending_scan_done;
-	protocol->scan_request = NULL;
-	protocol->pending_scan_done = NULL;
-	protocol->command_status = -ENODEV;
-	protocol->expected_confirmation = 0;
-	spin_unlock_irqrestore(&protocol->state_lock, flags);
-	complete_all(&protocol->command_done);
-	if (request)
-		cfg80211_scan_done(request, &info);
-	if (pending)
-		cfg80211_scan_done(pending, &info);
+
+	aic8800_scan_done(protocol, true);
 	core->protocol = NULL;
 	kfree(protocol);
 }
+EXPORT_SYMBOL_GPL(aic8800_protocol_deinit);
 
 int aic8800_protocol_boot(struct aic8800_core *core)
 {
@@ -846,25 +784,31 @@ int aic8800_protocol_boot(struct aic8800_core *core)
 		__le32 boot_address;
 		__le32 boot_type;
 	} start = { cpu_to_le32(AIC_FW_ADDR), cpu_to_le32(1) };
+	const struct firmware *firmware;
 	int ret;
 
-	ret = aic8800_core_request_firmware(core);
+	ret = aic8800_request_firmware(core->dev, &firmware);
 	if (ret)
 		return ret;
+
 	aic8800_protocol_boot_bt(protocol);
-	ret = aic8800_write_firmware(protocol, core->fw_data);
+
+	ret = aic8800_write_blob(protocol, AIC_FW_ADDR, firmware);
 	if (ret)
 		goto release;
+
 	ret = aic8800_configure_firmware_patch(protocol);
 	if (ret)
 		goto release;
+
 	ret = aic8800_command(protocol, AIC_DBG_START_APP_REQ, AIC_TASK_DBG,
 			      &start, sizeof(start), AIC_DBG_START_APP_CFM,
 			      NULL, 0);
 release:
-	aic8800_core_release_firmware(core);
+	release_firmware(firmware);
 	return ret;
 }
+EXPORT_SYMBOL_GPL(aic8800_protocol_boot);
 
 static void aic8800_fill_channels(struct aic_me_chan_config_req *request)
 {
@@ -941,11 +885,6 @@ int aic8800_protocol_runtime_config(struct aic8800_core *core)
 	};
 	int ret;
 
-	/*
-	 * Shipped aic8800_fdrv.ko rwnx_cfg80211_init order for D80:
-	 * set_stack_start(vendor_info=0x20) → rf_calib → reset → me_config → me_chan_config.
-	 * Open then does mm_start + add_if.
-	 */
 	ret = aic8800_command(protocol, AIC_MM_SET_STACK_START_REQ, AIC_TASK_MM,
 			      &stack, sizeof(stack), AIC_MM_SET_STACK_START_CFM,
 			      NULL, 0);
@@ -1109,10 +1048,7 @@ int aic8800_protocol_close(struct aic8800_core *core)
 	return ret;
 }
 
-/*
- * Shipped aic8800_fdrv change_iface: if the VIF is already up, cancel scan,
- * REMOVE_IF, then ADD_IF with the new type — do not refuse with -EBUSY.
- */
+/* The firmware cannot change the type, so remove the interface and add it again */
 int aic8800_protocol_change_vif_type(struct aic8800_core *core,
 				     enum nl80211_iftype iftype)
 {
@@ -1131,8 +1067,7 @@ int aic8800_protocol_change_vif_type(struct aic8800_core *core,
 	if (!protocol->interface_open)
 		return 0;
 
-	/* Never cfg80211_scan_done() here — we hold the wiphy mutex. */
-	aic8800_abort_scan_deferred(protocol);
+	aic8800_scan_done(protocol, true);
 
 	if (core->ndev) {
 		netif_tx_stop_all_queues(core->ndev);
@@ -1430,20 +1365,6 @@ int aic8800_protocol_del_key(struct aic8800_core *core, u8 key_index)
 			       AIC_MM_KEY_DEL_CFM, NULL, 0);
 }
 
-static void aic8800_scan_done(struct aic8800_protocol *protocol, bool aborted)
-{
-	struct cfg80211_scan_request *request;
-	struct cfg80211_scan_info info = { .aborted = aborted };
-	unsigned long flags;
-
-	spin_lock_irqsave(&protocol->state_lock, flags);
-	request = protocol->scan_request;
-	protocol->scan_request = NULL;
-	spin_unlock_irqrestore(&protocol->state_lock, flags);
-	if (request)
-		cfg80211_scan_done(request, &info);
-}
-
 static void aic8800_scan_result(struct aic8800_protocol *protocol,
 				const u8 *parameters, size_t length)
 {
@@ -1610,6 +1531,7 @@ static int aic8800_rx_data(struct aic8800_core *core, const u8 *frame,
 	{
 		struct ieee80211_hdr *hdr = (struct ieee80211_hdr *)skb->data;
 		u8 data_offset = 0;
+
 		if (ieee80211_has_protected(hdr->frame_control))
 			data_offset = 8;
 		if (ieee80211_data_to_8023_exthdr(
@@ -1678,6 +1600,7 @@ int aic8800_protocol_rx(struct aic8800_core *core, const u8 *buffer, size_t len)
 	}
 	return handled;
 }
+EXPORT_SYMBOL_GPL(aic8800_protocol_rx);
 
 static int aic8800_build_host_tx(struct aic8800_core *core, const u8 *payload,
 				 size_t payload_len, u16 flags, u8 tid,
@@ -1784,11 +1707,7 @@ int aic8800_protocol_mgmt_tx(struct aic8800_core *core, const u8 *frame,
 	return aic8800_submit_host_tx(core, buffer, buffer_len);
 }
 
-/*
- * Probe path: ship an arbitrary 802.11 MPDU with TXU_CNTRL_MGMT set.
- * Firmware treats that flag as "host-built MPDU" (vendor raw_frame stub
- * did the same). Use this from monitor inject to test non-mgmt FC values.
- */
+/* The firmware sends any frame unmodified if it has the management flag */
 int aic8800_protocol_mpdu_tx(struct aic8800_core *core, const u8 *mpdu,
 			     size_t mpdu_len, bool no_cck)
 {
@@ -1804,9 +1723,6 @@ int aic8800_protocol_mpdu_tx(struct aic8800_core *core, const u8 *mpdu,
 	if (no_cck)
 		flags |= AIC_TXU_CNTRL_MGMT_NO_CCK;
 
-	dev_dbg(core->dev, "mpdu_tx fc=0x%04x len=%zu flags=0x%x\n",
-		le16_to_cpu(hdr->frame_control), mpdu_len, flags);
-
 	ret = aic8800_build_host_tx(core, mpdu, mpdu_len, flags,
 				    AIC_INVALID_TID, AIC_INVALID_STA,
 				    ieee80211_get_DA(hdr),
@@ -1817,8 +1733,3 @@ int aic8800_protocol_mpdu_tx(struct aic8800_core *core, const u8 *mpdu,
 
 	return aic8800_submit_host_tx(core, buffer, buffer_len);
 }
-
-EXPORT_SYMBOL_GPL(aic8800_protocol_init);
-EXPORT_SYMBOL_GPL(aic8800_protocol_deinit);
-EXPORT_SYMBOL_GPL(aic8800_protocol_boot);
-EXPORT_SYMBOL_GPL(aic8800_protocol_rx);

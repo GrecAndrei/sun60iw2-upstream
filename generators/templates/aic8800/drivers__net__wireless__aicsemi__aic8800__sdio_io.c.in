@@ -18,42 +18,9 @@
 #include "fw_protocol.h"
 #include "sdio_io.h"
 
-u8 aic8800_sdio_crc8(const u8 *buf, size_t len);
-
-u8 aic8800_sdio_crc8(const u8 *buf, size_t len)
-{
-	/*
-	 * AIC SDIO header CRC-8 with polynomial X8+X2+X+1 (0x107),
-	 * MSB-first within each byte, double-XOR data bit into poly */
-	u8 i;
-	u8 crc = 0;
-
-	if (!len)
-		return 0;
-
-	while (len--) {
-		for (i = 0x80; i > 0; i /= 2) {
-			if (crc & 0x80) {
-				crc *= 2;
-				crc ^= 0x07;
-			} else {
-				crc *= 2;
-			}
-			if (*buf & i)
-				crc ^= 0x07;
-		}
-		buf++;
-	}
-
-	return crc;
-}
-
 int aic8800_sdio_readb(struct sdio_func *func, unsigned int addr, u8 *val)
 {
 	int ret;
-
-	if (!func || !val)
-		return -EINVAL;
 
 	sdio_claim_host(func);
 	*val = sdio_readb(func, addr, &ret);
@@ -66,9 +33,6 @@ int aic8800_sdio_writeb(struct sdio_func *func, unsigned int addr, u8 val)
 {
 	int ret;
 
-	if (!func)
-		return -EINVAL;
-
 	sdio_claim_host(func);
 	sdio_writeb(func, val, addr, &ret);
 	sdio_release_host(func);
@@ -79,9 +43,6 @@ int aic8800_sdio_writeb(struct sdio_func *func, unsigned int addr, u8 val)
 int aic8800_sdio_io_init(struct sdio_func *func)
 {
 	int ret;
-
-	if (!func)
-		return -EINVAL;
 
 	sdio_claim_host(func);
 
@@ -134,9 +95,6 @@ err_disable:
 
 void aic8800_sdio_io_deinit(struct sdio_func *func)
 {
-	if (!func)
-		return;
-
 	sdio_claim_host(func);
 	sdio_disable_func(func);
 	sdio_release_host(func);
@@ -147,9 +105,6 @@ int aic8800_sdio_flow_ctrl(struct sdio_func *func, const bool *abort)
 	unsigned int count = 0;
 	u8 fc_reg;
 	int ret;
-
-	if (!func)
-		return -EINVAL;
 
 	for (;;) {
 		ret = aic8800_sdio_readb(func, AIC8800_SDIO_FLOW_CTRL_Q1_REG,
@@ -194,9 +149,6 @@ int aic8800_sdio_tx_write(struct sdio_func *func, const u8 *data, size_t len)
 	u8 *buf;
 	int ret;
 
-	if (!func || !data || !len)
-		return -EINVAL;
-
 	if (len > AIC8800_SDIO_TX_MAX_PAYLOAD)
 		return -EMSGSIZE;
 
@@ -217,7 +169,7 @@ int aic8800_sdio_tx_write(struct sdio_func *func, const u8 *data, size_t len)
 	buf[0] = len & 0xff;
 	buf[1] = (len >> 8) & 0x0f;
 	buf[2] = 0x01;
-	buf[3] = aic8800_sdio_crc8(buf, 3);
+	buf[3] = aic8800_crc8(buf, 3);
 	memcpy(buf + AIC8800_SDIO_TX_HDR_LEN, data, len);
 
 	sdio_claim_host(func);
@@ -237,14 +189,8 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
 	int frames = 0;
 	int ret = 0;
 
-	if (!core || !core->sdio_func)
-		return -EINVAL;
-
 	if (!core->protocol)
 		return -ENODATA;
-
-	if (budget <= 0)
-		budget = 1;
 
 	func = core->sdio_func;
 

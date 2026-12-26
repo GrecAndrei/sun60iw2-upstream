@@ -7,6 +7,9 @@
 
 #include "core_types.h"
 
+#define AIC8800_HT_CAP	(__HT_CAP_FLAGS__)
+#define AIC8800_VHT_CAP	(__VHT_CAP_FLAGS__)
+
 int aic8800_cfg80211_register(struct aic8800_core *core);
 void aic8800_cfg80211_unregister(struct aic8800_core *core);
 

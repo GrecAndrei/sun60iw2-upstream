@@ -195,28 +195,19 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
     vendor = data["sdio_id"]["vendor"]
     device = data["sdio_id"]["device"]
     fw_probe = data["wifi_fw_probe_name"]
-    fw_dl_addr = data.get("wifi_fw_download_addr", "0x00120000")
     tx_port_addr = data.get("wifi_tx_port_addr", "0x00000000")
     rx_len_port_addr = data.get("wifi_rx_len_port_addr", "0x00000000")
     rx_data_port_addr = data.get("wifi_rx_data_port_addr", "0x00000000")
-    ht_cap_flags = " | ".join(data.get("wifi_ht_cap_flags", [])) or "0"
+    flag_separator = " | \\\n\t\t\t "
+    ht_cap_flags = flag_separator.join(data.get("wifi_ht_cap_flags", [])) or "0"
     ht_mcs32 = "0x01" if data.get("wifi_ht_mcs32", False) else "0"
     ht_rx_highest = str(data.get("wifi_ht_rx_highest_mbps", 65))
-    vht_cap_flags = " | ".join(data.get("wifi_vht_cap_flags", [])) or "0"
+    vht_cap_flags = flag_separator.join(data.get("wifi_vht_cap_flags", [])) or "0"
     vht_mcs_map = data.get("wifi_vht_mcs_map", "0xffff")
     vht_rx_highest = str(data.get("wifi_vht_rx_highest_mbps", 0))
     max_bandwidth = data.get("wifi_max_bandwidth", "AIC_PHY_CHNL_BW_20")
     rx_budget = str(data.get("wifi_rx_budget", 8))
     rx_work_max_batches = str(data.get("wifi_rx_work_max_batches", 32))
-    rx_queue_limit = str(data.get("wifi_rx_queue_limit", 256))
-    rx_submit_budget = str(data.get("wifi_rx_submit_budget", 128))
-    rx_max_frame_len = str(data.get("wifi_rx_max_frame_len", 2304))
-    rx_use_meta_header = "1" if data.get("wifi_rx_use_meta_header", False) else "0"
-    rx_meta_len = str(data.get("wifi_rx_meta_len", 4))
-    rx_meta_len_off = str(data.get("wifi_rx_meta_len_offset", 0))
-    rx_sync_enable = "1" if data.get("wifi_rx_sync_enable", False) else "0"
-    rx_sync_off = str(data.get("wifi_rx_sync_offset", 0))
-    rx_sync_val = str(data.get("wifi_rx_sync_value", 0xAA))
     tx_retry_max = str(data.get("wifi_tx_retry_max", 3))
     tx_retry_delay_us = str(data.get("wifi_tx_retry_delay_us", 200))
     tx_queue_limit = str(data.get("wifi_tx_queue_limit", 512))
@@ -224,25 +215,13 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
     tx_reinit_stall_th = str(data.get("wifi_tx_reinit_stall_threshold", 3))
     tx_reinit_cooldown_ms = str(data.get("wifi_tx_reinit_cooldown_ms", 5000))
     fw_fallback = data.get("wifi_fw_fallback_names", [fw_probe])
-    bt_patch_table = data.get("bt_patch_table_fallback_names", [])
-    bt_patch = data.get("bt_patch_fallback_names", [])
-    bt_patch_ext = data.get("bt_patch_ext_fallback_names", [])
-    bt_adid = data.get("bt_adid_fallback_names", [])
 
     def to_c_lines(names: list[str]) -> str:
-        return "\n".join(f'\t"{name}",' for name in names)
+        return "\n".join(f'\t\t"{name}",' for name in names)
 
     fw_fallback_c = to_c_lines(fw_fallback)
-    bt_patch_table_c = to_c_lines(bt_patch_table)
-    bt_patch_c = to_c_lines(bt_patch)
-    bt_patch_ext_c = to_c_lines(bt_patch_ext)
-    bt_adid_c = to_c_lines(bt_adid)
     replacements = {
-        '\t"__FW_FALLBACKS__",': fw_fallback_c,
-        '\t"__BT_ADID_FALLBACKS__",': bt_adid_c,
-        '\t"__BT_PATCH_EXT_FALLBACKS__",': bt_patch_ext_c,
-        '\t"__BT_PATCH_FALLBACKS__",': bt_patch_c,
-        '\t"__BT_PATCH_TABLE_FALLBACKS__",': bt_patch_table_c,
+        '\t\t"__FW_FALLBACKS__",': fw_fallback_c,
         "__VHT_RX_HIGHEST__": vht_rx_highest,
         "__VHT_MCS_MAP__": vht_mcs_map,
         "__VHT_CAP_FLAGS__": vht_cap_flags,
@@ -258,27 +237,10 @@ def gen_kernel_draft_files(data: dict) -> dict[str, str]:
         "__TX_RETRY_MAX__": tx_retry_max,
         "__TX_QUEUE_WAKE_TH__": tx_queue_wake_threshold,
         "__TX_QUEUE_LIMIT__": tx_queue_limit,
-        "__RX_SUBMIT_BUDGET__": rx_submit_budget,
-        "__RX_QUEUE_LIMIT__": rx_queue_limit,
         "__RX_WORK_MAX_BATCHES__": rx_work_max_batches,
         "__RX_BUDGET__": rx_budget,
-        "__FW_ADDR__": fw_dl_addr,
-        "__FW__": fw_probe,
-        "__INTR_ENABLE_REG__": '0x00',
-        "__NORMAL_PID__": '0x0082',
         "__DEVICE__": device,
         "__VENDOR__": vendor,
-        "__RX_SYNC_VAL__": rx_sync_val,
-        "__RX_SYNC_OFF__": rx_sync_off,
-        "__RX_SYNC_ENABLE__": rx_sync_enable,
-        "__RX_META_LEN_OFF__": rx_meta_len_off,
-        "__RX_META_LEN__": rx_meta_len,
-        "__RX_USE_META__": rx_use_meta_header,
-        "__RX_MAX_LEN__": rx_max_frame_len,
-        "__SLEEP_REG__": '0x01',
-        "__WAKEUP_REG__": '0x02',
-        "__BYTEMODE_ENABLE_REG__": '0x07',
-        "__INT_STATUS_REG__": '0x04',
         "__BT_UART_SPEED__": str(data['bt_uart_speed']),
         "__WIFI_MAX_BANDWIDTH__": max_bandwidth,
     }

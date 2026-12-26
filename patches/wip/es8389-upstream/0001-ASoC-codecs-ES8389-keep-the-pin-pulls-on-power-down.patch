@@ -26,10 +26,10 @@ Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
  1 file changed, 3 deletions(-)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index 1a8e56506fe3..f5af9302cd17 100644
+index 40de047d1872..9b24c7fc609c 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
-@@ -1106,8 +1106,6 @@ static void es8389_remove(struct snd_soc_component *component)
+@@ -1101,8 +1101,6 @@ static void es8389_remove(struct snd_soc_component *component)
  	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
  	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
  	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
@@ -38,7 +38,7 @@ index 1a8e56506fe3..f5af9302cd17 100644
  }
  
  static const struct snd_soc_component_driver soc_codec_dev_es8389 = {
-@@ -1152,7 +1150,6 @@ static void es8389_i2c_shutdown(struct i2c_client *i2c)
+@@ -1147,7 +1145,6 @@ static void es8389_i2c_shutdown(struct i2c_client *i2c)
  	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
  	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
  	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);

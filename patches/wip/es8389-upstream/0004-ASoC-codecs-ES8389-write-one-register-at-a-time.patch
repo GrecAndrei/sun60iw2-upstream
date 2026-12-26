@@ -28,10 +28,10 @@ Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
  1 file changed, 3 insertions(+)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index ba3b3061d8ec..c5c188da6025 100644
+index 5d3ce968ee64..67f11ffffa56 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
-@@ -1166,6 +1166,9 @@ static const struct regmap_config es8389_regmap = {
+@@ -1161,6 +1161,9 @@ static const struct regmap_config es8389_regmap = {
  	.reg_bits = 8,
  	.val_bits = 8,
  

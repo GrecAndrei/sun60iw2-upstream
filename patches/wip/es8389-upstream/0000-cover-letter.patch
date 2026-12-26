@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sat, 26 Dec 2026 13:08:44 +0200
+Date: Sat, 26 Dec 2026 13:24:20 +0200
 Subject: [PATCH 0/4] ASoC: codecs: ES8389: fix unload, rebind and resume
 
 Four fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
@@ -12,8 +12,8 @@ Four fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
   4. Resume from suspend fails with -ENXIO.
 
 The board needs A733 support that is not upstream yet, so they were tested
-on a 7.4 kernel with that support added. On plain v7.4 they are build
-tested only, each patch with W=1.
+on a 7.4 kernel with that support added. On the sound tree's for-next they
+are build tested only, each patch with W=1.
 
 An AI coding assistant (Claude) was asked to bring up and test sound on
 the board. It found these bugs while doing that, wrote the fixes and the
@@ -29,7 +29,7 @@ Alexander Grec (4):
  1 file changed, 46 insertions(+), 23 deletions(-)
 
 
-base-commit: 87b69755cfd30f028f8f8822a7f1ea88036f7d88
+base-commit: eaaf7f79bea5c7341e435014631eea2bdba91ee1
 -- 
 2.56.1
 

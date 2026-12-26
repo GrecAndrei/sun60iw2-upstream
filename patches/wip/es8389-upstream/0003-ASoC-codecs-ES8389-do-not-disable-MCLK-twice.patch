@@ -24,7 +24,7 @@ Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
  1 file changed, 30 insertions(+), 4 deletions(-)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index 221cd8d5bdcc..ba3b3061d8ec 100644
+index d5ade43bcaad..5d3ce968ee64 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
 @@ -44,6 +44,7 @@ struct	es8389_private {
@@ -75,7 +75,7 @@ index 221cd8d5bdcc..ba3b3061d8ec 100644
  		if (ret)
  			return ret;
  
-@@ -850,7 +875,7 @@ static int es8389_set_bias_level(struct snd_soc_component *component,
+@@ -846,7 +871,7 @@ static int es8389_set_bias_level(struct snd_soc_component *component,
  		break;
  	case SND_SOC_BIAS_STANDBY:
  		es8389_standby(component);
@@ -84,7 +84,7 @@ index 221cd8d5bdcc..ba3b3061d8ec 100644
  		break;
  	case SND_SOC_BIAS_OFF:
  		break;
-@@ -1074,7 +1099,7 @@ static int es8389_probe(struct snd_soc_component *component)
+@@ -1069,7 +1094,7 @@ static int es8389_probe(struct snd_soc_component *component)
  		es8389->mclk_src = ES8389_MCLK_SOURCE;
  	}
  
@@ -93,7 +93,7 @@ index 221cd8d5bdcc..ba3b3061d8ec 100644
  	if (ret) {
  		dev_err(component->dev, "%s, unable to enable mclk\n", __func__);
  		return ret;
-@@ -1083,7 +1108,7 @@ static int es8389_probe(struct snd_soc_component *component)
+@@ -1078,7 +1103,7 @@ static int es8389_probe(struct snd_soc_component *component)
  	ret = regulator_bulk_enable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
  	if (ret) {
  		dev_err(component->dev, "Failed to enable core supplies: %d\n", ret);
@@ -102,7 +102,7 @@ index 221cd8d5bdcc..ba3b3061d8ec 100644
  		return ret;
  	}
  
-@@ -1110,6 +1135,7 @@ static void es8389_power_off(struct es8389_private *es8389)
+@@ -1105,6 +1130,7 @@ static void es8389_power_off(struct es8389_private *es8389)
  	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
  	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
  

@@ -1,10 +1,10 @@
-From 2828b01f62910147d71e9107ca153a5eab0a3562 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 18:01:00 +0200
+From 51b128db638889c0e822640b2a5c2aad1d11e809 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Sat, 26 Dec 2026 13:16:17 +0200
 Subject: [PATCH 01/33] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration 76e47a7cdb77c974731135c950c751070fa7e716.
+Reconstructed boot split of integration 4f477a2808c4e16ce71f5b68c450473385fd00e7.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -179,7 +179,7 @@ index 0000000000000000000000000000000000000000..5a831b5c4029abce1df43b7975494b34
 +...
 diff --git a/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..b47a8c2587e9d5ab3787d39523e614d5635d256f
+index 0000000000000000000000000000000000000000..72612cd6db7d4dda7461ee83109840bcb7ed1c4c
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/clock/allwinner,sun60i-a733-tcon-top1.yaml
 @@ -0,0 +1,82 @@
@@ -192,7 +192,7 @@ index 0000000000000000000000000000000000000000..b47a8c2587e9d5ab3787d39523e614d5
 +title: Allwinner A733 TCON TOP1 Clock Gates
 +
 +maintainers:
-+  - GrecAndrei <alex092lap@gmail.com>
++  - Alexander Grec <alex092lap@gmail.com>
 +
 +description: |
 +  TCON TOP1 belongs to the second video output subsystem. It gates the
@@ -343,7 +343,7 @@ index 7fcd55d468d49c0c0c28d5f455b077e4ab3673ef..bc75d709ecdcc3ccee76c29294e2575c
  examples:
 diff --git a/Documentation/devicetree/bindings/crypto/allwinner,sun60i-a733-crypto.yaml b/Documentation/devicetree/bindings/crypto/allwinner,sun60i-a733-crypto.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..cb5fd780e895498168d3b7c0c699adab14776bbf
+index 0000000000000000000000000000000000000000..3e6f7001d536ef33200f9827044e40a1c8758f5c
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/crypto/allwinner,sun60i-a733-crypto.yaml
 @@ -0,0 +1,92 @@
@@ -361,7 +361,7 @@ index 0000000000000000000000000000000000000000..cb5fd780e895498168d3b7c0c699adab
 +  window, each with its own interrupt. Only the non-secure window is used.
 +
 +maintainers:
-+  - Andrei Grec <alex092lap@duck.com>
++  - Alexander Grec <alex092lap@gmail.com>
 +
 +properties:
 +  compatible:
@@ -1191,7 +1191,7 @@ index 75ab552f6ecd6000d75407ae737c8302f884adaf..84d71862fdb061369752f0ed1494b8dc
      description: |
 diff --git a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..d60873d14f490878e8a63c55f6b54c6c89553aff
+index 0000000000000000000000000000000000000000..93e57308b89e0b15af0d00c5694e5ba578ba52b6
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-dwc3-usb2-phy.yaml
 @@ -0,0 +1,80 @@
@@ -1204,7 +1204,7 @@ index 0000000000000000000000000000000000000000..d60873d14f490878e8a63c55f6b54c6c
 +title: Allwinner A733 DWC3 USB2 PHY
 +
 +maintainers:
-+  - GrecAndrei <alex092lap@duck.com>
++  - Alexander Grec <alex092lap@gmail.com>
 +
 +description: |
 +  The dedicated USB2 PHY for the A733 DWC3 controller is separate from
@@ -1277,7 +1277,7 @@ index 0000000000000000000000000000000000000000..d60873d14f490878e8a63c55f6b54c6c
 +...
 diff --git a/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ac33bdcbd9fad1c5d2402aed14bed4051d5816a
+index 0000000000000000000000000000000000000000..949d715a955d1237dc33caa2d1e058d11830c680
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/phy/allwinner,sun60i-a733-serdes.yaml
 @@ -0,0 +1,103 @@
@@ -1290,7 +1290,7 @@ index 0000000000000000000000000000000000000000..8ac33bdcbd9fad1c5d2402aed14bed40
 +title: Allwinner A733 SerDes subsystem
 +
 +maintainers:
-+  - GrecAndrei <alex092lap@duck.com>
++  - Alexander Grec <alex092lap@gmail.com>
 +
 +description: |
 +  The SerDes subsystem contains a control block, two combo PHYs and a
@@ -1386,7 +1386,7 @@ index 0000000000000000000000000000000000000000..8ac33bdcbd9fad1c5d2402aed14bed40
 +...
 diff --git a/Documentation/devicetree/bindings/pwm/allwinner,sun60i-a733-pwm.yaml b/Documentation/devicetree/bindings/pwm/allwinner,sun60i-a733-pwm.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..40fe1a26086881a4bcc6e3863aa08884c0b90abb
+index 0000000000000000000000000000000000000000..453689300c953887ee441b03738f09d7dcbb0b7f
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/pwm/allwinner,sun60i-a733-pwm.yaml
 @@ -0,0 +1,72 @@
@@ -1399,7 +1399,7 @@ index 0000000000000000000000000000000000000000..40fe1a26086881a4bcc6e3863aa08884
 +title: Allwinner A733 PWM controller
 +
 +maintainers:
-+  - Andrei Grec <alex092lap@duck.com>
++  - Alexander Grec <alex092lap@gmail.com>
 +
 +description:
 +  The A733 SoC has two main-domain PWM controllers and one R-domain (PRCM)
@@ -1579,7 +1579,7 @@ index e2ca126d58ba829003651401fba133410503e5ef..532392dd54cf15003c88d52503ece041
                - brcm,bcm21664-dw-apb-uart
 diff --git a/Documentation/devicetree/bindings/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml b/Documentation/devicetree/bindings/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..0491f0d28b7dfc47598c98828bd6898a650e7ca5
+index 0000000000000000000000000000000000000000..17110981749f74eb9dd4dfb8899fd70a594dae36
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/soc/allwinner/allwinner,sun60i-a733-resistor-calibration.yaml
 @@ -0,0 +1,46 @@
@@ -1592,7 +1592,7 @@ index 0000000000000000000000000000000000000000..0491f0d28b7dfc47598c98828bd6898a
 +title: Allwinner A733 Resistor Calibration Registers
 +
 +maintainers:
-+  - GrecAndrei <alex092lap@gmail.com>
++  - Alexander Grec <alex092lap@gmail.com>
 +
 +description:
 +  Control and trim registers for the on-chip termination resistors. They
@@ -1643,7 +1643,7 @@ index 6e6ab2168a2a28f9ef921954a5f3a9a44554155a..1b6d27760a98df1d6a2616ecccd08cdc
    reg:
 diff --git a/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml b/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7b054f8ddb91638ce521f1d9df5b9f4aa9d7d95
+index 0000000000000000000000000000000000000000..63acba0c52dd8a505caeb59076039f7694b08c23
 --- /dev/null
 +++ b/Documentation/devicetree/bindings/usb/allwinner,sun60i-a733-dwc3.yaml
 @@ -0,0 +1,79 @@
@@ -1656,7 +1656,7 @@ index 0000000000000000000000000000000000000000..a7b054f8ddb91638ce521f1d9df5b9f4
 +title: Allwinner A733 DWC3 USB 3.1 controller wrapper
 +
 +maintainers:
-+  - GrecAndrei <alex092lap@duck.com>
++  - Alexander Grec <alex092lap@gmail.com>
 +
 +description: |
 +  The DWC3 controller shares the system AHB and MSI-lite bus gates with

@@ -27,6 +27,7 @@ their offline checks do not qualify the GPU on hardware.
 | `bootloader/patches/` | Git-format fixes for the separate legacy U-Boot recovery source. `mainline-u-boot/` is the mainline port the board runs. |
 | `configs/` | A733 defconfig sources for integration trees. |
 | `scripts/` | Validation, export, deployment, and board helpers; see `scripts/README.md`. |
+| `tests/` | Tests of the scripts, tools and drivers; run by `scripts/test-a733-readiness.py`. |
 | `docs/` | Maintained process documentation; `status.md` is generated. |
 | `.tmp/validation/` | Local, ignored validation evidence written by AIC8800 checks. |
 

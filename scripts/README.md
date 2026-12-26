@@ -18,9 +18,8 @@ before every command that uses `sudo`.
 - `validate-factory.py` — generated files are current, and clocks, resets and options fit the device trees.
 - `check-a733-build.py` — read-only Image/DTB/module release, embedded config,
   required boot features, calibration wiring, module-index inputs, and hashes.
-- `test-a733-readiness.py` — hermetic deployment/promotion/rollback, artifact,
-  generator, calibration error-path, and pseudo-terminal UART regressions;
-  never accesses the real board or card.
+- `test-a733-readiness.py` — run all tests in `tests/`. They never access the
+  real board or card.
 - `refresh-documentation.py` — regenerate or check `docs/status.md`.
 - `report-aic8800-progress.sh` — write ignored local AIC8800 validation summary.
 

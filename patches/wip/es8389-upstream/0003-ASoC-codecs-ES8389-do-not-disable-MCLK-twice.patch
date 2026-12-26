@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 16:11:38 +0200
+Subject: [PATCH 3/4] ASoC: codecs: ES8389: do not disable MCLK twice
+
+Removing the sound card within the power-down delay after playback calls
+the standby bias level twice, and each call disables MCLK. On the Orange Pi
+4 Pro the I2S controller uses the same clock, so its own disable then warns
+"i2spcm4 already disabled".
+
+Track whether the driver holds the clock.
+
+Found and fixed with an AI coding assistant (Claude). Tested on an
+Orange Pi 4 Pro (Allwinner A733) running a 7.4 kernel with out-of-tree
+board support, over nine module load and unload cycles, without the
+warning.
+
+Fixes: 0319c26889f7 ("ASoC: codecs: add support for ES8389")
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ sound/soc/codecs/es8389.c | 34 ++++++++++++++++++++++++++++++----
+ 1 file changed, 30 insertions(+), 4 deletions(-)
+
+diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
+index 221cd8d5bdcc..ba3b3061d8ec 100644
+--- a/sound/soc/codecs/es8389.c
++++ b/sound/soc/codecs/es8389.c
+@@ -44,6 +44,7 @@ struct	es8389_private {
+ 	u8 vddd;
+ 	int version;
+ 	bool powered;
++	bool mclk_on;
+ 	enum snd_soc_bias_level bias_level;
+ };
+ 
+@@ -827,6 +828,30 @@ static void es8389_standby(struct snd_soc_component *component)
+ 	regmap_update_bits(es8389->regmap, ES8389_DAC_INV, 0x80, 0x00);
+ }
+ 
++/* The bias level callbacks do not come in pairs, so track the clock */
++static int es8389_mclk_enable(struct es8389_private *es8389)
++{
++	int ret;
++
++	if (es8389->mclk_on)
++		return 0;
++
++	ret = clk_prepare_enable(es8389->mclk);
++	if (!ret)
++		es8389->mclk_on = true;
++
++	return ret;
++}
++
++static void es8389_mclk_disable(struct es8389_private *es8389)
++{
++	if (!es8389->mclk_on)
++		return;
++
++	clk_disable_unprepare(es8389->mclk);
++	es8389->mclk_on = false;
++}
++
+ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 			enum snd_soc_bias_level level)
+ {
+@@ -835,7 +860,7 @@ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 
+ 	switch (level) {
+ 	case SND_SOC_BIAS_ON:
+-		ret = clk_prepare_enable(es8389->mclk);
++		ret = es8389_mclk_enable(es8389);
+ 		if (ret)
+ 			return ret;
+ 
+@@ -850,7 +875,7 @@ static int es8389_set_bias_level(struct snd_soc_component *component,
+ 		break;
+ 	case SND_SOC_BIAS_STANDBY:
+ 		es8389_standby(component);
+-		clk_disable_unprepare(es8389->mclk);
++		es8389_mclk_disable(es8389);
+ 		break;
+ 	case SND_SOC_BIAS_OFF:
+ 		break;
+@@ -1074,7 +1099,7 @@ static int es8389_probe(struct snd_soc_component *component)
+ 		es8389->mclk_src = ES8389_MCLK_SOURCE;
+ 	}
+ 
+-	ret = clk_prepare_enable(es8389->mclk);
++	ret = es8389_mclk_enable(es8389);
+ 	if (ret) {
+ 		dev_err(component->dev, "%s, unable to enable mclk\n", __func__);
+ 		return ret;
+@@ -1083,7 +1108,7 @@ static int es8389_probe(struct snd_soc_component *component)
+ 	ret = regulator_bulk_enable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
+ 	if (ret) {
+ 		dev_err(component->dev, "Failed to enable core supplies: %d\n", ret);
+-		clk_disable_unprepare(es8389->mclk);
++		es8389_mclk_disable(es8389);
+ 		return ret;
+ 	}
+ 
+@@ -1110,6 +1135,7 @@ static void es8389_power_off(struct es8389_private *es8389)
+ 	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
+ 	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
+ 
++	es8389_mclk_disable(es8389);
+ 	regulator_bulk_disable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
+ 	es8389->powered = false;
+ }
+-- 
+2.56.1
+

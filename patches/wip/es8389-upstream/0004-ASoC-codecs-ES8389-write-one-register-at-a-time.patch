@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 17:24:39 +0200
+Subject: [PATCH 4/4] ASoC: codecs: ES8389: write one register at a time
+
+The maple tree register cache combines adjacent registers into one bulk
+write when it is synced. The ES8389 does not acknowledge a second data
+byte, so the sync on resume stops at the first such group and the
+component fails to resume:
+
+  es8389 3-0010: ASoC error (-6): at snd_soc_component_resume()
+
+An I2C trace shows the volume registers 0x26 to 0x29 sent in one message,
+which ends with -ENXIO, while all the single writes before it succeed.
+
+Tell regmap to split bulk writes.
+
+Found and fixed with an AI coding assistant (Claude). Tested on an
+Orange Pi 4 Pro (Allwinner A733) running a 7.4 kernel with out-of-tree
+board support, with suspend-to-idle: resume no longer reports an error.
+
+Fixes: 0319c26889f7 ("ASoC: codecs: add support for ES8389")
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ sound/soc/codecs/es8389.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
+index ba3b3061d8ec..c5c188da6025 100644
+--- a/sound/soc/codecs/es8389.c
++++ b/sound/soc/codecs/es8389.c
+@@ -1166,6 +1166,9 @@ static const struct regmap_config es8389_regmap = {
+ 	.reg_bits = 8,
+ 	.val_bits = 8,
+ 
++	/* No address auto-increment: a second data byte is not acknowledged. */
++	.use_single_write = true,
++
+ 	.max_register = ES8389_MAX_REGISTER,
+ 
+ 	.volatile_reg = es8389_volatile_register,
+-- 
+2.56.1
+

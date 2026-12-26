@@ -43,7 +43,6 @@ static unsigned int timeout;
  * of Allwinner's watchdog hardware.
  */
 struct sunxi_wdt_reg {
-	u8 wdt_srst;
 	u8 wdt_ctrl;
 	u8 wdt_cfg;
 	u8 wdt_mode;
@@ -51,7 +50,6 @@ struct sunxi_wdt_reg {
 	u8 wdt_reset_mask;
 	u8 wdt_reset_val;
 	u32 wdt_key_val;
-	u8 restart_priority;
 };
 
 struct sunxi_wdt_dev {
@@ -97,12 +95,6 @@ static int sunxi_wdt_restart(struct watchdog_device *wdt_dev,
 	val |= regs->wdt_reset_val;
 	val |= regs->wdt_key_val;
 	writel(val, wdt_base + regs->wdt_cfg);
-
-	if (regs->wdt_srst) {
-		writel(regs->wdt_key_val | WDT_MODE_EN,
-		       wdt_base + regs->wdt_srst);
-		mdelay(100);
-	}
 
 	/* Set lowest timeout and enable watchdog */
 	val = readl(wdt_base + regs->wdt_mode);
@@ -288,24 +280,11 @@ static const struct sunxi_wdt_reg sun55i_wdt_reg = {
 	.wdt_key_val = 0x16aa0000,
 };
 
-static const struct sunxi_wdt_reg sun60i_a733_wdt_reg = {
-	.wdt_srst = 0x08,
-	.wdt_ctrl = 0x0c,
-	.wdt_cfg = 0x10,
-	.wdt_mode = 0x14,
-	.wdt_timeout_shift = 4,
-	.wdt_reset_mask = 0x03,
-	.wdt_reset_val = 0x01,
-	.wdt_key_val = 0x16aa0000,
-	.restart_priority = 192,
-};
-
 static const struct of_device_id sunxi_wdt_dt_ids[] = {
 	{ .compatible = "allwinner,sun4i-a10-wdt", .data = &sun4i_wdt_reg },
 	{ .compatible = "allwinner,sun6i-a31-wdt", .data = &sun6i_wdt_reg },
 	{ .compatible = "allwinner,sun20i-d1-wdt", .data = &sun20i_wdt_reg },
 	{ .compatible = "allwinner,sun55i-a523-wdt", .data = &sun55i_wdt_reg },
-	{ .compatible = "allwinner,sun60i-a733-wdt", .data = &sun60i_a733_wdt_reg },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, sunxi_wdt_dt_ids);
@@ -338,8 +317,7 @@ static int sunxi_wdt_probe(struct platform_device *pdev)
 
 	watchdog_init_timeout(&sunxi_wdt->wdt_dev, timeout, dev);
 	watchdog_set_nowayout(&sunxi_wdt->wdt_dev, nowayout);
-	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev,
-				      sunxi_wdt->wdt_regs->restart_priority ?: 128);
+	watchdog_set_restart_priority(&sunxi_wdt->wdt_dev, 128);
 
 	watchdog_set_drvdata(&sunxi_wdt->wdt_dev, sunxi_wdt);
 	platform_set_drvdata(pdev, sunxi_wdt);

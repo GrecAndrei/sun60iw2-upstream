@@ -4,11 +4,14 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/clock/sun60i-a733-ccu.h>
 #include <dt-bindings/clock/sun60i-a733-r-ccu.h>
+#include <dt-bindings/clock/sun60i-a733-tcon-top.h>
+#include <dt-bindings/clock/sun8i-de2.h>
 #include <dt-bindings/clock/sun6i-rtc.h>
 #include <dt-bindings/clock/sun60i-a733-cpupll-ccu.h>
 #include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
 #include <dt-bindings/reset/sun60i-a733-ccu.h>
 #include <dt-bindings/reset/sun60i-a733-r-ccu.h>
+#include <dt-bindings/reset/sun8i-de2.h>
 #include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
 #include <dt-bindings/thermal/thermal.h>
 
@@ -184,6 +187,12 @@
 			     <GIC_PPI 11 IRQ_TYPE_LEVEL_HIGH>,
 			     <GIC_PPI 10 IRQ_TYPE_LEVEL_HIGH>,
 			     <GIC_PPI 12 IRQ_TYPE_LEVEL_HIGH>;
+	};
+
+	de: display-engine {
+		compatible = "allwinner,sun60i-a733-display-engine";
+		allwinner,pipelines = <&mixer0>;
+		status = "disabled";
 	};
 
 	soc {
@@ -704,12 +713,26 @@
 			status = "disabled";
 		};
 
+		/* Wired to the HDMI controller, has no pins. */
+		i2s3: i2s@2535000 {
+			compatible = "allwinner,sun60i-a733-i2s",
+				     "allwinner,sun50i-r329-i2s";
+			reg = <0x02535000 0x1000>;
+			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_I2SPCM3>, <&ccu CLK_I2SPCM3>;
+			clock-names = "apb", "mod";
+			resets = <&ccu RST_BUS_I2SPCM3>;
+			dmas = <&dma 6>, <&dma 6>;
+			dma-names = "rx", "tx";
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
 		i2s4: i2s@2536000 {
 			compatible = "allwinner,sun60i-a733-i2s",
 				     "allwinner,sun50i-r329-i2s";
 			reg = <0x02536000 0x1000>;
-			/* Vendor DTB omits i2s0-4 IRQs; sun4i-i2s uses DMA and never requests the IRQ. */
-			interrupts = <GIC_SPI 45 IRQ_TYPE_LEVEL_HIGH>;
+			interrupts = <GIC_SPI 29 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&ccu CLK_BUS_I2SPCM4>, <&ccu CLK_I2SPCM4>;
 			clock-names = "apb", "mod";
 			resets = <&ccu RST_BUS_I2SPCM4>;
@@ -926,11 +949,11 @@
 
 		dwc3_usb2_phy: phy@6b00000 {
 			compatible = "allwinner,sun60i-a733-dwc3-usb2-phy";
-			reg = <0x06b00000 0x800>, <0x03000160 0xc>;
-			reg-names = "phy", "calibration";
+			reg = <0x06b00000 0x800>;
 			clocks = <&ccu CLK_RES_DCAP_24M>;
 			clock-names = "calibration";
 			resets = <&serdes SERDES_RST_USB2_PHY>;
+			allwinner,resistor-calibration = <&rescal>;
 			#phy-cells = <0>;
 			status = "disabled";
 		};
@@ -951,6 +974,13 @@
 			#phy-cells = <1>;
 			#reset-cells = <1>;
 			status = "disabled";
+		};
+
+		rescal: syscon@3000160 {
+			compatible = "allwinner,sun60i-a733-resistor-calibration",
+				     "syscon";
+			reg = <0x03000160 0xc>;
+			clocks = <&ccu CLK_RES_DCAP_24M>;
 		};
 
 		syscon: syscon@3000000 {
@@ -1180,6 +1210,146 @@
 				compatible = "snps,dwmac-mdio";
 				#address-cells = <1>;
 				#size-cells = <0>;
+			};
+		};
+
+		display_clocks: clock-controller@5008000 {
+			compatible = "allwinner,sun60i-a733-de352-clk";
+			reg = <0x05008000 0x100>;
+			clocks = <&ccu CLK_BUS_DE0>, <&ccu CLK_DE0>,
+				 <&ccu CLK_AHB_DE>, <&ccu CLK_MBUS_DESYS>;
+			clock-names = "bus", "mod", "ahb", "mbus";
+			resets = <&ccu RST_BUS_DE0>, <&ccu RST_BUS_DE_SYS>;
+			power-domains = <&pck600 PD_DE_SYS>;
+			/*
+			 * Run the engine at 600 MHz from its own PLL. No
+			 * divider of the PLL's default rate gives that, and
+			 * the clock core would retune a shared one instead.
+			 */
+			assigned-clocks = <&ccu CLK_PLL_DE_12X>, <&ccu CLK_DE0>;
+			assigned-clock-parents = <0>, <&ccu CLK_PLL_DE_3X>;
+			assigned-clock-rates = <1800000000>, <600000000>;
+			#clock-cells = <1>;
+			#reset-cells = <1>;
+		};
+
+		mixer0: mixer@5100000 {
+			compatible = "allwinner,sun60i-a733-de352-mixer-0";
+			reg = <0x05100000 0x120000>,
+			      <0x05008100 0x40>,
+			      <0x05280000 0x20000>;
+			reg-names = "layers", "top", "display";
+			clocks = <&display_clocks CLK_BUS_MIXER0>,
+				 <&display_clocks CLK_MIXER0>;
+			clock-names = "bus", "mod";
+			resets = <&display_clocks RST_MIXER0>;
+			power-domains = <&pck600 PD_DE_SYS>;
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				mixer0_out: port@1 {
+					reg = <1>;
+
+					mixer0_out_tcon_tv0: endpoint {
+						remote-endpoint = <&tcon_tv0_in_mixer0>;
+					};
+				};
+			};
+		};
+
+		tcon_top1: clock-controller@5510000 {
+			compatible = "allwinner,sun60i-a733-tcon-top1";
+			reg = <0x05510000 0x1000>;
+			clocks = <&ccu CLK_AHB_VID_COUT1>,
+				 <&ccu CLK_BUS_DPSS_TOP1>,
+				 <&ccu CLK_HDMI_TV>;
+			clock-names = "ahb", "bus", "tv";
+			resets = <&ccu RST_BUS_VIDEO_OUT1>,
+				 <&ccu RST_BUS_DPSS_TOP1>;
+			power-domains = <&pck600 PD_VO1>;
+			#clock-cells = <1>;
+		};
+
+		hdmi: hdmi@5520000 {
+			compatible = "allwinner,sun60i-a733-dw-hdmi";
+			reg = <0x05520000 0x10000>;
+			reg-io-width = <1>;
+			interrupts = <GIC_SPI 61 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_HDMI_TV>, <&ccu CLK_HDMI_SFR>,
+				 <&tcon_top1 CLK_TCON_TOP1_HDMI>,
+				 <&ccu CLK_HDMI_CEC>;
+			clock-names = "iahb", "isfr", "tmds", "cec";
+			resets = <&ccu RST_BUS_HDMI_MAIN>;
+			reset-names = "ctrl";
+			phys = <&hdmi_phy>;
+			phy-names = "phy";
+			#sound-dai-cells = <0>;
+			power-domains = <&pck600 PD_VO1>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				hdmi_in: port@0 {
+					reg = <0>;
+
+					hdmi_in_tcon_tv0: endpoint {
+						remote-endpoint = <&tcon_tv0_out_hdmi>;
+					};
+				};
+
+				hdmi_out: port@1 {
+					reg = <1>;
+				};
+			};
+		};
+
+		hdmi_phy: hdmi-phy@5600000 {
+			compatible = "allwinner,sun60i-a733-hdmi-phy";
+			reg = <0x05600000 0x10000>;
+			clocks = <&ccu CLK_BUS_HDMI_TV>,
+				 <&tcon_top1 CLK_TCON_TOP1_HDMI>;
+			clock-names = "bus", "mod";
+			resets = <&ccu RST_BUS_HDMI_SUB>;
+			reset-names = "phy";
+			power-domains = <&pck600 PD_VO1>;
+			allwinner,resistor-calibration = <&rescal>;
+			#phy-cells = <0>;
+		};
+
+		tcon_tv0: lcd-controller@5730000 {
+			compatible = "allwinner,sun60i-a733-tcon-tv";
+			reg = <0x05730000 0x1000>;
+			interrupts = <GIC_SPI 57 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_TCON_TV0>,
+				 <&tcon_top1 CLK_TCON_TOP1_TV0>;
+			clock-names = "ahb", "tcon-ch1";
+			resets = <&ccu RST_BUS_TCON_TV0>;
+			reset-names = "lcd";
+			power-domains = <&pck600 PD_VO1>;
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				tcon_tv0_in: port@0 {
+					reg = <0>;
+
+					tcon_tv0_in_mixer0: endpoint {
+						remote-endpoint = <&mixer0_out_tcon_tv0>;
+					};
+				};
+
+				tcon_tv0_out: port@1 {
+					reg = <1>;
+
+					tcon_tv0_out_hdmi: endpoint {
+						remote-endpoint = <&hdmi_in_tcon_tv0>;
+					};
+				};
 			};
 		};
 	};

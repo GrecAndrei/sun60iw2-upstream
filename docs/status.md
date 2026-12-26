@@ -11,7 +11,7 @@ Board evidence for the Linux 7.4 default is recorded in [the promotion record](a
 
 | Path | Role | Observable state |
 |---|---|---|
-| `projects/sun60iw2-upstream/` | tracked source and generator repository | `feature/a733-v7.4`; source Git changes are intentionally omitted |
+| `projects/sun60iw2-upstream/` | tracked source and generator repository | `cleanup/a733-v7.4`; source Git changes are intentionally omitted |
 | `kernels/a733-v7.4/` | primary integration build (`a733-v7.4`; match exact payload to hardware evidence) | `feature/a733-v7.4` at `4f477a2808c4`; 0 working-tree change(s) |
 | `kernels/mainline-v7/` | Linux v7.0 comparison / export tree | `base/mainline-v7.0-clean` at `028ef9c96e96`; 0 working-tree change(s) |
 | `kernels/a733-debug/` | experimental worktree only | missing or not a Git checkout |
@@ -36,16 +36,37 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 54
+- Exact file matches: 27
 - Integrated fragment checks: 2
-- Different files: 5
+- Different files: 26
 - Missing integration files: 1
 - Different source/integration files:
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi`
   - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
-  - `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
-  - `drivers/phy/allwinner/Kconfig.a733`
+  - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
+  - `drivers/bluetooth/hci_aic8800.c`
+  - `drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c`
+  - `drivers/cpufreq/sun50i-cpufreq-nvmem.c`
+  - `drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c`
+  - `drivers/mailbox/sun60i-msgbox.c`
+  - `drivers/mmc/host/sunxi-mmc.c`
+  - `drivers/net/wireless/aicsemi/aic8800/Makefile`
+  - `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c`
+  - `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.h`
+  - `drivers/net/wireless/aicsemi/aic8800/core_main.c`
+  - `drivers/net/wireless/aicsemi/aic8800/core_types.h`
+  - `drivers/net/wireless/aicsemi/aic8800/fw_protocol.c`
+  - `drivers/net/wireless/aicsemi/aic8800/fw_protocol.h`
+  - `drivers/net/wireless/aicsemi/aic8800/netdev_core.c`
+  - `drivers/net/wireless/aicsemi/aic8800/sdio_io.c`
+  - `drivers/net/wireless/aicsemi/aic8800/sdio_io.h`
+  - `drivers/net/wireless/aicsemi/aic8800/sdio_probe.c`
   - `drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c`
+  - `drivers/phy/allwinner/phy-sun60i-a733-serdes.c`
   - `drivers/pinctrl/sunxi/pinctrl-sun60i-a733.c`
+  - `drivers/pmdomain/sunxi/sun55i-pck600.c`
+  - `drivers/remoteproc/sun60i_e902_rproc.c`
+  - `drivers/watchdog/sunxi_wdt.c`
 - Missing or unapplied files/fragments:
   - `drivers/pinctrl/sunxi/pinctrl-sun60i-a733-r.c`
 

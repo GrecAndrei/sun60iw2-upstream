@@ -94,7 +94,7 @@ commands unless copied to the board:
   in-tree driver): `a733-sdio-clock.sh`, `aic8800-wifi-bringup.sh`,
   `aic8800-wifi.service`, `wifi-up.sh`.
 - Wi-Fi tests: `wifi-monitor.sh`, `wifi-station.sh`,
-  `wifi-inject-probe.py`, `sdio-probe.sh`, `sdio-electrical-checklist.txt`.
+  `wifi-inject-probe.py`, `sdio-electrical-checklist.txt`.
 
 - `../tools/a733-watchdog-expiry.py` — **Board write/reset**; explicit `--expire`
   performs a bounded watchdog timer test on the authorized root UUID only.

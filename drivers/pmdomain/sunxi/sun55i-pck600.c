@@ -45,7 +45,8 @@
 struct sunxi_pck600_pd_desc {
 	const char *name;
 	unsigned int flags;
-	int parent_idx;
+	/* index of the parent domain plus one, 0 if there is none */
+	unsigned int parent;
 	bool clear_pwcr;
 };
 
@@ -179,23 +180,25 @@ static int sunxi_pck600_probe(struct platform_device *pdev)
 		const struct sunxi_pck600_pd_desc *pd_desc = &desc->pd_descs[i];
 		bool is_off;
 
-		pd->pck = pck;
 		pd->genpd.name = pd_desc->name;
 		pd->genpd.power_off = sunxi_pck600_power_off;
 		pd->genpd.power_on = sunxi_pck600_power_on;
 		pd->genpd.flags = pd_desc->flags;
+		pd->pck = pck;
 		pd->clear_pwcr = pd_desc->clear_pwcr;
 		pd->base = base + PPU_REG_SIZE * i;
 
 		sunxi_pck600_pd_setup(pd, desc);
-		is_off = FIELD_GET(PPU_PWR_STATUS,
-				   readl(pd->base + PPU_PWSR)) != PPU_POWER_MODE_ON;
+
+		is_off = FIELD_GET(PPU_PWR_STATUS, readl(pd->base + PPU_PWSR)) !=
+			 PPU_POWER_MODE_ON;
 		if (is_off && (pd_desc->flags & GENPD_FLAG_ALWAYS_ON)) {
 			ret = sunxi_pck600_pd_set_power(pd, true);
 			if (ret)
 				goto err_remove_pds;
 			is_off = false;
 		}
+
 		ret = pm_genpd_init(&pd->genpd, NULL, is_off);
 		if (ret) {
 			dev_err_probe(dev, ret, "failed to initialize power domain\n");
@@ -206,17 +209,17 @@ static int sunxi_pck600_probe(struct platform_device *pdev)
 	}
 
 	for (i = 0; i < desc->num_domains; i++) {
-		int parent_idx = desc->pd_descs[i].parent_idx;
+		unsigned int parent = desc->pd_descs[i].parent;
 
-		if (parent_idx > 0) {
-			ret = pm_genpd_add_subdomain(genpds->domains[parent_idx - 1],
-						     genpds->domains[i]);
-			if (ret) {
-				dev_err_probe(dev, ret,
-					      "failed to link subdomain \"%s\"\n",
-					      desc->pd_descs[i].name);
-				goto err_remove_pds;
-			}
+		if (!parent)
+			continue;
+
+		ret = pm_genpd_add_subdomain(genpds->domains[parent - 1],
+					     genpds->domains[i]);
+		if (ret) {
+			dev_err_probe(dev, ret, "failed to add subdomain \"%s\"\n",
+				      desc->pd_descs[i].name);
+			goto err_remove_pds;
 		}
 	}
 
@@ -257,14 +260,9 @@ static const struct sunxi_pck600_desc sun55i_a523_pck600_desc = {
 static const struct sunxi_pck600_pd_desc sun60i_a733_pck600_pds[] = {
 	{ "VI", }, { "DE_SYS", }, { "VE_DEC", }, { "VE_ENC", }, { "NPU", },
 	{ "GPU_TOP", },
-	{ "GPU_CORE", .parent_idx = 6, .clear_pwcr = true },
+	{ "GPU_CORE", .parent = 6, .clear_pwcr = true },
 	{ "PCIE", },
-	/*
-	 * Powering off USB2 during s2idle wipes xHCI state while the
-	 * SerDes/USB bus glue has cleared A733_USB3_UTMI_SELECT after the
-	 * boot handoff, so xHCI CMD_RESET times out (-ETIMEDOUT) on resume.
-	 * Vendor 5.15.147 likewise keeps USB2 powered via pd_usb2_test.
-	 */
+	/* The xHCI does not come out of reset if this was off during suspend */
 	{ "USB2", .flags = GENPD_FLAG_ALWAYS_ON },
 	{ "VO", }, { "VO1", },
 };

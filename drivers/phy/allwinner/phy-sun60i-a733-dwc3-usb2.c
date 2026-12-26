@@ -2,42 +2,40 @@
 /*
  * Allwinner A733 DWC3 USB2 PHY
  *
- * The USB 3.1 controller has a dedicated UTMI PHY, separate from the
- * EHCI/OHCI PHYs. Its reset lives in the SerDes subsystem. The PHY is
- * programmed while held in reset and released afterwards, so that it
- * starts with the board tuning and resistor calibration in place.
- *
- * Register sequences follow the shipped Orange Pi 4 Pro kernel image
- * (SHA256 fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a).
+ * The USB 3.1 controller has a USB2 PHY of its own. Its reset is part of the
+ * SerDes subsystem. The PHY is set up while it is in reset.
  */
 
 #include <linux/bits.h>
 #include <linux/clk.h>
 #include <linux/io.h>
+#include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/phy/phy.h>
 #include <linux/platform_device.h>
+#include <linux/regmap.h>
 #include <linux/reset.h>
 
 #define PHY_CTRL		0x10
 #define PHY_CTRL_SIDDQ		BIT(3)
-/* Set with SIDDQ cleared by the shipped image; not documented. */
+/* Not documented, the vendor kernel sets these when it clears SIDDQ */
 #define PHY_CTRL_ENABLE		(BIT(10) | BIT(5))
 #define PHY_TUNE		0x18
 
-/* Resistor calibration, at system-control offset 0x160 */
+/* Resistor calibration, shared with other PHYs */
 #define RESCAL_CTRL		0x0
 #define RESCAL_AUTO_EN		BIT(0)
 #define RESCAL_MANUAL_MASK	GENMASK(5, 4)
 #define RESCAL_USB2_MANUAL	BIT(10)
+#define RESCAL_HDMI_MANUAL	BIT(12)
 #define RESCAL_TRIM		0x8
 #define RESCAL_USB2_TRIM	GENMASK(15, 8)
 #define RESCAL_USB2_TRIM_VAL	0xc800
 
 struct sun60i_dwc3_usb2_phy {
 	void __iomem *base;
-	void __iomem *rescal;
+	struct regmap *rescal;
 	struct clk *clk;
 	struct reset_control *reset;
 	u32 tuning;
@@ -62,9 +60,14 @@ static int sun60i_usb2_phy_init(struct phy *phy)
 		goto err_disable_clk;
 
 	/* Manual USB2 resistor trim instead of automatic calibration. */
-	sun60i_usb2_rmw(data->rescal + RESCAL_CTRL, RESCAL_AUTO_EN,
-			RESCAL_USB2_MANUAL);
-	sun60i_usb2_rmw(data->rescal + RESCAL_TRIM, 0, RESCAL_USB2_TRIM_VAL);
+	ret = regmap_update_bits(data->rescal, RESCAL_CTRL,
+				 RESCAL_AUTO_EN | RESCAL_USB2_MANUAL,
+				 RESCAL_USB2_MANUAL);
+	if (ret)
+		goto err_disable_clk;
+	ret = regmap_set_bits(data->rescal, RESCAL_TRIM, RESCAL_USB2_TRIM_VAL);
+	if (ret)
+		goto err_disable_clk;
 
 	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_SIDDQ, PHY_CTRL_ENABLE);
 	writel(data->tuning, data->base + PHY_TUNE);
@@ -83,17 +86,20 @@ err_disable_clk:
 static int sun60i_usb2_phy_exit(struct phy *phy)
 {
 	struct sun60i_dwc3_usb2_phy *data = phy_get_drvdata(phy);
-	u32 val;
+	u32 mask, val;
 
 	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_ENABLE, PHY_CTRL_SIDDQ);
 	reset_control_assert(data->reset);
 
 	/* Return to automatic calibration unless another channel is manual. */
-	val = readl(data->rescal + RESCAL_CTRL);
-	if (!(val & RESCAL_MANUAL_MASK))
-		val |= RESCAL_AUTO_EN;
-	writel(val & ~RESCAL_USB2_MANUAL, data->rescal + RESCAL_CTRL);
-	sun60i_usb2_rmw(data->rescal + RESCAL_TRIM, RESCAL_USB2_TRIM, 0);
+	if (!regmap_read(data->rescal, RESCAL_CTRL, &val)) {
+		mask = RESCAL_USB2_MANUAL;
+		if (!(val & (RESCAL_MANUAL_MASK | RESCAL_HDMI_MANUAL)))
+			mask |= RESCAL_AUTO_EN;
+		regmap_update_bits(data->rescal, RESCAL_CTRL, mask,
+				   RESCAL_AUTO_EN);
+	}
+	regmap_clear_bits(data->rescal, RESCAL_TRIM, RESCAL_USB2_TRIM);
 
 	clk_disable_unprepare(data->clk);
 
@@ -126,12 +132,14 @@ static int sun60i_usb2_phy_probe(struct platform_device *pdev)
 	if (!data)
 		return -ENOMEM;
 
-	data->base = devm_platform_ioremap_resource_byname(pdev, "phy");
+	data->base = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(data->base))
 		return PTR_ERR(data->base);
-	data->rescal = devm_platform_ioremap_resource_byname(pdev, "calibration");
+	data->rescal = syscon_regmap_lookup_by_phandle(dev->of_node,
+						       "allwinner,resistor-calibration");
 	if (IS_ERR(data->rescal))
-		return PTR_ERR(data->rescal);
+		return dev_err_probe(dev, PTR_ERR(data->rescal),
+				     "failed to get resistor calibration registers\n");
 
 	data->clk = devm_clk_get(dev, "calibration");
 	if (IS_ERR(data->clk))

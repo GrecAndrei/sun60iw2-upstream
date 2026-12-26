@@ -1,12 +1,5 @@
 // SPDX-License-Identifier: (GPL-2.0+ OR MIT)
-/*
- * Allwinner A733 CPU OPP tables (from shipped vendor DTB VF tables).
- * Speed bin index mapping (sun50i-cpufreq-nvmem, SID 0x4c dvfs_bak ?: dvfs_ori):
- *   speed0: vf0100 (0x01, slowest / safe fallback)
- *   speed1: vf0200 (0x02)  speed2: vf0300 (0x03)  speed3: vf0400 (0x04)
- *   speed4: vf0500 (0x05)  speed5: vf0600 (0x06)  speed6: vf0700 (0x07)
- *   speed7: vf0800 (0x08)  speed8: vf0401 (0x14)  speed9: vf0501 (0x15)
- */
+/* The bits of opp-supported-hw are the speed grades, see sun50i-cpufreq-nvmem.c */
 
 / {
 	cluster0_opp_table: opp-table-cluster0 {

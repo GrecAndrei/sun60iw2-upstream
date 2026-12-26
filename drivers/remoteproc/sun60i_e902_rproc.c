@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Allwinner A733 (sun60iw2) XuanTie E902 RISC-V remoteproc driver.
+ * Remoteproc driver for the XuanTie E902 core of the Allwinner A733
  *
- * The E902 executes from the 192 KiB general portion of on-chip SRAM A2
- * (host 0x00044000..0x00073FFF, mapped at 0x40004000..0x40033FFF in the
- * E902 address space). Placing both firmware and VirtIO RPMsg rings/buffers
- * in uncached SRAM A2 avoids E902/CPUX DDR ordering hazards.
+ * The firmware, the vrings and the buffers are all in SRAM A2.
  */
 
 #include <linux/atomic.h>
 #include <linux/bitops.h>
 #include <linux/clk.h>
-#include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/err.h>
 #include <linux/io.h>
@@ -28,23 +24,30 @@
 
 #include "remoteproc_internal.h"
 
-#define E902_VER_REG		0x0000
 #define E902_STA_ADD_REG	0x0204
-#define E902_WORK_MODE_REG	0x0248
 
 #define E902_CORE_RST_RELEASE	BIT(0)
 
-/* E902 sees host SRAM A2 0x00044000..0x00073FFF at 0x40004000..0x40033FFF. */
+/* The E902 sees SRAM A2, which starts at 0x44000 for Linux, at 0x40004000 */
 #define E902_SRAM_DA_OFFSET	0x3ffc0000U
 #define E902_SRAM_MIN_SIZE	0x30000U
 
-/* Static non-overlapping 192 KiB SRAM A2 partition: 64K fw + 8K + 8K + 112K. */
+/* Where the firmware is, at the start of SRAM A2 */
 #define E902_FW_SRAM_SIZE	0x10000U
-#define E902_VRING0_OFF		0x10000U
-#define E902_VRING1_OFF		0x12000U
-#define E902_VRING_SIZE		0x02000U
-#define E902_VDEV_BUF_OFF	0x14000U
-#define E902_VDEV_BUF_SIZE	0x1c000U
+
+struct sun60i_e902_carveout {
+	const char *name;
+	u32 offset;
+	u32 size;
+	bool map;
+};
+
+static const struct sun60i_e902_carveout sun60i_e902_carveouts[] = {
+	{ "sram", 0, E902_FW_SRAM_SIZE, true },
+	{ "vdev0vring0", 0x10000, 0x2000, true },
+	{ "vdev0vring1", 0x12000, 0x2000, true },
+	{ "vdev0buffer", 0x14000, 0x1c000, false },
+};
 
 struct sun60i_e902_rproc {
 	struct rproc *rproc;
@@ -52,7 +55,6 @@ struct sun60i_e902_rproc {
 	void __iomem *cfg_base;
 	void __iomem *core_rst_reg;
 	phys_addr_t sram_pa;
-	size_t sram_size;
 	u32 sram_da;
 	struct clk *core_clk;
 	struct clk *bus_clk;
@@ -60,7 +62,7 @@ struct sun60i_e902_rproc {
 	struct reset_control *cfg_rst;
 	struct mbox_client mbox_client;
 	struct mbox_chan *mbox_chan;
-	spinlock_t kick_lock;
+	spinlock_t kick_lock;	/* one message at a time */
 	struct workqueue_struct *wq;
 	struct work_struct vq_work;
 	atomic_t pending_vqs;
@@ -80,7 +82,7 @@ static void sun60i_e902_core_reset_set(struct sun60i_e902_rproc *priv,
 	else
 		val &= ~E902_CORE_RST_RELEASE;
 	writel(val, priv->core_rst_reg);
-	/* Ensure reset register write completes before touching SRAM/clocks. */
+	/* Flush the write */
 	readl(priv->core_rst_reg);
 }
 
@@ -91,7 +93,7 @@ static void sun60i_e902_vq_work(struct work_struct *work)
 	unsigned long mask;
 	unsigned int vqid;
 
-	mask = (unsigned long)atomic_xchg(&priv->pending_vqs, 0);
+	mask = atomic_xchg(&priv->pending_vqs, 0);
 	for_each_set_bit(vqid, &mask, 32) {
 		if (rproc_vq_interrupt(priv->rproc, vqid) == IRQ_NONE)
 			dev_dbg(&priv->rproc->dev,
@@ -143,12 +145,9 @@ static int sun60i_e902_rproc_prepare(struct rproc *rproc)
 	struct sun60i_e902_rproc *priv = rproc->priv;
 	struct device *dev = priv->dev;
 	struct rproc_mem_entry *mem;
-	int ret;
+	int i, ret;
 
-	/*
-	 * Always halt the E902 core before releasing CFG reset or loading
-	 * firmware into SRAM A2, in case boot firmware left the core running.
-	 */
+	/* The boot firmware may have left the core running */
 	sun60i_e902_core_reset_set(priv, false);
 
 	ret = clk_prepare_enable(priv->bus_clk);
@@ -178,51 +177,21 @@ static int sun60i_e902_rproc_prepare(struct rproc *rproc)
 		}
 	}
 
-	mem = rproc_mem_entry_init(dev, NULL, priv->sram_pa, E902_FW_SRAM_SIZE,
-				   priv->sram_da, sun60i_e902_mem_alloc,
-				   sun60i_e902_mem_release, "sram");
-	if (!mem) {
-		ret = -ENOMEM;
-		goto err_mbox;
-	}
-	rproc_add_carveout(rproc, mem);
+	for (i = 0; i < ARRAY_SIZE(sun60i_e902_carveouts); i++) {
+		const struct sun60i_e902_carveout *c = &sun60i_e902_carveouts[i];
 
-	mem = rproc_mem_entry_init(dev, NULL, priv->sram_pa + E902_VRING0_OFF,
-				   E902_VRING_SIZE,
-				   priv->sram_da + E902_VRING0_OFF,
-				   sun60i_e902_mem_alloc,
-				   sun60i_e902_mem_release, "vdev0vring0");
-	if (!mem) {
-		ret = -ENOMEM;
-		goto err_mbox;
+		/* The virtio device maps its buffers by itself */
+		mem = rproc_mem_entry_init(dev, NULL, priv->sram_pa + c->offset,
+					   c->size, priv->sram_da + c->offset,
+					   c->map ? sun60i_e902_mem_alloc : NULL,
+					   c->map ? sun60i_e902_mem_release : NULL,
+					   c->name);
+		if (!mem) {
+			ret = -ENOMEM;
+			goto err_mbox;
+		}
+		rproc_add_carveout(rproc, mem);
 	}
-	rproc_add_carveout(rproc, mem);
-
-	mem = rproc_mem_entry_init(dev, NULL, priv->sram_pa + E902_VRING1_OFF,
-				   E902_VRING_SIZE,
-				   priv->sram_da + E902_VRING1_OFF,
-				   sun60i_e902_mem_alloc,
-				   sun60i_e902_mem_release, "vdev0vring1");
-	if (!mem) {
-		ret = -ENOMEM;
-		goto err_mbox;
-	}
-	rproc_add_carveout(rproc, mem);
-
-	/*
-	 * Register coherent vdev buffer pool in SRAM A2 with explicit E902 DA
-	 * so dma_declare_coherent_memory() hands VirtIO RPMSG E902 addresses.
-	 */
-	mem = rproc_mem_entry_init(dev, NULL,
-				   priv->sram_pa + E902_VDEV_BUF_OFF,
-				   E902_VDEV_BUF_SIZE,
-				   priv->sram_da + E902_VDEV_BUF_OFF,
-				   NULL, NULL, "vdev0buffer");
-	if (!mem) {
-		ret = -ENOMEM;
-		goto err_mbox;
-	}
-	rproc_add_carveout(rproc, mem);
 
 	return 0;
 
@@ -282,7 +251,6 @@ static int sun60i_e902_rproc_start(struct rproc *rproc)
 {
 	struct sun60i_e902_rproc *priv = rproc->priv;
 	u32 entry = lower_32_bits(rproc->bootaddr);
-	u32 readback;
 
 	if (rproc->bootaddr < priv->sram_da ||
 	    rproc->bootaddr >= priv->sram_da + E902_FW_SRAM_SIZE ||
@@ -293,16 +261,6 @@ static int sun60i_e902_rproc_start(struct rproc *rproc)
 	}
 
 	writel(entry, priv->cfg_base + E902_STA_ADD_REG);
-	readback = readl(priv->cfg_base + E902_STA_ADD_REG);
-	if (readback != entry) {
-		dev_err(&rproc->dev,
-			"E902_STA_ADD_REG write mismatch: wrote 0x%08x, read 0x%08x\n",
-			entry, readback);
-		return -EIO;
-	}
-
-	/* Ensure all SRAM A2 image and resource-table writes are visible. */
-	wmb();
 	sun60i_e902_core_reset_set(priv, true);
 
 	return 0;
@@ -381,7 +339,6 @@ static int sun60i_e902_rproc_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	rproc->auto_boot = false;
-	rproc->has_iommu = false;
 
 	priv = rproc->priv;
 	priv->rproc = rproc;
@@ -405,7 +362,6 @@ static int sun60i_e902_rproc_probe(struct platform_device *pdev)
 		return -EINVAL;
 	}
 	priv->sram_pa = sram_res->start;
-	priv->sram_size = resource_size(sram_res);
 	priv->sram_da = (u32)(priv->sram_pa + E902_SRAM_DA_OFFSET);
 
 	priv->core_clk = devm_clk_get(dev, "core");
@@ -465,7 +421,7 @@ static void sun60i_e902_rproc_remove(struct platform_device *pdev)
 
 static const struct of_device_id sun60i_e902_rproc_of_match[] = {
 	{ .compatible = "allwinner,sun60i-a733-rproc" },
-	{ /* sentinel */ }
+	{ }
 };
 MODULE_DEVICE_TABLE(of, sun60i_e902_rproc_of_match);
 

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Allwinner A733 (sun60iw2) dual-bank hardware message box driver.
+ * Allwinner A733 message box
  *
- * The CPUX (ARM) bank handles RX interrupts and RX FIFOs for messages sent
- * from the CPUS (XuanTie E902) core, while writes to the CPUS remote bank
- * enqueue messages to the E902 core.
+ * Each processor has a bank of its own with the FIFOs it receives from. To
+ * send a message, write to the bank of the other processor.
  */
 
 #include <linux/bitops.h>
@@ -37,7 +36,7 @@ struct sun60i_msgbox {
 	struct mbox_controller controller;
 	void __iomem *local_base;
 	void __iomem *remote_base;
-	spinlock_t lock;
+	spinlock_t lock;	/* protects the interrupt enable register */
 };
 
 static inline int sun60i_msgbox_chan_num(struct mbox_chan *chan)
@@ -214,10 +213,7 @@ static int sun60i_msgbox_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(remote_rst),
 				     "failed to get remote msgbox reset\n");
 
-	/*
-	 * Deassert both banks without re-asserting on remove, as EL3 monitor
-	 * or the remote coprocessor shares this hardware block.
-	 */
+	/* Never assert the resets again, the firmware may use this block too */
 	ret = reset_control_deassert(local_rst);
 	if (ret)
 		return ret;

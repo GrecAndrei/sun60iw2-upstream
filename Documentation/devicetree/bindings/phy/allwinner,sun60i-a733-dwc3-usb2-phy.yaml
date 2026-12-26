@@ -13,23 +13,15 @@ description: |
   The dedicated USB2 PHY for the A733 DWC3 controller is separate from
   the two EHCI/OHCI PHYs. Its reset is provided by the SerDes subsystem.
   Only fixed host mode with manual resistor trimming is described.
-  The calibration window includes shared control bits; it must have exactly
-  one Linux owner. A future shared calibration provider is needed before
-  supporting other clients that modify this window concurrently.
+  The resistor calibration registers are shared with other PHYs and are
+  reached through a separate syscon node.
 
 properties:
   compatible:
     const: allwinner,sun60i-a733-dwc3-usb2-phy
 
   reg:
-    items:
-      - description: USB2 PHY register block
-      - description: Shared calibration registers at system-control offset 0x160
-
-  reg-names:
-    items:
-      - const: phy
-      - const: calibration
+    maxItems: 1
 
   clocks:
     maxItems: 1
@@ -46,6 +38,12 @@ properties:
   phy-supply:
     description: VBUS supply for the host socket
 
+  allwinner,resistor-calibration:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Phandle to the resistor calibration registers, which are shared
+      with the HDMI PHY.
+
   allwinner,phy-tuning:
     $ref: /schemas/types.yaml#/definitions/uint32
     description: |
@@ -55,11 +53,11 @@ properties:
 required:
   - compatible
   - reg
-  - reg-names
   - clocks
   - clock-names
   - resets
   - "#phy-cells"
+  - allwinner,resistor-calibration
   - allwinner,phy-tuning
 
 additionalProperties: false
@@ -71,12 +69,12 @@ examples:
 
     phy@6b00000 {
         compatible = "allwinner,sun60i-a733-dwc3-usb2-phy";
-        reg = <0x06b00000 0x800>, <0x03000160 0xc>;
-        reg-names = "phy", "calibration";
+        reg = <0x06b00000 0x800>;
         clocks = <&ccu CLK_RES_DCAP_24M>;
         clock-names = "calibration";
         resets = <&serdes SERDES_RST_USB2_PHY>;
         #phy-cells = <0>;
+        allwinner,resistor-calibration = <&rescal>;
         allwinner,phy-tuning = <0x143338d6>;
     };
 ...

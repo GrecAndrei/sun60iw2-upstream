@@ -128,32 +128,19 @@ static u32 sun60i_a733_efuse_xlate(u32 speedbin)
 {
 	u32 dvfs = (speedbin >> 16) & 0xff;
 
+	/* The first grade can be replaced by a later one */
 	if (!dvfs)
 		dvfs = (speedbin >> 8) & 0xff;
 
 	switch (dvfs) {
-	case 0x01:
-		return 0; /* vf0100 */
-	case 0x02:
-		return 1; /* vf0200 */
-	case 0x03:
-		return 2; /* vf0300 */
-	case 0x04:
-		return 3; /* vf0400 */
-	case 0x05:
-		return 4; /* vf0500 */
-	case 0x06:
-		return 5; /* vf0600 */
-	case 0x07:
-		return 6; /* vf0700 */
-	case 0x08:
-		return 7; /* vf0800 */
+	case 0x01 ... 0x08:
+		return dvfs - 1;
 	case 0x14:
-		return 8; /* vf0401 */
+		return 8;
 	case 0x15:
-		return 9; /* vf0501 */
+		return 9;
 	default:
-		pr_warn("unknown A733 speed bin 0x%x, using slowest bin 0\n",
+		pr_warn("unknown speed grade %#x, using the slowest one\n",
 			dvfs);
 		return 0;
 	}

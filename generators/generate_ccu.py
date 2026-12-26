@@ -338,6 +338,11 @@ def build_metrics(data: Dict, generated: Generator | None = None) -> Dict:
     return metrics
 
 
+def tabs(clk_id: str) -> str:
+    """Align the values of the clock table at column 40."""
+    return "\t" * max(1, (40 - 16 - len(f"[CLK_{clk_id}]") + 7) // 8)
+
+
 class Generator:
     def __init__(self, data: Dict, domain: Dict):
         self.data = data
@@ -959,8 +964,9 @@ static const struct clk_ops sun60i_fixed_rate_gate_ops = {
         self.defined_names.add(c["name"])
         flags = flag_expr(c.get("flags"))
         return (
-            f'static SUNXI_CCU_MUX_DATA({name}_clk, "{c["name"]}", {c["parents_array"]},'
-            f" {reg_hex(c['reg'])}, {c['mux_shift']}, {c['mux_width']}, {flags});\n\n"
+            f'static SUNXI_CCU_MUX_DATA({name}_clk, "{c["name"]}", {c["parents_array"]},\n'
+            f"\t\t\t  {reg_hex(c['reg'])}, {c['mux_shift']}, {c['mux_width']},\n"
+            f"\t\t\t  {flags});\n\n"
         )
 
     def emit_mux_gate(self, c: Dict) -> str:
@@ -1080,13 +1086,13 @@ static const struct clk_ops sun60i_fixed_rate_gate_ops = {
             if not clk_id or c["name"] not in self.emitted_hw:
                 continue
             if c.get("type") == "fixed_factor":
-                lines.append(f"\t[CLK_{clk_id}]\t= &{c_name(c['name'])}_clk.hw,")
+                lines.append(f"\t\t[CLK_{clk_id}]{tabs(clk_id)}= &{c_name(c['name'])}_clk.hw,")
             elif c.get("type") in {"gate_with_key", "gate_with_fixed_rate"} or self.is_special_gate(c):
                 lines.append(
-                    f"\t[CLK_{clk_id}]\t= &{c_name(c['name'])}_clk.gate.common.hw,"
+                    f"\t\t[CLK_{clk_id}]{tabs(clk_id)}= &{c_name(c['name'])}_clk.gate.common.hw,"
                 )
             else:
-                lines.append(f"\t[CLK_{clk_id}]\t= &{c_name(c['name'])}_clk.common.hw,")
+                lines.append(f"\t\t[CLK_{clk_id}]{tabs(clk_id)}= &{c_name(c['name'])}_clk.common.hw,")
         body = "\n".join(lines)
         domain_name = self.domain["name"].upper()
         num_macro = (
@@ -1203,7 +1209,7 @@ static struct platform_driver {drv_name} = {{
 {driver_registration}\
 
 MODULE_IMPORT_NS("SUNXI_CCU");
-MODULE_DESCRIPTION("Support for the Allwinner A733 {suffix.upper()} CCU");
+MODULE_DESCRIPTION("Support for the Allwinner A733 {suffix.replace("_ccu", "").upper()} CCU");
 MODULE_LICENSE("GPL");
 """
 

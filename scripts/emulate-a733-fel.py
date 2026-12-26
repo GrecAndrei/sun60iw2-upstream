@@ -29,414 +29,400 @@ import struct
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import unicorn  # noqa: E402
-from unicorn.arm64_const import *  # noqa: E402,F403
-from unicorn.arm_const import *  # noqa: E402,F403
-from a733_emulation import MMIO, Board  # noqa: E402
+import unicorn
+from unicorn import arm64_const as arm64
+from unicorn import arm_const as arm
 
-tool, build = sys.argv[1], sys.argv[2]
-LIMIT = int(float(os.environ.get("SECONDS_MAX", "60")) * 1e6)
-symbols = {}
-for line in subprocess.check_output(["aarch64-linux-gnu-nm", build + "/spl/u-boot-spl"], text=True).splitlines():
-    addr, _, name = line.split()
-    symbols[name] = int(addr, 16)
+from a733_emulation import (DRAM, DRAM_SIZE, MMIO, PLL_PERIPH0, SRAM_SIZE, Aarch64, Board,
+                            read_symbols, time_limit)
 
-SRAM, DRAM, DRAM_SIZE = 0x200000, 0x40000000, 8 << 30
-BROM_AREA, BROM_SIZE, BROM_SAVED = 0x47000, 0x1C00, 0x72400  # as in sunxi-fel
-# the saved copy and the boot ROM's memory that is not saved: the SPL must not write these
-PROTECTED = ((BROM_SAVED, BROM_SIZE), (0x46E00, 0x200), (0xF2000, 0x1400))
-SENTINEL = 0x20  # "return address" of code that the boot ROM starts
-HOTPLUG, MAGIC, RVBAR = 0x070501C0, 0xFA50392F, 0x08001004
-WFI32, WFI64 = 0xE320F003, 0xD503207F
-# what the boot ROM has set when it starts code; all have to come back
-STATE = {"SP": 0xF3400, "SP_irq": 0x48C00, "VBAR": 0x20000, "ICC_PMR": 0xF0, "ICC_IGRPEN1": 1}
+SHIM = Path(__file__).resolve().parent / "a733-fel-usb-shim.c"
+MAP_NORESERVE = 0x4000
 
+# Memory of the boot ROM, as in sunxi-fel: the area that the tool saves, and
+# where to. The SPL must write neither the copy nor the areas that are not saved.
+ROM_DATA, ROM_DATA_SIZE, ROM_DATA_COPY = 0x47000, 0x1C00, 0x72400
+ROM_NOT_SAVED = ((0x46E00, 0x200), (0xF2000, 0x1400))
+ROM_DATA_PATTERN = bytes((i * 7 + 3) & 0xFF for i in range(ROM_DATA_SIZE))
+ROM_FILL = b"\x5A"
+# What the boot ROM has set when it starts code. All of it has to come back.
+ROM_STATE = {"SP": 0xF3400, "SP_irq": 0x48C00, "VBAR": 0x20000, "ICC_PMR": 0xF0, "ICC_IGRPEN1": 1}
 
-def backing(size):
-    m = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | 0x4000)  # MAP_NORESERVE
-    return m, ctypes.addressof(ctypes.c_char.from_buffer(m))
+RETURN_ADDRESS = 0x20  # of code that the boot ROM starts
+HOTPLUG, HOTPLUG_MAGIC = 0x070501C0, 0xFA50392F
+OLD_HOTPLUG = 0x080001AC
+RVBAR = 0x08001004  # start address after a reset into AArch64
 
-
-regions = [(0, SRAM), MMIO, (DRAM, DRAM_SIZE)]
-memory = [backing(size) for _, size in regions]
-uc32 = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
-uc32.ctl_set_cpu_model(UC_CPU_ARM_MAX)
-uc64 = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
-uc64.ctl_set_cpu_model(UC_CPU_ARM64_MAX)
-for (base, size), (_, ptr) in zip(regions, memory):
-    uc64.mem_map_ptr(base, size, unicorn.UC_PROT_ALL, ptr)
-    size32 = min(size, (1 << 32) - base)  # AArch32 sees up to 4 GiB
-    uc32.mem_map_ptr(base, size32, unicorn.UC_PROT_ALL, ptr)
-
-board = Board(uc32, UC_ARM_REG_PC, UC_ARM_REG_LR, os.environ.get("OUT", "fel-trace.txt"))
-board.until = os.environ.get("UNTIL", "=> ").encode()
-board.attach(unicorn)
-board.uc, board.pc_reg, board.lr_reg = uc64, UC_ARM64_REG_PC, UC_ARM64_REG_LR
-board.attach(unicorn)
-uc64.mem_write(0x020020A0, (0xF8126310).to_bytes(4, "little"))  # PLL_PERIPH0
-
-event = None  # why the processor stopped
-started_uboot = False
-gic = dict(ICC_PMR=STATE["ICC_PMR"], ICC_IGRPEN1=STATE["ICC_IGRPEN1"])
-rmr = 0
+SVC_MODE, IRQ_MODE = 0x13, 0x12
+INTERRUPTS_OFF = 0xC0
+RESET_CPSR = 0x1D3
+VBAR = (15, 0, 0, 12, 0, 0, 0)
+WFI_ARM, WFI_ARM64 = 0xE320F003, 0xD503207F
+# Accesses to system registers that Unicorn lacks, by instruction
+READ_ICC_SRE = 0xEE1CEFBC  # these read into LR,
+READ_GIC = {0xEE14EF16: "ICC_PMR", 0xEE1CEFFC: "ICC_IGRPEN1"}
+WRITE_GIC = {0xEE041F16: "ICC_PMR", 0xEE0C1FFC: "ICC_IGRPEN1"}  # these write R1,
+READ_RMR, WRITE_RMR = 0xEE1C0F50, 0xEE0C0F50  # and these use R0
+RMR_AARCH64, RMR_REQUEST = 1, 2
 
 
-def select(uc):
-    """Point the board model at the processor that runs now."""
-    board.uc = uc
-    board.pc_reg, board.lr_reg = ((UC_ARM_REG_PC, UC_ARM_REG_LR) if uc is uc32
-                                  else (UC_ARM64_REG_PC, UC_ARM64_REG_LR))
+class Failure(Exception):
+    """The board would not have started."""
 
 
-def stop(uc, why):
-    global event
-    event = why
-    uc.emu_stop()
+def shared_memory(size):
+    memory = mmap.mmap(-1, size, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS | MAP_NORESERVE)
+    return memory, ctypes.addressof(ctypes.c_char.from_buffer(memory))
 
 
-def board_stop(why):
-    stop(board.uc, why)
+class Machine:
+    """The boot core in both states, on the same memory."""
 
+    def __init__(self, symbols, trace):
+        self.symbols = symbols
+        self.cpu64 = Aarch64()
+        self.uc64 = self.cpu64.uc
+        self.uc32 = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+        self.uc32.ctl_set_cpu_model(arm.UC_CPU_ARM_MAX)
+        self.memory = []
+        for base, size in ((0, SRAM_SIZE), MMIO, (DRAM, DRAM_SIZE)):
+            memory, pointer = shared_memory(size)
+            self.memory.append(memory)
+            self.uc64.mem_map_ptr(base, size, unicorn.UC_PROT_ALL, pointer)
+            size = min(size, (1 << 32) - base)  # AArch32 sees up to 4 GiB
+            self.uc32.mem_map_ptr(base, size, unicorn.UC_PROT_ALL, pointer)
 
-board.stop = board_stop
+        self.board = Board(self.uc32, arm.UC_ARM_REG_PC, arm.UC_ARM_REG_LR, trace)
+        self.board.until = os.environ.get("UNTIL", "=> ").encode()
+        for uc in (self.uc64, self.uc32):
+            self.select(uc)
+            self.board.attach()
+        self.uc64.mem_write(PLL_PERIPH0[0], PLL_PERIPH0[1].to_bytes(4, "little"))
 
+        self.gic = {name: ROM_STATE[name] for name in ("ICC_PMR", "ICC_IGRPEN1")}
+        self.rmr = 0
+        self.in_spl = False
+        self.bad_writes = []  # address and PC
+        self.started_uboot = False
+        self.add_hooks()
+        self.start_boot_rom()
 
-def forget_code(start=0, end=SRAM):
-    for uc in (uc32, uc64):
-        uc.ctl_remove_cache(start, end)
+    def add_hooks(self):
+        self.uc32.hook_add(unicorn.UC_HOOK_CODE, self.step_arm, begin=0, end=0x100000 - 1)
 
+        # the wfi of return_to_fel lies between that symbol and back_in_32
+        for hook, begin, end in (
+                (self.udelay, self.symbols["__udelay"], self.symbols["__udelay"]),
+                (self.hang, self.symbols["hang"], self.symbols["hang"]),
+                (self.step_return, self.symbols["return_to_fel"], self.symbols["back_in_32"] - 1)):
+            self.uc64.hook_add(unicorn.UC_HOOK_CODE, hook, begin=begin, end=end)
 
-# AArch32: the system registers that unicorn lacks, by instruction word
-ICC_READ = {0xEE1CEFBC: None, 0xEE14EF16: "ICC_PMR", 0xEE1CEFFC: "ICC_IGRPEN1"}
-ICC_WRITE = {0xEE041F16: "ICC_PMR", 0xEE0C1FFC: "ICC_IGRPEN1"}
+        for start, size in ((ROM_DATA_COPY, ROM_DATA_SIZE), *ROM_NOT_SAVED):
+            self.uc64.hook_add(unicorn.UC_HOOK_MEM_WRITE, self.rom_memory_written,
+                               begin=start, end=start + size - 1)
 
+    def start_boot_rom(self):
+        self.uc32.reg_write(arm.UC_ARM_REG_CPSR, INTERRUPTS_OFF | SVC_MODE)
+        self.uc32.reg_write(arm.UC_ARM_REG_SP, ROM_STATE["SP"])
+        self.uc32.reg_write(arm.UC_ARM_REG_CP_REG, (*VBAR, ROM_STATE["VBAR"]))
+        self.write_irq_sp(ROM_STATE["SP_irq"])
+        self.uc32.mem_write(ROM_DATA, ROM_DATA_PATTERN)
+        for start, size in ROM_NOT_SAVED:
+            self.uc32.mem_write(start, ROM_FILL * size)
 
-def code32(uc, addr, size, data):
-    if addr == SENTINEL:
-        stop(uc, "returned")
-        return
-    word = int.from_bytes(uc.mem_read(addr, 4), "little")
-    skip = True
-    if word in ICC_READ:  # mrc into lr; ICC_SRE reads as "enabled"
-        uc.reg_write(UC_ARM_REG_LR, gic[ICC_READ[word]] if ICC_READ[word] else 1)
-    elif word in ICC_WRITE:  # mcr from r1
-        gic[ICC_WRITE[word]] = uc.reg_read(UC_ARM_REG_R1)
-    elif word == 0xEE1C0F50:  # mrc RMR into r0
-        uc.reg_write(UC_ARM_REG_R0, rmr)
-    elif word == 0xEE0C0F50:  # mcr RMR from r0
-        globals()["rmr"] = uc.reg_read(UC_ARM_REG_R0)
-    elif word == WFI32 and rmr & 2:
-        stop(uc, "reset to AArch64" if rmr & 1 else "reset to AArch32")
-        return
-    else:
-        skip = False
-    if skip:
-        uc.reg_write(UC_ARM_REG_PC, addr + 4)
+    # Hooks
 
-
-uc32.hook_add(unicorn.UC_HOOK_CODE, code32, begin=0, end=0x100000 - 1)
-
-# AArch64: the same patching of missing registers as emulate-a733-spl.py
-patched = {}
-
-
-def instruction_register(pc):
-    return int.from_bytes(uc64.mem_read(pc, 4), "little") & 31
-
-
-def replace_missing(cp, replacement):
-    is_gic = cp.crn == 12 and cp.crm >= 8 or (cp.crn, cp.crm) == (4, 6)
-    disr = (cp.crn, cp.crm, cp.op2) == (12, 1, 1)
-    if cp.op0 != 3 or not (is_gic or disr or cp.crn == 15):
-        return False
-    pc = board.pc
-    patched[pc] = patched.get(pc, 0) + 1
-    if patched[pc] > 10:
-        board_stop(f"cannot replace the instruction at {pc:#x}")
-    uc64.mem_write(pc, replacement.to_bytes(4, "little"))
-    uc64.ctl_remove_cache(pc, pc + 4)
-    uc64.reg_write(UC_ARM64_REG_PC, pc)
-    return True
-
-
-def write_sysreg(_uc, reg, cp, data):
-    if (cp.op0, cp.op1, cp.crn, cp.crm, cp.op2) == (3, 6, 12, 0, 2):  # RMR_EL3
-        uc64.mem_write(board.pc, (0xD503201F).to_bytes(4, "little"))
-        uc64.ctl_remove_cache(board.pc, board.pc + 4)
-        uc64.reg_write(UC_ARM64_REG_PC, board.pc)
-        return True
-    return replace_missing(cp, 0xD503201F)  # nop
-
-
-def read_sysreg(_uc, reg, cp, data):
-    if replace_missing(cp, 0xD2800000 | instruction_register(board.pc)):
-        return True
-    ids = {(0, 0): 0x412FD050, (0, 5): 0x81000000}  # MIDR_EL1, MPIDR_EL1
-    if (cp.op0, cp.op1, cp.crn) == (3, 0, 0) and (cp.crm, cp.op2) in ids:
-        uc64.reg_write(reg, ids[cp.crm, cp.op2])
-        return True
-    return False
-
-
-def code64(uc, addr, size, data):
-    if addr == symbols["__udelay"]:
-        us = uc.reg_read(UC_ARM64_REG_X0)
-        board.us += us
-        board.note(f"udelay {us}")
-        uc.reg_write(UC_ARM64_REG_PC, uc.reg_read(UC_ARM64_REG_LR))
-    elif addr == symbols["hang"]:
-        stop(uc, "hang")
-    elif int.from_bytes(uc.mem_read(addr, 4), "little") == WFI64:
-        stop(uc, "reset to AArch32")
-
-
-uc64.hook_add(unicorn.UC_HOOK_INSN, read_sysreg, aux1=UC_ARM64_INS_MRS)
-uc64.hook_add(unicorn.UC_HOOK_INSN, write_sysreg, aux1=UC_ARM64_INS_MSR)
-# the wfi of return_to_fel lies between that symbol and back_in_32
-for a in (symbols["__udelay"], symbols["hang"]):
-    uc64.hook_add(unicorn.UC_HOOK_CODE, code64, begin=a, end=a)
-uc64.hook_add(unicorn.UC_HOOK_CODE, code64,
-              begin=symbols["return_to_fel"], end=symbols["back_in_32"] - 1)
-
-# The SPL must not write the boot ROM's memory, nor where it was swapped to
-clobbered = []
-watching = False
-
-
-def brom_data_written(uc, access, addr, size, value, data):
-    if watching:
-        clobbered.append((addr, board.pc))
-
-
-for start, size in PROTECTED:
-    uc64.hook_add(unicorn.UC_HOOK_MEM_WRITE, brom_data_written, begin=start, end=start + size - 1)
-
-uc32.reg_write(UC_ARM_REG_CPSR, 0xD3)  # SVC, interrupts off
-uc32.reg_write(UC_ARM_REG_SP, STATE["SP"])
-uc32.reg_write(UC_ARM_REG_CP_REG, (15, 0, 0, 12, 0, 0, 0, STATE["VBAR"]))
-canary = bytes((i * 7 + 3) & 0xFF for i in range(BROM_SIZE))
-uc32.mem_write(BROM_AREA, canary)
-for start, size in PROTECTED[1:]:
-    uc32.mem_write(start, bytes([0x5A]) * size)
-
-
-def irq_sp(value=None):
-    """Read or set the stack pointer of the IRQ mode by going there."""
-    cpsr = uc32.reg_read(UC_ARM_REG_CPSR)
-    uc32.reg_write(UC_ARM_REG_CPSR, cpsr & ~31 | 0x12)
-    if value is not None:
-        uc32.reg_write(UC_ARM_REG_SP, value)
-    result = uc32.reg_read(UC_ARM_REG_SP)
-    uc32.reg_write(UC_ARM_REG_CPSR, cpsr)
-    return result
-
-
-def word_at(addr):
-    return int.from_bytes(uc64.mem_read(addr, 4), "little")
-
-
-irq_sp(STATE["SP_irq"])
-
-
-def run(uc, start):
-    global event
-    event = None
-    select(uc)
-    try:
-        uc.emu_start(start, 0xFFFFFFFF, timeout=LIMIT)
-    except unicorn.UcError as e:
-        event = f"{e} at pc={board.pc:#x} lr={uc.reg_read(board.lr_reg):#x}"
-    return event or f"no end within the time limit, pc={board.pc:#x}"
-
-
-def enter_aarch64():
-    """Warm reset into AArch64 at the address in RVBAR, at EL3."""
-    global rmr
-    rmr = 0
-    entry = word_at(RVBAR) | word_at(RVBAR + 4) << 32
-    eret, el3h = 0x100, 0x3CD
-    saved = bytes(uc64.mem_read(eret, 4))
-    uc64.mem_write(eret, bytes.fromhex("e0039fd6"))
-    forget_code()
-    uc64.reg_write(UC_ARM64_REG_PSTATE, el3h)
-    uc64.reg_write(UC_ARM64_REG_CP_REG, (4, 0, 3, 6, 0, el3h))  # SPSR_EL3
-    uc64.reg_write(UC_ARM64_REG_CP_REG, (4, 0, 3, 6, 1, entry))  # ELR_EL3
-    uc64.reg_write(UC_ARM64_REG_ELR_EL1, entry)
-    select(uc64)
-    uc64.emu_start(eret, entry, count=1)
-    uc64.mem_write(eret, saved)
-    return entry
-
-
-class Lost(Exception):
-    """The boot ROM would not come back."""
-
-
-def execute(address):
-    """The FEL request 'execute': run until the code returns to the boot ROM."""
-    global watching
-    forget_code()
-    uc32.reg_write(UC_ARM_REG_LR, SENTINEL)
-    cpu, pc = uc32, address
-    while True:
-        why = run(cpu, pc)
-        if why == "returned":
-            watching = False
+    def step_arm(self, uc, addr, size, data):
+        if addr == RETURN_ADDRESS:
+            self.board.stop("returned")
             return
-        if why == "reset to AArch64":
-            if not symbols["_start"] <= word_at(RVBAR) < SRAM:  # the tool starts U-Boot
-                global started_uboot
-                started_uboot = True
-                return
-            entry = enter_aarch64()
-            print(f"    [reset into AArch64 at {entry:#x}]", flush=True)
-            cpu, pc = uc64, entry
-            watching = True
-        elif why == "reset to AArch32" and cpu is uc64:
-            watching = False
-            if word_at(HOTPLUG) != MAGIC:
-                old = word_at(0x080001AC)
-                raise Lost(f"the SPL reset into AArch32, but 0x{HOTPLUG:08x} holds {word_at(HOTPLUG):08x}, "
-                           f"not the hotplug magic (0x080001ac holds {old:08x}): the boot ROM would start over")
-            cpu, pc = uc32, word_at(HOTPLUG + 4)
-            print(f"    [reset into AArch32, boot ROM continues at {pc:#x}]", flush=True)
-            forget_code()
-            uc32.reg_write(UC_ARM_REG_CPSR, 0x1D3)
-            for reg in (UC_ARM_REG_SP, UC_ARM_REG_LR):
-                uc32.reg_write(reg, 0)
-            uc32.reg_write(UC_ARM_REG_CP_REG, (15, 0, 0, 12, 0, 0, 0, 0))  # a reset clears VBAR
-            gic.update(ICC_PMR=0, ICC_IGRPEN1=0)
-            select(uc32)
-            irq_sp(0)
+        word = int.from_bytes(uc.mem_read(addr, 4), "little")
+        if word == READ_ICC_SRE:
+            uc.reg_write(arm.UC_ARM_REG_LR, 1)  # enabled
+        elif word in READ_GIC:
+            uc.reg_write(arm.UC_ARM_REG_LR, self.gic[READ_GIC[word]])
+        elif word in WRITE_GIC:
+            self.gic[WRITE_GIC[word]] = uc.reg_read(arm.UC_ARM_REG_R1)
+        elif word == READ_RMR:
+            uc.reg_write(arm.UC_ARM_REG_R0, self.rmr)
+        elif word == WRITE_RMR:
+            self.rmr = uc.reg_read(arm.UC_ARM_REG_R0)
+        elif word == WFI_ARM and self.rmr & RMR_REQUEST:
+            state = "AArch64" if self.rmr & RMR_AARCH64 else "AArch32"
+            self.board.stop(f"reset to {state}")
+            return
         else:
-            raise Lost(f"the code did not return: {why}")
+            return
+        uc.reg_write(arm.UC_ARM_REG_PC, addr + 4)
+
+    def step_return(self, uc, addr, size, data):
+        if self.cpu64.word(addr) == WFI_ARM64:
+            self.board.stop("reset to AArch32")
+
+    def udelay(self, uc, addr, size, data):
+        self.board.delay(uc.reg_read(arm64.UC_ARM64_REG_X0))
+        self.cpu64.skip_function()
+
+    def hang(self, uc, addr, size, data):
+        self.board.stop("hang")
+
+    def rom_memory_written(self, uc, access, addr, size, value, data):
+        if self.in_spl:
+            self.bad_writes.append((addr, self.board.pc))
+
+    # Running code
+
+    def select(self, uc):
+        """Point the board model at the processor that runs now."""
+        self.board.uc = uc
+        if uc is self.uc32:
+            self.board.pc_reg, self.board.lr_reg = arm.UC_ARM_REG_PC, arm.UC_ARM_REG_LR
+        else:
+            self.board.pc_reg, self.board.lr_reg = arm64.UC_ARM64_REG_PC, arm64.UC_ARM64_REG_LR
+
+    def forget_code(self):
+        for uc in (self.uc32, self.uc64):
+            uc.ctl_remove_cache(0, SRAM_SIZE)
+
+    def run(self, uc, start):
+        """Run until something stops the processor, and return what it was."""
+        self.select(uc)
+        self.board.why = ""
+        try:
+            uc.emu_start(start, 0xFFFFFFFF, timeout=time_limit(60))
+        except unicorn.UcError as e:
+            return f"{e} at pc={self.board.pc:#x} lr={self.board.lr:#x}"
+        return self.board.why or f"no end within the time limit, pc={self.board.pc:#x}"
+
+    def execute(self, address):
+        """The FEL request "execute": run until the code returns to the boot ROM."""
+        self.forget_code()
+        self.uc32.reg_write(arm.UC_ARM_REG_LR, RETURN_ADDRESS)
+        why = self.run(self.uc32, address)
+        if why == "reset to AArch64":
+            if not self.symbols["_start"] <= self.cpu64.word(RVBAR) < SRAM_SIZE:
+                self.started_uboot = True  # by the tool, which does not wait for it
+                return
+            why = self.run_spl()
+        if why != "returned":
+            raise Failure(f"the code did not return: {why}")
+
+    def run_spl(self):
+        """From the reset into AArch64 to the return to the boot ROM"""
+        entry = self.enter_aarch64()
+        print(f"    [reset into AArch64 at {entry:#x}]", flush=True)
+        self.in_spl = True
+        why = self.run(self.uc64, entry)
+        self.in_spl = False
+        if why != "reset to AArch32":
+            return why
+
+        magic = self.cpu64.word(HOTPLUG)
+        if magic != HOTPLUG_MAGIC:
+            raise Failure(f"the SPL reset into AArch32, but {HOTPLUG:#010x} holds {magic:08x}, not the "
+                          f"hotplug magic ({OLD_HOTPLUG:#010x} holds {self.cpu64.word(OLD_HOTPLUG):08x}): "
+                          "the boot ROM would start over")
+        entry = self.cpu64.word(HOTPLUG + 4)
+        print(f"    [reset into AArch32, boot ROM continues at {entry:#x}]", flush=True)
+        self.reset_aarch32()
+        return self.run(self.uc32, entry)
+
+    def enter_aarch64(self):
+        """Warm reset into AArch64 at EL3."""
+        self.rmr = 0
+        entry = self.cpu64.word(RVBAR) | self.cpu64.word(RVBAR + 4) << 32
+        self.forget_code()
+        self.select(self.uc64)
+        self.cpu64.enter_el3(entry)
+        return entry
+
+    def reset_aarch32(self):
+        self.forget_code()
+        self.uc32.reg_write(arm.UC_ARM_REG_CPSR, RESET_CPSR)
+        for reg in (arm.UC_ARM_REG_SP, arm.UC_ARM_REG_LR):
+            self.uc32.reg_write(reg, 0)
+        self.uc32.reg_write(arm.UC_ARM_REG_CP_REG, (*VBAR, 0))
+        self.write_irq_sp(0)
+        self.gic = dict.fromkeys(self.gic, 0)
+
+    # State of the boot ROM
+
+    def in_irq_mode(self, access):
+        """The stack pointer of the IRQ mode is only there in that mode."""
+        cpsr = self.uc32.reg_read(arm.UC_ARM_REG_CPSR)
+        self.uc32.reg_write(arm.UC_ARM_REG_CPSR, cpsr & ~31 | IRQ_MODE)
+        result = access()
+        self.uc32.reg_write(arm.UC_ARM_REG_CPSR, cpsr)
+        return result
+
+    def write_irq_sp(self, value):
+        self.in_irq_mode(lambda: self.uc32.reg_write(arm.UC_ARM_REG_SP, value))
+
+    def rom_state(self):
+        return {"SP": self.uc32.reg_read(arm.UC_ARM_REG_SP),
+                "SP_irq": self.in_irq_mode(lambda: self.uc32.reg_read(arm.UC_ARM_REG_SP)),
+                "VBAR": self.uc32.reg_read(arm.UC_ARM_REG_CP_REG, VBAR), **self.gic}
+
+    def check_boot_rom(self):
+        """The SPL has to leave the boot ROM as it was."""
+        for name, value in self.rom_state().items():
+            if value != ROM_STATE[name]:
+                raise Failure(f"{name} is {value:#x} after the SPL, the boot ROM had {ROM_STATE[name]:#x}")
+        if self.bad_writes:
+            addr, pc = self.bad_writes[0]
+            raise Failure(f"{len(self.bad_writes)} writes into the boot ROM's memory, "
+                          f"first to {addr:#x} from pc={pc:#x}")
+        if self.uc64.mem_read(ROM_DATA, ROM_DATA_SIZE) != ROM_DATA_PATTERN:
+            raise Failure("the boot ROM's swapped data did not come back")
+        for start, size in ROM_NOT_SAVED:
+            if self.uc64.mem_read(start, size) != ROM_FILL * size:
+                raise Failure(f"the boot ROM's memory at {start:#x} was changed")
 
 
 class Usb:
     """The boot ROM's side of the FEL protocol."""
+    USB_READ = 0x11
+    VERSION, WRITE, EXECUTE, READ = 0x001, 0x101, 0x102, 0x103
 
-    def __init__(self):
-        self.pending = []  # what the tool will read: bytes, or a call to make first
-        self.usb = None  # (request, length) of the current USB transfer
-        self.got = bytearray()
+    STATUS = bytes.fromhex("ffff000000000000")
+    DONE = b"AWUS" + bytes(9)
+    A733 = b"AWUSBFEX" + struct.pack("<IIHBBI8x", 0x1903 << 8, 1, 1, 0x44, 8, 0x45000)
+
+    def __init__(self, machine):
+        self.machine = machine
+        self.answers = []  # to the FEL requests, for the tool to read
+        self.to_send = bytearray()
+        self.expected = None  # length of the data that the tool is sending
+        self.received = bytearray()
         self.write_to = None  # address of a FEL write that waits for its data
         self.run_at = None
 
-    def status(self):
-        return bytes.fromhex("ffff000000000000")
+    def receive(self, data):
+        if self.expected is None:
+            self.start_transfer(data)
+            return
+        self.received += data
+        if len(self.received) < self.expected:
+            return
 
-    def received(self, data):
-        if self.usb is None:
-            assert data[:4] == b"AWUC", data[:16]
-            request, length = struct.unpack_from("<H", data, 16)[0], struct.unpack_from("<I", data, 8)[0]
-            self.usb, self.got = (request, length), bytearray()
-            if request == 0x11:  # the tool reads
-                payload = self.pending.pop(0)
-                assert len(payload) == length, (len(payload), length)
-                self.to_send = bytearray(payload + b"AWUS" + bytes(9))
-                self.usb = None
-            return
-        self.got += data
-        if len(self.got) < self.usb[1]:
-            return
-        payload, self.usb = bytes(self.got), None
-        self.to_send = bytearray(b"AWUS" + bytes(9))
+        self.expected = None
+        self.to_send = bytearray(self.DONE)
         if self.write_to is not None:
-            uc64.mem_write(self.write_to, payload)
+            self.machine.uc64.mem_write(self.write_to, bytes(self.received))
             self.write_to = None
-            self.pending.append(self.status())
-            return
-        request, address, length = struct.unpack_from("<III", payload)
-        if request == 0x001:  # version: the A733
-            self.pending += [b"AWUSBFEX" + struct.pack("<IIHBBI8x", 0x1903 << 8, 1, 1, 0x44, 8, 0x45000),
-                             self.status()]
-        elif request == 0x101:
-            self.write_to = address
-        elif request == 0x102:
-            self.pending.append(self.status())
-            self.run_at = address
-        elif request == 0x103:
-            self.pending += [bytes(uc64.mem_read(address, length)), self.status()]
+            self.answers.append(self.STATUS)
         else:
-            raise Lost(f"unknown FEL request {request:#x}")
+            self.fel_request(*struct.unpack_from("<III", self.received))
+
+    def start_transfer(self, header):
+        if header[:4] != b"AWUC":
+            raise Failure(f"unknown USB request {header[:16].hex()}")
+        length, request = struct.unpack_from("<I4xH", header, 8)
+        if request == self.USB_READ:
+            answer = self.answers.pop(0)
+            if len(answer) != length:
+                raise Failure(f"the tool reads {length} bytes, the boot ROM has {len(answer)}")
+            self.to_send = bytearray(answer + self.DONE)
+        else:
+            self.expected, self.received = length, bytearray()
+
+    def fel_request(self, request, address, length):
+        if request == self.VERSION:
+            self.answers += [self.A733, self.STATUS]
+        elif request == self.WRITE:
+            self.write_to = address
+        elif request == self.EXECUTE:
+            self.answers.append(self.STATUS)
+            self.run_at = address
+        elif request == self.READ:
+            self.answers += [bytes(self.machine.uc64.mem_read(address, length)), self.STATUS]
+        else:
+            raise Failure(f"unknown FEL request {request:#x}")
 
     def serve(self, rx, tx):
-        self.to_send = bytearray()
-        while True:
-            head = rx.read(5)
-            if len(head) < 5:
-                return
-            kind, length = head[:1], int.from_bytes(head[1:], "little")
-            if kind == b"O":
-                self.received(rx.read(length))
+        """Handle the transfers of the shim: "O" or "I", length, data."""
+        while len(head := rx.read(5)) == 5:
+            direction, length = struct.unpack("<cI", head)
+            if direction == b"O":
+                self.receive(rx.read(length))
                 continue
+
             data, self.to_send = self.to_send[:length], self.to_send[length:]
-            assert len(data) == length, (len(data), length)
+            if len(data) != length:
+                raise Failure(f"the tool reads {length} bytes, the boot ROM sent {len(data)}")
             tx.write(data)
             tx.flush()
             # as on the chip: acknowledge the request, then run the code
-            if self.run_at is not None and not self.to_send and not self.pending:
+            if self.run_at is not None and not self.to_send and not self.answers:
                 address, self.run_at = self.run_at, None
-                execute(address)
+                self.machine.execute(address)
+
+
+def run_tool(tool, image, machine):
+    """Let sunxi-fel boot the image on the machine."""
+    with tempfile.TemporaryDirectory() as directory:
+        shim = directory + "/shim.so"
+        subprocess.check_call([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-O2",
+                               "-o", shim, SHIM])
+        from_tool, tool_out = os.pipe()
+        tool_in, to_tool = os.pipe()
+        env = {**os.environ, "LD_PRELOAD": shim,
+               "FEL_SHIM_OUT": str(tool_out), "FEL_SHIM_IN": str(tool_in)}
+        child = subprocess.Popen([tool, "-v", "uboot", image], env=env, pass_fds=(tool_out, tool_in))
+        os.close(tool_out)
+        os.close(tool_in)
+        try:
+            with os.fdopen(from_tool, "rb") as rx, os.fdopen(to_tool, "wb") as tx:
+                Usb(machine).serve(rx, tx)
+        except BaseException:
+            child.kill()
+            raise
+        finally:
+            status = child.wait(timeout=30)
+            print(f"--- sunxi-fel ended with status {status}")
+    if status:
+        raise Failure(f"sunxi-fel failed with status {status}")
+
+
+def rehearse(tool, build, machine):
+    run_tool(tool, build + "/u-boot-sunxi-with-spl.bin", machine)
+    machine.check_boot_rom()
+    if not machine.started_uboot:
+        raise Failure(f"the tool did not start U-Boot (last stop: {machine.board.why})")
+
+    entry = machine.enter_aarch64()
+    print(f"--- TF-A entered at {entry:#x}, running")
+    why = machine.run(machine.uc64, entry)
+    if why != "until":
+        raise Failure(f"no U-Boot prompt: {why}")
+
+    text = machine.board.uart.decode(errors="replace")
+    spl, uboot = re.search(r"DRAM: (\d+) MiB", text), re.search(r"DRAM:  (\d+) GiB", text)
+    if not spl or not uboot or int(spl[1]) != 1024 * int(uboot[1]):
+        raise Failure("U-Boot does not have the RAM size that the SPL found")
 
 
 def main():
-    failed = None
-    with tempfile.TemporaryDirectory() as tmp:
-        shim = tmp + "/shim.so"
-        subprocess.check_call([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-O2", "-o", shim,
-                               HERE + "/a733-fel-usb-shim.c"])
-        to_emu, from_emu = os.pipe(), os.pipe()
-        env = dict(os.environ, LD_PRELOAD=shim, FEL_SHIM_OUT=str(to_emu[1]), FEL_SHIM_IN=str(from_emu[0]))
-        image = build + "/u-boot-sunxi-with-spl.bin"
-        child = subprocess.Popen([tool, "-v", "uboot", image], env=env, pass_fds=(to_emu[1], from_emu[0]))
-        os.close(to_emu[1])
-        os.close(from_emu[0])
-        usb = Usb()
-        with os.fdopen(to_emu[0], "rb") as rx, os.fdopen(from_emu[1], "wb") as tx:
-            try:
-                usb.serve(rx, tx)
-            except Lost as e:
-                failed = str(e)
-                child.kill()
-        code = child.wait(timeout=30)
-    print(f"--- sunxi-fel ended with status {code}")
-    if not failed and code:
-        failed = f"sunxi-fel failed with status {code}"
-    for name, value in (("SP", uc32.reg_read(UC_ARM_REG_SP)), ("SP_irq", irq_sp()),
-                        ("VBAR", uc32.reg_read(UC_ARM_REG_CP_REG, (15, 0, 0, 12, 0, 0, 0))),
-                        *gic.items()):
-        if not failed and value != STATE[name]:
-            failed = f"{name} is {value:#x} after the SPL, the boot ROM had {STATE[name]:#x}"
-    if not failed and clobbered:
-        failed = (f"{len(clobbered)} writes into the boot ROM's memory, first to "
-                  f"{clobbered[0][0]:#x} from pc={clobbered[0][1]:#x}")
-    if not failed and bytes(uc64.mem_read(BROM_AREA, BROM_SIZE)) != canary:
-        failed = "the boot ROM's swapped data did not come back"
-    for start, size in PROTECTED[1:]:
-        if not failed and bytes(uc64.mem_read(start, size)) != bytes([0x5A]) * size:
-            failed = f"the boot ROM's memory at {start:#x} was changed"
-    if not failed and not started_uboot:
-        failed = f"the tool did not start U-Boot (last stop: {event})"
-    if not failed:
-        entry = enter_aarch64()
-        print(f"--- TF-A entered at {entry:#x}, running")
-        why = run(uc64, entry)
-        if why != "until":
-            failed = f"no U-Boot prompt: {why}"
-    text = board.uart.decode(errors="replace")
-    found = re.search(r"DRAM: (\d+) MiB", text), re.search(r"DRAM:  (\d+) GiB", text)
-    if not failed and not (all(found) and int(found[0][1]) == 1024 * int(found[1][1])):
-        failed = "U-Boot does not have the RAM size that the SPL found"
-    print(text.replace("\r", ""))
-    board.trace.close()
-    board.pmic_log.close()
-    print("--- FAILED: " + failed if failed else
-          "--- OK: SPL over USB, back to the boot ROM with its state intact, U-Boot prompt")
-    sys.exit(1 if failed else 0)
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    tool, build = sys.argv[1:]
+    machine = Machine(read_symbols(build), os.environ.get("OUT", "fel-trace.txt"))
+
+    failure = None
+    try:
+        rehearse(tool, build, machine)
+    except Failure as e:
+        failure = e
+    print(machine.board.uart.decode(errors="replace").replace("\r", ""))
+    machine.board.close()
+    if failure:
+        print(f"--- FAILED: {failure}")
+        return 1
+    print("--- OK: SPL over USB, back to the boot ROM with its state intact, U-Boot prompt")
+    return 0
 
 
-main()
+if __name__ == "__main__":
+    sys.exit(main())

@@ -19,9 +19,9 @@ their offline checks do not qualify the GPU on hardware.
 | Path | Ownership |
 |---|---|
 | `arch/`, `drivers/`, `include/` | Kernel changes and generated driver outputs. |
-| `generators/data/` | Structured source data for generated CCU, pinctrl, and AIC8800 artifacts. |
-| `generators/templates/aic8800/` | Template-only AIC8800 firmware-protocol sources. |
-| `generators/` | Deterministic generator and extraction code; the AIC8800 generator owns the remaining driver sources. |
+| `generators/data/` | Input of the generators: clock drivers and AIC8800 parameters. |
+| `generators/templates/aic8800/` | Sources of the AIC8800 driver. |
+| `generators/` | Generators for the clock drivers, the defconfig and the AIC8800 driver. |
 | `generated/aic8800/` | Generated AIC8800 bindings, DTS fragment, kernel snapshot, and debt inventory. |
 | `patches/` | Patch inventory; archival and WIP material only until a complete active series is validated. |
 | `bootloader/patches/` | Git-format fixes for the separate legacy U-Boot recovery source. `mainline-u-boot/` is the mainline port the board runs. |

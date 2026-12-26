@@ -2,19 +2,12 @@
 
 ## Source layers
 
-`generators/data/` owns structured values for generated artifacts. The CCU and
-main-PIO pinctrl generators produce the corresponding files under `drivers/`.
-The small A733 R-PIO driver is hand-maintained because it uses the generic
-DT-table path: only its verified L/M-bank geometry and automatic-voltage flag
-are SoC-specific. The
-AIC8800 generator renders its JSON-driven driver sources directly and uses the
-two template-only firmware-protocol sources under `generators/templates/aic8800/`.
-It produces the tracked driver under `drivers/` and the review snapshot under
-`generated/aic8800/`.
+The clock drivers, the defconfig and the AIC8800 driver are generated, see
+[`generators/README.md`](../generators/README.md). All other files under
+`drivers/` are copies of what the kernel tree has.
 
-Device Tree source, dt-bindings, defconfigs, and patches are hand-maintained.
-When a DTS node references a generated provider, update the corresponding
-binding/data/generator output together and run factory validation.
+Device tree sources, bindings and patches are written by hand. Run
+`scripts/validate-factory.py` after changing clocks in them.
 
 ## Workspace boundaries
 

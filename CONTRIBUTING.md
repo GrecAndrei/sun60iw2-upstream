@@ -33,8 +33,8 @@ git checkout -b your-topic-branch
 
 Never hand-edit a file marked `GENERATED FILE`.
 
-- CCU/pinctrl data: edit `generators/data/`, regenerate, validate.
-- AIC8800: edit `generators/data/aic8800-upstream.json`, run
+- Clock drivers: edit `generators/data/`, run `generators/generate_ccu.py`.
+- AIC8800: edit `generators/templates/aic8800/` or its JSON file, run
   `scripts/generate-aic8800-upstream.sh`, review `drivers/` and
   `generated/aic8800/` output.
 

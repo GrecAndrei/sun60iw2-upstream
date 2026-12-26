@@ -3,8 +3,8 @@
 ## Edit the correct layer
 
 Generated files carry a generated-file banner. Change structured values under
-`generators/data/`, the AIC8800 generator, or its two template-only protocol
-sources under `generators/templates/aic8800/`, then regenerate. Hand-written
+`generators/data/` or the sources under `generators/templates/aic8800/`, then
+regenerate. Hand-written
 DTS, dt-bindings, scripts, and patch metadata may be edited directly.
 
 ## Required local checks

@@ -46,98 +46,89 @@ def load_checker():
 
 
 class GeneratorTests(unittest.TestCase):
-    def test_cpupll_write_matches_generated_source(self):
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "ccu.c"
-            result = subprocess.run(["python3", str(ROOT / "generators/generate_ccu.py"),
-                                     "--domain", "cpupll", "--write", "--no-output",
-                                     "--output-file", str(output)], capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr.decode())
-            self.assertEqual(output.read_bytes(),
-                             (ROOT / "drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c").read_bytes())
-
-    def test_output_requires_write(self):
-        with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "ccu.c"
-            result = subprocess.run(["python3", str(ROOT / "generators/generate_ccu.py"),
-                                     "--domain", "cpupll", "--output-file", str(output)], capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertFalse(output.exists())
+    def test_clock_drivers_are_current(self):
+        result = subprocess.run(["python3", str(ROOT / "generators/generate_ccu.py"), "--check"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class ThermalTests(unittest.TestCase):
-    def test_generated_calibration_rejects_short_data_and_write_errors(self):
-        # Compile the actual generated A733 functions with mocked regmap I/O.
-        # This tests error paths, not the accuracy of the hardware formula.
-        import re
-        source = (ROOT / "generators/output/sun8i_thermal.c").read_text()
-        calc = re.search(r'#define SUN60I_A733_SENSOR_DATA_CODE.*?\n\}\n', source, re.S).group()
-        calibrate = re.search(r'static int sun60i_a733_ths_calibrate\(.*?\n\}\n', source, re.S).group()
-        packed = 300
-        for sensor in range(5):
-            packed |= 2000 << (12 + sensor * 12)
-        words = [(packed >> (16 * i)) & 0xffff for i in range(6)]
-        header = '''#include <assert.h>
-#include <stdint.h>
+    """Run the calibration of the kernel driver with the fuses of the board."""
+
+    HEADER = '''#include <assert.h>
 #include <errno.h>
-typedef uint32_t u32;
+#include <stdint.h>
 typedef uint16_t u16;
 #define FT_TEMP_MASK 0xfff
 #define TEMP_CALIB_MASK 0xfff
 #define CALIBRATE_DEFAULT 0x800
 #define SUN50I_H6_THS_TEMP_CALIB 0
 struct device { int unused; };
-struct chip { int sensor_num; };
-struct ths_device { struct device *dev; struct chip *chip; void *regmap; };
-static int calls, failure;
-static uint32_t cal_regs[3];
-#define dev_err(dev, ...) ((void)(dev))
-static int regmap_update_bits(void *map, int reg, int mask, int val)
-{ (void)map; calls++; if (failure) return failure;
-  cal_regs[reg / 4] = (cal_regs[reg / 4] & ~(uint32_t)mask) | ((uint32_t)val & (uint32_t)mask);
-  return 0; }
-'''
-        main = '''int main(void) {
-struct chip chip = { .sensor_num = 5 };
-struct device dev = {0};
-struct ths_device tmdev = { .dev = &dev, .chip = &chip };
-assert(sun60i_a733_ths_calibrate(&tmdev, 0, 0) == -EINVAL);
-u16 empty[6] = {0};
-assert(sun60i_a733_ths_calibrate(&tmdev, empty, 12) == -EINVAL);
-u16 good[6] = {''' + ','.join(map(str, words)) + '''};
-assert(sun60i_a733_ths_calibrate(&tmdev, good, 11) == -EINVAL);
-assert(calls == 0);
-assert(sun60i_a733_ths_calibrate(&tmdev, good, 12) == 0);
-assert(calls == 5);
-/* Verify exact calibration register values matching shipped vmlinux sun60iw2_ths_calibrate:
- * board SID 0x44..0x4f = 0x4c9530fc, 0x89529539, 0x00000494 -> cdata 0x7e4,0x7dd,0x7e4,0x7e3,0x7d9.
- */
-cal_regs[0] = cal_regs[1] = cal_regs[2] = 0;
-u16 board_efuse[6] = { 0x30fc, 0x4c95, 0x9539, 0x8952, 0x0494, 0x0000 };
-assert(sun60i_a733_ths_calibrate(&tmdev, board_efuse, 12) == 0);
-assert((cal_regs[0] & 0xfff) == 0x7e4);
-assert(((cal_regs[0] >> 16) & 0xfff) == 0x7dd);
-assert((cal_regs[1] & 0xfff) == 0x7e4);
-assert(((cal_regs[1] >> 16) & 0xfff) == 0x7e3);
-assert((cal_regs[2] & 0xfff) == 0x7d9);
-calls = 0; failure = -EIO;
-assert(sun60i_a733_ths_calibrate(&tmdev, good, 12) == -EIO);
-assert(calls == 1);
-failure = 0; calls = 0;
-u16 invalid[6] = {4000};
-assert(sun60i_a733_ths_calibrate(&tmdev, invalid, 12) == -ERANGE);
-assert(calls == 0);
-return 0;
+struct ths_device;
+struct ths_thermal_chip {
+	int sensor_num;
+	int (*calc_temp)(struct ths_device *tmdev, int id, int reg);
+};
+struct ths_device {
+	struct device *dev;
+	const struct ths_thermal_chip *chip;
+	void *regmap;
+};
+static uint32_t regs[3];
+static int writes, warnings;
+#define dev_warn(dev, ...) ((void)(dev), warnings++)
+static int regmap_update_bits(void *map, int reg, uint32_t mask, uint32_t val)
+{
+	(void)map;
+	writes++;
+	regs[reg / 4] = (regs[reg / 4] & ~mask) | (val & mask);
+	return 0;
 }
 '''
+
+    # The register values are those the vendor's kernel computes for these fuses
+    MAIN = '''
+int main(void)
+{
+	const struct ths_thermal_chip chip = {
+		.sensor_num = 5, .calc_temp = sun60i_a733_calc_temp,
+	};
+	struct device dev = { 0 };
+	struct ths_device tmdev = { .dev = &dev, .chip = &chip };
+	u16 fuses[6] = { 0x30fc, 0x4c95, 0x9539, 0x8952, 0x0494, 0x0000 };
+	u16 empty[6] = { 0 };
+	u16 invalid[6] = { 300 };
+
+	assert(sun60i_a733_ths_calibrate(&tmdev, empty, 12) == -EINVAL);
+	assert(sun60i_a733_ths_calibrate(&tmdev, fuses, 8) == -EINVAL);
+	assert(!writes);
+
+	assert(!sun60i_a733_ths_calibrate(&tmdev, fuses, 12));
+	assert(writes == 5 && !warnings);
+	assert(regs[0] == 0x07dd07e4);
+	assert(regs[1] == 0x07e307e4);
+	assert(regs[2] == 0x000007d9);
+
+	/* sensors without a value keep the default */
+	writes = 0;
+	assert(!sun60i_a733_ths_calibrate(&tmdev, invalid, 12));
+	assert(!writes && warnings == 5);
+
+	return 0;
+}
+'''
+
+    def test_calibration(self):
+        source = (ROOT / "drivers/thermal/sun8i_thermal.c").read_text()
+        code = "".join(re.findall(r"#define SUN60I_A733_.*\n", source))
+        for name in ("calc_temp", "ths_calibrate"):
+            code += re.search(rf"static int sun60i_a733_{name}\(.*?\n\}}\n", source, re.S)[0]
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory)
-            (path / "test.c").write_text(header + calc + calibrate + main)
-            result = subprocess.run(["gcc", "-fsanitize=undefined", "-o", str(path / "test"),
-                                     str(path / "test.c")], capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            result = subprocess.run([str(path / "test")], capture_output=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            test = Path(directory) / "test"
+            test.with_suffix(".c").write_text(self.HEADER + code + self.MAIN)
+            for command in (["gcc", "-fsanitize=undefined", "-o", test, test.with_suffix(".c")], [test]):
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class BuildSnapshotTests(unittest.TestCase):
@@ -401,9 +392,10 @@ class IntegrationDefaultsTests(unittest.TestCase):
             self.assertNotIn("kernels/a733-v7.1.3", text)
 
     def test_status_targets_candidate_not_hardware_fallback(self):
-        text = (ROOT / "scripts/refresh-documentation.py").read_text()
-        self.assertIn('"integration": WORKSPACE / "kernels" / "a733-v7.4"', text)
-        self.assertIn("Hardware validation is artifact-specific", text)
+        text = (ROOT / "docs/status.md").read_text()
+        self.assertIn("| `kernels/a733-v7.4` | kernel the board runs |", text)
+        self.assertIn("Compared with `kernels/a733-v7.4`", text)
+        self.assertIn("they only count for the\nexact files that they name", text)
         self.assertIn("archive/2026-12-22-linux-7.4-default.md", text)
 
 

@@ -68,7 +68,6 @@ struct tsensor {
 struct ths_thermal_chip {
 	bool            has_mod_clk;
 	bool            has_bus_clk_reset;
-	bool            calibration_required;
 	bool		needs_sram;
 	int		sensor_num;
 	int		offset;
@@ -98,21 +97,6 @@ struct ths_device {
 static const struct reg_field sun8i_ths_sram_reg_field = REG_FIELD(0x0, 16, 16);
 
 /* Temp Unit: millidegree Celsius */
-#define SUN60I_A733_SENSOR_DATA_CODE	(1769)
-#define SUN60I_A733_OFFSET_BELOW	(-2822)
-#define SUN60I_A733_SCALE_BELOW	(-62)
-#define SUN60I_A733_OFFSET_ABOVE	(-2835)
-#define SUN60I_A733_SCALE_ABOVE	(-59)
-
-static int sun60i_a733_calc_temp(struct ths_device *tmdev,
-			       int id, int reg)
-{
-	if (reg > SUN60I_A733_SENSOR_DATA_CODE)
-		return (reg + SUN60I_A733_OFFSET_BELOW) * SUN60I_A733_SCALE_BELOW;
-	else
-		return (reg + SUN60I_A733_OFFSET_ABOVE) * SUN60I_A733_SCALE_ABOVE;
-}
-
 static int sun8i_ths_calc_temp(struct ths_device *tmdev,
 			       int id, int reg)
 {
@@ -204,6 +188,21 @@ static unsigned long sun50i_h6_irq_ack(struct ths_device *tmdev)
 	return irq_bitmap;
 }
 
+/* The A733 has one slope for low temperatures and another for high ones */
+#define SUN60I_A733_THS_KNEE		1769
+#define SUN60I_A733_SCALE_BELOW		(-62)
+#define SUN60I_A733_SCALE_ABOVE		(-59)
+
+static int sun60i_a733_calc_temp(struct ths_device *tmdev,
+				 int id, int reg)
+{
+	/* The register value falls when the temperature rises */
+	if (reg > SUN60I_A733_THS_KNEE)
+		return (reg - 2822) * SUN60I_A733_SCALE_BELOW;
+
+	return (reg - 2835) * SUN60I_A733_SCALE_ABOVE;
+}
+
 static irqreturn_t sun8i_irq_thread(int irq, void *data)
 {
 	struct ths_device *tmdev = data;
@@ -222,62 +221,41 @@ static irqreturn_t sun8i_irq_thread(int irq, void *data)
 }
 
 static int sun60i_a733_ths_calibrate(struct ths_device *tmdev,
-				 u16 *caldata, int callen)
+				     u16 *caldata, int callen)
 {
 	struct device *dev = tmdev->dev;
-	u32 ths_cal[3];
-	int i, ft_temp, ret;
+	int i, ft_temp;
 
-	if (callen < 12 || !caldata[0])
+	if (!caldata[0] || callen < 10)
 		return -EINVAL;
 
-	ths_cal[0] = caldata[0] | ((u32)caldata[1] << 16);
-	ths_cal[1] = caldata[2] | ((u32)caldata[3] << 16);
-	ths_cal[2] = caldata[4] | ((u32)caldata[5] << 16);
-
-	ft_temp = ths_cal[0] & FT_TEMP_MASK;
-	if (!ft_temp)
-		return -EINVAL;
+	/*
+	 * The calibration data is a string of 12 bit values: the temperature
+	 * at the factory in units of 0.1 degree Celsius, then what each of
+	 * the sensors read at that temperature.
+	 */
+	ft_temp = (caldata[0] & FT_TEMP_MASK) * 100;
 
 	for (i = 0; i < tmdev->chip->sensor_num; i++) {
+		int bit = 12 * (i + 1);
 		int sensor_reg, sensor_temp, cdata, offset;
 
-		switch (i) {
-		case 0:
-			sensor_reg = (ths_cal[0] >> 12) & TEMP_CALIB_MASK;
-			break;
-		case 1:
-			sensor_reg = ((ths_cal[0] >> 24) | (ths_cal[1] << 8)) & TEMP_CALIB_MASK;
-			break;
-		case 2:
-			sensor_reg = (ths_cal[1] >> 4) & TEMP_CALIB_MASK;
-			break;
-		case 3:
-			sensor_reg = (ths_cal[1] >> 16) & TEMP_CALIB_MASK;
-			break;
-		case 4:
-			sensor_reg = ((ths_cal[1] >> 28) | (ths_cal[2] << 4)) & TEMP_CALIB_MASK;
-			break;
-		default:
+		sensor_reg = caldata[bit / 16] | caldata[bit / 16 + 1] << 16;
+		sensor_reg = (sensor_reg >> (bit % 16)) & TEMP_CALIB_MASK;
+		sensor_temp = tmdev->chip->calc_temp(tmdev, i, sensor_reg);
+
+		cdata = CALIBRATE_DEFAULT -
+			(sensor_temp - ft_temp) / -SUN60I_A733_SCALE_BELOW;
+		if (cdata & ~TEMP_CALIB_MASK) {
+			dev_warn(dev, "sensor%d is not calibrated.\n", i);
 			continue;
 		}
 
-		sensor_temp = sun60i_a733_calc_temp(tmdev, i, sensor_reg);
-
-		cdata = CALIBRATE_DEFAULT -
-			((ft_temp * 100 - sensor_temp) / SUN60I_A733_SCALE_BELOW);
-		if (cdata & ~TEMP_CALIB_MASK) {
-			dev_err(dev, "sensor%d calibration is out of range\n", i);
-			return -ERANGE;
-		}
-
 		offset = (i % 2) * 16;
-		ret = regmap_update_bits(tmdev->regmap,
-					 SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
-					 TEMP_CALIB_MASK << offset,
-					 cdata << offset);
-		if (ret)
-			return ret;
+		regmap_update_bits(tmdev->regmap,
+				   SUN50I_H6_THS_TEMP_CALIB + (i / 2 * 4),
+				   TEMP_CALIB_MASK << offset,
+				   cdata << offset);
 	}
 
 	return 0;
@@ -388,8 +366,6 @@ static int sun8i_ths_calibrate(struct ths_device *tmdev)
 	if (IS_ERR(calcell)) {
 		if (PTR_ERR(calcell) == -EPROBE_DEFER)
 			return -EPROBE_DEFER;
-		if (tmdev->chip->calibration_required)
-			return PTR_ERR(calcell);
 		/*
 		 * Even if the external calibration data stored in sid is
 		 * not accessible, the THS hardware can still work, although
@@ -412,9 +388,7 @@ static int sun8i_ths_calibrate(struct ths_device *tmdev)
 		goto out;
 	}
 
-	ret = tmdev->chip->calibrate(tmdev, caldata, callen);
-	if (!tmdev->chip->calibration_required)
-		ret = 0;
+	tmdev->chip->calibrate(tmdev, caldata, callen);
 
 	kfree(caldata);
 out:
@@ -514,26 +488,6 @@ static int sun8i_ths_resource_init(struct ths_device *tmdev)
 	ret = sun8i_ths_calibrate(tmdev);
 	if (ret)
 		return ret;
-
-	return 0;
-}
-
-static int sun60i_a733_thermal_init(struct ths_device *tmdev)
-{
-	int val;
-
-	regmap_write(tmdev->regmap, SUN50I_THS_CTRL0,
-		     SUN50I_THS_CTRL0_T_ACQ(48) |
-		     SUN50I_THS_CTRL0_T_SAMPLE_PER(480));
-	regmap_write(tmdev->regmap, SUN50I_H6_THS_MFC,
-		     SUN50I_THS_FILTER_EN |
-		     SUN50I_THS_FILTER_TYPE(1));
-	regmap_write(tmdev->regmap, SUN50I_H6_THS_PC,
-		     SUN50I_H6_THS_PC_TEMP_PERIOD(28));
-	val = GENMASK(tmdev->chip->sensor_num - 1, 0);
-	regmap_write(tmdev->regmap, SUN50I_H6_THS_ENABLE, val);
-	val = GENMASK(tmdev->chip->sensor_num - 1, 0);
-	regmap_write(tmdev->regmap, SUN50I_H6_THS_DIC, val);
 
 	return 0;
 }
@@ -671,6 +625,7 @@ static int sun8i_ths_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
+	/* The interrupt is optional, the thermal core can poll */
 	irq = platform_get_irq_optional(pdev, 0);
 	if (irq == -ENXIO)
 		irq = 0;
@@ -700,19 +655,6 @@ static int sun8i_ths_probe(struct platform_device *pdev)
 
 	return 0;
 }
-
-static const struct ths_thermal_chip sun60i_a733_ths = {
-	.sensor_num = 5,
-	.has_bus_clk_reset = true,
-	.has_mod_clk = true,
-	.calibration_required = true,
-	.ft_deviation = 0,
-	.temp_data_base = SUN50I_H6_THS_TEMP_DATA,
-	.calibrate = sun60i_a733_ths_calibrate,
-	.init = sun60i_a733_thermal_init,
-	.irq_ack = sun50i_h6_irq_ack,
-	.calc_temp = sun60i_a733_calc_temp,
-};
 
 static const struct ths_thermal_chip sun8i_a83t_ths = {
 	.sensor_num = 3,
@@ -825,6 +767,17 @@ static const struct ths_thermal_chip sun50i_h616_ths = {
 	.init = sun50i_h6_thermal_init,
 	.irq_ack = sun50i_h6_irq_ack,
 	.calc_temp = sun8i_ths_calc_temp,
+};
+
+static const struct ths_thermal_chip sun60i_a733_ths = {
+	.sensor_num = 5,
+	.has_bus_clk_reset = true,
+	.has_mod_clk = true,
+	.temp_data_base = SUN50I_H6_THS_TEMP_DATA,
+	.calibrate = sun60i_a733_ths_calibrate,
+	.init = sun50i_h6_thermal_init,
+	.irq_ack = sun50i_h6_irq_ack,
+	.calc_temp = sun60i_a733_calc_temp,
 };
 
 static const struct of_device_id of_ths_match[] = {

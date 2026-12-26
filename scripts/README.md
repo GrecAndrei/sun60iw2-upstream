@@ -15,7 +15,7 @@ before every command that uses `sudo`.
 
 - `check-repository-layout.py` — validate links, path hygiene, script catalog,
   patch boundaries, and tracked-output rules.
-- `validate-factory.py` — deterministic CCU/pinctrl/thermal factory validation.
+- `validate-factory.py` — generated files are current, and clocks, resets and options fit the device trees.
 - `check-a733-build.py` — read-only Image/DTB/module release, embedded config,
   required boot features, calibration wiring, module-index inputs, and hashes.
 - `test-a733-readiness.py` — hermetic deployment/promotion/rollback, artifact,

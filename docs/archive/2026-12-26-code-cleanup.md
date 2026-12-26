@@ -1,7 +1,7 @@
 # Code cleanup, 2026-12-26
 
 Branch `cleanup/a733-v7.4` of the kernel, based on `4f477a2808c4` of
-`feature/a733-v7.4`, tip `074523a897f6`. U-Boot: branch `cleanup/a733`,
+`feature/a733-v7.4`, tip `6fa2c51ac5f9`. U-Boot: branch `cleanup/a733`,
 `9f83963c`. TF-A needed no change. **None of this has run on the board.** The
 feature branch stays the known-good kernel, and `patches/wip/linux-v7.4` still
 exports that one.
@@ -22,6 +22,7 @@ did, but the order of the checks and the power-off path have to be proven.
 | Wi-Fi supply in the DT, no more rescan file for SDIO | cold start, Wi-Fi after suspend |
 | Wi-Fi driver: deferred probe, no second receive queue | join, throughput, suspend, module unload |
 | Bluetooth: double free, order of the shutdown | pair, restart the adapter |
+| CPU PLL driver: one parent list, same values | all CPU frequencies |
 | MMC clean-up | SD card, checksum of a large file |
 | Watchdog through the A523 fallback, PSCI, timer | reboot, watchdog expiry, suspend |
 | Thermal: average over 0.25 s | temperatures under load |
@@ -30,7 +31,18 @@ did, but the order of the checks and the power-off path have to be proven.
 | E902: memory table | start and stop the firmware |
 | YT8531: GMII only without a MAC | suspend with Ethernet never used, then connect it |
 
+## Generators
+
+Most of `generators/` made drivers that Linux 7.4 does not use, and is gone.
+`0e9e353` is the last commit that has it. With it, `validate-factory.py` went
+from 54 checks to 17: the others tested the removed code. The thermal test now
+runs the driver in use. It no longer covers failing register writes, because
+that driver ignores them.
+
 ## Left as it is
+
+- The larger scripts for deployment and emulation. The deployment ones need a
+  test on the board after any change.
 
 - The USB2 power domain stays on in suspend. Without that, the xHCI does not
   leave reset. A better way needs the board.

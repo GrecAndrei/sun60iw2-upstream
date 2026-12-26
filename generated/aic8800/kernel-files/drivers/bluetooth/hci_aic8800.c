@@ -55,7 +55,8 @@ static void aic_bt_update_tx_stats(struct hci_dev *hdev, u8 pkt_type)
 
 static void aic_bt_tx_work(struct work_struct *work)
 {
-	struct aic_bt_data *data = container_of(work, struct aic_bt_data, tx_work);
+	struct aic_bt_data *data =
+		container_of(work, struct aic_bt_data, tx_work);
 	struct hci_dev *hdev = data->hdev;
 
 	while (1) {
@@ -69,9 +70,8 @@ static void aic_bt_tx_work(struct work_struct *work)
 		}
 
 		pkt_type = hci_skb_pkt_type(data->tx_skb);
-		written = serdev_device_write_buf(data->serdev,
-						 data->tx_skb->data,
-						 data->tx_skb->len);
+		written = serdev_device_write_buf(
+			data->serdev, data->tx_skb->data, data->tx_skb->len);
 		if (written <= 0)
 			break;
 
@@ -151,7 +151,8 @@ static int aic_bt_try_complete_rx(struct aic_bt_data *data)
 			payload_len = skb->data[data->rx_len_off];
 			break;
 		case AIC_H4_LEN_U16:
-			payload_len = get_unaligned_le16(skb->data + data->rx_len_off);
+			payload_len = get_unaligned_le16(skb->data +
+							 data->rx_len_off);
 			break;
 		}
 
@@ -173,8 +174,8 @@ static int aic_bt_try_complete_rx(struct aic_bt_data *data)
 	return hci_recv_frame(data->hdev, skb);
 }
 
-static size_t aic_bt_receive_buf(struct serdev_device *serdev,
-				     const u8 *buf, size_t count)
+static size_t aic_bt_receive_buf(struct serdev_device *serdev, const u8 *buf,
+				 size_t count)
 {
 	struct aic_bt_data *data = serdev_device_get_drvdata(serdev);
 	const u8 *p = buf;
@@ -195,7 +196,8 @@ static size_t aic_bt_receive_buf(struct serdev_device *serdev,
 				break;
 		}
 
-		copy_len = min_t(int, data->rx_expect - data->rx_skb->len, count);
+		copy_len =
+			min_t(int, data->rx_expect - data->rx_skb->len, count);
 		skb_put_data(data->rx_skb, p, copy_len);
 		p += copy_len;
 		count -= copy_len;
@@ -268,29 +270,12 @@ static int aic_bt_setup(struct hci_dev *hdev)
 
 static int aic_bt_send_frame(struct hci_dev *hdev, struct sk_buff *skb)
 {
-	struct aic_bt_data *data;
-	struct sk_buff *nskb;
-	u8 pkt_type;
+	struct aic_bt_data *data = hci_get_drvdata(hdev);
 
-	if (!skb)
-		return -EINVAL;
-
-	data = hci_get_drvdata(hdev);
-	pkt_type = hci_skb_pkt_type(skb);
-
-	nskb = bt_skb_alloc(skb->len + 1, GFP_ATOMIC);
-	if (!nskb) {
-		kfree_skb(skb);
-		return -ENOMEM;
-	}
-
-	hci_skb_pkt_type(nskb) = pkt_type;
-	skb_put_u8(nskb, pkt_type);
-	skb_put_data(nskb, skb->data, skb->len);
-	kfree_skb(skb);
-
-	skb_queue_tail(&data->txq, nskb);
+	*(u8 *)skb_push(skb, 1) = hci_skb_pkt_type(skb);
+	skb_queue_tail(&data->txq, skb);
 	schedule_work(&data->tx_work);
+
 	return 0;
 }
 
@@ -305,12 +290,11 @@ static int aic_bt_serdev_probe(struct serdev_device *serdev)
 		return -ENOMEM;
 
 	data->serdev = serdev;
-	data->reset_gpio = devm_gpiod_get_optional(&serdev->dev, "reset",
-						   GPIOD_OUT_LOW);
+	data->reset_gpio =
+		devm_gpiod_get_optional(&serdev->dev, "reset", GPIOD_OUT_LOW);
 	if (IS_ERR(data->reset_gpio))
 		return PTR_ERR(data->reset_gpio);
-	data->wake_gpio = devm_gpiod_get_optional(&serdev->dev,
-						  "device-wakeup",
+	data->wake_gpio = devm_gpiod_get_optional(&serdev->dev, "device-wakeup",
 						  GPIOD_OUT_HIGH);
 	if (IS_ERR(data->wake_gpio))
 		return PTR_ERR(data->wake_gpio);
@@ -332,7 +316,7 @@ static int aic_bt_serdev_probe(struct serdev_device *serdev)
 	hdev->bus = HCI_UART;
 	SET_HCIDEV_DEV(hdev, &serdev->dev);
 
-	hdev->open  = aic_bt_open;
+	hdev->open = aic_bt_open;
 	hdev->close = aic_bt_close;
 	hdev->setup = aic_bt_setup;
 	hdev->flush = aic_bt_flush;
@@ -352,9 +336,10 @@ static int aic_bt_serdev_probe(struct serdev_device *serdev)
 
 	ret = hci_register_dev(hdev);
 	if (ret) {
-		hci_free_dev(hdev);
-		cancel_work_sync(&data->tx_work);
 		serdev_device_close(serdev);
+		cancel_work_sync(&data->tx_work);
+		aic_bt_reset_rx_state(data);
+		hci_free_dev(hdev);
 		return ret;
 	}
 
@@ -365,26 +350,19 @@ static void aic_bt_serdev_remove(struct serdev_device *serdev)
 {
 	struct aic_bt_data *data = serdev_device_get_drvdata(serdev);
 
-	if (!data || !data->hdev)
-		return;
-
-	cancel_work_sync(&data->tx_work);
 	hci_unregister_dev(data->hdev);
-	hci_free_dev(data->hdev);
-	aic_bt_reset_rx_state(data);
-
-	if (data->tx_skb) {
-		kfree_skb(data->tx_skb);
-		data->tx_skb = NULL;
-	}
-
-	skb_queue_purge(&data->txq);
 	serdev_device_close(serdev);
+	cancel_work_sync(&data->tx_work);
+
+	kfree_skb(data->tx_skb);
+	skb_queue_purge(&data->txq);
+	aic_bt_reset_rx_state(data);
+	hci_free_dev(data->hdev);
 }
 
 static const struct of_device_id aic_bt_of_match[] = {
 	{ .compatible = "aicsemi,aic8800d80-bt" },
-	{ }
+	{}
 };
 MODULE_DEVICE_TABLE(of, aic_bt_of_match);
 

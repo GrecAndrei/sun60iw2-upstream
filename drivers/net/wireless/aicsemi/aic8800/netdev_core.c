@@ -54,7 +54,7 @@ static int aic8800_ndo_stop(struct net_device *ndev)
 }
 
 static netdev_tx_t aic8800_ndo_start_xmit(struct sk_buff *skb,
-				      struct net_device *ndev)
+					  struct net_device *ndev)
 {
 	struct aic8800_vif *vif = netdev_priv(ndev);
 	u8 *wrapped = NULL;
@@ -87,16 +87,15 @@ static netdev_tx_t aic8800_ndo_start_xmit(struct sk_buff *skb,
 
 		mpdu = skb->data + rtap_len;
 		mpdu_len = skb->len - rtap_len;
-		ret = aic8800_protocol_mpdu_tx(vif->core, mpdu, mpdu_len,
-						 true);
+		ret = aic8800_protocol_mpdu_tx(vif->core, mpdu, mpdu_len, true);
 		goto done;
 	}
 
 	if (!vif->core->link_up)
 		goto drop;
 
-	ret = aic8800_protocol_wrap_tx(vif->core, skb->data, skb->len,
-					 &wrapped, &wrapped_len);
+	ret = aic8800_protocol_wrap_tx(vif->core, skb->data, skb->len, &wrapped,
+				       &wrapped_len);
 	if (ret)
 		goto drop;
 

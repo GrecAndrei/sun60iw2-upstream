@@ -8,7 +8,7 @@
 #include <linux/string.h>
 #include "core_types.h"
 
-static const char * const aic8800_fw_fallbacks[] = {
+static const char *const aic8800_fw_fallbacks[] = {
 	"aic8800d80/fmacfw_8800d80_u02.bin",
 	"aic8800d80/fmacfw_8800d80_h_u02.bin",
 	"aic8800d80/fmacfw_8800d80.bin",
@@ -55,8 +55,7 @@ int aic8800_core_set_fw_override(struct aic8800_core *core, const char *name)
 	if (!core || !name || !name[0])
 		return -EINVAL;
 
-	if (strscpy(core->fw_override, name,
-		    sizeof(core->fw_override)) < 0)
+	if (strscpy(core->fw_override, name, sizeof(core->fw_override)) < 0)
 		return -E2BIG;
 	return 0;
 }
@@ -75,7 +74,7 @@ const char *aic8800_core_get_fw_active_name(struct aic8800_core *core)
 }
 
 void aic8800_core_set_fw_hooks(struct aic8800_core *core,
-				 const struct aic8800_fw_hooks *hooks)
+			       const struct aic8800_fw_hooks *hooks)
 {
 	if (!core)
 		return;
@@ -126,7 +125,8 @@ int aic8800_core_request_firmware(struct aic8800_core *core)
 			strscpy(core->fw_loaded, aic8800_fw_fallbacks[i],
 				sizeof(core->fw_loaded));
 			if (core->fw_hooks && core->fw_hooks->post_load)
-				core->fw_hooks->post_load(core, aic8800_fw_fallbacks[i], 0);
+				core->fw_hooks->post_load(
+					core, aic8800_fw_fallbacks[i], 0);
 			return 0;
 		}
 	}

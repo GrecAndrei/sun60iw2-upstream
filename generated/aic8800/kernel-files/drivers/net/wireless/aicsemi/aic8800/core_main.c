@@ -88,7 +88,8 @@ void aic8800_core_unregister(struct aic8800_core *core)
 	aic8800_protocol_deinit(core);
 	aic8800_cfg80211_unregister(core);
 	if (core->dev)
-		dev_info(core->dev,
+		dev_info(
+			core->dev,
 			"aic8800 io summary: irq=%llu rx_batches=%llu rx_frames=%llu rx_empty=%llu rx_malformed=%llu rx_resync=%llu rx_err=%llu rx_submit_runs=%llu rx_q_hwm=%llu rx_drop_qfull=%llu rx_drop_malformed=%llu tx_frames=%llu tx_retries=%llu tx_q_full=%llu tx_drop_qfull=%llu tx_stall=%llu tx_recoveries=%llu tx_reinit=%llu tx_err=%llu\n",
 			(unsigned long long)core->irq_count,
 			(unsigned long long)core->rx_batches,

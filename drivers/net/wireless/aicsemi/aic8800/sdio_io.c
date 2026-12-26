@@ -22,7 +22,8 @@ u8 aic8800_sdio_crc8(const u8 *buf, size_t len);
 
 u8 aic8800_sdio_crc8(const u8 *buf, size_t len)
 {
-	/* AIC SDIO header CRC-8 with polynomial X8+X2+X+1 (0x107),
+	/*
+	 * AIC SDIO header CRC-8 with polynomial X8+X2+X+1 (0x107),
 	 * MSB-first within each byte, double-XOR data bit into poly */
 	u8 i;
 	u8 crc = 0;
@@ -47,8 +48,7 @@ u8 aic8800_sdio_crc8(const u8 *buf, size_t len)
 	return crc;
 }
 
-int aic8800_sdio_readb(struct sdio_func *func, unsigned int addr,
-			 u8 *val)
+int aic8800_sdio_readb(struct sdio_func *func, unsigned int addr, u8 *val)
 {
 	int ret;
 
@@ -62,8 +62,7 @@ int aic8800_sdio_readb(struct sdio_func *func, unsigned int addr,
 	return ret;
 }
 
-int aic8800_sdio_writeb(struct sdio_func *func, unsigned int addr,
-			 u8 val)
+int aic8800_sdio_writeb(struct sdio_func *func, unsigned int addr, u8 val)
 {
 	int ret;
 
@@ -119,8 +118,8 @@ int aic8800_sdio_io_init(struct sdio_func *func)
 	ret = aic8800_sdio_writeb(func, AIC8800_SDIO_BYTEMODE_ENABLE_REG,
 				  AIC8800_SDIO_BYTEMODE_DISABLE);
 	if (ret) {
-		dev_err(&func->dev,
-			"failed to select SDIO block mode: %d\n", ret);
+		dev_err(&func->dev, "failed to select SDIO block mode: %d\n",
+			ret);
 		sdio_claim_host(func);
 		goto err_disable;
 	}
@@ -153,8 +152,7 @@ int aic8800_sdio_flow_ctrl(struct sdio_func *func, const bool *abort)
 		return -EINVAL;
 
 	for (;;) {
-		ret = aic8800_sdio_readb(func,
-					 AIC8800_SDIO_FLOW_CTRL_Q1_REG,
+		ret = aic8800_sdio_readb(func, AIC8800_SDIO_FLOW_CTRL_Q1_REG,
 					 &fc_reg);
 		if (ret)
 			return ret;
@@ -163,11 +161,11 @@ int aic8800_sdio_flow_ctrl(struct sdio_func *func, const bool *abort)
 		if (fc_reg)
 			return fc_reg;
 
-		if (count >= AIC8800_SDIO_FLOW_CTRL_RETRY ||
-		    (abort && *abort))
+		if (count >= AIC8800_SDIO_FLOW_CTRL_RETRY || (abort && *abort))
 			return -EBUSY;
 
-		/* Spin while the firmware is likely to drain quickly,
+		/*
+		 * Spin while the firmware is likely to drain quickly,
 		 * then back off to sleeping waits.
 		 */
 		if (count < 30)
@@ -180,8 +178,7 @@ int aic8800_sdio_flow_ctrl(struct sdio_func *func, const bool *abort)
 	}
 }
 
-int aic8800_sdio_tx_write(struct sdio_func *func,
-			 const u8 *data, size_t len)
+int aic8800_sdio_tx_write(struct sdio_func *func, const u8 *data, size_t len)
 {
 	/*
 	 * Wire format of one frame:
@@ -203,13 +200,14 @@ int aic8800_sdio_tx_write(struct sdio_func *func,
 	if (len > AIC8800_SDIO_TX_MAX_PAYLOAD)
 		return -EMSGSIZE;
 
-	aligned_len = ALIGN(AIC8800_SDIO_TX_HDR_LEN + len,
-			    AIC8800_SDIO_TX_ALIGNMENT);
+	aligned_len =
+		ALIGN(AIC8800_SDIO_TX_HDR_LEN + len, AIC8800_SDIO_TX_ALIGNMENT);
 	if (aligned_len % AIC8800_SDIO_BLOCK_SIZE)
 		aligned_len += AIC8800_SDIO_TX_TAIL_LEN;
 	block_len = ALIGN(aligned_len, AIC8800_SDIO_BLOCK_SIZE);
 
-	/* kzalloc supplies both the alignment padding and the zero
+	/*
+	 * kzalloc supplies both the alignment padding and the zero
 	 * terminator word the firmware uses to end the chain.
 	 */
 	buf = kzalloc(block_len, GFP_KERNEL);
@@ -223,8 +221,7 @@ int aic8800_sdio_tx_write(struct sdio_func *func,
 	memcpy(buf + AIC8800_SDIO_TX_HDR_LEN, data, len);
 
 	sdio_claim_host(func);
-	ret = sdio_writesb(func, AIC8800_SDIO_WR_FIFO_ADDR, buf,
-			   block_len);
+	ret = sdio_writesb(func, AIC8800_SDIO_WR_FIFO_ADDR, buf, block_len);
 	sdio_release_host(func);
 	kfree(buf);
 
@@ -258,8 +255,7 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
 		u32 data_len;
 		bool byte_mode = false;
 
-		ret = aic8800_sdio_readb(func,
-					 AIC8800_SDIO_MISC_INT_STATUS_REG,
+		ret = aic8800_sdio_readb(func, AIC8800_SDIO_MISC_INT_STATUS_REG,
 					 &int_status);
 		if (ret) {
 			if (ret == -ENOMEDIUM)
@@ -267,22 +263,21 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
 			return ret;
 		}
 
-		/* A soft interrupt is acknowledged separately, in the
+		/*
+		 * A soft interrupt is acknowledged separately, in the
 		 * pending register, and carries no payload of its own.
 		 */
 		if (int_status & AIC8800_SDIO_OTHER_INTERRUPT) {
 			u8 pending;
 
-			ret = aic8800_sdio_readb(func,
-						 AIC8800_SDIO_INTR_PENDING_REG,
-						 &pending);
+			ret = aic8800_sdio_readb(
+				func, AIC8800_SDIO_INTR_PENDING_REG, &pending);
 			if (ret)
 				return ret;
 
 			pending &= ~AIC8800_SDIO_INTR_PENDING_SOFT;
-			ret = aic8800_sdio_writeb(func,
-						  AIC8800_SDIO_INTR_PENDING_REG,
-						  pending);
+			ret = aic8800_sdio_writeb(
+				func, AIC8800_SDIO_INTR_PENDING_REG, pending);
 			if (ret)
 				return ret;
 		}
@@ -290,7 +285,8 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
 		if (!int_status)
 			break;
 
-		/* The status byte encodes both the source and the size.
+		/*
+		 * The status byte encodes both the source and the size.
 		 * Forcing bit 3 set separates the function 2 range, which
 		 * uses a narrower block count. Either range has a marker
 		 * value that means the length comes from a register in
@@ -301,17 +297,15 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
 				    AIC8800_SDIO_BYTEMODE_MARK_F2;
 			block_mask = AIC8800_SDIO_BLOCK_CNT_MASK_F2;
 		} else {
-			byte_mode = int_status ==
-				    AIC8800_SDIO_BYTEMODE_MARK_F1;
+			byte_mode = int_status == AIC8800_SDIO_BYTEMODE_MARK_F1;
 			block_mask = AIC8800_SDIO_BLOCK_CNT_MASK_F1;
 		}
 
 		if (byte_mode) {
 			u8 byte_len;
 
-			ret = aic8800_sdio_readb(func,
-						 AIC8800_SDIO_BYTEMODE_LEN_REG,
-						 &byte_len);
+			ret = aic8800_sdio_readb(
+				func, AIC8800_SDIO_BYTEMODE_LEN_REG, &byte_len);
 			if (ret)
 				return ret;
 
@@ -324,7 +318,8 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
 		if (!data_len)
 			break;
 
-		/* Bounded by the encoding above, but check anyway: the
+		/*
+		 * Bounded by the encoding above, but check anyway: the
 		 * length comes from the device.
 		 */
 		if (data_len > AIC8800_SDIO_RX_MAX_LEN)
@@ -334,7 +329,8 @@ int aic8800_sdio_rx_drain(struct aic8800_core *core, int budget)
 		if (!frame)
 			return -ENOMEM;
 
-		/* Always drain what the device announced. Leaving bytes
+		/*
+		 * Always drain what the device announced. Leaving bytes
 		 * in the read FIFO wedges it for good.
 		 */
 		sdio_claim_host(func);

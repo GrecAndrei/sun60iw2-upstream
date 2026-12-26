@@ -23,13 +23,14 @@ struct aic8800_fw_hooks {
 	int (*pre_unload)(struct aic8800_core *core);
 	void (*post_unload)(struct aic8800_core *core, int ret);
 	int (*pre_start)(struct aic8800_core *core, const char *name);
-	void (*post_start)(struct aic8800_core *core, const char *name, int ret);
+	void (*post_start)(struct aic8800_core *core, const char *name,
+			   int ret);
 };
 
-typedef int (*aic8800_tx_frame_t)(struct aic8800_core *core,
-				      const u8 *data, size_t len);
+typedef int (*aic8800_tx_frame_t)(struct aic8800_core *core, const u8 *data,
+				  size_t len);
 typedef int (*aic8800_rx_submit_t)(struct aic8800_core *core,
-				       struct sk_buff *skb);
+				   struct sk_buff *skb);
 
 struct aic8800_core {
 	struct device *dev;
@@ -90,6 +91,6 @@ int aic8800_core_set_fw_override(struct aic8800_core *core, const char *name);
 void aic8800_core_clear_fw_override(struct aic8800_core *core);
 const char *aic8800_core_get_fw_active_name(struct aic8800_core *core);
 void aic8800_core_set_fw_hooks(struct aic8800_core *core,
-				  const struct aic8800_fw_hooks *hooks);
+			       const struct aic8800_fw_hooks *hooks);
 
 #endif

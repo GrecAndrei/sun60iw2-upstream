@@ -9,7 +9,8 @@
 
 int aic8800_bt_request_patch_table(struct device *dev, const char *preferred);
 int aic8800_bt_request_patch_blob(struct device *dev, const char *preferred);
-int aic8800_bt_request_patch_ext_blob(struct device *dev, const char *preferred);
+int aic8800_bt_request_patch_ext_blob(struct device *dev,
+				      const char *preferred);
 int aic8800_bt_request_adid_blob(struct device *dev, const char *preferred);
 
 #endif

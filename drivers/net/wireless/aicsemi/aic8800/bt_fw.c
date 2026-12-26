@@ -8,29 +8,29 @@
 #include <linux/string.h>
 #include "bt_fw.h"
 
-const char * const aic8800_bt_patch_table_fallbacks[] = {
+const char *const aic8800_bt_patch_table_fallbacks[] = {
 	"aic8800d80/fw_patch_table_8800d80_u02.bin",
 	"aic8800d80/fw_patch_table_8800d80.bin",
 };
 
-const char * const aic8800_bt_patch_fallbacks[] = {
+const char *const aic8800_bt_patch_fallbacks[] = {
 	"aic8800d80/fw_patch_8800d80_u02.bin",
 	"aic8800d80/fw_patch_8800d80.bin",
 };
 
-const char * const aic8800_bt_patch_ext_fallbacks[] = {
+const char *const aic8800_bt_patch_ext_fallbacks[] = {
 	"aic8800d80/fw_patch_8800d80_u02_ext",
 };
 
-const char * const aic8800_bt_adid_fallbacks[] = {
+const char *const aic8800_bt_adid_fallbacks[] = {
 	"aic8800d80/fw_adid_8800d80_u02.bin",
 	"aic8800d80/fw_adid_8800d80.bin",
 };
 
 static int aic8800_request_with_fallbacks(struct device *dev,
-					const char *preferred,
-					const char * const *fallbacks,
-					size_t fallback_count)
+					  const char *preferred,
+					  const char *const *fallbacks,
+					  size_t fallback_count)
 {
 	const struct firmware *fw;
 	int ret;
@@ -62,41 +62,29 @@ static int aic8800_request_with_fallbacks(struct device *dev,
 int aic8800_bt_request_patch_table(struct device *dev, const char *preferred)
 {
 	return aic8800_request_with_fallbacks(
-		dev,
-		preferred,
-		aic8800_bt_patch_table_fallbacks,
-		ARRAY_SIZE(aic8800_bt_patch_table_fallbacks)
-	);
+		dev, preferred, aic8800_bt_patch_table_fallbacks,
+		ARRAY_SIZE(aic8800_bt_patch_table_fallbacks));
 }
 
 int aic8800_bt_request_patch_blob(struct device *dev, const char *preferred)
 {
 	return aic8800_request_with_fallbacks(
-		dev,
-		preferred,
-		aic8800_bt_patch_fallbacks,
-		ARRAY_SIZE(aic8800_bt_patch_fallbacks)
-	);
+		dev, preferred, aic8800_bt_patch_fallbacks,
+		ARRAY_SIZE(aic8800_bt_patch_fallbacks));
 }
 
 int aic8800_bt_request_adid_blob(struct device *dev, const char *preferred)
 {
 	return aic8800_request_with_fallbacks(
-		dev,
-		preferred,
-		aic8800_bt_adid_fallbacks,
-		ARRAY_SIZE(aic8800_bt_adid_fallbacks)
-	);
+		dev, preferred, aic8800_bt_adid_fallbacks,
+		ARRAY_SIZE(aic8800_bt_adid_fallbacks));
 }
 
 int aic8800_bt_request_patch_ext_blob(struct device *dev, const char *preferred)
 {
 	return aic8800_request_with_fallbacks(
-		dev,
-		preferred,
-		aic8800_bt_patch_ext_fallbacks,
-		ARRAY_SIZE(aic8800_bt_patch_ext_fallbacks)
-	);
+		dev, preferred, aic8800_bt_patch_ext_fallbacks,
+		ARRAY_SIZE(aic8800_bt_patch_ext_fallbacks));
 }
 
 EXPORT_SYMBOL_GPL(aic8800_bt_request_patch_table);

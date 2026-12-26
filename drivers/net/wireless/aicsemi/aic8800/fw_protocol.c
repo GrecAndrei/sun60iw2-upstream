@@ -18,98 +18,98 @@
 #include "core_types.h"
 #include "fw_protocol.h"
 
-#define AIC_TASK_MM		0
-#define AIC_TASK_DBG		1
-#define AIC_TASK_SCANU		4
-#define AIC_TASK_ME		5
-#define AIC_TASK_SM		6
-#define AIC_MSG(task, index)	(((task) << 10) | (index))
+#define AIC_TASK_MM 0
+#define AIC_TASK_DBG 1
+#define AIC_TASK_SCANU 4
+#define AIC_TASK_ME 5
+#define AIC_TASK_SM 6
+#define AIC_MSG(task, index) (((task) << 10) | (index))
 
-#define AIC_MM_RESET_REQ	AIC_MSG(AIC_TASK_MM, 0)
-#define AIC_MM_RESET_CFM	AIC_MSG(AIC_TASK_MM, 1)
-#define AIC_MM_START_REQ	AIC_MSG(AIC_TASK_MM, 2)
-#define AIC_MM_START_CFM	AIC_MSG(AIC_TASK_MM, 3)
-#define AIC_MM_ADD_IF_REQ	AIC_MSG(AIC_TASK_MM, 6)
-#define AIC_MM_ADD_IF_CFM	AIC_MSG(AIC_TASK_MM, 7)
-#define AIC_MM_REMOVE_IF_REQ	AIC_MSG(AIC_TASK_MM, 8)
-#define AIC_MM_REMOVE_IF_CFM	AIC_MSG(AIC_TASK_MM, 9)
-#define AIC_MM_KEY_ADD_REQ	AIC_MSG(AIC_TASK_MM, 36)
-#define AIC_MM_KEY_ADD_CFM	AIC_MSG(AIC_TASK_MM, 37)
-#define AIC_MM_KEY_DEL_REQ	AIC_MSG(AIC_TASK_MM, 38)
-#define AIC_MM_KEY_DEL_CFM	AIC_MSG(AIC_TASK_MM, 39)
+#define AIC_MM_RESET_REQ AIC_MSG(AIC_TASK_MM, 0)
+#define AIC_MM_RESET_CFM AIC_MSG(AIC_TASK_MM, 1)
+#define AIC_MM_START_REQ AIC_MSG(AIC_TASK_MM, 2)
+#define AIC_MM_START_CFM AIC_MSG(AIC_TASK_MM, 3)
+#define AIC_MM_ADD_IF_REQ AIC_MSG(AIC_TASK_MM, 6)
+#define AIC_MM_ADD_IF_CFM AIC_MSG(AIC_TASK_MM, 7)
+#define AIC_MM_REMOVE_IF_REQ AIC_MSG(AIC_TASK_MM, 8)
+#define AIC_MM_REMOVE_IF_CFM AIC_MSG(AIC_TASK_MM, 9)
+#define AIC_MM_KEY_ADD_REQ AIC_MSG(AIC_TASK_MM, 36)
+#define AIC_MM_KEY_ADD_CFM AIC_MSG(AIC_TASK_MM, 37)
+#define AIC_MM_KEY_DEL_REQ AIC_MSG(AIC_TASK_MM, 38)
+#define AIC_MM_KEY_DEL_CFM AIC_MSG(AIC_TASK_MM, 39)
 /* Shipped aic8800_fdrv.ko rwnx_send_set_stack_start_req: id=123/124. */
-#define AIC_MM_SET_STACK_START_REQ	AIC_MSG(AIC_TASK_MM, 123)
-#define AIC_MM_SET_STACK_START_CFM	AIC_MSG(AIC_TASK_MM, 124)
-#define AIC_MM_SET_RF_CALIB_REQ		AIC_MSG(AIC_TASK_MM, 105)
-#define AIC_MM_SET_RF_CALIB_CFM		AIC_MSG(AIC_TASK_MM, 106)
+#define AIC_MM_SET_STACK_START_REQ AIC_MSG(AIC_TASK_MM, 123)
+#define AIC_MM_SET_STACK_START_CFM AIC_MSG(AIC_TASK_MM, 124)
+#define AIC_MM_SET_RF_CALIB_REQ AIC_MSG(AIC_TASK_MM, 105)
+#define AIC_MM_SET_RF_CALIB_CFM AIC_MSG(AIC_TASK_MM, 106)
 /* Shipped aic8800_fdrv.ko rwnx_send_get_macaddr_req: id=115/116. */
-#define AIC_MM_GET_MAC_ADDR_REQ		AIC_MSG(AIC_TASK_MM, 115)
-#define AIC_MM_GET_MAC_ADDR_CFM		AIC_MSG(AIC_TASK_MM, 116)
+#define AIC_MM_GET_MAC_ADDR_REQ AIC_MSG(AIC_TASK_MM, 115)
+#define AIC_MM_GET_MAC_ADDR_CFM AIC_MSG(AIC_TASK_MM, 116)
 
-#define AIC_DBG_MEM_READ_REQ	AIC_MSG(AIC_TASK_DBG, 0)
-#define AIC_DBG_MEM_READ_CFM	AIC_MSG(AIC_TASK_DBG, 1)
-#define AIC_DBG_MEM_WRITE_REQ	AIC_MSG(AIC_TASK_DBG, 2)
-#define AIC_DBG_MEM_WRITE_CFM	AIC_MSG(AIC_TASK_DBG, 3)
-#define AIC_DBG_BLOCK_WRITE_REQ	AIC_MSG(AIC_TASK_DBG, 11)
-#define AIC_DBG_BLOCK_WRITE_CFM	AIC_MSG(AIC_TASK_DBG, 12)
-#define AIC_DBG_START_APP_REQ	AIC_MSG(AIC_TASK_DBG, 13)
-#define AIC_DBG_START_APP_CFM	AIC_MSG(AIC_TASK_DBG, 14)
+#define AIC_DBG_MEM_READ_REQ AIC_MSG(AIC_TASK_DBG, 0)
+#define AIC_DBG_MEM_READ_CFM AIC_MSG(AIC_TASK_DBG, 1)
+#define AIC_DBG_MEM_WRITE_REQ AIC_MSG(AIC_TASK_DBG, 2)
+#define AIC_DBG_MEM_WRITE_CFM AIC_MSG(AIC_TASK_DBG, 3)
+#define AIC_DBG_BLOCK_WRITE_REQ AIC_MSG(AIC_TASK_DBG, 11)
+#define AIC_DBG_BLOCK_WRITE_CFM AIC_MSG(AIC_TASK_DBG, 12)
+#define AIC_DBG_START_APP_REQ AIC_MSG(AIC_TASK_DBG, 13)
+#define AIC_DBG_START_APP_CFM AIC_MSG(AIC_TASK_DBG, 14)
 
-#define AIC_SCAN_START_REQ	AIC_MSG(AIC_TASK_SCANU, 0)
-#define AIC_SCAN_START_CFM	AIC_MSG(AIC_TASK_SCANU, 1)
-#define AIC_SCAN_RESULT_IND	AIC_MSG(AIC_TASK_SCANU, 4)
-#define AIC_SCAN_VENDOR_IE_REQ	AIC_MSG(AIC_TASK_SCANU, 7)
-#define AIC_SCAN_VENDOR_IE_CFM	AIC_MSG(AIC_TASK_SCANU, 8)
-#define AIC_SCAN_ACCEPT_CFM	AIC_MSG(AIC_TASK_SCANU, 9)
-#define AIC_ME_CONFIG_REQ	AIC_MSG(AIC_TASK_ME, 0)
-#define AIC_ME_CONFIG_CFM	AIC_MSG(AIC_TASK_ME, 1)
-#define AIC_ME_CHAN_CONFIG_REQ	AIC_MSG(AIC_TASK_ME, 2)
-#define AIC_ME_CHAN_CONFIG_CFM	AIC_MSG(AIC_TASK_ME, 3)
-#define AIC_ME_SET_CONTROL_PORT_REQ	AIC_MSG(AIC_TASK_ME, 4)
-#define AIC_ME_SET_CONTROL_PORT_CFM	AIC_MSG(AIC_TASK_ME, 5)
+#define AIC_SCAN_START_REQ AIC_MSG(AIC_TASK_SCANU, 0)
+#define AIC_SCAN_START_CFM AIC_MSG(AIC_TASK_SCANU, 1)
+#define AIC_SCAN_RESULT_IND AIC_MSG(AIC_TASK_SCANU, 4)
+#define AIC_SCAN_VENDOR_IE_REQ AIC_MSG(AIC_TASK_SCANU, 7)
+#define AIC_SCAN_VENDOR_IE_CFM AIC_MSG(AIC_TASK_SCANU, 8)
+#define AIC_SCAN_ACCEPT_CFM AIC_MSG(AIC_TASK_SCANU, 9)
+#define AIC_ME_CONFIG_REQ AIC_MSG(AIC_TASK_ME, 0)
+#define AIC_ME_CONFIG_CFM AIC_MSG(AIC_TASK_ME, 1)
+#define AIC_ME_CHAN_CONFIG_REQ AIC_MSG(AIC_TASK_ME, 2)
+#define AIC_ME_CHAN_CONFIG_CFM AIC_MSG(AIC_TASK_ME, 3)
+#define AIC_ME_SET_CONTROL_PORT_REQ AIC_MSG(AIC_TASK_ME, 4)
+#define AIC_ME_SET_CONTROL_PORT_CFM AIC_MSG(AIC_TASK_ME, 5)
 /* Shipped aic8800_fdrv.ko: ME_CONFIG_MONITOR_REQ/CFM = 5137/5138. */
-#define AIC_ME_CONFIG_MONITOR_REQ	AIC_MSG(AIC_TASK_ME, 17)
-#define AIC_ME_CONFIG_MONITOR_CFM	AIC_MSG(AIC_TASK_ME, 18)
-#define AIC_SM_CONNECT_REQ	AIC_MSG(AIC_TASK_SM, 0)
-#define AIC_SM_CONNECT_CFM	AIC_MSG(AIC_TASK_SM, 1)
-#define AIC_SM_CONNECT_IND	AIC_MSG(AIC_TASK_SM, 2)
-#define AIC_SM_DISCONNECT_REQ	AIC_MSG(AIC_TASK_SM, 3)
-#define AIC_SM_DISCONNECT_CFM	AIC_MSG(AIC_TASK_SM, 4)
-#define AIC_SM_DISCONNECT_IND	AIC_MSG(AIC_TASK_SM, 5)
+#define AIC_ME_CONFIG_MONITOR_REQ AIC_MSG(AIC_TASK_ME, 17)
+#define AIC_ME_CONFIG_MONITOR_CFM AIC_MSG(AIC_TASK_ME, 18)
+#define AIC_SM_CONNECT_REQ AIC_MSG(AIC_TASK_SM, 0)
+#define AIC_SM_CONNECT_CFM AIC_MSG(AIC_TASK_SM, 1)
+#define AIC_SM_CONNECT_IND AIC_MSG(AIC_TASK_SM, 2)
+#define AIC_SM_DISCONNECT_REQ AIC_MSG(AIC_TASK_SM, 3)
+#define AIC_SM_DISCONNECT_CFM AIC_MSG(AIC_TASK_SM, 4)
+#define AIC_SM_DISCONNECT_IND AIC_MSG(AIC_TASK_SM, 5)
 
-#define AIC_DRIVER_TASK		100
-#define AIC_CMD_TIMEOUT		msecs_to_jiffies(3000)
-#define AIC_SCAN_CHANNELS	42
-#define AIC_SCAN_SSIDS		3
-#define AIC_FW_ADDR		0x00120000
-#define AIC_FW_BLOCK		1024
-#define AIC_RX_DATA_HEADER	60
+#define AIC_DRIVER_TASK 100
+#define AIC_CMD_TIMEOUT msecs_to_jiffies(3000)
+#define AIC_SCAN_CHANNELS 42
+#define AIC_SCAN_SSIDS 3
+#define AIC_FW_ADDR 0x00120000
+#define AIC_FW_BLOCK 1024
+#define AIC_RX_DATA_HEADER 60
 
 /* Firmware MM_* interface types (not nl80211_iftype). */
-#define AIC_MM_STA		0
-#define AIC_MM_MONITOR		4
+#define AIC_MM_STA 0
+#define AIC_MM_MONITOR 4
 
-#define AIC_PHY_CHNL_BW_20	0
-#define AIC_PHY_CHNL_BW_40	1
-#define AIC_PHY_CHNL_BW_80	2
-#define AIC_PHY_CHNL_BW_160	3
-#define AIC_PHY_CHNL_BW_80P80	4
+#define AIC_PHY_CHNL_BW_20 0
+#define AIC_PHY_CHNL_BW_40 1
+#define AIC_PHY_CHNL_BW_80 2
+#define AIC_PHY_CHNL_BW_160 3
+#define AIC_PHY_CHNL_BW_80P80 4
 
 /* hostdesc.flags — matches shipped aic8800_fdrv rwnx_tx.h */
-#define AIC_TXU_CNTRL_RETRY		BIT(0)
-#define AIC_TXU_CNTRL_MORE_DATA		BIT(2)
-#define AIC_TXU_CNTRL_MGMT		BIT(3)
-#define AIC_TXU_CNTRL_MGMT_NO_CCK	BIT(4)
-#define AIC_TXU_CNTRL_AMSDU		BIT(6)
-#define AIC_TXU_CNTRL_MGMT_ROBUST	BIT(7)
-#define AIC_TXU_CNTRL_USE_4ADDR		BIT(8)
-#define AIC_TXU_CNTRL_EOSP		BIT(9)
-#define AIC_TXU_CNTRL_MESH_FWD		BIT(10)
-#define AIC_TXU_CNTRL_TDLS		BIT(11)
+#define AIC_TXU_CNTRL_RETRY BIT(0)
+#define AIC_TXU_CNTRL_MORE_DATA BIT(2)
+#define AIC_TXU_CNTRL_MGMT BIT(3)
+#define AIC_TXU_CNTRL_MGMT_NO_CCK BIT(4)
+#define AIC_TXU_CNTRL_AMSDU BIT(6)
+#define AIC_TXU_CNTRL_MGMT_ROBUST BIT(7)
+#define AIC_TXU_CNTRL_USE_4ADDR BIT(8)
+#define AIC_TXU_CNTRL_EOSP BIT(9)
+#define AIC_TXU_CNTRL_MESH_FWD BIT(10)
+#define AIC_TXU_CNTRL_TDLS BIT(11)
 
-#define AIC_TX_AC_VO			3
-#define AIC_INVALID_STA			0xff
-#define AIC_INVALID_TID			0xff
+#define AIC_TX_AC_VO 3
+#define AIC_INVALID_STA 0xff
+#define AIC_INVALID_TID 0xff
 
 struct aic_mac_addr {
 	__le16 word[3];
@@ -167,8 +167,8 @@ static void aic8800_fill_ht_config(struct aic_me_config_req *config)
 {
 	put_unaligned_le16(IEEE80211_HT_CAP_LDPC_CODING | IEEE80211_HT_CAP_SUP_WIDTH_20_40 | IEEE80211_HT_CAP_SGI_20 | IEEE80211_HT_CAP_SGI_40 | IEEE80211_HT_CAP_MAX_AMSDU, &config->ht_capability[0]);
 	config->ht_capability[2] = IEEE80211_HT_MAX_AMPDU_64K |
-		(IEEE80211_HT_MPDU_DENSITY_16 <<
-		 IEEE80211_HT_AMPDU_PARM_DENSITY_SHIFT);
+				   (IEEE80211_HT_MPDU_DENSITY_16
+				    << IEEE80211_HT_AMPDU_PARM_DENSITY_SHIFT);
 	config->ht_capability[3] = 0xff;
 	config->ht_capability[7] = 0x01;
 	put_unaligned_le16(150, &config->ht_capability[13]);
@@ -372,7 +372,8 @@ static_assert(sizeof(struct aic_scan_result_ind) == 12);
 static_assert(sizeof(struct aic_scan_vendor_ie_req) == 260);
 static_assert(sizeof(struct aic_sm_connect_req) == 320);
 static_assert(offsetof(struct aic_sm_connect_req, flags) == 48);
-static_assert(offsetof(struct aic_sm_connect_req, control_port_ethertype) == 52);
+static_assert(offsetof(struct aic_sm_connect_req, control_port_ethertype) ==
+	      52);
 static_assert(offsetof(struct aic_sm_connect_req, ie_len) == 54);
 static_assert(offsetof(struct aic_sm_connect_req, listen_interval) == 56);
 static_assert(sizeof(struct aic_tx_descriptor) == 28);
@@ -495,7 +496,8 @@ static int aic8800_command(struct aic8800_protocol *protocol, u16 id,
 	if (ret)
 		goto clear;
 
-	waited = wait_for_completion_interruptible_timeout(done, AIC_CMD_TIMEOUT);
+	waited = wait_for_completion_interruptible_timeout(done,
+							   AIC_CMD_TIMEOUT);
 	if (waited < 0)
 		ret = waited;
 	else if (!waited)
@@ -513,9 +515,8 @@ clear:
 	return ret;
 }
 
-static void aic8800_complete_command(struct aic8800_protocol *protocol,
-				     u16 id, const u8 *parameters,
-				     size_t parameter_len)
+static void aic8800_complete_command(struct aic8800_protocol *protocol, u16 id,
+				     const u8 *parameters, size_t parameter_len)
 {
 	unsigned long flags;
 	bool complete_command = false;
@@ -569,8 +570,7 @@ static int aic8800_mem_write(struct aic8800_protocol *protocol, u32 address,
 }
 
 static int aic8800_write_blob(struct aic8800_protocol *protocol,
-			      u32 base_address,
-			      const struct firmware *firmware)
+			      u32 base_address, const struct firmware *firmware)
 {
 	struct {
 		__le32 address;
@@ -585,8 +585,8 @@ static int aic8800_write_blob(struct aic8800_protocol *protocol,
 		return -ENOMEM;
 
 	for (offset = 0; offset < firmware->size; offset += AIC_FW_BLOCK) {
-		size_t count = min_t(size_t, AIC_FW_BLOCK,
-				     firmware->size - offset);
+		size_t count =
+			min_t(size_t, AIC_FW_BLOCK, firmware->size - offset);
 
 		request->address = cpu_to_le32(base_address + offset);
 		request->size = cpu_to_le32(count);
@@ -620,9 +620,7 @@ static int aic8800_write_firmware(struct aic8800_protocol *protocol,
 static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 {
 	static const u8 pt_tag[13] = "AICBT_PT_TAG";
-	static const u32 mode_vals[9] = {
-		0, 0, 0, 5, 2, 1500000, 1, 0, 0x6f2f
-	};
+	static const u32 mode_vals[9] = { 0, 0, 0, 5, 2, 1500000, 1, 0, 0x6f2f };
 	struct device *dev = protocol->core->dev;
 	const struct firmware *pt_fw = NULL;
 	const struct firmware *adid_fw = NULL;
@@ -632,9 +630,12 @@ static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 	size_t off;
 	int ret;
 
-	ret = request_firmware(&pt_fw, "aic8800d80/fw_patch_table_8800d80_u02.bin", dev);
+	ret = request_firmware(
+		&pt_fw, "aic8800d80/fw_patch_table_8800d80_u02.bin", dev);
 	if (ret) {
-		dev_dbg(dev, "BT patch table unavailable (%d), skipping BT init\n", ret);
+		dev_dbg(dev,
+			"BT patch table unavailable (%d), skipping BT init\n",
+			ret);
 		return;
 	}
 	if (pt_fw->size < 16 || memcmp(pt_fw->data, pt_tag, sizeof(pt_tag))) {
@@ -643,7 +644,7 @@ static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 	}
 
 	/* First pass: extract ADID/patch load addresses from AICBT_PINF_T (type 0). */
-	for (off = 16; off + 24 <= pt_fw->size; ) {
+	for (off = 16; off + 24 <= pt_fw->size;) {
 		u32 sec_type = get_unaligned_le32(pt_fw->data + off + 16);
 		u32 sec_len = get_unaligned_le32(pt_fw->data + off + 20);
 		size_t data_bytes = (size_t)sec_len * 8;
@@ -653,18 +654,22 @@ static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 			goto out;
 		}
 		if (sec_type == 0 && sec_len >= 2) {
-			adid_addr = get_unaligned_le32(pt_fw->data + off + 24 + 4);
-			patch_addr = get_unaligned_le32(pt_fw->data + off + 24 + 12);
+			adid_addr =
+				get_unaligned_le32(pt_fw->data + off + 24 + 4);
+			patch_addr =
+				get_unaligned_le32(pt_fw->data + off + 24 + 12);
 		}
 		off += 24 + data_bytes;
 	}
 
-	ret = request_firmware(&adid_fw, "aic8800d80/fw_adid_8800d80_u02.bin", dev);
+	ret = request_firmware(&adid_fw, "aic8800d80/fw_adid_8800d80_u02.bin",
+			       dev);
 	if (ret) {
 		dev_warn(dev, "BT ADID firmware load failed (%d)\n", ret);
 		goto out;
 	}
-	ret = request_firmware(&patch_fw, "aic8800d80/fw_patch_8800d80_u02.bin", dev);
+	ret = request_firmware(&patch_fw, "aic8800d80/fw_patch_8800d80_u02.bin",
+			       dev);
 	if (ret) {
 		dev_warn(dev, "BT patch firmware load failed (%d)\n", ret);
 		goto out;
@@ -672,17 +677,19 @@ static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 
 	ret = aic8800_write_blob(protocol, adid_addr, adid_fw);
 	if (ret) {
-		dev_warn(dev, "BT ADID upload to %#x failed (%d)\n", adid_addr, ret);
+		dev_warn(dev, "BT ADID upload to %#x failed (%d)\n", adid_addr,
+			 ret);
 		goto out;
 	}
 	ret = aic8800_write_blob(protocol, patch_addr, patch_fw);
 	if (ret) {
-		dev_warn(dev, "BT patch upload to %#x failed (%d)\n", patch_addr, ret);
+		dev_warn(dev, "BT patch upload to %#x failed (%d)\n",
+			 patch_addr, ret);
 		goto out;
 	}
 
 	/* Second pass: apply all patch-table register/RAM writes. */
-	for (off = 16; off + 24 <= pt_fw->size; ) {
+	for (off = 16; off + 24 <= pt_fw->size;) {
 		u32 sec_type = get_unaligned_le32(pt_fw->data + off + 16);
 		u32 sec_len = get_unaligned_le32(pt_fw->data + off + 20);
 		size_t data_bytes = (size_t)sec_len * 8;
@@ -700,12 +707,15 @@ static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 				u32 addr = get_unaligned_le32(p + idx * 8);
 				u32 val = get_unaligned_le32(p + idx * 8 + 4);
 
-				if (sec_type == 3 && idx < ARRAY_SIZE(mode_vals))
+				if (sec_type == 3 &&
+				    idx < ARRAY_SIZE(mode_vals))
 					val = mode_vals[idx];
 				ret = aic8800_mem_write(protocol, addr, val);
 				if (ret) {
-					dev_warn(dev, "BT patch write %#x failed (%d)\n",
-						 addr, ret);
+					dev_warn(
+						dev,
+						"BT patch write %#x failed (%d)\n",
+						addr, ret);
 					goto out;
 				}
 			}
@@ -736,8 +746,7 @@ static int aic8800_configure_firmware_patch(struct aic8800_protocol *protocol)
 	ret = aic8800_mem_read(protocol, AIC_FW_ADDR + 0x198, &config_base);
 	if (ret)
 		return ret;
-	ret = aic8800_mem_read(protocol, AIC_FW_ADDR + 0x1a0,
-			       &patch_structure);
+	ret = aic8800_mem_read(protocol, AIC_FW_ADDR + 0x1a0, &patch_structure);
 	if (ret)
 		return ret;
 	ret = aic8800_mem_read(protocol, AIC_FW_ADDR + 0x1c, &version);
@@ -870,10 +879,9 @@ static void aic8800_fill_channels(struct aic_me_chan_config_req *request)
 	request->count_2g = 14;
 	for (index = 0; index < 28; index++) {
 		static const u8 channels[] = {
-			36, 40, 44, 48, 52, 56, 60, 64,
-			100, 104, 108, 112, 116, 120, 124, 128,
-			132, 136, 140, 144, 149, 153, 157, 161,
-			165, 169, 173, 177,
+			36,  40,  44,  48,  52,	 56,  60,  64,	100, 104,
+			108, 112, 116, 120, 124, 128, 132, 136, 140, 144,
+			149, 153, 157, 161, 165, 169, 173, 177,
 		};
 
 		request->channels_5g[index].frequency =
@@ -944,19 +952,18 @@ int aic8800_protocol_runtime_config(struct aic8800_core *core)
 	if (ret)
 		return ret;
 	ret = aic8800_command(protocol, AIC_MM_SET_RF_CALIB_REQ, AIC_TASK_MM,
-			      &rf_calib, sizeof(rf_calib), AIC_MM_SET_RF_CALIB_CFM,
-			      NULL, 0);
+			      &rf_calib, sizeof(rf_calib),
+			      AIC_MM_SET_RF_CALIB_CFM, NULL, 0);
 	if (ret)
 		return ret;
-	ret = aic8800_command(protocol, AIC_MM_RESET_REQ, AIC_TASK_MM,
-			      NULL, 0, AIC_MM_RESET_CFM, NULL, 0);
+	ret = aic8800_command(protocol, AIC_MM_RESET_REQ, AIC_TASK_MM, NULL, 0,
+			      AIC_MM_RESET_CFM, NULL, 0);
 	if (ret)
 		return ret;
 	config.tx_lifetime = cpu_to_le16(0xffff);
 	aic8800_fill_ht_config(&config);
-	ret = aic8800_command(protocol, AIC_ME_CONFIG_REQ, AIC_TASK_ME,
-			      &config, sizeof(config), AIC_ME_CONFIG_CFM,
-			      NULL, 0);
+	ret = aic8800_command(protocol, AIC_ME_CONFIG_REQ, AIC_TASK_ME, &config,
+			      sizeof(config), AIC_ME_CONFIG_CFM, NULL, 0);
 	if (ret)
 		return ret;
 	aic8800_fill_channels(&channels);
@@ -1008,12 +1015,12 @@ int aic8800_protocol_open(struct aic8800_core *core, const u8 *mac)
 	if (core->ndev && core->ndev->ieee80211_ptr)
 		iftype = core->ndev->ieee80211_ptr->iftype;
 
-	ret = aic8800_command(protocol, AIC_MM_START_REQ, AIC_TASK_MM,
-			      &start, sizeof(start), AIC_MM_START_CFM, NULL, 0);
+	ret = aic8800_command(protocol, AIC_MM_START_REQ, AIC_TASK_MM, &start,
+			      sizeof(start), AIC_MM_START_CFM, NULL, 0);
 	if (ret)
 		return ret;
-	request.type = (iftype == NL80211_IFTYPE_MONITOR) ?
-		AIC_MM_MONITOR : AIC_MM_STA;
+	request.type = (iftype == NL80211_IFTYPE_MONITOR) ? AIC_MM_MONITOR :
+							    AIC_MM_STA;
 	memcpy(&request.address, mac, ETH_ALEN);
 	ret = aic8800_command(protocol, AIC_MM_ADD_IF_REQ, AIC_TASK_MM,
 			      &request, sizeof(request), AIC_MM_ADD_IF_CFM,
@@ -1092,8 +1099,8 @@ int aic8800_protocol_close(struct aic8800_core *core)
 				      NULL, 0, true, GFP_KERNEL);
 
 	if (protocol->interface_open)
-		ret = aic8800_command(protocol, AIC_MM_REMOVE_IF_REQ, AIC_TASK_MM,
-				      &instance, sizeof(instance),
+		ret = aic8800_command(protocol, AIC_MM_REMOVE_IF_REQ,
+				      AIC_TASK_MM, &instance, sizeof(instance),
 				      AIC_MM_REMOVE_IF_CFM, NULL, 0);
 	protocol->interface_open = false;
 	protocol->vif_index = 0xff;
@@ -1134,8 +1141,8 @@ int aic8800_protocol_change_vif_type(struct aic8800_core *core,
 
 	instance = protocol->vif_index;
 	ret = aic8800_command(protocol, AIC_MM_REMOVE_IF_REQ, AIC_TASK_MM,
-			      &instance, sizeof(instance),
-			      AIC_MM_REMOVE_IF_CFM, NULL, 0);
+			      &instance, sizeof(instance), AIC_MM_REMOVE_IF_CFM,
+			      NULL, 0);
 	protocol->interface_open = false;
 	protocol->vif_index = 0xff;
 	protocol->ap_index = 0xff;
@@ -1146,8 +1153,8 @@ int aic8800_protocol_change_vif_type(struct aic8800_core *core,
 	if (!core->ndev)
 		return -ENODEV;
 	mac = core->ndev->dev_addr;
-	request.type = (iftype == NL80211_IFTYPE_MONITOR) ?
-		AIC_MM_MONITOR : AIC_MM_STA;
+	request.type = (iftype == NL80211_IFTYPE_MONITOR) ? AIC_MM_MONITOR :
+							    AIC_MM_STA;
 	memcpy(&request.address, mac, ETH_ALEN);
 	ret = aic8800_command(protocol, AIC_MM_ADD_IF_REQ, AIC_TASK_MM,
 			      &request, sizeof(request), AIC_MM_ADD_IF_CFM,
@@ -1208,7 +1215,8 @@ int aic8800_protocol_scan(struct aic8800_core *core,
 			request.channels[index].flags |= BIT(1);
 		if (scan->channels[index]->flags & IEEE80211_CHAN_RADAR)
 			request.channels[index].flags |= BIT(2);
-		request.channels[index].tx_power = scan->channels[index]->max_power;
+		request.channels[index].tx_power =
+			scan->channels[index]->max_power;
 	}
 	for (index = 0; index < scan->n_ssids; index++) {
 		request.ssids[index].length = scan->ssids[index].ssid_len;
@@ -1246,7 +1254,8 @@ int aic8800_protocol_connect(struct aic8800_core *core,
 	int index;
 	int ret;
 
-	if (!protocol->interface_open || sme->ssid_len > IEEE80211_MAX_SSID_LEN ||
+	if (!protocol->interface_open ||
+	    sme->ssid_len > IEEE80211_MAX_SSID_LEN ||
 	    sme->ie_len > sizeof(request.ie_buffer))
 		return -EINVAL;
 	request.ssid.length = sme->ssid_len;
@@ -1256,7 +1265,8 @@ int aic8800_protocol_connect(struct aic8800_core *core,
 	else
 		memset(&request.bssid, 0xff, ETH_ALEN);
 	if (sme->channel) {
-		request.channel_frequency = cpu_to_le16(sme->channel->center_freq);
+		request.channel_frequency =
+			cpu_to_le16(sme->channel->center_freq);
 		request.channel_band = sme->channel->band;
 		if (sme->channel->flags & IEEE80211_CHAN_NO_IR)
 			request.channel_flags |= BIT(0);
@@ -1268,9 +1278,12 @@ int aic8800_protocol_connect(struct aic8800_core *core,
 		request.channel_frequency = cpu_to_le16(U16_MAX);
 	}
 	for (index = 0; index < sme->crypto.n_ciphers_pairwise; index++)
-		if (sme->crypto.ciphers_pairwise[index] == WLAN_CIPHER_SUITE_WEP40 ||
-		    sme->crypto.ciphers_pairwise[index] == WLAN_CIPHER_SUITE_WEP104 ||
-		    sme->crypto.ciphers_pairwise[index] == WLAN_CIPHER_SUITE_TKIP)
+		if (sme->crypto.ciphers_pairwise[index] ==
+			    WLAN_CIPHER_SUITE_WEP40 ||
+		    sme->crypto.ciphers_pairwise[index] ==
+			    WLAN_CIPHER_SUITE_WEP104 ||
+		    sme->crypto.ciphers_pairwise[index] ==
+			    WLAN_CIPHER_SUITE_TKIP)
 			request.flags |= cpu_to_le32(BIT(2));
 	if (sme->crypto.control_port)
 		request.flags |= cpu_to_le32(BIT(0));
@@ -1308,8 +1321,8 @@ int aic8800_protocol_connect(struct aic8800_core *core,
 	memcpy(request.ie_buffer, sme->ie, sme->ie_len);
 	core->connect_requests++;
 	ret = aic8800_command(protocol, AIC_SM_CONNECT_REQ, AIC_TASK_SM,
-			  &request, sizeof(request), AIC_SM_CONNECT_CFM,
-			  &status, sizeof(status));
+			      &request, sizeof(request), AIC_SM_CONNECT_CFM,
+			      &status, sizeof(status));
 	if (ret || status)
 		core->connect_cfm_failures++;
 	return ret ?: (status ? -EIO : 0);
@@ -1341,9 +1354,9 @@ int aic8800_protocol_set_control_port(struct aic8800_core *core, bool opened)
 		return -ENOTCONN;
 
 	core->control_port_requests++;
-	ret = aic8800_command(protocol, AIC_ME_SET_CONTROL_PORT_REQ, AIC_TASK_ME,
-				  &request, sizeof(request),
-				  AIC_ME_SET_CONTROL_PORT_CFM, NULL, 0);
+	ret = aic8800_command(protocol, AIC_ME_SET_CONTROL_PORT_REQ,
+			      AIC_TASK_ME, &request, sizeof(request),
+			      AIC_ME_SET_CONTROL_PORT_CFM, NULL, 0);
 	if (ret)
 		core->control_port_failures++;
 	return ret;
@@ -1352,12 +1365,18 @@ int aic8800_protocol_set_control_port(struct aic8800_core *core, bool opened)
 static int aic8800_cipher(u32 cipher)
 {
 	switch (cipher) {
-	case WLAN_CIPHER_SUITE_WEP40: return 0;
-	case WLAN_CIPHER_SUITE_TKIP: return 1;
-	case WLAN_CIPHER_SUITE_CCMP: return 2;
-	case WLAN_CIPHER_SUITE_WEP104: return 3;
-	case WLAN_CIPHER_SUITE_AES_CMAC: return 5;
-	default: return -EOPNOTSUPP;
+	case WLAN_CIPHER_SUITE_WEP40:
+		return 0;
+	case WLAN_CIPHER_SUITE_TKIP:
+		return 1;
+	case WLAN_CIPHER_SUITE_CCMP:
+		return 2;
+	case WLAN_CIPHER_SUITE_WEP104:
+		return 3;
+	case WLAN_CIPHER_SUITE_AES_CMAC:
+		return 5;
+	default:
+		return -EOPNOTSUPP;
 	}
 }
 
@@ -1371,7 +1390,8 @@ int aic8800_protocol_add_key(struct aic8800_core *core, u8 key_index,
 	int cipher = aic8800_cipher(params->cipher);
 	int ret;
 
-	if (cipher < 0 || key_index >= ARRAY_SIZE(protocol->key_hardware_index) ||
+	if (cipher < 0 ||
+	    key_index >= ARRAY_SIZE(protocol->key_hardware_index) ||
 	    params->key_len > sizeof(request.key_value))
 		return cipher < 0 ? cipher : -EINVAL;
 	request.key_index = key_index;
@@ -1445,8 +1465,8 @@ static void aic8800_scan_result(struct aic8800_protocol *protocol,
 		return;
 	data.signal = result->rssi * 100;
 	bss = cfg80211_inform_bss_frame_data(protocol->core->wiphy, &data,
-					     (void *)result->payload,
-					     frame_len, GFP_ATOMIC);
+					     (void *)result->payload, frame_len,
+					     GFP_ATOMIC);
 	if (bss)
 		cfg80211_put_bss(protocol->core->wiphy, bss);
 }
@@ -1468,8 +1488,9 @@ static void aic8800_connect_indication(struct aic8800_protocol *protocol,
 	response_len = le16_to_cpu(indication->response_ie_len);
 	ies = (const u8 *)indication->assoc_ie_buffer;
 	if (request_len + response_len > sizeof(indication->assoc_ie_buffer) ||
-	    offsetof(struct aic_sm_connect_ind, assoc_ie_buffer) +
-	    request_len + response_len > length)
+	    offsetof(struct aic_sm_connect_ind, assoc_ie_buffer) + request_len +
+			    response_len >
+		    length)
 		return;
 	status = le16_to_cpu(indication->status_code);
 	if (status == WLAN_STATUS_SUCCESS) {
@@ -1480,15 +1501,16 @@ static void aic8800_connect_indication(struct aic8800_protocol *protocol,
 	} else {
 		core->connect_failures++;
 	}
-	cfg80211_connect_result(core->ndev, (const u8 *)&indication->bssid,
-				ies, request_len, ies + request_len, response_len,
+	cfg80211_connect_result(core->ndev, (const u8 *)&indication->bssid, ies,
+				request_len, ies + request_len, response_len,
 				status, GFP_ATOMIC);
 }
 
 static void aic8800_disconnect_indication(struct aic8800_protocol *protocol,
 					  const u8 *parameters, size_t length)
 {
-	const struct aic_sm_disconnect_ind *indication = (const void *)parameters;
+	const struct aic_sm_disconnect_ind *indication =
+		(const void *)parameters;
 	struct aic8800_core *core = protocol->core;
 
 	if (length < sizeof(*indication))
@@ -1498,8 +1520,8 @@ static void aic8800_disconnect_indication(struct aic8800_protocol *protocol,
 	netif_carrier_off(core->ndev);
 	if (aic8800_take_link(protocol))
 		cfg80211_disconnected(core->ndev,
-				      le16_to_cpu(indication->reason),
-				      NULL, 0, false, GFP_ATOMIC);
+				      le16_to_cpu(indication->reason), NULL, 0,
+				      false, GFP_ATOMIC);
 }
 
 static void aic8800_handle_message(struct aic8800_protocol *protocol, u16 id,
@@ -1590,10 +1612,9 @@ static int aic8800_rx_data(struct aic8800_core *core, const u8 *frame,
 		u8 data_offset = 0;
 		if (ieee80211_has_protected(hdr->frame_control))
 			data_offset = 8;
-		if (ieee80211_data_to_8023_exthdr(skb, NULL,
-						 core->ndev->dev_addr,
-						 NL80211_IFTYPE_STATION,
-						 data_offset, false)) {
+		if (ieee80211_data_to_8023_exthdr(
+			    skb, NULL, core->ndev->dev_addr,
+			    NL80211_IFTYPE_STATION, data_offset, false)) {
 			core->rx_decap_failures++;
 			dev_kfree_skb_any(skb);
 			return -EINVAL;
@@ -1624,7 +1645,8 @@ int aic8800_protocol_rx(struct aic8800_core *core, const u8 *buffer, size_t len)
 		size_t advance;
 		int ret;
 
-		/* SDIO transfers are block-sized and the firmware terminates an
+		/*
+		 * SDIO transfers are block-sized and the firmware terminates an
 		 * aggregate with a zero length header before the trailing padding.
 		 */
 		if (!packet_len)
@@ -1632,10 +1654,12 @@ int aic8800_protocol_rx(struct aic8800_core *core, const u8 *buffer, size_t len)
 
 		if (type == 0x11 || type == 0x12 || type == 0x13) {
 			advance = ALIGN(packet_len, 4) + 4;
-			if (packet_len > len - offset - 4 || advance > len - offset)
+			if (packet_len > len - offset - 4 ||
+			    advance > len - offset)
 				return handled ? handled : -EINVAL;
 			if (type == 0x11)
-				ret = aic8800_rx_command(protocol, frame + 4, packet_len);
+				ret = aic8800_rx_command(protocol, frame + 4,
+							 packet_len);
 			else
 				ret = 0;
 		} else {
@@ -1655,11 +1679,11 @@ int aic8800_protocol_rx(struct aic8800_core *core, const u8 *buffer, size_t len)
 	return handled;
 }
 
-static int aic8800_build_host_tx(struct aic8800_core *core,
-				 const u8 *payload, size_t payload_len,
-				 u16 flags, u8 tid, u8 station_index,
-				 const u8 *da, const u8 *sa, __be16 ethertype,
-				 u8 access_category, u8 **out, size_t *out_len)
+static int aic8800_build_host_tx(struct aic8800_core *core, const u8 *payload,
+				 size_t payload_len, u16 flags, u8 tid,
+				 u8 station_index, const u8 *da, const u8 *sa,
+				 __be16 ethertype, u8 access_category, u8 **out,
+				 size_t *out_len)
 {
 	struct aic_tx_descriptor *descriptor;
 	size_t packet_len;
@@ -1719,14 +1743,15 @@ int aic8800_protocol_wrap_tx(struct aic8800_core *core, const u8 *frame,
 	if (ethernet->h_proto == htons(ETH_P_PAE))
 		core->eapol_tx++;
 
-	/* Firmware hardware-queue mapping is BK=0, BE=1, VI=2, VO=3. TID 0
+	/*
+	 * Firmware hardware-queue mapping is BK=0, BE=1, VI=2, VO=3. TID 0
 	 * therefore uses best-effort queue 1, matching the station data path.
 	 */
 	return aic8800_build_host_tx(core, frame + ETH_HLEN,
 				     frame_len - ETH_HLEN, 0, 0,
-				     core->protocol->ap_index,
-				     ethernet->h_dest, ethernet->h_source,
-				     ethernet->h_proto, 1, out, out_len);
+				     core->protocol->ap_index, ethernet->h_dest,
+				     ethernet->h_source, ethernet->h_proto, 1,
+				     out, out_len);
 }
 
 int aic8800_protocol_mgmt_tx(struct aic8800_core *core, const u8 *frame,
@@ -1751,8 +1776,8 @@ int aic8800_protocol_mgmt_tx(struct aic8800_core *core, const u8 *frame,
 	ret = aic8800_build_host_tx(core, frame, frame_len, flags,
 				    AIC_INVALID_TID, AIC_INVALID_STA,
 				    ieee80211_get_DA(hdr),
-				    ieee80211_get_SA(hdr),
-				    0, AIC_TX_AC_VO, &buffer, &buffer_len);
+				    ieee80211_get_SA(hdr), 0, AIC_TX_AC_VO,
+				    &buffer, &buffer_len);
 	if (ret)
 		return ret;
 
@@ -1785,8 +1810,8 @@ int aic8800_protocol_mpdu_tx(struct aic8800_core *core, const u8 *mpdu,
 	ret = aic8800_build_host_tx(core, mpdu, mpdu_len, flags,
 				    AIC_INVALID_TID, AIC_INVALID_STA,
 				    ieee80211_get_DA(hdr),
-				    ieee80211_get_SA(hdr),
-				    0, AIC_TX_AC_VO, &buffer, &buffer_len);
+				    ieee80211_get_SA(hdr), 0, AIC_TX_AC_VO,
+				    &buffer, &buffer_len);
 	if (ret)
 		return ret;
 

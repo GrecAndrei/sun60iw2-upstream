@@ -108,6 +108,9 @@ UART logs of this board show the set used here (`select dram para2`).
 `sunxi-fel` needs an entry for the A733 in `soc_info.c`; the values of pull request 258
 fit the current sources by hand. The tool is built but has not talked to the board.
 
+Later: the USB boot was [rehearsed in the emulator](2026-12-26-usb-boot-rehearsal.md), which
+found faults in the SPL, in `sunxi-fel` and in U-Boot proper, and changed those addresses.
+
 ## Supply voltages
 
 A wrong voltage can damage the board, so patches 0025 and 0027 make the SPL strict about

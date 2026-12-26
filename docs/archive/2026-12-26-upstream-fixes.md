@@ -1,7 +1,8 @@
 # Which of our Linux fixes are still worth sending, 2026-12-26
 
 Compared with mainline `master` read from GitHub. linux-next and lore refused automated
-reading, so patches that are only posted or queued were not ruled out.
+reading. Posted audio patches were then checked in Patchwork's ALSA project (newest ES8389
+patch 9 December): none fixes these.
 
 | Our commit | Mainline |
 |---|---|

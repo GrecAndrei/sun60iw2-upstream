@@ -1,5 +1,5 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@gmail.com>
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Sat, 26 Dec 2026 13:08:44 +0200
 Subject: [PATCH 0/4] ASoC: codecs: ES8389: fix unload, rebind and resume
 
@@ -19,7 +19,7 @@ An AI coding assistant (Claude) was asked to bring up and test sound on
 the board. It found these bugs while doing that, wrote the fixes and the
 changelogs, and ran the tests on the board.
 
-GrecAndrei (4):
+Alexander Grec (4):
   ASoC: codecs: ES8389: keep the pin pulls on power-down
   ASoC: codecs: ES8389: release the supplies on removal
   ASoC: codecs: ES8389: do not disable MCLK twice

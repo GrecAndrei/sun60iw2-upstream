@@ -19,13 +19,15 @@ recreated by hand for that check).
 
 ## Before sending (owner)
 
-1. Look for an already posted fix at <https://lore.kernel.org/linux-sound/?q=es8389> in a
-   browser; the site refused automated reading.
+1. Posted patches were checked on 2026-12-26 through the Patchwork API of the ALSA list: 60
+   ES8389 patches, the newest from 9 December, none waiting that fixes these. Both `Fixes:`
+   titles match patches there. Look again if you send much later. `lore.kernel.org` has a bot
+   check, so it was not read.
 2. Rebase onto the `for-next` branch of
    `git.kernel.org/pub/scm/linux/kernel/git/broonie/sound.git` and build again. Check the two
    `Fixes:` hashes in that full tree; they were read from the file history on GitHub.
-3. Add your own `Signed-off-by` with the name you want to use (`git rebase --signoff`), then
-   export again. Only you can certify it.
+3. Add your own `Signed-off-by` (`git rebase --signoff v7.4`; the local git name is Alexander
+   Grec), then export again. Only you can certify it.
 4. The `Claude-Session` link opens only for you; remove it if you like. Keep the sentence that
    says an AI assistant was used: the kernel asks for that.
 5. Send with `git send-email` (not set up yet; type the app password yourself):

@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Sat, 26 Dec 2026 12:03:05 +0200
+Subject: [PATCH 1/4] dt-bindings: media: allwinner: add the A733 IR receiver
+
+The A733 has the same CIR receiver register layout as the A31, so use it
+as a fallback compatible.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ .../devicetree/bindings/media/allwinner,sun4i-a10-ir.yaml        | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Documentation/devicetree/bindings/media/allwinner,sun4i-a10-ir.yaml b/Documentation/devicetree/bindings/media/allwinner,sun4i-a10-ir.yaml
+index 18b28feacf83..a93c54ea8a63 100644
+--- a/Documentation/devicetree/bindings/media/allwinner,sun4i-a10-ir.yaml
++++ b/Documentation/devicetree/bindings/media/allwinner,sun4i-a10-ir.yaml
+@@ -29,6 +29,7 @@ properties:
+               - allwinner,sun50i-h6-ir
+               - allwinner,sun50i-h616-ir
+               - allwinner,sun55i-a523-ir
++              - allwinner,sun60i-a733-ir
+           - const: allwinner,sun6i-a31-ir
+ 
+   reg:
+-- 
+2.56.1
+

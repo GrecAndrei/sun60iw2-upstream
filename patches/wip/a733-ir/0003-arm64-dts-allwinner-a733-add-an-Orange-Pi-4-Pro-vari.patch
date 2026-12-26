@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Sat, 26 Dec 2026 12:03:06 +0200
+Subject: [PATCH 3/4] arm64: dts: allwinner: a733: add an Orange Pi 4 Pro
+ variant with IR
+
+No receiver was found on the board: the vendor leaves both receivers
+disabled and PL4, pin 7 of the 40-pin header, follows weak pulls. Add an
+overlay for a receiver module wired to that pin.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ arch/arm64/boot/dts/allwinner/Makefile               |  3 +++
+ .../dts/allwinner/sun60i-a733-orangepi-4-pro-ir.dtso | 12 ++++++++++++
+ 2 files changed, 15 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-ir.dtso
+
+diff --git a/arch/arm64/boot/dts/allwinner/Makefile b/arch/arm64/boot/dts/allwinner/Makefile
+index 70a9f5203424..94aea6db3847 100644
+--- a/arch/arm64/boot/dts/allwinner/Makefile
++++ b/arch/arm64/boot/dts/allwinner/Makefile
+@@ -69,4 +69,7 @@ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-h728-x96qpro+.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-avaota-a1.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun55i-t527-orangepi-4a.dtb
+ dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro.dtb
++dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-with-ir.dtb
++sun60i-a733-orangepi-4-pro-with-ir-dtbs := sun60i-a733-orangepi-4-pro.dtb \
++	sun60i-a733-orangepi-4-pro-ir.dtbo
+ dtb-$(CONFIG_ARCH_SUNXI) += sun60i-a733-orangepi-4-pro-pvr-lab.dtb
+diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-ir.dtso b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-ir.dtso
+new file mode 100644
+index 000000000000..63d499922f6d
+--- /dev/null
++++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-ir.dtso
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
++/*
++ * For an IR receiver module wired to the 40-pin header, with its output on
++ * pin 7 (PL4). The board itself has no receiver described.
++ */
++
++/dts-v1/;
++/plugin/;
++
++&r_ir {
++	status = "okay";
++};
+-- 
+2.56.1
+

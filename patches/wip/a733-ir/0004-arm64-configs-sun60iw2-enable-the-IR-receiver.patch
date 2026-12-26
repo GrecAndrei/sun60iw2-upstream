@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Sat, 26 Dec 2026 12:03:06 +0200
+Subject: [PATCH 4/4] arm64: configs: sun60iw2: enable the IR receiver
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ arch/arm64/configs/sun60iw2_defconfig | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
+index a32c4e4363e0..b3f51c69fe8e 100644
+--- a/arch/arm64/configs/sun60iw2_defconfig
++++ b/arch/arm64/configs/sun60iw2_defconfig
+@@ -168,6 +168,21 @@ CONFIG_EXTCON=y
+ CONFIG_INPUT_EVDEV=y
+ CONFIG_INPUT_MISC=y
+ CONFIG_INPUT_UINPUT=m
++CONFIG_RC_CORE=m
++CONFIG_LIRC=y
++CONFIG_RC_MAP=m
++CONFIG_RC_DECODERS=y
++CONFIG_IR_JVC_DECODER=m
++CONFIG_IR_MCE_KBD_DECODER=m
++CONFIG_IR_NEC_DECODER=m
++CONFIG_IR_RC5_DECODER=m
++CONFIG_IR_RC6_DECODER=m
++CONFIG_IR_SANYO_DECODER=m
++CONFIG_IR_SHARP_DECODER=m
++CONFIG_IR_SONY_DECODER=m
++CONFIG_IR_XMP_DECODER=m
++CONFIG_RC_DEVICES=y
++CONFIG_IR_SUNXI=m
+ CONFIG_PHY_SUN4I_USB=m
+ CONFIG_PHY_SUN60I_A733_DWC3_USB2=y
+ CONFIG_PHY_SUN60I_A733_SERDES=y
+-- 
+2.56.1
+

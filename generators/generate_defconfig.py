@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Write configs/sun60iw2_defconfig, the kernel config of the Orange Pi 4 Pro."""
 
-import sys
 from pathlib import Path
 
 DEFCONFIG_SPEC = {

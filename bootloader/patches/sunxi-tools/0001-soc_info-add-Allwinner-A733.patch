@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: GrecAndrei <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 19:41:14 +0200
+Subject: [PATCH 1/2] soc_info: add Allwinner A733
+
+Values from linux-sunxi/sunxi-tools pull request 258 by Alastair D'Silva.
+---
+ soc_info.c | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/soc_info.c b/soc_info.c
+index 2f3816e..eaaa8af 100644
+--- a/soc_info.c
++++ b/soc_info.c
+@@ -185,6 +185,11 @@ sram_swap_buffers f1c100s_sram_swap_buffers[] = {
+ 	{ .size = 0 }  /* End of the table */
+ };
+ 
++sram_swap_buffers a733_sram_swap_buffers[] = {
++	{ .buf1 = 0x47000, .buf2 = 0x87200, .size = 0x3000 },
++	{ .size = 0 }  /* End of the table */
++};
++
+ sram_swap_buffers a523_sram_swap_buffers[] = {
+ 	{ .buf1 = 0x45000, .buf2 = 0x40200, .size = 0x0400 },
+ 	{ .size = 0 }  /* End of the table */
+@@ -733,6 +738,20 @@ soc_info_t soc_info_table[] = {
+ 		.gpio_base    = H6_PIO_BASE,
+ 		.ccu_base     = H6_CCM_BASE,
+ 		.flags        = H6_STYLE_CLOCKS,
++	},{
++		.soc_id       = 0x1903, /* Allwinner A733 */
++		.name         = "A733",
++		.spl_addr     = 0x47000,
++		.scratch_addr = 0xEE800,
++		.thunk_addr   = 0xEEA00, .thunk_size = 0x200,
++		.swap_buffers = a733_sram_swap_buffers,
++		.sram_size    = 320 * 1024,
++		.sid_base     = 0x03006000,
++		.sid_offset   = 0x200,
++		.sid_sections = generic_2k_sid_maps,
++		.rvbar_reg    = 0x08001004,
++		.watchdog     = &wd_a523_compat,
++		.flags        = NEEDS_ICACHE_FIX,
+ 	},{
+ 		.soc_id       = 0x1890, /* Allwinner A523 */
+ 		.name         = "A523",
+-- 
+2.56.1
+

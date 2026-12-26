@@ -11,6 +11,8 @@ patch 9 December): none fixes these.
 | `627f8c7c369b` ES8389 single writes | still missing |
 | `15ddb98e062c`, `21537f8e1202`, `c63d343178a2` ES8389 power-down | still missing |
 
+What else is open: [the survey](2026-12-26-upstream-survey.md).
+
 Nothing to send for the display. Drop the two display commits when the kernel tree moves past
 7.4. The codec fixes are exported in
 [`patches/wip/es8389-upstream/`](../../patches/wip/es8389-upstream/README.md).

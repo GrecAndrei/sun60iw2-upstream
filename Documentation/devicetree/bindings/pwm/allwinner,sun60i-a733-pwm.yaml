@@ -7,7 +7,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: Allwinner A733 PWM controller
 
 maintainers:
-  - Andrei Grec <alex092lap@duck.com>
+  - Alexander Grec <alex092lap@gmail.com>
 
 description:
   The A733 SoC has two main-domain PWM controllers and one R-domain (PRCM)

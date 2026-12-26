@@ -190,7 +190,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: {binding["title"]}
 
 maintainers:
-  - Alexander Grec <alex092lap@duck.com>
+  - Alexander Grec <alex092lap@gmail.com>
 
 description: |
   {binding["description"]}

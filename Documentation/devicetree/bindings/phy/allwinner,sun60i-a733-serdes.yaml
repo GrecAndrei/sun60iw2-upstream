@@ -7,7 +7,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: Allwinner A733 SerDes subsystem
 
 maintainers:
-  - GrecAndrei <alex092lap@duck.com>
+  - Alexander Grec <alex092lap@gmail.com>
 
 description: |
   The SerDes subsystem contains a control block, two combo PHYs and a

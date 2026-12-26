@@ -9,7 +9,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: AICsemi AIC8800 UART Bluetooth
 
 maintainers:
-  - Alexander Grec <alex092lap@duck.com>
+  - Alexander Grec <alex092lap@gmail.com>
 
 description: |
   Binding for AICsemi AIC8800 series Bluetooth controller exposed through

@@ -7,7 +7,7 @@ $schema: http://devicetree.org/meta-schemas/core.yaml#
 title: Allwinner A733 DWC3 USB2 PHY
 
 maintainers:
-  - GrecAndrei <alex092lap@duck.com>
+  - Alexander Grec <alex092lap@gmail.com>
 
 description: |
   The dedicated USB2 PHY for the A733 DWC3 controller is separate from

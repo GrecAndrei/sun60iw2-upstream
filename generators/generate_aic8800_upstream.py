@@ -3518,14 +3518,14 @@ def write_bsp_csv(path: Path, data: dict) -> None:
 def gen_build_system_fragment() -> str:
     return dedent(
         """\
-        From: Alexander Grec <alex092lap@duck.com>
+        From: Alexander Grec <alex092lap@gmail.com>
         Subject: [PATCH] wifi: aic8800: add wireless and Bluetooth build integration
 
         Wire the generated AIC8800 SDIO fullmac and UART Bluetooth transports
         into their standard kernel build locations. This patch applies after
         the generated driver files and bindings have been added.
 
-        Signed-off-by: Alexander Grec <alex092lap@duck.com>
+        Signed-off-by: Alexander Grec <alex092lap@gmail.com>
         ---
          drivers/bluetooth/Kconfig          | 10 ++++++++++
          drivers/bluetooth/Makefile         |  1 +

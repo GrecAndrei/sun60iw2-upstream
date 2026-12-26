@@ -12,7 +12,7 @@ description:
   window, each with its own interrupt. Only the non-secure window is used.
 
 maintainers:
-  - Andrei Grec <alex092lap@duck.com>
+  - Alexander Grec <alex092lap@gmail.com>
 
 properties:
   compatible:

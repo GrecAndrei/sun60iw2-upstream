@@ -48,6 +48,8 @@ those areas.
 
 The order of the [plan](2026-12-23-boot0-replacement-survey.md#plan) stays: first read DCDC7
 and ELDO1 during a normal start.
+`ssh a733 python3 - < scripts/check-a733-board.py` reads them, the SPI flash and the other
+supplies in one run, and writes no register.
 
 1. A-to-A cable with the 5 V contact covered, from the blue socket; normal card out.
 2. `sunxi-fel version`. If the board is not there, the SPI flash may hold a boot loader.

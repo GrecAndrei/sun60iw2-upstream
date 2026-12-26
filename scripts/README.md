@@ -48,6 +48,7 @@ before every command that uses `sudo`.
 - `a733-fel-usb-shim.c` — stand-in for libusb that connects `sunxi-fel` to that emulator (built by it).
 - `compare-a733-dram-traces.py` — compare the RAM setup in two such recordings.
 - `capture-a733-dram-tuning.py` — turn the results of a memory training into the timing table of our SPL.
+- `check-a733-board.py` — run on the board over SSH: read the PMIC, the SPI flash and the slot power pin before a first run.
 - `a733_emulation.py` — the board model that both emulators use (a module, not a command).
 - `extract-a733-training-fw.py` — take the closed RAM training program out of your own
   boot0 image; the SPL build needs it as a file. Do not commit the result.

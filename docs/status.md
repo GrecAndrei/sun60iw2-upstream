@@ -30,20 +30,21 @@ The exact proven-working vendor image is primary evidence of shipped hardware be
 
 ## Generated-source validation
 
-- Result: **PASS** — 55/55 checks passed; 0 failed.
+- Result: **PASS** — 54/54 checks passed; 0 failed.
 
 ## Source/integration synchronization
 
 Userspace installation files under `configs/` are not kernel inputs.
 
-- Exact file matches: 27
+- Exact file matches: 25
 - Integrated fragment checks: 2
-- Different files: 26
+- Different files: 27
 - Missing integration files: 1
 - Different source/integration files:
   - `arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi`
   - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
   - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
+  - `configs/sun60iw2_defconfig -> arch/arm64/configs/sun60iw2_defconfig`
   - `drivers/bluetooth/hci_aic8800.c`
   - `drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c`
   - `drivers/cpufreq/sun50i-cpufreq-nvmem.c`

@@ -1,24 +1,10 @@
 #!/usr/bin/env python3
-"""
-Kernel defconfig generator for Orange Pi 4 Pro.
-
-Generates a board-specific defconfig from a structured specification.
-Avoids manual .config editing.
-
-Usage:
-    python3 generators/generate_defconfig.py > configs/sun60iw2_defconfig
-"""
+"""Write configs/sun60iw2_defconfig, the kernel config of the Orange Pi 4 Pro."""
 
 import sys
 from pathlib import Path
 
-# Structured specification of kernel config options
 DEFCONFIG_SPEC = {
-    "_metadata": {
-        "board": "Orange Pi 4 Pro",
-        "soc": "Allwinner A733 (sun60iw2)",
-        "purpose": "A733 board integration - boot, PMIC, thermals, and Wi-Fi",
-    },
     "architecture": {
         "CONFIG_ARCH_SUNXI": "y",
         "CONFIG_64BIT": "y",
@@ -356,105 +342,23 @@ DEFCONFIG_SPEC = {
     },
 }
 
-# Sections written in the order given above, under these headings.
-ORDERED_SECTIONS = {
-    "video_decoder": "VIDEO DECODER",
-    "cpu_performance": "CPU PERFORMANCE",
-    "virtualization": "VIRTUALIZATION: needs a BL31 that starts the next stage at EL2",
-}
+# The options of these sections keep the order given above.
+ORDERED_SECTIONS = {"video_decoder", "cpu_performance", "virtualization"}
 
 
 def generate_defconfig(spec):
     """Generate defconfig text from specification."""
     lines = []
-
-    lines.append("# Automatically generated defconfig")
-    lines.append(f"# Board: {spec['_metadata']['board']}")
-    lines.append(f"# SoC: {spec['_metadata']['soc']}")
-    lines.append(f"# Purpose: {spec['_metadata']['purpose']}")
-    lines.append("")
-
     for category, options in spec.items():
-        if category.startswith("_"):
-            continue
+        items = options.items()
+        if category not in ORDERED_SECTIONS:
+            items = sorted(items)
+        lines += [f"{key}={value}" for key, value in items]
 
-        ordered = category in ORDERED_SECTIONS
-        lines.append(f"# {ORDERED_SECTIONS.get(category, category.upper())}")
-        for key, value in options.items() if ordered else sorted(options.items()):
-            lines.append(f"{key}={value}")
-        lines.append("")
-
-    return "\n".join(lines)
-
-
-def generate_minimal_defconfig():
-    """Generate absolute minimal defconfig for UART bringup only."""
-
-    minimal = """# Minimal defconfig for Orange Pi 4 Pro UART bringup
-# This is the smallest config that can boot to a shell prompt
-
-CONFIG_ARCH_SUNXI=y
-CONFIG_64BIT=y
-CONFIG_ARM64=y
-
-# CPU
-CONFIG_SMP=y
-CONFIG_NR_CPUS=8
-CONFIG_ARM_PSCI=y
-
-# Serial - CRITICAL for bringup
-CONFIG_SERIAL_8250=y
-CONFIG_SERIAL_8250_CONSOLE=y
-CONFIG_SERIAL_8250_DW=y
-CONFIG_SERIAL_OF_PLATFORM=y
-
-# Clocks
-CONFIG_COMMON_CLK=y
-CONFIG_SUNXI_CCU=y
-CONFIG_SUN60I_A733_CCU=y
-
-# Pinctrl
-CONFIG_PINCTRL=y
-CONFIG_PINCTRL_SUNXI=y
-CONFIG_PINCTRL_SUN60I_A733=y
-
-# Timer
-CONFIG_TIMER_OF=y
-
-# Basic kernel features
-CONFIG_BLOCK=y
-CONFIG_BLK_DEV=y
-CONFIG_BLK_DEV_INITRD=y
-CONFIG_RD_GZIP=y
-
-# Filesystems for initrd
-CONFIG_PROC_FS=y
-CONFIG_SYSFS=y
-CONFIG_TMPFS=y
-CONFIG_DEVTMPFS=y
-CONFIG_DEVTMPFS_MOUNT=y
-
-# Debug
-CONFIG_PRINTK=y
-CONFIG_EARLY_PRINTK=y
-CONFIG_DEBUG_LL=y
-CONFIG_PRINTK_TIME=y
-"""
-    return minimal
+    return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":
-    out_dir = Path(__file__).parent.parent / "configs"
-    out_dir.mkdir(exist_ok=True)
-
-    # Generate full defconfig
-    with open(out_dir / "sun60iw2_defconfig", "w") as f:
-        f.write(generate_defconfig(DEFCONFIG_SPEC))
-
-    # Generate minimal defconfig
-    with open(out_dir / "sun60iw2_minimal_defconfig", "w") as f:
-        f.write(generate_minimal_defconfig())
-
-    print(f"Defconfigs written to {out_dir}/")
-    print(f"  {out_dir}/sun60iw2_defconfig          - Full featured")
-    print(f"  {out_dir}/sun60iw2_minimal_defconfig  - UART bringup only")
+    output = Path(__file__).parent.parent / "configs/sun60iw2_defconfig"
+    output.write_text(generate_defconfig(DEFCONFIG_SPEC))
+    print(f"Wrote {output}")

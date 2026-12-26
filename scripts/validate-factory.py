@@ -154,20 +154,13 @@ def main() -> int:
     from generators.generate_defconfig import (
         DEFCONFIG_SPEC,
         generate_defconfig,
-        generate_minimal_defconfig,
     )
 
     full_defconfig = (ROOT / "configs/sun60iw2_defconfig").read_text()
-    minimal_defconfig = (ROOT / "configs/sun60iw2_minimal_defconfig").read_text()
     check(
         checks,
         "defconfig_committed_fresh_match:full",
         full_defconfig == generate_defconfig(DEFCONFIG_SPEC),
-    )
-    check(
-        checks,
-        "defconfig_committed_fresh_match:minimal",
-        minimal_defconfig == generate_minimal_defconfig(),
     )
     required_full_config = {
         "CONFIG_CPUFREQ_DT=y",

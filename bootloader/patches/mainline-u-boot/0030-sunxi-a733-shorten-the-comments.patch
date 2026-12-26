@@ -1,0 +1,220 @@
+From 9f83963cc47d384ed5915ea11421bbc5b171cedd Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Sat, 26 Dec 2026 14:05:24 +0200
+Subject: [PATCH] sunxi: a733: shorten the comments
+
+Also use the names of the register blocks in the PMIC report and move a
+comment to the function it describes. The built images are identical.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ arch/arm/dts/sun60i-a733-orangepi-4-pro.dts | 15 +++++---------
+ arch/arm/mach-sunxi/Kconfig                 | 13 ++++++------
+ arch/arm/mach-sunxi/board.c                 |  5 ++---
+ arch/arm/mach-sunxi/dram_sun60i_a733.c      |  8 ++++----
+ board/sunxi/sun60i.c                        | 22 ++++++++-------------
+ drivers/power/axp_spl.c                     |  4 +++-
+ 6 files changed, 28 insertions(+), 39 deletions(-)
+
+diff --git a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+index 1c8960dd..68651ff5 100644
+--- a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+@@ -1,10 +1,9 @@
+ // SPDX-License-Identifier: (GPL-2.0-only OR MIT)
+ /*
+- * Orange Pi 4 Pro (Allwinner A733), U-Boot proper only.
++ * Orange Pi 4 Pro (Allwinner A733)
+  *
+- * boot0 trains DRAM and programs every PMIC rail before U-Boot runs, so
+- * this description deliberately leaves the PMIC out: U-Boot must not
+- * change a voltage that boot0 set up.
++ * The PMIC is left out on purpose: its supplies are set before U-Boot proper
++ * runs and must not change after that.
+  */
+ 
+ /dts-v1/;
+@@ -31,17 +30,13 @@
+ 		#size-cells = <2>;
+ 		ranges;
+ 
+-		/*
+-		 * The vendor BL31 runs from DRAM here and does not describe
+-		 * itself to U-Boot; U-Boot copies this node to the OS DT.
+-		 */
++		/* U-Boot copies this node to the DT of the OS */
+ 		bl31@48000000 {
+ 			reg = <0x0 0x48000000 0x0 0x1000000>;
+ 			no-map;
+ 		};
+ 	};
+ 
+-	/* Fixed 3.3 V board rail; also feeds the PF pin bank. */
+ 	reg_vcc3v3_sd: regulator-vcc3v3-sd {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vcc3v3-sd";
+@@ -53,7 +48,7 @@
+ 
+ &mmc0 {
+ 	vmmc-supply = <&reg_vcc3v3_sd>;
+-	/* Card detect on PF6 is unreliable on this board; poll instead. */
++	/* The card detect pin PF6 does not work reliably */
+ 	broken-cd;
+ 	bus-width = <4>;
+ 	cap-sd-highspeed;
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index d38438a4..1b074c0e 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -638,18 +638,17 @@ config SUNXI_A733_BOOT_PACKAGE
+ 	bool "Vendor boot package (boot0 + BL31)"
+ 	select RESERVE_ALLWINNER_BOOT0_HEADER
+ 	help
+-	  Build U-Boot proper as the U-Boot item of the vendor TOC1 boot
+-	  package. boot0 fills in the header reserved at the start of the
+-	  image, and the vendor BL31 enters U-Boot in AArch64 because the
+-	  first instruction is an AArch64 branch.
++	  Build U-Boot proper for the boot package that the vendor's boot0
++	  loads. This reserves space at the start for the header that boot0
++	  fills in.
+ 
+ config SUNXI_A733_CHAINLOAD
+ 	bool "Linux Image, chainloaded by an earlier U-Boot with booti"
+ 	select LINUX_KERNEL_IMAGE_HEADER
+ 	help
+-	  Build U-Boot proper with a Linux arm64 Image header, so that the
+-	  U-Boot already on the board can start it with booti, exactly like
+-	  a kernel. Used to test U-Boot without changing the boot package.
++	  Build U-Boot proper with the header of a Linux kernel, to start it
++	  with booti from the U-Boot on the board. This allows tests without
++	  changing the boot package.
+ 
+ endchoice
+ 
+diff --git a/arch/arm/mach-sunxi/board.c b/arch/arm/mach-sunxi/board.c
+index 4dc187b9..3ac36770 100644
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -56,9 +56,8 @@ static struct mm_region sunxi_mem_map[] = {
+ 	}, {
+ #if defined(CONFIG_MACH_SUN60I_A733) && !defined(CONFIG_XPL_BUILD)
+ 		/*
+-		 * The vendor BL31 runs from DRAM at 0x48000000. Leave its
+-		 * 16 MiB window unmapped so nothing, not even a speculative
+-		 * access, reaches firmware memory.
++		 * BL31 runs from the 16 MiB of DRAM at 0x48000000. Do not map
++		 * them, to also avoid speculative accesses.
+ 		 */
+ 		.virt = 0x40000000UL,
+ 		.phys = 0x40000000UL,
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733.c b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+index a7fa7b54..e76bbdc8 100644
+--- a/arch/arm/mach-sunxi/dram_sun60i_a733.c
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+@@ -857,10 +857,6 @@ static bool dram_init_all(void)
+ 	return true;
+ }
+ 
+-/*
+- * Write a different value for each address line, then read them all back.
+- * This finds broken and missing lines, and a DRAM of another size.
+- */
+ /*
+  * A voltage on input 1 of the GPADC tells the variants of the board apart, as
+  * they need different wiring tables. These readings stand for the 8 GB
+@@ -948,6 +944,10 @@ static bool dram_check_data(phys_size_t size)
+ 	return !bad;
+ }
+ 
++/*
++ * Write a different value for each address line, then read them all back.
++ * This finds broken and missing lines, and a DRAM of another size.
++ */
+ static bool dram_check(phys_size_t size)
+ {
+ 	const ulong base = CFG_SYS_SDRAM_BASE;
+diff --git a/board/sunxi/sun60i.c b/board/sunxi/sun60i.c
+index ff9f5e46..082abf39 100644
+--- a/board/sunxi/sun60i.c
++++ b/board/sunxi/sun60i.c
+@@ -1,12 +1,9 @@
+ // SPDX-License-Identifier: GPL-2.0+
+ /*
+- * Allwinner A733 (sun60i) support for U-Boot proper started by the vendor
+- * boot0 and BL31.
++ * Allwinner A733 support for U-Boot proper started by boot0 and BL31
+  *
+- * On this SoC boot0 trains DRAM and loads BL31 into DRAM, so U-Boot proper
+- * must neither probe the DRAM size (get_ram_size() writes to every power of
+- * two offset, which includes the BL31 window) nor let the OS use the BL31
+- * window, which the vendor BL31 does not describe to the next stage.
++ * BL31 runs from DRAM here. That rules out get_ram_size(), which writes all
++ * over the DRAM, and the OS has to be told to leave that memory alone.
+  */
+ 
+ #include <fdt_support.h>
+@@ -25,14 +22,14 @@
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+-/* Safe floor when no earlier stage tells us the size: below the BL31 window */
++/* If the size is unknown, use only what is below BL31 */
+ #define SUN60I_DRAM_FALLBACK_SIZE	SZ_128M
+ 
+-/* boot0 stores the trained size, in MiB, in the header it was loaded with */
++/* boot0 stores the size in MiB in the header of U-Boot */
+ #define SUN60I_HEAD_DRAM_SCAN_SIZE	0x4f8
+ #define SUN60I_DRAM_MAX_MIB		(16 * 1024)
+ 
+-/* System control: boot0 runs from SRAM that belongs to the NPU while this is set */
++/* While this is set, boot0 has the SRAM of the NPU */
+ #define SUN60I_SRAM_REMAP_REG		(SUNXI_SRAMC_BASE + 0x8)
+ #define SUN60I_SRAM_REMAP_NPU		BIT(1)
+ 
+@@ -89,7 +86,7 @@ int sun60i_dram_init(void)
+ 	phys_addr_t prev = get_prev_bl_fdt_addr();
+ 	phys_size_t size;
+ 
+-	/* Chainloaded: the previous bootloader passed a DT in x0. */
++	/* An earlier U-Boot passes a DT in x0 */
+ 	if (prev && is_addr_accessible(prev) &&
+ 	    !sun60i_fdt_dram_size((const void *)prev, &size)) {
+ 		gd->ram_size = size;
+@@ -107,10 +104,7 @@ int sun60i_dram_init(void)
+ 	return 0;
+ }
+ 
+-/*
+- * Copy the firmware carve-outs described in U-Boot's own DT to the OS DT,
+- * as mainline TF-A does for the window it publishes itself.
+- */
++/* Copy the reserved memory from the DT of U-Boot to the one of the OS */
+ int sun60i_ft_fixup(void *blob)
+ {
+ 	const void *fdt = gd->fdt_blob;
+diff --git a/drivers/power/axp_spl.c b/drivers/power/axp_spl.c
+index 9176a7bb..e5201cc1 100644
+--- a/drivers/power/axp_spl.c
++++ b/drivers/power/axp_spl.c
+@@ -15,6 +15,7 @@
+ #include <asm/arch/cpu.h>
+ #include <asm/arch/pmic_bus.h>
+ #include <axp_pmic.h>
++#include <sunxi_gpio.h>
+ 
+ struct axp_reg_desc_spl {
+ 	u8	enable_reg;
+@@ -467,7 +468,8 @@ static void axp8191_show_others(void)
+ 			printf(" %x=%02x", pmic[i], val);
+ 	}
+ 	printf("\n chip %08x, crystal %08x, pads %08x\n",
+-	       readl(0x03000024), readl(0x07090160), readl(0x02000040));
++	       readl(SUNXI_SRAMC_BASE + 0x24), readl(SUNXI_RTC_BASE + 0x160),
++	       readl(SUNXI_PIO_BASE + 0x40));
+ }
+ 
+ /* Returns only if all supplies are as they should be */
+-- 
+2.56.1
+

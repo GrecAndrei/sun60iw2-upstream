@@ -283,6 +283,8 @@ console on HDMI at boot that survives s2idle and replugging the cable. The
 
 PCIe and the M.2 slot have a [driver](archive/2026-12-23-pcie-nvme-driver.md) that has not run on the board yet.
 
+The [IR receiver](archive/2026-12-26-ir-receiver.md) is prepared for a module on header pin 7; none was found on the board.
+
 ## Trees
 
 | Tree | Role |

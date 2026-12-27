@@ -15,15 +15,20 @@ VENDOR_ROOTFS=${VENDOR_ROOTFS:-"$WORKSPACE_DIR/artifacts/rootfs/vendor-ubuntu-ja
 PART=${PART:-/dev/mmcblk0p1}
 TS=$(date +%Y%m%d-%H%M%S)
 
+. "$SCRIPT_DIR/a733-card-check.sh"
+
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || fail "Run with sudo (root)."
 [[ -b "$PART" ]] || fail "$PART not found."
 [[ -d "$VENDOR_ROOTFS/boot" ]] || fail "vendor rootfs boot/ not found at $VENDOR_ROOTFS/boot"
 
+a733_check_uuid "$PART" || exit 1
+
 mkdir -p "$MNT"
 mount "$PART" "$MNT"
 trap 'sync; umount "$MNT" 2>/dev/null || true' EXIT
+a733_check_no_trial "$PART" "$MNT" || exit 1
 
 BK="$MNT/boot/mainline-backup"
 echo "==> Refreshing mainline backup at $BK (so restore-mainline-boot.sh brings back the LATEST mainline)"

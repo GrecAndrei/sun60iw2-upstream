@@ -94,8 +94,8 @@ Kernel testing on a board that cannot boot its vendor image proves nothing.
 The owner's guarded OTA and watchdog-expiry helpers refuse cards whose root
 filesystem UUID is not `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`. A fresh vendor
 card has a different UUID. `scripts/update-sd-boot.sh` (used in the manual
-Tier A installs below) does not require it. For Tier B, or for the watchdog
-expiry helper, set the UUID on your dedicated test card only:
+Tier A installs below) accepts another card if you pass its UUID with
+`--root-uuid`. For Tier B, or for the watchdog expiry helper, set the UUID on your dedicated test card only:
 
 ```bash
 sudo tune2fs -U 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf /dev/<sd>p1

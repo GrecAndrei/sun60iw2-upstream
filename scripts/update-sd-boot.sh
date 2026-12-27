@@ -2,7 +2,10 @@
 
 set -euo pipefail
 
+. "$(dirname -- "$0")/a733-card-check.sh"
+
 DEVICE="/dev/mmcblk0p1"
+ROOT_UUID="${A733_ROOT_UUID}"
 MOUNT_POINT="/mnt/sun60i-a733-rootfs"
 DTB_NAME="sun60i-a733-orangepi-4-pro.dtb"
 IMAGE_PATH=""
@@ -20,6 +23,8 @@ Usage: $0 --image <path> --dtb <path> [options]
 
 Options:
   --device <path>        Rootfs partition to update (default: ${DEVICE})
+  --root-uuid <uuid>     Expected UUID of that partition, for a card other than
+                         the development card (see: blkid <partition>)
   --mount-point <path>   Temporary mount point (default: ${MOUNT_POINT})
   --dtb-name <name>      Target DTB name under /boot (default: ${DTB_NAME})
   --module <path>        Kernel module to install (repeatable; requires --kernel-release)
@@ -82,6 +87,10 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --device)
             DEVICE="${2:?missing value for --device}"
+            shift 2
+            ;;
+        --root-uuid)
+            ROOT_UUID="${2:?missing value for --root-uuid}"
             shift 2
             ;;
         --mount-point)
@@ -166,11 +175,13 @@ if [[ ${INSTALL_BUSYBOX_MODUTILS} -eq 1 ]] && (( ${#MODULE_PATHS[@]} == 0 )); th
 fi
 
 # The default is the rootfs partition; the boot files written below live in its
-# /boot. Unlike deploy-a733-ota.sh, this script does not check the root UUID.
+# /boot. The UUID makes sure that it is the intended card.
 if [[ ! -b "${DEVICE}" ]]; then
     echo "Block device not found: ${DEVICE}" >&2
     exit 1
 fi
+
+a733_check_uuid "${DEVICE}" "${ROOT_UUID}"
 
 IMAGE_SHA256="$(sha256sum "${IMAGE_PATH}" | awk '{print $1}')"
 DTB_SHA256="$(sha256sum "${DTB_PATH}" | awk '{print $1}')"
@@ -208,6 +219,8 @@ fi
 sudo mkdir -p "${MOUNT_POINT}"
 sudo mount -o rw "${DEVICE}" "${MOUNT_POINT}"
 MOUNTED_BY_SCRIPT=1
+
+a733_check_no_trial "${DEVICE}" "${MOUNT_POINT}"
 
 if [[ ! -d "${MOUNT_POINT}/boot" ]]; then
     echo "Expected boot directory not found at ${MOUNT_POINT}/boot" >&2

@@ -38,7 +38,10 @@ before every command that uses `sudo`.
 - `apply-patches.sh` — guard/list command. It refuses application because no
   validated active Linux patch series exists.
 - `update-sd-boot.sh` — **Board write**; guarded Image/DTB update of an explicit
-  boot partition with backup and read-back verification.
+  boot partition with backup and read-back verification. Pass `--root-uuid` for
+  a card other than the development card.
+- `a733-card-check.sh` — card UUID and pending-trial checks, sourced by the
+  scripts that write to a card.
 - `build-a733-boot-package.py` — put mainline U-Boot and an open BL31 into a boot package.
 - `build-a733-uboot.sh` — build the separate legacy recovery U-Boot package.
 - `emulate-a733-boot0.py` — run the vendor boot0 in an emulator and record its register accesses.

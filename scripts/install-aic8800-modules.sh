@@ -7,6 +7,8 @@ SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROJECT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 WORKSPACE_DIR=$(CDPATH= cd -- "$PROJECT_DIR/../.." && pwd)
 
+. "$SCRIPT_DIR/a733-card-check.sh"
+
 MNT=${MNT:-/mnt/sun60i-a733-rootfs}
 PART=${PART:-/dev/mmcblk0p1}
 STAGING=${STAGING:-"$WORKSPACE_DIR/artifacts/aic8800-board-install"}
@@ -32,6 +34,7 @@ trap cleanup EXIT
 
 if [[ $SKIP_MOUNT -ne 1 ]]; then
 	[[ -b $PART ]] || { echo "no $PART"; exit 1; }
+	a733_check_uuid "$PART"
 	mkdir -p "$MNT"
 	# The direct mount can fail; retry through a loop device on the partition.
 	if ! mount "$PART" "$MNT" 2>/dev/null; then
@@ -45,7 +48,13 @@ if [[ $SKIP_MOUNT -ne 1 ]]; then
 		fi
 	fi
 	DID_MOUNT=1
+else
+	# If nothing is mounted at MNT this finds the host's own root filesystem,
+	# which the check refuses.
+	PART=$(findmnt -nro SOURCE --target "$MNT")
+	a733_check_uuid "$PART"
 fi
+a733_check_no_trial "$PART" "$MNT"
 
 REL=$(cat "$K/include/config/kernel.release")
 mkdir -p "$MNT/lib/modules/$REL/extra" \
@@ -96,7 +105,7 @@ fi
 
 # Bootargs: no init= override; systemd runs as PID 1.
 # This rewrites boot.cmd whole, so an OTA guard added by deploy-a733-ota.sh is
-# dropped. Run it only when no OTA trial is pending.
+# dropped. The check above makes sure that no OTA trial needs it.
 if [[ -f $MNT/boot/boot.cmd ]]; then
 	cp -a "$MNT/boot/boot.cmd" "$MNT/boot/boot.cmd.bak-wifi-auto-$(date +%Y%m%d-%H%M%S)"
 	cat > "$MNT/boot/boot.cmd" <<'BOOTCMD'

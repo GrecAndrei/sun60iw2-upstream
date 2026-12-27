@@ -81,7 +81,8 @@ The AIC8800 driver remains separate from any future boot-baseline patches. See
 files; it never repartitions or writes the whole SD device. It preserves
 timestamped backups, writes and syncs the new files, then unmounts, remounts
 the partition read-only, and verifies SHA-256 checksums before its final
-unmount.
+unmount. It refuses a card with another UUID than the development card. For your
+own card, look the UUID up with `blkid` and pass it with `--root-uuid`.
 
 ```bash
 ./scripts/update-sd-boot.sh \

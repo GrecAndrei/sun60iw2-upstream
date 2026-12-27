@@ -1,6 +1,7 @@
 # ES8389 codec fixes for upstream Linux
 
-Three fixes to `sound/soc/codecs/es8389.c`, prepared on 2026-12-26. **Not sent.**
+Three fixes to `sound/soc/codecs/es8389.c`, prepared on 2026-12-26 and **sent on 2026-12-27**
+([Patchwork](https://patchwork.kernel.org/project/alsa-devel/patch/20261227152631.2812750-2-alex092lap@gmail.com/)).
 They concern the codec driver only and do not need A733 support.
 
 | Patch | Fixes | Seen and tested as |

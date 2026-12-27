@@ -39,3 +39,21 @@ In rough order of value. Each needs rebasing onto current mainline and a new boa
 3. PWM (mainline has no driver for this generation), video decoder (cedrus).
 4. GPU and NPU enablement, including the etnaviv change for two reset lines.
 5. Crypto ciphers and hashes: would have to be redone on top of mainline's driver.
+
+## Checked again on 2026-12-28
+
+By patch title in Patchwork, mainline `master` (7.4) and `tty-next`. Contents were read only
+where noted.
+
+- **Do not send the 8250_dw fix** (`8ca0ce8c1c9a`, console stuck after a settings change).
+  `tty-next` already keeps the BUSY-safe callback for fractional divisors (code read). Mainline
+  7.4 does not have it yet.
+- **PWM is no longer free:** James Hilliard has a sun8i/H616 driver at v12, and Aleksandr
+  Shubin a D1 driver at v13. Offer A733 support on top of one of them, not a third driver.
+- **AXP8191:** still nothing found, by tracker or web search. Andre Przywara's AXP318W series
+  (v6) touches the same files, so compare with it first. Ours has no interrupts yet.
+- **Thermal, CPU frequency, NPU for the A733:** still nothing found. Thermal should go on top
+  of Mikhail Kalashnikov's A523 series (v7), which changes the calibration code.
+- **PowerVR 10 ms idle delay** (`12f88514dcc5`): mainline still has 0, no title matches. Needs
+  a power measurement and an opinion from the Imagination maintainers.
+- **Testing:** D'Silva's USB 2.0 series (v4, 20 December) includes the Orange Pi 4 Pro.

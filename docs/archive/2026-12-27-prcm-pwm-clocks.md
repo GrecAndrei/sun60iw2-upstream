@@ -37,3 +37,10 @@ Release `7.4.0-a733-v74-00170-g7bd6e5056b35`, Image
 Bluetooth, an s2idle cycle and an E902 start and stop passed.
 Logs: `artifacts/logs/uart/a733-uart-cleanup-33-*` and
 `artifacts/cleanup-trials/logs/33-*`.
+
+A cold start on this release passed as well: after `systemctl poweroff` the
+owner cut and restored the power. Boot ID
+`e979fedd-00e5-4fac-b5dc-65728417b356`, no failed units, no kernel errors,
+Wi-Fi, Bluetooth and both sound cards present. The serial capture started at
+0.7 s of kernel time and holds only pieces of the boot0 output:
+`artifacts/logs/uart/a733-uart-coldstart-00170-235132.log`.

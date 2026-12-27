@@ -1,21 +1,21 @@
-From bb110b7a06cfcbd1978243c266da7933822ad6cc Mon Sep 17 00:00:00 2001
+From 0bb960bcb89b6160908776500a8cc4fb55ce17b4 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 28/33] ASoC: sun4i-i2s: add an optional capture click filter
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 26/31] ASoC: sun4i-i2s: add an optional capture click filter
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- sound/soc/sunxi/sun4i-i2s.c | 205 +++++++++++++++++++++++++++++++++++-
- 1 file changed, 202 insertions(+), 3 deletions(-)
+ sound/soc/sunxi/sun4i-i2s.c | 210 +++++++++++++++++++++++++++++++++++-
+ 1 file changed, 207 insertions(+), 3 deletions(-)
 
 diff --git a/sound/soc/sunxi/sun4i-i2s.c b/sound/soc/sunxi/sun4i-i2s.c
-index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfacbd448dc 100644
+index 83ed04b7216e1d9cc82c8807143852b81a24eeca..70b346bdf1656bf8ec0b3feaeac0399b9ccc6b96 100644
 --- a/sound/soc/sunxi/sun4i-i2s.c
 +++ b/sound/soc/sunxi/sun4i-i2s.c
-@@ -208,6 +208,33 @@ struct sun4i_i2s_quirks {
+@@ -208,6 +208,38 @@ struct sun4i_i2s_quirks {
  	int	(*set_fmt)(const struct sun4i_i2s *i2s, unsigned int fmt);
  };
  
@@ -26,6 +26,11 @@ index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfa
 +#define SUN4I_I2S_DECLICK_WIN		(2 * SUN4I_I2S_DECLICK_HALF + 1)
 +#define SUN4I_I2S_DECLICK_SMOOTH	7
 +
++/*
++ * On the Orange Pi 4 Pro, the headset microphone picks up clicks of one or
++ * two samples that follow Wi-Fi activity. The codec sends them as they are,
++ * so only the I2S driver can repair them.
++ */
 +enum sun4i_i2s_declick_mode {
 +	SUN4I_I2S_DECLICK_OFF,
 +	SUN4I_I2S_DECLICK_NORMAL,
@@ -49,7 +54,7 @@ index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfa
  struct sun4i_i2s {
  	struct clk	*bus_clk;
  	struct clk	*mod_clk;
-@@ -227,6 +254,11 @@ struct sun4i_i2s {
+@@ -227,6 +259,11 @@ struct sun4i_i2s {
  	struct regmap_field	*field_fmt_wss;
  	struct regmap_field	*field_fmt_sr;
  
@@ -61,7 +66,7 @@ index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfa
  	const struct sun4i_i2s_quirks	*variant;
  };
  
-@@ -1097,11 +1129,134 @@ static int sun4i_i2s_dai_probe(struct snd_soc_dai *dai)
+@@ -1097,11 +1134,134 @@ static int sun4i_i2s_dai_probe(struct snd_soc_dai *dai)
  	return 0;
  }
  
@@ -196,7 +201,7 @@ index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfa
  	return snd_pcm_hw_constraint_mask64(runtime, SNDRV_PCM_HW_PARAM_FORMAT,
  					    i2s->variant->pcm_formats);
  }
-@@ -1120,6 +1275,7 @@ static const u64 sun4i_i2s_selectable_format =
+@@ -1120,6 +1280,7 @@ static const u64 sun4i_i2s_selectable_format =
  static const struct snd_soc_dai_ops sun4i_i2s_dai_ops = {
  	.probe		= sun4i_i2s_dai_probe,
  	.startup	= sun4i_i2s_dai_startup,
@@ -204,7 +209,7 @@ index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfa
  	.hw_params	= sun4i_i2s_hw_params,
  	.set_fmt	= sun4i_i2s_set_fmt,
  	.set_sysclk	= sun4i_i2s_set_sysclk,
-@@ -1138,14 +1294,14 @@ static struct snd_soc_dai_driver sun4i_i2s_dai = {
+@@ -1138,14 +1299,14 @@ static struct snd_soc_dai_driver sun4i_i2s_dai = {
  	.capture = {
  		.stream_name = "Capture",
  		.channels_min = 1,
@@ -221,7 +226,7 @@ index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfa
  		.rates = SNDRV_PCM_RATE_8000_192000,
  		.formats = SUN4I_FORMATS_ALL,
  	},
-@@ -1153,8 +1309,51 @@ static struct snd_soc_dai_driver sun4i_i2s_dai = {
+@@ -1153,8 +1314,51 @@ static struct snd_soc_dai_driver sun4i_i2s_dai = {
  	.symmetric_rate = 1,
  };
  
@@ -273,7 +278,7 @@ index 83ed04b7216e1d9cc82c8807143852b81a24eeca..5d4f84843e86e16d106b23e58afb1dfa
  	.legacy_dai_naming	= 1,
  };
  
-@@ -1614,7 +1813,7 @@ static int sun4i_i2s_probe(struct platform_device *pdev)
+@@ -1614,7 +1818,7 @@ static int sun4i_i2s_probe(struct platform_device *pdev)
  		goto err_suspend;
  	}
  

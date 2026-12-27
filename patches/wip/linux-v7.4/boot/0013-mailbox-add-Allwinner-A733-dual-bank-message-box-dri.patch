@@ -1,18 +1,18 @@
-From 8292bddcd29cc2fc3afc4dba78859c986f7f4c5e Mon Sep 17 00:00:00 2001
+From 391cf12f59a524402e9e640e191a914c6ef3fe56 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 14/33] mailbox: add Allwinner A733 dual-bank message box
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 13/31] mailbox: add Allwinner A733 dual-bank message box
  driver
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  drivers/mailbox/Kconfig         |   8 +
  drivers/mailbox/Makefile        |   1 +
- drivers/mailbox/sun60i-msgbox.c | 269 ++++++++++++++++++++++++++++++++
- 3 files changed, 278 insertions(+)
+ drivers/mailbox/sun60i-msgbox.c | 272 ++++++++++++++++++++++++++++++++
+ 3 files changed, 281 insertions(+)
  create mode 100644 drivers/mailbox/sun60i-msgbox.c
 
 diff --git a/drivers/mailbox/Kconfig b/drivers/mailbox/Kconfig
@@ -48,17 +48,16 @@ index 45dc59bb3e7f4733ed501c5576bdf5b527cc6576..ad7f19a4dd8c792cdbbb577c3932d07c
  
 diff --git a/drivers/mailbox/sun60i-msgbox.c b/drivers/mailbox/sun60i-msgbox.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..66856536d55c3468e4023e4435d1bf8329e77b6f
+index 0000000000000000000000000000000000000000..9fbde2db928e7b067bb6fd9b64a97739c36c8e50
 --- /dev/null
 +++ b/drivers/mailbox/sun60i-msgbox.c
-@@ -0,0 +1,269 @@
+@@ -0,0 +1,272 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * Allwinner A733 (sun60iw2) dual-bank hardware message box driver.
++ * Allwinner A733 message box
 + *
-+ * The CPUX (ARM) bank handles RX interrupts and RX FIFOs for messages sent
-+ * from the CPUS (XuanTie E902) core, while writes to the CPUS remote bank
-+ * enqueue messages to the E902 core.
++ * Each processor has a bank of its own with the FIFOs it receives from. To
++ * send a message, write to the bank of the other processor.
 + */
 +
 +#include <linux/bitops.h>
@@ -84,6 +83,7 @@ index 0000000000000000000000000000000000000000..66856536d55c3468e4023e4435d1bf83
 +#define SUN60I_MSGBOX_MSG_FIFO(n)	(0x70 + 0x4 * (n))
 +
 +#define SUN60I_MSGBOX_RX_IRQ(n)		BIT(2 * (n))
++/* RX_IRQ() for each of the four channels */
 +#define SUN60I_MSGBOX_RX_IRQ_MASK	0x55U
 +#define SUN60I_MSGBOX_MSG_NUM_MASK	GENMASK(3, 0)
 +
@@ -91,7 +91,7 @@ index 0000000000000000000000000000000000000000..66856536d55c3468e4023e4435d1bf83
 +	struct mbox_controller controller;
 +	void __iomem *local_base;
 +	void __iomem *remote_base;
-+	spinlock_t lock;
++	spinlock_t lock;	/* protects the interrupt enable register */
 +};
 +
 +static inline int sun60i_msgbox_chan_num(struct mbox_chan *chan)
@@ -130,6 +130,10 @@ index 0000000000000000000000000000000000000000..66856536d55c3468e4023e4435d1bf83
 +	u32 sta;
 +	int ret;
 +
++	/*
++	 * Busy-wait: the remoteproc kick sends while holding a spinlock.
++	 * Polls every 1 us for up to 100 us.
++	 */
 +	ret = readl_poll_timeout_atomic(mbox->remote_base + SUN60I_MSGBOX_MSG_STA(n),
 +					sta,
 +					(sta & SUN60I_MSGBOX_MSG_NUM_MASK) < SUN60I_MSGBOX_FIFO_MAX,
@@ -164,6 +168,7 @@ index 0000000000000000000000000000000000000000..66856536d55c3468e4023e4435d1bf83
 +			mbox_chan_received_data(chan, &msg);
 +		}
 +
++		/* The IRQ can be cleared only once the FIFO is empty. */
 +		writel(SUN60I_MSGBOX_RX_IRQ(n),
 +		       mbox->local_base + SUN60I_MSGBOX_RD_IRQ_STA);
 +	}
@@ -268,10 +273,7 @@ index 0000000000000000000000000000000000000000..66856536d55c3468e4023e4435d1bf83
 +		return dev_err_probe(dev, PTR_ERR(remote_rst),
 +				     "failed to get remote msgbox reset\n");
 +
-+	/*
-+	 * Deassert both banks without re-asserting on remove, as EL3 monitor
-+	 * or the remote coprocessor shares this hardware block.
-+	 */
++	/* Never assert the resets again, the firmware may use this block too */
 +	ret = reset_control_deassert(local_rst);
 +	if (ret)
 +		return ret;
@@ -297,6 +299,7 @@ index 0000000000000000000000000000000000000000..66856536d55c3468e4023e4435d1bf83
 +	mbox->controller.ops = &sun60i_msgbox_chan_ops;
 +	mbox->controller.chans = chans;
 +	mbox->controller.num_chans = SUN60I_MSGBOX_NUM_CHANS;
++	/* No TX-done interrupt here: poll last_tx_done() every 1 ms. */
 +	mbox->controller.txdone_irq = false;
 +	mbox->controller.txdone_poll = true;
 +	mbox->controller.txpoll_period = 1;

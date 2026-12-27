@@ -1,9 +1,9 @@
-From 9a0c3698c541b8c41d13a5028ada2b7af49a55e6 Mon Sep 17 00:00:00 2001
+From d993ae67f47f1dc23e20026af9c085f9b22786af Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 23/33] drm/sun4i: add A733 display engine and HDMI output
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 21/31] drm/sun4i: add A733 display engine and HDMI output
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -11,19 +11,19 @@ Preserve generated sources as committed; generated inputs live in the source pro
  drivers/gpu/drm/bridge/synopsys/dw-hdmi.c |   3 +-
  drivers/gpu/drm/sun4i/Kconfig             |   1 +
  drivers/gpu/drm/sun4i/sun4i_drv.c         |   1 +
- drivers/gpu/drm/sun4i/sun4i_tcon.c        |  62 ++++++--
+ drivers/gpu/drm/sun4i/sun4i_tcon.c        |  66 ++++++--
  drivers/gpu/drm/sun4i/sun4i_tcon.h        |   1 +
  drivers/gpu/drm/sun4i/sun8i_csc.c         |  45 ++++++
  drivers/gpu/drm/sun4i/sun8i_csc.h         |   7 +
  drivers/gpu/drm/sun4i/sun8i_dw_hdmi.c     |  57 +++++++
  drivers/gpu/drm/sun4i/sun8i_dw_hdmi.h     |  21 +++
- drivers/gpu/drm/sun4i/sun8i_hdmi_phy.c    | 174 ++++++++++++++++++++++
- drivers/gpu/drm/sun4i/sun8i_mixer.c       |  52 ++++++-
+ drivers/gpu/drm/sun4i/sun8i_hdmi_phy.c    | 185 ++++++++++++++++++++++
+ drivers/gpu/drm/sun4i/sun8i_mixer.c       |  52 +++++-
  drivers/gpu/drm/sun4i/sun8i_mixer.h       |   2 +
- drivers/gpu/drm/sun4i/sun8i_vi_scaler.c   |  73 ++++++++-
+ drivers/gpu/drm/sun4i/sun8i_vi_scaler.c   |  77 ++++++++-
  drivers/gpu/drm/sun4i/sun8i_vi_scaler.h   |  21 +++
  include/drm/bridge/dw_hdmi.h              |   1 +
- 15 files changed, 498 insertions(+), 23 deletions(-)
+ 15 files changed, 517 insertions(+), 23 deletions(-)
 
 diff --git a/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c b/drivers/gpu/drm/bridge/synopsys/dw-hdmi.c
 index e75b128fad2c3043580a1d029438904a090525f9..bc6eabbef0c0b8717a943f047cfc497c5d296226 100644
@@ -69,7 +69,7 @@ index f8bbca6eb49c85bfe7d490dc95cc4548240b5905..acee5e2bf04dd2908438ec8720a87d34
  };
  MODULE_DEVICE_TABLE(of, sun4i_drv_of_table);
 diff --git a/drivers/gpu/drm/sun4i/sun4i_tcon.c b/drivers/gpu/drm/sun4i/sun4i_tcon.c
-index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b35297674 100644
+index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..8ba6bf0d17cd000bf07400eb122012b7a23f68f5 100644
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
 @@ -628,9 +628,10 @@ static void sun4i_tcon1_mode_set(struct sun4i_tcon *tcon,
@@ -86,17 +86,21 @@ index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b
  
  	/* Set the output resolution */
  	regmap_write(tcon->regs, SUN4I_TCON1_BASIC2_REG,
-@@ -666,6 +667,9 @@ static void sun4i_tcon1_mode_set(struct sun4i_tcon *tcon,
+@@ -666,6 +667,13 @@ static void sun4i_tcon1_mode_set(struct sun4i_tcon *tcon,
  	if (!(mode->flags & DRM_MODE_FLAG_INTERLACE))
  		vtotal = vtotal * 2;
  
++	/*
++	 * On the A733, BASIC1 holds the vertical total instead of the
++	 * scaling size.
++	 */
 +	if (tcon->quirks->frame_total_in_basic1)
 +		regmap_write(tcon->regs, SUN4I_TCON1_BASIC1_REG, vtotal);
 +
  	/* Set vertical display timings */
  	regmap_write(tcon->regs, SUN4I_TCON1_BASIC4_REG,
  		     SUN4I_TCON1_BASIC4_V_TOTAL(vtotal) |
-@@ -681,7 +685,9 @@ static void sun4i_tcon1_mode_set(struct sun4i_tcon *tcon,
+@@ -681,7 +689,9 @@ static void sun4i_tcon1_mode_set(struct sun4i_tcon *tcon,
  
  	/* Setup the polarity of multiple signals */
  	if (tcon->quirks->polarity_in_ch0) {
@@ -107,7 +111,7 @@ index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b
  
  		if (mode->flags & DRM_MODE_FLAG_PHSYNC)
  			val |= SUN4I_TCON0_IO_POL_HSYNC_POSITIVE;
-@@ -838,6 +844,18 @@ static const struct regmap_config sun4i_tcon_regmap_config = {
+@@ -838,6 +848,18 @@ static const struct regmap_config sun4i_tcon_regmap_config = {
  	.max_register	= 0x800,
  };
  
@@ -126,7 +130,7 @@ index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b
  static int sun4i_tcon_init_regmap(struct device *dev,
  				  struct sun4i_tcon *tcon)
  {
-@@ -855,14 +873,7 @@ static int sun4i_tcon_init_regmap(struct device *dev,
+@@ -855,14 +877,7 @@ static int sun4i_tcon_init_regmap(struct device *dev,
  		return PTR_ERR(tcon->regs);
  	}
  
@@ -142,7 +146,7 @@ index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b
  
  	return 0;
  }
-@@ -1307,6 +1318,7 @@ static void sun4i_tcon_unbind(struct device *dev, struct device *master,
+@@ -1307,6 +1322,7 @@ static void sun4i_tcon_unbind(struct device *dev, struct device *master,
  	list_del(&tcon->list);
  	if (tcon->quirks->has_channel_0)
  		sun4i_dclk_free(tcon);
@@ -150,7 +154,7 @@ index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b
  }
  
  static const struct component_ops sun4i_tcon_ops = {
-@@ -1546,6 +1558,30 @@ static const struct sun4i_tcon_quirks sun20i_d1_lcd_quirks = {
+@@ -1546,6 +1562,30 @@ static const struct sun4i_tcon_quirks sun20i_d1_lcd_quirks = {
  	.set_mux		= sun8i_r40_tcon_tv_set_mux,
  };
  
@@ -181,7 +185,7 @@ index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b
  /* sun4i_drv uses this list to check if a device node is a TCON */
  const struct of_device_id sun4i_tcon_of_table[] = {
  	{ .compatible = "allwinner,sun4i-a10-tcon", .data = &sun4i_a10_quirks },
-@@ -1565,6 +1601,7 @@ const struct of_device_id sun4i_tcon_of_table[] = {
+@@ -1565,6 +1605,7 @@ const struct of_device_id sun4i_tcon_of_table[] = {
  	{ .compatible = "allwinner,sun9i-a80-tcon-tv", .data = &sun9i_a80_tcon_tv_quirks },
  	{ .compatible = "allwinner,sun20i-d1-tcon-lcd", .data = &sun20i_d1_lcd_quirks },
  	{ .compatible = "allwinner,sun20i-d1-tcon-tv", .data = &sun8i_r40_tv_quirks },
@@ -189,7 +193,7 @@ index 20740fa10ce8a92f7716dfa4553ef8f9b5aefef6..0812962dd37624dc1370987236d9fa2b
  	{ }
  };
  MODULE_DEVICE_TABLE(of, sun4i_tcon_of_table);
-@@ -1576,6 +1613,7 @@ static struct platform_driver sun4i_tcon_platform_driver = {
+@@ -1576,6 +1617,7 @@ static struct platform_driver sun4i_tcon_platform_driver = {
  	.driver		= {
  		.name		= "sun4i-tcon",
  		.of_match_table	= sun4i_tcon_of_table,
@@ -439,7 +443,7 @@ index ab80d52a70bbee639a5739fd3f374cf7d29f891d..09a2ad241151e2bf38bf112048cc153b
  			    struct dw_hdmi_plat_data *plat_data);
  
 diff --git a/drivers/gpu/drm/sun4i/sun8i_hdmi_phy.c b/drivers/gpu/drm/sun4i/sun8i_hdmi_phy.c
-index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df247059fc81 100644
+index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..15e66379174ce3a37d3a67bb817b7558f4314db4 100644
 --- a/drivers/gpu/drm/sun4i/sun8i_hdmi_phy.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_hdmi_phy.c
 @@ -4,6 +4,7 @@
@@ -450,11 +454,14 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
  #include <linux/of.h>
  #include <linux/of_platform.h>
  #include <linux/platform_device.h>
-@@ -399,6 +400,156 @@ static const struct dw_hdmi_phy_ops sun8i_h3_hdmi_phy_ops = {
+@@ -399,6 +400,163 @@ static const struct dw_hdmi_phy_ops sun8i_h3_hdmi_phy_ops = {
  	.setup_hpd	= dw_hdmi_phy_setup_hpd,
  };
  
-+/* Registers of the Synopsys HDMI 2.0 PHY, behind the controller's I2C master */
++/*
++ * Registers of the Synopsys HDMI 2.0 PHY, behind the controller's I2C master.
++ * Older PHYs have PLLGMPCTRL at 0x15, so the generic gen2 setup does not fit.
++ */
 +#define SUN60I_PHY_OPMODE_PLLCFG	0x06
 +#define SUN60I_PHY_CKSYMTXCTRL		0x09
 +#define SUN60I_PHY_VLEVCTRL		0x0e
@@ -520,7 +527,10 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
 +
 +	dw_hdmi_set_high_tmds_clock_ratio(hdmi, display);
 +
-+	/* Leave low power mode, the PHY does not lock otherwise. */
++	/*
++	 * SVSRET (PHY_CONF0 bit 5) leaves low power mode. The PHY does not
++	 * lock without it.
++	 */
 +	dw_hdmi_phy_enable_svsret(hdmi, 1);
 +
 +	dw_hdmi_phy_gen2_reset(hdmi);
@@ -576,6 +586,7 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
 +
 +static void sun60i_hdmi_phy_init_a733(struct sun8i_hdmi_phy *phy)
 +{
++	/* The shipped vendor DTB uses the on-board resistor: set bit 12. */
 +	regmap_update_bits(phy->rescal, SUN60I_RESCAL_CTRL,
 +			   SUN60I_RESCAL_CTRL_HDMI_MANUAL,
 +			   SUN60I_RESCAL_CTRL_HDMI_MANUAL);
@@ -607,10 +618,14 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
  static void sun8i_hdmi_phy_unlock(struct sun8i_hdmi_phy *phy)
  {
  	/* enable read access to HDMI controller */
-@@ -571,6 +722,11 @@ void sun8i_hdmi_phy_deinit(struct sun8i_hdmi_phy *phy)
+@@ -571,6 +729,15 @@ void sun8i_hdmi_phy_deinit(struct sun8i_hdmi_phy *phy)
  	reset_control_assert(phy->rst_phy);
  }
  
++/*
++ * s2idle powers the display domain off, so the PHY registers are lost and
++ * the init is run again.
++ */
 +void sun8i_hdmi_phy_resume(struct sun8i_hdmi_phy *phy)
 +{
 +	phy->variant->phy_init(phy);
@@ -619,7 +634,7 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
  void sun8i_hdmi_phy_set_ops(struct sun8i_hdmi_phy *phy,
  			    struct dw_hdmi_plat_data *plat_data)
  {
-@@ -626,6 +782,12 @@ static const struct sun8i_hdmi_phy_variant sun50i_h6_hdmi_phy = {
+@@ -626,6 +793,12 @@ static const struct sun8i_hdmi_phy_variant sun50i_h6_hdmi_phy = {
  	.phy_init = &sun50i_hdmi_phy_init_h6,
  };
  
@@ -632,7 +647,7 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
  static const struct of_device_id sun8i_hdmi_phy_of_table[] = {
  	{
  		.compatible = "allwinner,sun8i-a83t-hdmi-phy",
-@@ -647,6 +809,10 @@ static const struct of_device_id sun8i_hdmi_phy_of_table[] = {
+@@ -647,6 +820,10 @@ static const struct of_device_id sun8i_hdmi_phy_of_table[] = {
  		.compatible = "allwinner,sun50i-h6-hdmi-phy",
  		.data = &sun50i_h6_hdmi_phy,
  	},
@@ -643,7 +658,7 @@ index 0d284804e11f2150b4dfe6cbc13e44ceaebe40bf..e7b33e6829f3c64dcc6630d69d63df24
  	{ /* sentinel */ }
  };
  
-@@ -719,6 +885,14 @@ static int sun8i_hdmi_phy_probe(struct platform_device *pdev)
+@@ -719,6 +896,14 @@ static int sun8i_hdmi_phy_probe(struct platform_device *pdev)
  		}
  	}
  
@@ -779,7 +794,7 @@ index e2f83301aae8dcf6a91f0bf2745edb0b95d3fda1..8c3d2eb4bb2bcaf4f4a164beffef04c8
  
  /**
 diff --git a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
-index a5cc99981006aaf0254a0431aa75b64ddb6feb6b..96246400b6da4e7aeb89f6087f022c9a024bf70b 100644
+index a5cc99981006aaf0254a0431aa75b64ddb6feb6b..762db7e8fa31047b35de445ebff3c1b231b75744 100644
 --- a/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_vi_scaler.c
 @@ -870,10 +870,17 @@ static int sun8i_vi_scaler_coef_index(unsigned int step)
@@ -851,10 +866,14 @@ index a5cc99981006aaf0254a0431aa75b64ddb6feb6b..96246400b6da4e7aeb89f6087f022c9a
  		val = SUN8I_SCALER_VSU_CTRL_EN |
  		      SUN8I_SCALER_VSU_CTRL_COEFF_RDY;
  	else
-@@ -932,6 +946,39 @@ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable)
+@@ -932,6 +946,43 @@ void sun8i_vi_scaler_enable(struct sun8i_layer *layer, bool enable)
  		     SUN8I_SCALER_VSU_CTRL(base), val);
  }
  
++/*
++ * The ASU is the scaler of the first channel. Its registers are at other
++ * offsets than the VSU ones, and the VSU offsets gave black YUV frames.
++ */
 +static void sun60i_vi_scaler_asu_setup(struct sun8i_layer *layer, u32 base,
 +				       u32 insize, u32 outsize,
 +				       u32 hscale, u32 vscale,
@@ -891,7 +910,7 @@ index a5cc99981006aaf0254a0431aa75b64ddb6feb6b..96246400b6da4e7aeb89f6087f022c9a
  void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
  			   u32 src_w, u32 src_h, u32 dst_w, u32 dst_h,
  			   u32 hscale, u32 vscale, u32 hphase, u32 vphase,
-@@ -965,6 +1012,16 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+@@ -965,6 +1016,16 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
  		cvphase = vphase;
  	}
  
@@ -908,7 +927,7 @@ index a5cc99981006aaf0254a0431aa75b64ddb6feb6b..96246400b6da4e7aeb89f6087f022c9a
  	if (layer->cfg->de_type >= SUN8I_MIXER_DE3) {
  		u32 val;
  
-@@ -1005,6 +1062,6 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
+@@ -1005,6 +1066,6 @@ void sun8i_vi_scaler_setup(struct sun8i_layer *layer,
  		     SUN8I_SCALER_VSU_CHPHASE(base), chphase);
  	regmap_write(layer->regs,
  		     SUN8I_SCALER_VSU_CVPHASE(base), cvphase);

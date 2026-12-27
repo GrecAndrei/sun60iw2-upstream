@@ -1,10 +1,10 @@
-From 4c317248838d1c784d976a7397ec4dcda71c9713 Mon Sep 17 00:00:00 2001
+From 4c6b206141ed4cf139413e266411a843ab2f6370 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 01/33] dt-bindings: describe A733 clock reset RTC watchdog and
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 01/31] dt-bindings: describe A733 clock reset RTC watchdog and
  USB hosts
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,31 +1,35 @@
-From 00acfaa6b14f88293972cffdf1bc110df9122468 Mon Sep 17 00:00:00 2001
+From 934ad8d1ff9e1097a1e82cb8736474c46a644c1a Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 02/33] clk: sunxi-ng: extend shared primitives for A733
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 02/31] clk: sunxi-ng: extend shared primitives for A733
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/clk/sunxi-ng/ccu_common.c | 17 +++++++++++
+ drivers/clk/sunxi-ng/ccu_common.c | 21 +++++++++++++
  drivers/clk/sunxi-ng/ccu_common.h |  3 ++
  drivers/clk/sunxi-ng/ccu_mux.c    |  5 +++
- drivers/clk/sunxi-ng/ccu_nkmp.c   | 26 +++++++++++++---
- drivers/clk/sunxi-ng/ccu_nkmp.h   |  7 +++++
- drivers/clk/sunxi-ng/ccu_nm.c     | 13 ++++++--
+ drivers/clk/sunxi-ng/ccu_nkmp.c   | 30 +++++++++++++++---
+ drivers/clk/sunxi-ng/ccu_nkmp.h   |  3 ++
+ drivers/clk/sunxi-ng/ccu_nm.c     | 17 +++++++++--
  drivers/clk/sunxi-ng/ccu_sdm.c    | 51 ++++++++++++++++++++++---------
  drivers/clk/sunxi-ng/ccu_sdm.h    | 29 +++++++++++-------
- 8 files changed, 118 insertions(+), 33 deletions(-)
+ 8 files changed, 126 insertions(+), 33 deletions(-)
 
 diff --git a/drivers/clk/sunxi-ng/ccu_common.c b/drivers/clk/sunxi-ng/ccu_common.c
-index 248e58c9562d8a41bd6e097f0bc4bb73f13ed4e8..6124fd12d2a7ad1c52f53c319e9d0d58186eb423 100644
+index 248e58c9562d8a41bd6e097f0bc4bb73f13ed4e8..b3273873ac034a3e7f6a06abedd4edd3d55750f4 100644
 --- a/drivers/clk/sunxi-ng/ccu_common.c
 +++ b/drivers/clk/sunxi-ng/ccu_common.c
-@@ -39,6 +39,23 @@ void ccu_helper_wait_for_lock(struct ccu_common *common, u32 lock)
+@@ -39,6 +39,27 @@ void ccu_helper_wait_for_lock(struct ccu_common *common, u32 lock)
  }
  EXPORT_SYMBOL_NS_GPL(ccu_helper_wait_for_lock, "SUNXI_CCU");
  
++/*
++ * Sets the bits in clear, then waits up to 10 ms for the hardware to clear
++ * them again.
++ */
 +void ccu_helper_wait_for_clear(struct ccu_common *common, u32 clear)
 +{
 +	u32 reg;
@@ -98,7 +102,7 @@ index 4503c9780c39f0d46cce8ba51f6b87b32ee305b4..cd23325c93d62fd914e33baef21d723f
  	spin_unlock_irqrestore(common->lock, flags);
  
 diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.c b/drivers/clk/sunxi-ng/ccu_nkmp.c
-index 25efb5b3760759f2943737856246ce93000ebf05..9f9040180352f9dbb9d33d02f72dd1e326dd1061 100644
+index 25efb5b3760759f2943737856246ce93000ebf05..291bcca79b3909e6c4330b2362424db0be518a6b 100644
 --- a/drivers/clk/sunxi-ng/ccu_nkmp.c
 +++ b/drivers/clk/sunxi-ng/ccu_nkmp.c
 @@ -95,7 +95,7 @@ static unsigned long ccu_nkmp_recalc_rate(struct clk_hw *hw,
@@ -110,11 +114,14 @@ index 25efb5b3760759f2943737856246ce93000ebf05..9f9040180352f9dbb9d33d02f72dd1e3
  
  	reg = readl(nkmp->common.base + nkmp->common.reg);
  
-@@ -117,7 +117,12 @@ static unsigned long ccu_nkmp_recalc_rate(struct clk_hw *hw,
+@@ -117,7 +117,15 @@ static unsigned long ccu_nkmp_recalc_rate(struct clk_hw *hw,
  	if (!m)
  		m++;
  
 -	p = reg >> nkmp->p.shift;
++	/*
++	 * On some A733 PLLs the P divider is in p_reg, not in the PLL register.
++	 */
 +	if (nkmp->p_reg)
 +		p_reg = readl(nkmp->common.base + nkmp->p_reg);
 +	else
@@ -124,7 +131,7 @@ index 25efb5b3760759f2943737856246ce93000ebf05..9f9040180352f9dbb9d33d02f72dd1e3
  	p &= (1 << nkmp->p.width) - 1;
  
  	rate = ccu_nkmp_calc_rate(parent_rate, n, k, m, 1 << p);
-@@ -206,15 +211,28 @@ static int ccu_nkmp_set_rate(struct clk_hw *hw, unsigned long rate,
+@@ -206,15 +214,29 @@ static int ccu_nkmp_set_rate(struct clk_hw *hw, unsigned long rate,
  	spin_lock_irqsave(nkmp->common.lock, flags);
  
  	reg = readl(nkmp->common.base + nkmp->common.reg);
@@ -144,6 +151,7 @@ index 25efb5b3760759f2943737856246ce93000ebf05..9f9040180352f9dbb9d33d02f72dd1e3
  
 +	if (nkmp->p_reg) {
 +		u32 preg = readl(nkmp->common.base + nkmp->p_reg);
++
 +		preg &= ~p_mask;
 +		preg |= (ilog2(_nkmp.p) << nkmp->p.shift) & p_mask;
 +		writel(preg, nkmp->common.base + nkmp->p_reg);
@@ -156,25 +164,21 @@ index 25efb5b3760759f2943737856246ce93000ebf05..9f9040180352f9dbb9d33d02f72dd1e3
  
  	ccu_helper_wait_for_lock(&nkmp->common, nkmp->lock);
 diff --git a/drivers/clk/sunxi-ng/ccu_nkmp.h b/drivers/clk/sunxi-ng/ccu_nkmp.h
-index f3b78157f1727ebb710b2ba65bfa630d92470ffc..8827442821b0d846793720296bcd51de5f3896d0 100644
+index f3b78157f1727ebb710b2ba65bfa630d92470ffc..01a63d1ff4f3b4ed08370d0e08fad1e1e0da6a0c 100644
 --- a/drivers/clk/sunxi-ng/ccu_nkmp.h
 +++ b/drivers/clk/sunxi-ng/ccu_nkmp.h
-@@ -21,6 +21,13 @@ struct ccu_nkmp {
+@@ -21,6 +21,9 @@ struct ccu_nkmp {
  	u32			enable;
  	u32			lock;
  
-+	/*
-+	 * Some SoCs have the P divider in a separate register from the
-+	 * main PLL control register (e.g. sun60i-a733 CPU PLLs).
-+	 * If p_reg is non-zero, the P divider is read/written there.
-+	 */
++	/* Register of the P divider, if it is not the one of the PLL */
 +	u16			p_reg;
 +
  	struct ccu_mult_internal	n;
  	struct ccu_mult_internal	k;
  	struct ccu_div_internal		m;
 diff --git a/drivers/clk/sunxi-ng/ccu_nm.c b/drivers/clk/sunxi-ng/ccu_nm.c
-index df01ed3b37a6b56e93e18cc4c1ad5909e2ba0c5b..e22ac94cc69834af569c112e8f47be173afef087 100644
+index df01ed3b37a6b56e93e18cc4c1ad5909e2ba0c5b..9d6ff4aead74dee290aeaae9f47d1deb9ab4376c 100644
 --- a/drivers/clk/sunxi-ng/ccu_nm.c
 +++ b/drivers/clk/sunxi-ng/ccu_nm.c
 @@ -182,7 +182,9 @@ static int ccu_nm_set_rate(struct clk_hw *hw, unsigned long rate,
@@ -188,11 +192,15 @@ index df01ed3b37a6b56e93e18cc4c1ad5909e2ba0c5b..e22ac94cc69834af569c112e8f47be17
  		writel(reg, nm->common.base + nm->common.reg);
  
  		spin_unlock_irqrestore(nm->common.lock, flags);
-@@ -215,12 +217,17 @@ static int ccu_nm_set_rate(struct clk_hw *hw, unsigned long rate,
+@@ -215,12 +217,21 @@ static int ccu_nm_set_rate(struct clk_hw *hw, unsigned long rate,
  
  	reg = readl(nm->common.base + nm->common.reg);
  	reg &= ~GENMASK(nm->n.width + nm->n.shift - 1, nm->n.shift);
 -	reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
++	/*
++	 * GENMASK() is undefined for a zero width, so skip an M field
++	 * that has none.
++	 */
 +	if (nm->m.width)
 +		reg &= ~GENMASK(nm->m.width + nm->m.shift - 1, nm->m.shift);
  

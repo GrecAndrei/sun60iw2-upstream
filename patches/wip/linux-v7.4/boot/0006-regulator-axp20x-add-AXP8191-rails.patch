@@ -1,31 +1,24 @@
-From d5445b7033d061a57bf10c69146c03d049ce828b Mon Sep 17 00:00:00 2001
+From f19166665644a4917f1be977349488698f4cd4f2 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 06/33] regulator: axp20x: add AXP8191 rails
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 06/31] regulator: axp20x: add AXP8191 rails
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/regulator/axp20x-regulator.c | 190 ++++++++++++++++++++++++++-
- 1 file changed, 188 insertions(+), 2 deletions(-)
+ drivers/regulator/axp20x-regulator.c | 159 +++++++++++++++++++++++++++
+ 1 file changed, 159 insertions(+)
 
 diff --git a/drivers/regulator/axp20x-regulator.c b/drivers/regulator/axp20x-regulator.c
-index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..e27483a661bc737ea9f29bcfb7ee35155b1780df 100644
+index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..63937bad715b9b4f99b4a4be78951bc94ccfd141 100644
 --- a/drivers/regulator/axp20x-regulator.c
 +++ b/drivers/regulator/axp20x-regulator.c
-@@ -846,6 +846,169 @@ static const struct regulator_desc axp717_regulators[] = {
+@@ -846,6 +846,156 @@ static const struct regulator_desc axp717_regulators[] = {
  		 AXP717_MODULE_EN_CONTROL_2, BIT(4)),
  };
  
-+/*
-+ * AXP8191 register layout (from vendor BSP axp2101.h):
-+ *   DCDC enable: 0x10 (DCDC1-8), 0x11 (DCDC9, DC1SW1, DC1SW2)
-+ *   DCDC voltage: 0x12-0x1A (DC1OUT-DC9OUT)
-+ *   LDO enable: 0x20-0x23 (one bit per rail)
-+ *   LDO voltage: 0x24-0x3F (5-6 bits per rail)
-+ */
 +static const struct linear_range axp8191_dcdc1_ranges[] = {
 +	REGULATOR_LINEAR_RANGE(1000000, 0x0, 0x1c, 100000),
 +};
@@ -42,13 +35,7 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..e27483a661bc737ea9f29bcfb7ee3515
 +	REGULATOR_LINEAR_RANGE(2440000, 0x68, 0x70, 40000),
 +};
 +
-+static const struct linear_range axp8191_dcdc8_ranges[] = {
-+	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
-+	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
-+	REGULATOR_LINEAR_RANGE(1900000, 0x58, 0x67, 100000),
-+};
-+
-+static const struct linear_range axp8191_dcdc9_ranges[] = {
++static const struct linear_range axp8191_dcdc89_ranges[] = {
 +	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
 +	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
 +	REGULATOR_LINEAR_RANGE(1900000, 0x58, 0x67, 100000),
@@ -84,11 +71,11 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..e27483a661bc737ea9f29bcfb7ee3515
 +			AXP8191_DC7OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL1, BIT(6)),
 +	AXP_DESC_RANGES(AXP8191, DCDC8, "dcdc8", "vin-ps",
-+			axp8191_dcdc8_ranges, 0x69,
++			axp8191_dcdc89_ranges, 0x68,
 +			AXP8191_DC8OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL1, BIT(7)),
 +	AXP_DESC_RANGES(AXP8191, DCDC9, "dcdc9", "vin-ps",
-+			axp8191_dcdc9_ranges, 0x68,
++			axp8191_dcdc89_ranges, 0x68,
 +			AXP8191_DC9OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL2, BIT(0)),
 +	AXP_DESC_SW(AXP8191, DC1SW1, "dc1sw1", "swin",
@@ -185,18 +172,19 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..e27483a661bc737ea9f29bcfb7ee3515
  /* DCDC ranges shared with AXP813 */
  static const struct linear_range axp803_dcdc234_ranges[] = {
  	REGULATOR_LINEAR_RANGE(500000,
-@@ -1398,8 +1561,8 @@ static int axp20x_regulator_parse_dt(struct platform_device *pdev)
- 	regulators = of_get_child_by_name(np, "regulators");
- 	if (!regulators) {
- 		dev_warn(&pdev->dev, "regulators node not found\n");
--	} else {
--		of_property_read_u32(regulators, "x-powers,dcdc-freq", &dcdcfreq);
-+	} else if (!of_property_read_u32(regulators, "x-powers,dcdc-freq",
-+					 &dcdcfreq)) {
- 		ret = axp20x_set_dcdc_freq(pdev, dcdcfreq);
- 		if (ret < 0) {
- 			dev_err(&pdev->dev, "Error setting dcdc frequency: %d\n", ret);
-@@ -1589,6 +1752,10 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
+@@ -1358,6 +1508,11 @@ static int axp20x_set_dcdc_freq(struct platform_device *pdev, u32 dcdcfreq)
+ 		}
+ 
+ 		return 0;
++	case AXP8191_ID:
++		/* Changing the DCDC frequency is not supported yet */
++		if (dcdcfreq == 0)
++			return 0;
++		fallthrough;
+ 	default:
+ 		dev_err(&pdev->dev,
+ 			"Setting DCDC frequency for unsupported AXP variant\n");
+@@ -1589,6 +1744,10 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
  		regulators = axp717_regulators;
  		nregulators = AXP717_REG_ID_MAX;
  		break;
@@ -207,29 +195,3 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..e27483a661bc737ea9f29bcfb7ee3515
  	case AXP803_ID:
  		regulators = axp803_regulators;
  		nregulators = AXP803_REG_ID_MAX;
-@@ -1638,6 +1805,25 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
- 		if (axp20x->variant == AXP813_ID && i == AXP813_FLDO3)
- 			continue;
- 
-+		/*
-+		 * AXP8191: only register rails described in DT. Registering
-+		 * the full set without always-on lets regulator_init_complete
-+		 * disable bootloader-enabled DCDCs after a later rail fails.
-+		 */
-+		if (axp20x->variant == AXP8191_ID) {
-+			struct device_node *regs, *node;
-+
-+			regs = of_get_child_by_name(pdev->dev.parent->of_node,
-+						    "regulators");
-+			if (!regs)
-+				return 0;
-+			node = of_get_child_by_name(regs, desc->name);
-+			of_node_put(regs);
-+			if (!node)
-+				continue;
-+			of_node_put(node);
-+		}
-+
- 		/*
- 		 * Regulators DC1SW, DC5LDO and RTCLDO on AXP15060 are
- 		 * connected internally, so we have to handle their supply

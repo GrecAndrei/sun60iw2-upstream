@@ -1,20 +1,20 @@
-From 9018a8d8593c712d38be58b34d6570a45ffdf016 Mon Sep 17 00:00:00 2001
+From 5667162d5b25b6b77b71d743e1feac42a720c3e7 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 04/33] serial: 8250_dw: add A733 256-byte FIFO and AFCE
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 04/31] serial: 8250_dw: add A733 256-byte FIFO and AFCE
  support
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/tty/serial/8250/8250_dw.c    | 15 +++++++++++++++
+ drivers/tty/serial/8250/8250_dw.c    | 24 ++++++++++++++++++++++++
  drivers/tty/serial/8250/8250_dwlib.c |  4 +++-
- 2 files changed, 18 insertions(+), 1 deletion(-)
+ 2 files changed, 27 insertions(+), 1 deletion(-)
 
 diff --git a/drivers/tty/serial/8250/8250_dw.c b/drivers/tty/serial/8250/8250_dw.c
-index a5e893e459593ac0f79055185f67b935400346b1..1b81476eae6a116aca03d3fe46f8ca555dd130c5 100644
+index a5e893e459593ac0f79055185f67b935400346b1..f7eb3a10aaec1b9999fc45b4cf43c0357f862840 100644
 --- a/drivers/tty/serial/8250/8250_dw.c
 +++ b/drivers/tty/serial/8250/8250_dw.c
 @@ -190,6 +190,7 @@ static int dw8250_idle_enter(struct uart_port *p)
@@ -25,20 +25,29 @@ index a5e893e459593ac0f79055185f67b935400346b1..1b81476eae6a116aca03d3fe46f8ca55
  	struct uart_8250_port *up = up_to_u8250p(p);
  	int ret;
  
-@@ -197,6 +198,9 @@ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
+@@ -197,6 +198,14 @@ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
  	if (ret < 0)
  		return;
  
++	/*
++	 * The fraction goes here, inside the idle handling: the library
++	 * set_divisor, used for fractional dividers, does not keep the UART
++	 * idle while DLAB is set.
++	 */
 +	if (d->data.dlf_size)
 +		dw8250_writel_ext(p, DW_UART_DLF, quot_frac);
 +
  	serial_port_out(p, UART_LCR, up->lcr | UART_LCR_DLAB);
  	if (!(serial_port_in(p, UART_LCR) & UART_LCR_DLAB))
  		goto idle_failed;
-@@ -888,6 +892,16 @@ static const struct dw8250_platform_data dw8250_intc10ee = {
+@@ -888,6 +897,20 @@ static const struct dw8250_platform_data dw8250_intc10ee = {
  	.quirks = DW_UART_QUIRK_IER_KICK,
  };
  
++/*
++ * The A733 UARTs have 256-byte FIFOs and automatic flow control, but their
++ * CPR register reads as zero, so the value is given here.
++ */
 +static const struct dw8250_platform_data dw8250_sun60i_a733_data = {
 +	.usr_reg = DW_UART_USR,
 +	.cpr_value = FIELD_PREP_CONST(DW_UART_CPR_ABP_DATA_WIDTH, 2) |
@@ -52,7 +61,7 @@ index a5e893e459593ac0f79055185f67b935400346b1..1b81476eae6a116aca03d3fe46f8ca55
  static const struct dw8250_platform_data dw8250_ultrarisc_dp1000_data = {
  	.usr_reg = DW_UART_USR,
  	.cpr_value = FIELD_PREP_CONST(DW_UART_CPR_ABP_DATA_WIDTH, 2) |
-@@ -903,6 +917,7 @@ static const struct dw8250_platform_data dw8250_tda54 = {
+@@ -903,6 +926,7 @@ static const struct dw8250_platform_data dw8250_tda54 = {
  };
  
  static const struct of_device_id dw8250_of_match[] = {

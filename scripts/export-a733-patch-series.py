@@ -114,7 +114,7 @@ def export(kernel, base, tip, replace):
                    GIT_AUTHOR_DATE=author[2], GIT_COMMITTER_DATE=author[2])
         for area, subject, paths in groups:
             git(worktree, "restore", "--source=" + tip_commit, "--staged", "--worktree", "--", *paths)
-            body = (f"Reconstructed {area} split of integration {tip_commit}.\n\n"
+            body = (f"{area} part of integration {tip_commit}.\n\n"
                     "WIP integration export: not an upstream submission or hardware-validation claim.\n"
                     "Preserve generated sources as committed; generated inputs live in the source project.")
             git(worktree, "-c", "commit.gpgsign=false", "commit", "-m", subject, "-m", body, env=env)

@@ -1,46 +1,32 @@
-From 00881fd4e37d60ccd2460c2e027ae54fdd969170 Mon Sep 17 00:00:00 2001
+From 0b5212ca6e55d602b1917c5a4cf5e4ec0ccc5da9 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 16/33] usb: add experimental A733 USB PHYs and shared-bus
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 15/31] usb: add experimental A733 USB PHYs and shared-bus
  wrapper
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/phy/allwinner/Kconfig                 |   2 +
- drivers/phy/allwinner/Kconfig.a733            |  24 +
+ drivers/phy/allwinner/Kconfig                 |  24 +
  drivers/phy/allwinner/Makefile                |   2 +
- drivers/phy/allwinner/Makefile.a733           |   3 +
- .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 189 +++++++
- .../phy-sun60i-a733-serdes-usb3-profile.h     | 236 +++++++++
- .../phy/allwinner/phy-sun60i-a733-serdes.c    | 500 ++++++++++++++++++
+ .../phy/allwinner/phy-sun60i-a733-dwc3-usb2.c | 185 +++++
+ .../phy/allwinner/phy-sun60i-a733-serdes.c    | 718 ++++++++++++++++++
  drivers/usb/dwc3/dwc3-of-simple.c             |   1 +
- 8 files changed, 957 insertions(+)
- create mode 100644 drivers/phy/allwinner/Kconfig.a733
- create mode 100644 drivers/phy/allwinner/Makefile.a733
+ 5 files changed, 930 insertions(+)
  create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
- create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h
  create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-serdes.c
 
 diff --git a/drivers/phy/allwinner/Kconfig b/drivers/phy/allwinner/Kconfig
-index fb584518b2d0fd9ff7ceeced3f7e6ccd20c57914..c3bc0b3d0d0882d83a065b6234338758130d8442 100644
+index fb584518b2d0fd9ff7ceeced3f7e6ccd20c57914..c380429628e7941018c4a05deb2862f4203b6f84 100644
 --- a/drivers/phy/allwinner/Kconfig
 +++ b/drivers/phy/allwinner/Kconfig
-@@ -57,3 +57,5 @@ config PHY_SUN50I_USB3
+@@ -57,3 +57,27 @@ config PHY_SUN50I_USB3
  	  part of Allwinner H6 SoC.
  
  	  This driver controls each individual USB 2+3 host PHY combo.
 +
-+source "drivers/phy/allwinner/Kconfig.a733"
-diff --git a/drivers/phy/allwinner/Kconfig.a733 b/drivers/phy/allwinner/Kconfig.a733
-new file mode 100644
-index 0000000000000000000000000000000000000000..ad09e5bfd614eee3d73832cdd7e2cb219b4e5dc7
---- /dev/null
-+++ b/drivers/phy/allwinner/Kconfig.a733
-@@ -0,0 +1,24 @@
-+# SPDX-License-Identifier: GPL-2.0-only
 +config PHY_SUN60I_A733_DWC3_USB2
 +	tristate "Allwinner A733 DWC3 USB2 PHY driver"
 +	depends on ARCH_SUNXI || COMPILE_TEST
@@ -65,41 +51,27 @@ index 0000000000000000000000000000000000000000..ad09e5bfd614eee3d73832cdd7e2cb21
 +	  reset of its USB2 PHY, and the USB 3 function of combo PHY 0.
 +	  DisplayPort and combo PHY 1 are not supported.
 diff --git a/drivers/phy/allwinner/Makefile b/drivers/phy/allwinner/Makefile
-index bd74901a12551e798ab2e2717d5711ba27cb6d22..c5c964df6ab8e620540e580d7c84d0be9aa1b687 100644
+index bd74901a12551e798ab2e2717d5711ba27cb6d22..a76f218c0a997f548d1cfb4e4b6496d122226756 100644
 --- a/drivers/phy/allwinner/Makefile
 +++ b/drivers/phy/allwinner/Makefile
 @@ -3,3 +3,5 @@ obj-$(CONFIG_PHY_SUN4I_USB)		+= phy-sun4i-usb.o
  obj-$(CONFIG_PHY_SUN6I_MIPI_DPHY)	+= phy-sun6i-mipi-dphy.o
  obj-$(CONFIG_PHY_SUN9I_USB)		+= phy-sun9i-usb.o
  obj-$(CONFIG_PHY_SUN50I_USB3)		+= phy-sun50i-usb3.o
-+
-+include $(srctree)/drivers/phy/allwinner/Makefile.a733
-diff --git a/drivers/phy/allwinner/Makefile.a733 b/drivers/phy/allwinner/Makefile.a733
-new file mode 100644
-index 0000000000000000000000000000000000000000..1fcc7ef68bed8a0f559244d2d69352896e43d65c
---- /dev/null
-+++ b/drivers/phy/allwinner/Makefile.a733
-@@ -0,0 +1,3 @@
-+# SPDX-License-Identifier: GPL-2.0-only
-+obj-$(CONFIG_PHY_SUN60I_A733_DWC3_USB2) += phy-sun60i-a733-dwc3-usb2.o
-+obj-$(CONFIG_PHY_SUN60I_A733_SERDES) += phy-sun60i-a733-serdes.o
++obj-$(CONFIG_PHY_SUN60I_A733_DWC3_USB2)	+= phy-sun60i-a733-dwc3-usb2.o
++obj-$(CONFIG_PHY_SUN60I_A733_SERDES)	+= phy-sun60i-a733-serdes.o
 diff --git a/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..ae596a7b565256825edb01979d9d89d37230f9b7
+index 0000000000000000000000000000000000000000..1a681dff2d737e54e3e29c9fbab962d8e42f245a
 --- /dev/null
 +++ b/drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,185 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Allwinner A733 DWC3 USB2 PHY
 + *
-+ * The USB 3.1 controller has a dedicated UTMI PHY, separate from the
-+ * EHCI/OHCI PHYs. Its reset lives in the SerDes subsystem. The PHY is
-+ * programmed while held in reset and released afterwards, so that it
-+ * starts with the board tuning and resistor calibration in place.
-+ *
-+ * Register sequences follow the shipped Orange Pi 4 Pro kernel image
-+ * (SHA256 fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a).
++ * The USB 3.1 controller has a USB2 PHY of its own. Its reset is part of the
++ * SerDes subsystem. The PHY is set up while it is in reset.
 + */
 +
 +#include <linux/bits.h>
@@ -115,7 +87,7 @@ index 0000000000000000000000000000000000000000..ae596a7b565256825edb01979d9d89d3
 +
 +#define PHY_CTRL		0x10
 +#define PHY_CTRL_SIDDQ		BIT(3)
-+/* Set with SIDDQ cleared by the shipped image; not documented. */
++/* Not documented, the vendor kernel sets these when it clears SIDDQ */
 +#define PHY_CTRL_ENABLE		(BIT(10) | BIT(5))
 +#define PHY_TUNE		0x18
 +
@@ -168,6 +140,7 @@ index 0000000000000000000000000000000000000000..ae596a7b565256825edb01979d9d89d3
 +	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_SIDDQ, PHY_CTRL_ENABLE);
 +	writel(data->tuning, data->base + PHY_TUNE);
 +
++	/* Released last, after the tuning and calibration above. */
 +	ret = reset_control_deassert(data->reset);
 +	if (ret)
 +		goto err_disable_clk;
@@ -278,22 +251,85 @@ index 0000000000000000000000000000000000000000..ae596a7b565256825edb01979d9d89d3
 +
 +MODULE_DESCRIPTION("Allwinner A733 DWC3 USB2 PHY driver");
 +MODULE_LICENSE("GPL");
-diff --git a/drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h b/drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h
+diff --git a/drivers/phy/allwinner/phy-sun60i-a733-serdes.c b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..93a74d079ef2336f9af331305de7e9cdd6e48b64
+index 0000000000000000000000000000000000000000..81c9d130e04dd448ef15b68a2b24f85a693e6115
 --- /dev/null
-+++ b/drivers/phy/allwinner/phy-sun60i-a733-serdes-usb3-profile.h
-@@ -0,0 +1,236 @@
++++ b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
+@@ -0,0 +1,718 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
-+ * Hardware register facts: shipped Image SHA256
-+ * fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a,
-+ * callback 0xffffffc008ab74f0 -> 0xffffffc008ab5620.
-+ * USB owner only, NONE/NORMAL orientation, DP SSC disabled.
-+ * Byte offsets, 16-bit accesses; preserve the observed write order.
-+ * RX0/RX3 calibration timer holes (10088/8a/98/9a and 10c88/8a/98/9a)
-+ * are omitted: the guarded readback trial returned zero for all eight.
-+ * RX1/RX2 accepted their timer values. See the 2026-11-12 trial evidence.
++ * Allwinner A733 SerDes subsystem
++ *
++ * The control block holds the bus gates of the USB 3.1 controller and the
++ * reset of its USB2 PHY. Combo PHY 0 is only used as a USB 3 host lane.
++ * DisplayPort and the PCIe/USB combo PHY 1 are not supported.
++ */
++
++#include <linux/bits.h>
++#include <linux/clk.h>
++#include <linux/clk-provider.h>
++#include <linux/delay.h>
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/phy/phy.h>
++#include <linux/platform_device.h>
++#include <linux/pm.h>
++#include <linux/regulator/consumer.h>
++#include <linux/reset.h>
++#include <linux/reset-controller.h>
++#include <linux/spinlock.h>
++
++#include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
++
++/* Subsystem control block */
++#define SYS_USB_CTRL			0x08
++#define SYS_USB2_PHY_RSTN		BIT(4)
++#define SYS_USB3_HCLK_EN		16
++#define SYS_USB3_ACLK_EN		17
++
++/* Combo PHY 0 wrapper */
++#define COMBO_RESET			0x000
++#define COMBO_PHY_RSTN			BIT(0)
++#define COMBO_PIPE_RSTN			BIT(4)
++#define COMBO_DP_RSTN			BIT(8)
++#define COMBO_ORIENTATION		BIT(12)
++#define COMBO_CLK_CTRL			0x004
++#define COMBO_USB_CLK_EN		(BIT(24) | BIT(20) | BIT(0))
++#define COMBO_POWER			0x008
++#define COMBO_POWER_DOWN_1		BIT(1)
++#define COMBO_POWER_DOWN_0		BIT(0)
++#define COMBO_REQUEST			0x00c
++#define COMBO_REQUEST_EN		BIT(0)
++#define COMBO_REQUEST_MODE		GENMASK(9, 4)
++#define COMBO_REQUEST_MODE_USB		BIT(4)
++#define COMBO_STATUS			0x900
++#define COMBO_PMA_READY			BIT(0)
++
++/* Common block shared by the combo PHYs */
++#define COMMON_LANE_CTRL		0x004
++#define COMMON_LANE_CTRL_COMBO0		0xff1
++#define COMMON_CLK_DIS0			0x100
++#define COMMON_CLK_DIS1			0x104
++#define COMMON_CLK_DIS_COMBO0		GENMASK(3, 0)
++
++/*
++ * Combo PHY 0 PMA. Not documented: the vendor kernel clears this field if
++ * the PMA takes long to get ready, and sets it again on power-down.
++ */
++#define PMA_OVERRIDE			0x18010
++#define PMA_OVERRIDE_FIELD		GENMASK(11, 8)
++
++struct sun60i_serdes_pma_setting {
++	u32 offset;
++	u16 value;
++};
++
++/*
++ * PMA settings for USB 3 in the normal orientation. The registers are not
++ * documented, the values and their order are those the vendor kernel uses.
 + */
 +static const struct sun60i_serdes_pma_setting sun60i_serdes_usb3_profile[] = {
 +	{ 0x1c00a, 0x0003 },
@@ -520,88 +556,6 @@ index 0000000000000000000000000000000000000000..93a74d079ef2336f9af331305de7e9cd
 +	{ 0x00206, 0x007f },
 +	{ 0x00216, 0x007f },
 +};
-diff --git a/drivers/phy/allwinner/phy-sun60i-a733-serdes.c b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..1ec20db6109ccf19d9709abaf0d53b30c485f073
---- /dev/null
-+++ b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
-@@ -0,0 +1,500 @@
-+// SPDX-License-Identifier: GPL-2.0-only
-+/*
-+ * Allwinner A733 SerDes subsystem
-+ *
-+ * The subsystem control block holds the bus gates of the USB 3.1
-+ * controller and the reset of its dedicated USB2 PHY; these are exposed
-+ * as clock and reset providers. Combo PHY 0 is driven as a fixed-host
-+ * USB 3 lane. DisplayPort and the PCIe/USB combo PHY 1 are not supported.
-+ *
-+ * Register sequences follow the shipped Orange Pi 4 Pro kernel image
-+ * (SHA256 fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a).
-+ */
-+
-+#include <linux/bits.h>
-+#include <linux/clk.h>
-+#include <linux/clk-provider.h>
-+#include <linux/delay.h>
-+#include <linux/io.h>
-+#include <linux/iopoll.h>
-+#include <linux/module.h>
-+#include <linux/of.h>
-+#include <linux/phy/phy.h>
-+#include <linux/platform_device.h>
-+#include <linux/pm.h>
-+#include <linux/regulator/consumer.h>
-+#include <linux/reset.h>
-+#include <linux/reset-controller.h>
-+#include <linux/spinlock.h>
-+
-+#include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
-+
-+/* Subsystem control block */
-+#define SYS_USB_CTRL			0x08
-+#define SYS_USB2_PHY_RSTN		BIT(4)
-+#define SYS_USB3_HCLK_EN		BIT(16)
-+#define SYS_USB3_ACLK_EN		BIT(17)
-+
-+/* Combo PHY 0 wrapper */
-+#define COMBO_RESET			0x000
-+#define COMBO_PHY_RSTN			BIT(0)
-+#define COMBO_PIPE_RSTN			BIT(4)
-+#define COMBO_DP_RSTN			BIT(8)
-+#define COMBO_ORIENTATION		BIT(12)
-+#define COMBO_CLK_CTRL			0x004
-+#define COMBO_USB_CLK_EN		(BIT(24) | BIT(20) | BIT(0))
-+#define COMBO_POWER			0x008
-+#define COMBO_POWER_DOWN_1		BIT(1)
-+#define COMBO_POWER_DOWN_0		BIT(0)
-+#define COMBO_REQUEST			0x00c
-+#define COMBO_REQUEST_EN		BIT(0)
-+#define COMBO_REQUEST_MODE		GENMASK(9, 4)
-+#define COMBO_REQUEST_MODE_USB		BIT(4)
-+#define COMBO_STATUS			0x900
-+#define COMBO_PMA_READY			BIT(0)
-+
-+/* Common block shared by the combo PHYs */
-+#define COMMON_LANE_CTRL		0x004
-+#define COMMON_LANE_CTRL_COMBO0		0xff1
-+#define COMMON_CLK_DIS0			0x100
-+#define COMMON_CLK_DIS1			0x104
-+#define COMMON_CLK_DIS_COMBO0		GENMASK(3, 0)
-+
-+/*
-+ * Combo PHY 0 PMA, 16-bit registers at byte offsets. The shipped image
-+ * clears this field when the PMA is slow to report ready, and sets it
-+ * again on power-down; its meaning is not documented.
-+ */
-+#define PMA_OVERRIDE			0x18010
-+#define PMA_OVERRIDE_FIELD		GENMASK(11, 8)
-+
-+struct sun60i_serdes_pma_setting {
-+	u32 offset;
-+	u16 value;
-+};
-+
-+#include "phy-sun60i-a733-serdes-usb3-profile.h"
 +
 +struct sun60i_serdes {
 +	struct device *dev;
@@ -624,10 +578,6 @@ index 0000000000000000000000000000000000000000..1ec20db6109ccf19d9709abaf0d53b30
 +	writel((readl(reg) & ~clear) | set, reg);
 +}
 +
-+/*
-+ * Reset controller: the DWC3 USB2 PHY reset is active low in the
-+ * subsystem control register.
-+ */
 +static struct sun60i_serdes *to_serdes(struct reset_controller_dev *rcdev)
 +{
 +	return container_of(rcdev, struct sun60i_serdes, rcdev);
@@ -642,6 +592,7 @@ index 0000000000000000000000000000000000000000..1ec20db6109ccf19d9709abaf0d53b30
 +	if (id != SERDES_RST_USB2_PHY)
 +		return -EINVAL;
 +
++	/* Active low: clearing the USB2 PHY reset bit asserts the reset. */
 +	spin_lock_irqsave(&serdes->lock, flags);
 +	sun60i_serdes_rmw(serdes->sys + SYS_USB_CTRL,
 +			  assert ? SYS_USB2_PHY_RSTN : 0,
@@ -736,6 +687,7 @@ index 0000000000000000000000000000000000000000..1ec20db6109ccf19d9709abaf0d53b30
 +	u32 val;
 +	int ret;
 +
++	/* Reset sequence in the order the shipped image uses. */
 +	sun60i_serdes_rmw(reset, COMBO_PHY_RSTN, 0);
 +	usleep_range(1000, 2000);
 +	sun60i_serdes_rmw(reset, 0, COMBO_PHY_RSTN);
@@ -871,8 +823,8 @@ index 0000000000000000000000000000000000000000..1ec20db6109ccf19d9709abaf0d53b30
 +		const char *parent;
 +		u8 bit;
 +	} gates[] = {
-+		[SERDES_CLK_USB3_HCLK] = { "serdes-usb3-hclk", "bus", 16 },
-+		[SERDES_CLK_USB3_ACLK] = { "serdes-usb3-aclk", "mbus", 17 },
++		[SERDES_CLK_USB3_HCLK] = { "serdes-usb3-hclk", "bus", SYS_USB3_HCLK_EN },
++		[SERDES_CLK_USB3_ACLK] = { "serdes-usb3-aclk", "mbus", SYS_USB3_ACLK_EN },
 +	};
 +	struct device *dev = serdes->dev;
 +	unsigned int i;
@@ -978,10 +930,7 @@ index 0000000000000000000000000000000000000000..1ec20db6109ccf19d9709abaf0d53b30
 +	return PTR_ERR_OR_ZERO(provider);
 +}
 +
-+/*
-+ * The gate and reset bits are not otherwise restored if the subsystem
-+ * loses state across system sleep; the PHY is reinitialized by its user.
-+ */
++/* The user of the PHY initializes it again, but not the gates and the reset */
 +static int sun60i_serdes_suspend_noirq(struct device *dev)
 +{
 +	struct sun60i_serdes *serdes = dev_get_drvdata(dev);

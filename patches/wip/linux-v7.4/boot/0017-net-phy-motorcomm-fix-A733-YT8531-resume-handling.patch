@@ -1,0 +1,27 @@
+From 3554c5efe7f8d4933fd88c398bdd62263382db51 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 17/31] net: phy: motorcomm: fix A733 YT8531 resume handling
+
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/net/phy/motorcomm.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/phy/motorcomm.c b/drivers/net/phy/motorcomm.c
+index a87e83fdf590c7fd5c9f0d9c1dd25a1abd587d1a..e1420f97198bf35f9808a5e99913352ce40cc0bf 100644
+--- a/drivers/net/phy/motorcomm.c
++++ b/drivers/net/phy/motorcomm.c
+@@ -941,7 +941,8 @@ static int ytphy_rgmii_clk_delay_config(struct phy_device *phydev)
+ 		       FIELD_PREP(YT8521_RC1R_GE_TX_DELAY_MASK, tx_reg);
+ 		break;
+ 	case PHY_INTERFACE_MODE_GMII:
+-		if (phydev->drv->phy_id != PHY_ID_YT8531S)
++		/* Also the default until a MAC attaches, seen on resume */
++		if (phydev->attached_dev && phydev->drv->phy_id != PHY_ID_YT8531S)
+ 			return -EOPNOTSUPP;
+ 		return 0;
+ 	default: /* do not support other modes */

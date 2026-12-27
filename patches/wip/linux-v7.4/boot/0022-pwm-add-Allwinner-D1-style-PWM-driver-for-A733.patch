@@ -1,17 +1,17 @@
-From 36988d74fbe8988f18132b8e7e1bb0cf7229c272 Mon Sep 17 00:00:00 2001
+From 349e6bf47e3f8194e985862f6d197f88274ebc03 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 20:02:16 +0200
-Subject: [PATCH 24/33] pwm: add Allwinner D1-style PWM driver for A733
+Date: Sun, 27 Dec 2026 22:25:58 +0200
+Subject: [PATCH 22/31] pwm: add Allwinner D1-style PWM driver for A733
 
-Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
+boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  drivers/pwm/Kconfig      |  11 ++
  drivers/pwm/Makefile     |   1 +
- drivers/pwm/pwm-sun20i.c | 311 +++++++++++++++++++++++++++++++++++++++
- 3 files changed, 323 insertions(+)
+ drivers/pwm/pwm-sun20i.c | 312 +++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 324 insertions(+)
  create mode 100644 drivers/pwm/pwm-sun20i.c
 
 diff --git a/drivers/pwm/Kconfig b/drivers/pwm/Kconfig
@@ -50,10 +50,10 @@ index 5630a521a7cffeb83ff8c8960e15eb23ddb1c9f8..96ccc3d90a246a6632b6a3d7a51a0bad
  obj-$(CONFIG_PWM_TH1520)	+= pwm_th1520.o
 diff --git a/drivers/pwm/pwm-sun20i.c b/drivers/pwm/pwm-sun20i.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..a3b2cb5990c0a4001a1968e063e6701186bc7cf5
+index 0000000000000000000000000000000000000000..d35b2d44025d337093be489bc50708429568c294
 --- /dev/null
 +++ b/drivers/pwm/pwm-sun20i.c
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,312 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * PWM controller driver for the Allwinner D1-style PWM block, as found in
@@ -89,6 +89,7 @@ index 0000000000000000000000000000000000000000..a3b2cb5990c0a4001a1968e063e67011
 +#define SUN20I_PWM_PCCR_CLK_SRC		GENMASK(8, 7)
 +#define SUN20I_PWM_PCCR_CLK_SRC_HOSC	0
 +#define SUN20I_PWM_PCCR_DIV_M		GENMASK(3, 0)
++/* Driver limit. The DIV_M field itself is 4 bits wide. */
 +#define SUN20I_PWM_PCCR_DIV_M_MAX	8
 +
 +#define SUN20I_PWM_PCGR			0x40

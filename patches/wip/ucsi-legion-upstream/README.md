@@ -22,7 +22,7 @@ Related patches on Patchwork, read on 2026-12-27:
 | Check | Result |
 |---|---|
 | ports register, charger is reported | yes, with UCSI 1.0 and with 1.2 |
-| charging stays up for an hour | log running, last replug at 19:01 on 2026-12-27 |
+| charging stays up for an hour | yes: watched 18:52 to 19:52 on 2026-12-27, the charger dropped only when unplugged; 50 minutes undisturbed after the last replug |
 | charger unplugged and plugged in again | twice, reported each time, back to 3.25 A |
 | a USB device in each port | phone in ports 2 and 3: contracts of 3 A and 0.9 A at 5 V, enumerates as USB 2.0; not tried in port 1 |
 | suspend and resume | not tested: the owner skipped it, this laptop has older sleep problems under Linux |

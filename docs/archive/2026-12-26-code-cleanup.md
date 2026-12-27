@@ -1,5 +1,11 @@
 # Code cleanup, 2026-12-26
 
+**Update 2026-12-27:** all 29 commits of `cleanup/a733-v7.4` (tip
+`a16fd98207c9`) have now been tried on the board, including the three
+commits added after this snapshot.  See the
+[cleanup branch board test record](2026-12-27-cleanup-branch-board-tests.md).
+The text below is the 2026-12-26 snapshot.
+
 Branch `cleanup/a733-v7.4` of the kernel, based on `4f477a2808c4` of
 `feature/a733-v7.4`, tip `db21b5ddd0b1`. U-Boot: branch `cleanup/a733`,
 `9197dc98`. TF-A needed no change. **None of this has run on the board.** The

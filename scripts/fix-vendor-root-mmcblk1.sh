@@ -14,12 +14,13 @@ done
 
 unalias sudo 2>/dev/null || true
 unset SUDO_ASKPASS SUDO_ASKPASS_REQUIRE
-printf '1235\n' | /usr/bin/sudo -S -v
+/usr/bin/sudo -v
 
 /usr/bin/sudo -n mkdir -p "$MNT"
 /usr/bin/sudo -n bash -c "umount $DEV 2>/dev/null || true; umount $MNT 2>/dev/null || true"
 /usr/bin/sudo -n mount "$DEV" "$MNT"
 
+# Each boot file rewritten below gets a timestamped backup first.
 TS=$(date +%Y%m%d-%H%M%S)
 /usr/bin/sudo -n cp -a "$MNT/boot/boot.cmd" "$MNT/boot/boot.cmd.bak-rootfix-$TS"
 /usr/bin/sudo -n cp -a "$MNT/boot/boot.scr" "$MNT/boot/boot.scr.bak-rootfix-$TS" 2>/dev/null || true

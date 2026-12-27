@@ -10,7 +10,7 @@ exact files that they name.
 
 | Path | Use | State |
 |---|---|---|
-| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `cd86f3a62615`, no uncommitted changes |
+| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `8aa3ae23f0e6`, no uncommitted changes |
 | `kernels/a733-v7.2.9` | previous kernel | `feature/a733-next` at `dd4231ace31f`, no uncommitted changes |
 | `kernels/a733-v7.1.3` | fallback kernel | `debug/a733-v7.1.3` at `23388f2c90d5`, no uncommitted changes |
 | `references/orangepi-vendor-linux-6.6` | vendor kernel, for reference only | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`, no uncommitted changes |
@@ -22,41 +22,11 @@ exact files that they name.
 
 ## Compared with `kernels/a733-v7.4`
 
-Identical: 22
+Identical: 52
 
-Different: 31
+Different: 1
 
-- `arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi`
 - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
-- `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
-- `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
-- `configs/sun60iw2_defconfig`
-- `drivers/bluetooth/hci_aic8800.c`
-- `drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c`
-- `drivers/cpufreq/sun50i-cpufreq-nvmem.c`
-- `drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c`
-- `drivers/mailbox/sun60i-msgbox.c`
-- `drivers/mmc/host/sunxi-mmc.c`
-- `drivers/net/ethernet/stmicro/stmmac/dwmac-sun55i.c`
-- `drivers/net/wireless/aicsemi/aic8800/Makefile`
-- `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c`
-- `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.h`
-- `drivers/net/wireless/aicsemi/aic8800/core_main.c`
-- `drivers/net/wireless/aicsemi/aic8800/core_types.h`
-- `drivers/net/wireless/aicsemi/aic8800/fw_protocol.c`
-- `drivers/net/wireless/aicsemi/aic8800/fw_protocol.h`
-- `drivers/net/wireless/aicsemi/aic8800/netdev_core.c`
-- `drivers/net/wireless/aicsemi/aic8800/sdio_io.c`
-- `drivers/net/wireless/aicsemi/aic8800/sdio_io.h`
-- `drivers/net/wireless/aicsemi/aic8800/sdio_probe.c`
-- `drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c`
-- `drivers/phy/allwinner/phy-sun60i-a733-serdes.c`
-- `drivers/pmdomain/sunxi/sun55i-pck600.c`
-- `drivers/pwm/pwm-sun20i.c`
-- `drivers/remoteproc/sun60i_e902_rproc.c`
-- `drivers/thermal/sun8i_thermal.c`
-- `drivers/tty/serial/8250/8250_dw.c`
-- `drivers/watchdog/sunxi_wdt.c`
 
 ## Kernel options
 

@@ -20,10 +20,15 @@ Related patches on Patchwork, read on 2026-12-27:
 | Check | Result |
 |---|---|
 | ports register, charger is reported | yes, with UCSI 1.0 and with 1.2 |
-| charging stays up for an hour | running since 18:52 on 2026-12-27 |
-| charger unplugged and plugged in again | to do (owner) |
-| a USB device in each port | to do (owner) |
-| suspend and resume | to do (owner) |
+| charging stays up for an hour | log running, last replug at 19:01 on 2026-12-27 |
+| charger unplugged and plugged in again | twice, reported each time, back to 3.25 A |
+| a USB device in each port | phone in ports 2 and 3: contracts of 3 A and 0.9 A at 5 V, enumerates as USB 2.0; not tried in port 1 |
+| suspend and resume | not tested: the owner skipped it, this laptop has older sleep problems under Linux |
+
+Open: when the phone went into port 2, `GET_CONNECTOR_STATUS` for port 1 changed its power direction
+bit to "source" although the charger still ran the laptop. It stayed wrong after the phone was
+removed, and a replug of the charger cleared it. The `online` file of that port reads 0 meanwhile;
+the ACPI adapter `ADP0` stays right. Seen once, with UCSI 1.2 assumed; not tried with 1.0.
 
 Then, in a terminal: `bash patches/wip/ucsi-legion-upstream/send.sh test`, and without `test` for
 the maintainers and lists.

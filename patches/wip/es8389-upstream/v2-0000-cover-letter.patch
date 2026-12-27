@@ -1,7 +1,7 @@
-From 9aecbcb2efc77cd2e82a5c8b950dcc20c8319bce Mon Sep 17 00:00:00 2001
+From 6e3ef7024e1b3656ed553c0f6a4b8f35c93bf480 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 17:22:58 +0200
-Subject: [PATCH 0/3] ASoC: codecs: ES8389: fix unload, rebind and resume
+Date: Sun, 27 Dec 2026 23:01:09 +0200
+Subject: [PATCH v2 0/3] ASoC: codecs: ES8389: fix unload, rebind and resume
 
 Three fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
 
@@ -16,6 +16,16 @@ fix for unbalanced MCLK disables in this driver, which is not part of this
 series. On the sound tree's for-next they are build tested only, each patch
 with W=1.
 
+Changes in v2, from the review by sashiko-bot:
+  - 2/3: drop the register cache when the supplies go off. Without that,
+    removing and adding only the sound card left the cache claiming values
+    that the chip had lost, and writing them again was skipped. This was
+    reproduced on the board and is gone with the change.
+  - 2/3: add a mutex so that shutdown and removal cannot both power down.
+  - All: remove the Co-Authored-By trailers.
+
+v1: https://lore.kernel.org/r/20261227152631.2812750-1-alex092lap@gmail.com
+
 An AI coding assistant (Claude) was asked to bring up and test sound on
 the board. It found these bugs while doing that, wrote the fixes and the
 changelogs, and ran the tests on the board.
@@ -25,8 +35,8 @@ Alexander Grec (3):
   ASoC: codecs: ES8389: release the supplies on removal
   ASoC: codecs: ES8389: write one register at a time
 
- sound/soc/codecs/es8389.c | 35 ++++++++++++++++-------------------
- 1 file changed, 16 insertions(+), 19 deletions(-)
+ sound/soc/codecs/es8389.c | 48 +++++++++++++++++++++++----------------
+ 1 file changed, 29 insertions(+), 19 deletions(-)
 
 
 base-commit: eaaf7f79bea5c7341e435014631eea2bdba91ee1

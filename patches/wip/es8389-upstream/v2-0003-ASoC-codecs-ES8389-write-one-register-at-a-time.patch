@@ -1,7 +1,7 @@
-From 9aecbcb2efc77cd2e82a5c8b950dcc20c8319bce Mon Sep 17 00:00:00 2001
+From 6e3ef7024e1b3656ed553c0f6a4b8f35c93bf480 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 17:24:39 +0200
-Subject: [PATCH 3/3] ASoC: codecs: ES8389: write one register at a time
+Subject: [PATCH v2 3/3] ASoC: codecs: ES8389: write one register at a time
 
 The maple tree register cache combines adjacent registers into one bulk
 write when it is synced. The ES8389 does not acknowledge a second data
@@ -20,18 +20,15 @@ Orange Pi 4 Pro (Allwinner A733) running a 7.4 kernel with out-of-tree
 board support, with suspend-to-idle: resume no longer reports an error.
 
 Fixes: 0319c26889f7 ("ASoC: codecs: add support for ES8389")
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  sound/soc/codecs/es8389.c | 3 +++
  1 file changed, 3 insertions(+)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index d5ade43bcaad..2dfcae57c73b 100644
+index 8e1b5f4cfb1b..84b7a4846a24 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
-@@ -1135,6 +1135,9 @@ static const struct regmap_config es8389_regmap = {
+@@ -1144,6 +1144,9 @@ static const struct regmap_config es8389_regmap = {
  	.reg_bits = 8,
  	.val_bits = 8,
  

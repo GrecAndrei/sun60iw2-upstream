@@ -13,6 +13,16 @@ fix for unbalanced MCLK disables in this driver, which is not part of this
 series. On the sound tree's for-next they are build tested only, each patch
 with W=1.
 
+Changes in v2, from the review by sashiko-bot:
+  - 2/3: drop the register cache when the supplies go off. Without that,
+    removing and adding only the sound card left the cache claiming values
+    that the chip had lost, and writing them again was skipped. This was
+    reproduced on the board and is gone with the change.
+  - 2/3: add a mutex so that shutdown and removal cannot both power down.
+  - All: remove the Co-Authored-By trailers.
+
+v1: https://lore.kernel.org/r/20261227152631.2812750-1-alex092lap@gmail.com
+
 An AI coding assistant (Claude) was asked to bring up and test sound on
 the board. It found these bugs while doing that, wrote the fixes and the
 changelogs, and ran the tests on the board.

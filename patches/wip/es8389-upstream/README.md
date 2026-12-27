@@ -48,4 +48,10 @@ sentence that says an AI assistant was used: the kernel asks for that.
 - Patch 2: shutdown and card removal can overlap. Possible, very unlikely. Fix in v2: a mutex.
 - Patch 1: drop `Claude-Session` and `Co-Authored-By`. Both go in v2; the text keeps the disclosure.
 
-Test v2 on the board, and give the maintainers a few days to comment before sending it.
+**v2 is ready here, not sent** (`v2-*.patch`). Built per patch with `W=1`. The change from v1 was
+tested on the board on 2026-12-27 as a module built from the 7.4 integration driver: with v1,
+removing and adding the sound card left `ADCL PGA Volume` reading 9 while the register held 0, and
+setting 9 again wrote nothing; with v2 both agree. Recording and playback work, and mixer and
+registers match v1 after a fresh load. The mutex was not provoked.
+
+Give the maintainers a few days to comment on v1 before sending v2: `send.sh` as above.

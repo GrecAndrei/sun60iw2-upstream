@@ -1,4 +1,4 @@
-From 81453059d3fe45faca383b424badafb4e63d49c1 Mon Sep 17 00:00:00 2001
+From 332d96c582835cd3e1e47489aff64583e5da3a26 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 21:32:44 +0200
 Subject: [PATCH] power: axp8191: be stricter about the supplies in the SPL
@@ -16,7 +16,6 @@ AXP8191_READ_ONLY builds an SPL for the first start on a board: it shows the
 registers, writes nothing to the PMIC and stops before the DRAM setup.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  configs/orangepi_4_pro_spl_defconfig |   2 +-
  drivers/power/Kconfig                |   8 +
@@ -413,6 +412,3 @@ index 278ab7e8..9176a7bb 100644
  	}
  
  	printf("PMIC:");
--- 
-2.56.1
-

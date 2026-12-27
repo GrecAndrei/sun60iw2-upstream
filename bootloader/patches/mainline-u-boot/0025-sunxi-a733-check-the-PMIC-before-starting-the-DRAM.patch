@@ -1,4 +1,4 @@
-From 7068205413c7abfda53faabe7ac41eef0e51e2b6 Mon Sep 17 00:00:00 2001
+From df30895ca70fdc4e3e54cb77bca59d29a8ffaf56 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 21:06:18 +0200
 Subject: [PATCH] sunxi: a733: check the PMIC before starting the DRAM
@@ -22,7 +22,6 @@ The registers and their order are still those of boot0.
 Not tested on hardware.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  board/sunxi/board.c     |  13 ++-
  drivers/power/axp_spl.c | 176 +++++++++++++++++++++++++++++++++-------
@@ -304,6 +303,3 @@ index 33e80015..037b05ff 100644
  int axp_set_sw(bool on);
  int axp_init(void);
  int axp_get_sid(unsigned int *sid);
--- 
-2.56.1
-

@@ -1,11 +1,10 @@
-From e93a81d2a7b0a96557cccb7fc0f9993a393f5ed7 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
+From a781c975f77a813b93d507eed0534387b8c8cd12 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 22 Dec 2026 18:33:57 +0200
 Subject: [PATCH] configs: orangepi_4_pro: start the watchdog and add a
  fallback command
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  board/sunxi/orangepi_4_pro.env             | 15 +++++++++++++++
  configs/orangepi_4_pro_chainload_defconfig |  2 ++
@@ -54,6 +53,3 @@ index 6822d8f6..55872264 100644
  # CONFIG_BINMAN_FDT is not set
 +CONFIG_WATCHDOG_AUTOSTART=y
 +CONFIG_ENV_SOURCE_FILE="orangepi_4_pro"
--- 
-2.56.1
-

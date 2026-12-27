@@ -1,4 +1,4 @@
-From 9f83963cc47d384ed5915ea11421bbc5b171cedd Mon Sep 17 00:00:00 2001
+From 91e38c84dfb4ccae35b6fcbfceff662c09ce3eac Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sat, 26 Dec 2026 14:05:24 +0200
 Subject: [PATCH] sunxi: a733: shorten the comments
@@ -7,7 +7,6 @@ Also use the names of the register blocks in the PMIC report and move a
 comment to the function it describes. The built images are identical.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  arch/arm/dts/sun60i-a733-orangepi-4-pro.dts | 15 +++++---------
  arch/arm/mach-sunxi/Kconfig                 | 13 ++++++------
@@ -215,6 +214,3 @@ index 9176a7bb..e5201cc1 100644
  }
  
  /* Returns only if all supplies are as they should be */
--- 
-2.56.1
-

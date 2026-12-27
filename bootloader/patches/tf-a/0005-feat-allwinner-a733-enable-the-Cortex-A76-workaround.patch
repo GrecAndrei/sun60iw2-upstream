@@ -1,13 +1,12 @@
-From d7a4aed5171047c96f45bd7506c5226738b71fb2 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
+From f9f4ee8fd9ce6dc98a1ee1ad34eae17755bd92f5 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 22 Dec 2026 18:51:57 +0200
 Subject: [PATCH 5/7] feat(allwinner): a733: enable the Cortex-A76 workarounds
 
 The Cortex-A76 cores of the A733 report r4p1.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
-Signed-off-by: GrecAndrei <alex092lap@duck.com>
+Signed-off-by: Alexander Grec <alex092lap@gmail.com>
 ---
  plat/allwinner/sun60i_a733/platform.mk | 9 +++++++++
  1 file changed, 9 insertions(+)

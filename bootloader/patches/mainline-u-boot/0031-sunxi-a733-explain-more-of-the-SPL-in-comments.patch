@@ -1,4 +1,4 @@
-From 9197dc9836e69ccc6c21b9fecc18cb46190e2c4d Mon Sep 17 00:00:00 2001
+From cb24d7859b8c70f25c17a9059e535e616ed9e364 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sun, 27 Dec 2026 14:40:45 +0200
 Subject: [PATCH] sunxi: a733: explain more of the SPL in comments
@@ -7,7 +7,6 @@ Say where the crystal value, the training result and the oscillator counts
 come from, and what happens when the RAM fails. Only comments change.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  arch/arm/mach-sunxi/clock_sun50i_h6.c      | 3 ++-
  arch/arm/mach-sunxi/dram_sun60i_a733.c     | 5 +++++
@@ -163,6 +162,3 @@ index e5201cc1..573c16c8 100644
  	if (!ret && page && !IS_ENABLED(CONFIG_AXP8191_READ_ONLY)) {
  		printf("PMIC: register page is %x\n", page);
  		ret = -EINVAL;
--- 
-2.56.1
-

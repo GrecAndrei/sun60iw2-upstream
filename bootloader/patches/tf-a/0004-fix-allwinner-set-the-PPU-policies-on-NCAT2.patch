@@ -1,5 +1,5 @@
-From 7e7673094323db30d0711dbdffc7e25ba4203e03 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
+From f3006ace78b77f86e83e30f225bea2af88a16234 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 22 Dec 2026 18:51:57 +0200
 Subject: [PATCH 4/7] fix(allwinner): set the PPU policies on NCAT2
 
@@ -8,8 +8,7 @@ that allows OFF. Do not depend on what ran before BL31: clear the policy of
 the cluster and of every core, as the vendor BL31 of the A733 does.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
-Signed-off-by: GrecAndrei <alex092lap@duck.com>
+Signed-off-by: Alexander Grec <alex092lap@gmail.com>
 ---
  plat/allwinner/common/sunxi_native_pm_ncat2.c | 9 +++++++++
  1 file changed, 9 insertions(+)

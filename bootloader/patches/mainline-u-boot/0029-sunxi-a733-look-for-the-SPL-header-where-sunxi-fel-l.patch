@@ -1,8 +1,8 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From dbc9eaf28e80b5e9f428a9a18a14dba6ae1f5392 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Sat, 26 Dec 2026 12:56:35 +0200
-Subject: [PATCH 29/29] sunxi: a733: look for the SPL header where sunxi-fel
- leaves it
+Subject: [PATCH] sunxi: a733: look for the SPL header where sunxi-fel leaves
+ it
 
 After a boot over USB the start of SRAM holds the boot ROM's data again, so
 U-Boot reads the SPL header, with the RAM size and the device tree name, from
@@ -13,7 +13,6 @@ Use 0x72400, as with the entry of sunxi-tools pull request 223. The two have
 to agree.
 
 Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  arch/arm/include/asm/arch-sunxi/spl.h | 2 +-
  1 file changed, 1 insertion(+), 1 deletion(-)
@@ -31,6 +30,3 @@ index 4473c605..82b3f676 100644
  
  /* The low 8-bits of the 'boot_media' field in the SPL header */
  #define SUNXI_BOOTED_FROM_MMC0	0
--- 
-2.56.1
-

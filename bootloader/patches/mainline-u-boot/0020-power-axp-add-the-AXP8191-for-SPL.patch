@@ -1,7 +1,7 @@
-From 9124800e229ef648a3654de2b1e60b9c19a3b62f Mon Sep 17 00:00:00 2001
+From 5072c87b858c119f3b4ff0b2aa9082480d5947dd Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 19:40:27 +0200
-Subject: [PATCH 20/23] power: axp: add the AXP8191 for SPL
+Subject: [PATCH] power: axp: add the AXP8191 for SPL
 
 Add the DCDC regulators and ELDO1 of the AXP8191, which feed the SoC and
 the LPDDR5 DRAM on A733 boards. As the vendor boot0 does, switch on DCDC4
@@ -9,7 +9,6 @@ and make all voltage changes follow a ramp; keep that setting when a
 voltage is changed.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  drivers/power/Kconfig   | 31 +++++++++++++-
  drivers/power/Makefile  |  1 +
@@ -243,6 +242,3 @@ index 5df0e269..33e80015 100644
  int axp_set_aldo1(unsigned int mvolt);
  int axp_set_aldo2(unsigned int mvolt);
  int axp_set_aldo3(unsigned int mvolt);
--- 
-2.56.1
-

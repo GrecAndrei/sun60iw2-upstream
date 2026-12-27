@@ -1,13 +1,12 @@
-From cc39532bdd2aceb7b526ee7aaded1e14b15b9844 Mon Sep 17 00:00:00 2001
+From 023fa0bddf80affee991809e5b62af873e8e01b2 Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 19:40:27 +0200
-Subject: [PATCH 23/23] configs: add Orange Pi 4 Pro (A733) with SPL
+Subject: [PATCH] configs: add Orange Pi 4 Pro (A733) with SPL
 
 Build an image that replaces the vendor boot0 and boot package: SPL, TF-A
 and U-Boot proper. The configuration for the vendor boot0 stays.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  board/sunxi/board.c                  | 11 ++++++++---
  configs/orangepi_4_pro_spl_defconfig | 26 ++++++++++++++++++++++++++
@@ -82,6 +81,3 @@ index 00000000..9fadcfbc
 +CONFIG_SYS_MEMTEST_END=0xf0000000
 +CONFIG_SYS_ALT_MEMTEST=y
 +CONFIG_SYS_ALT_MEMTEST_BITFLIP=y
--- 
-2.56.1
-

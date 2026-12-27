@@ -1,8 +1,7 @@
-From f8eddde5191e55132c17a50c6bc2a2cbb15df52b Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
+From 528d8f438aa81b9652755389cc04a3a2229580b2 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Sat, 19 Dec 2026 21:19:01 +0200
-Subject: [PATCH 11/17] sunxi: dts: describe the SPL image only when SPL is
- built
+Subject: [PATCH] sunxi: dts: describe the SPL image only when SPL is built
 
 A sunxi board that builds only U-Boot proper, started by a vendor boot0
 and BL31, has no spl/sunxi-spl.bin, so binman fails on the

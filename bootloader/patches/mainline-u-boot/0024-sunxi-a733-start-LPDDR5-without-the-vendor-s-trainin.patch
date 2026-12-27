@@ -1,7 +1,7 @@
-From 27f6c76e3dc0717d0833f7682ba103d7810d883d Mon Sep 17 00:00:00 2001
+From f07713d9e7a62b0a74533a00690f0ced3a9b5cbe Mon Sep 17 00:00:00 2001
 From: GrecAndrei <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 20:58:39 +0200
-Subject: [PATCH 24/24] sunxi: a733: start LPDDR5 without the vendor's training
+Subject: [PATCH] sunxi: a733: start LPDDR5 without the vendor's training
  program
 
 The DDR PHY of the A733 contains a processor, and the vendor's program for
@@ -23,7 +23,6 @@ controller registers and the final DRAM mode registers are the same as after
 the vendor's program with the same results.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  arch/arm/mach-sunxi/Kconfig                |  19 +-
  arch/arm/mach-sunxi/Makefile               |   7 +-
@@ -1140,6 +1139,3 @@ index 00000000..00d82aa2
 +extern const struct dram_tuning a733_dram_tuning;
 +
 +#endif
--- 
-2.56.1
-

@@ -1,5 +1,5 @@
-From 56e0004c7b6a3593473de3e7dbb23d7b424530f9 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
+From d878d7d0e7bc5360d18b775ea853668038a66dd5 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 22 Dec 2026 18:55:26 +0200
 Subject: [PATCH 6/7] fix(allwinner): use bigger stacks when BL31 runs from
  DRAM
@@ -9,8 +9,7 @@ cores of the A733. Printing the SoC ID in a debug build needs more than that
 and overwrites .data. SRAM is scarce, DRAM is not: use 4 KB for each core.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
-Signed-off-by: GrecAndrei <alex092lap@duck.com>
+Signed-off-by: Alexander Grec <alex092lap@gmail.com>
 ---
  plat/allwinner/common/include/platform_def.h | 4 ++++
  1 file changed, 4 insertions(+)

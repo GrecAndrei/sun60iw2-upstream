@@ -1,7 +1,7 @@
-From 1b82ae7b002ed01dbd23fa320c93dbc658185359 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
+From ee27ff450099c27b1af6946351a902370254b603 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 22 Dec 2026 14:55:20 +0200
-Subject: [PATCH 17/17] sunxi: a733: put the load address in the boot0 header
+Subject: [PATCH] sunxi: a733: put the load address in the boot0 header
 
 boot0 (sha256 9213f1c56ef9...) reads the destination of the U-Boot item
 from the word at 0x2c of the item itself: LDR R0, [R0,#0x2C] at 0x5dc6e,

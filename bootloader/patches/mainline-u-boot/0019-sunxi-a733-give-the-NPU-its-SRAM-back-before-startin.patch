@@ -1,5 +1,5 @@
-From f70ae73b2ce5ca01219cdd28f831f9c52c2fe6a1 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@duck.com>
+From 6b8ead9392759da7061c2b99a99a98fcf876c0ef Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 22 Dec 2026 19:24:44 +0200
 Subject: [PATCH] sunxi: a733: give the NPU its SRAM back before starting the
  OS
@@ -12,7 +12,6 @@ Seen on the Orange Pi 4 Pro: every network timed out with the bit set, and
 ran at the usual speed after clearing it from Linux.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  board/sunxi/sun60i.c | 18 ++++++++++++++++++
  1 file changed, 18 insertions(+)
@@ -64,6 +63,3 @@ index 640f311c..ff9f5e46 100644
  	parent = fdt_path_offset(fdt, "/reserved-memory");
  	if (parent < 0)
  		return 0;
--- 
-2.56.1
-

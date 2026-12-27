@@ -12,7 +12,6 @@ The addresses and the smaller buffer are those of pull request 223 by
 Yixun Lan, which fixes the same problem in its own way.
 
 Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  fel.c      | 17 +++++++++++++++--
  soc_info.c |  8 ++++----

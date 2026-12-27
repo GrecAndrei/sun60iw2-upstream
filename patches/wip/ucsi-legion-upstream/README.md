@@ -1,14 +1,13 @@
 # USB-C ports of the Lenovo Legion 5 Pro for upstream Linux
 
-One patch to `drivers/usb/typec/ucsi/ucsi_acpi.c`, sent by the owner on 2026-12-27; do
-not send it again: <https://patchwork.kernel.org/project/linux-usb/patch/20261227170638.2888458-1-alex092lap@gmail.com/>.
+One patch to `drivers/usb/typec/ucsi/ucsi_acpi.c`, version 1 sent by the owner on 2026-12-27: <https://patchwork.kernel.org/project/linux-usb/patch/20261227170638.2888458-1-alex092lap@gmail.com/>.
 It is for the
 development laptop, not for the A733 board. The laptop's firmware never fills in the version of its
 USB-C controller, so the driver gives up and Linux shows no USB-C ports.
 
 Base: `usb-next` of `git.kernel.org/pub/scm/linux/kernel/git/gregkh/usb.git` at `190437dbf86e`
 (fetched 2026-12-27), kernel branch `wip/ucsi-legion`. It builds there with `W=1` and no warning.
-`checkpatch.pl --strict` reports the missing sign-off and the form of the `Co-Authored-By` line.
+`checkpatch.pl --strict` reports only the missing sign-off.
 
 Related patches on Patchwork, read on 2026-12-27:
 
@@ -32,5 +31,12 @@ bit to "source" although the charger still ran the laptop. It stayed wrong after
 removed, and a replug of the charger cleared it. The `online` file of that port reads 0 meanwhile;
 the ACPI adapter `ADP0` stays right. Seen once, with UCSI 1.2 assumed; not tried with 1.0.
 
-How it was sent, in a terminal: `bash patches/wip/ucsi-legion-upstream/send.sh test`, and without `test` for
+## Review
+
+2026-12-27, `sashiko-bot@kernel.org`: the `Fixes:` tag named the wrong commit (checked: the version
+check came with `8243edf44152`), and the `Co-Authored-By` trailer is not a kernel tag. Both are
+corrected in **v2, ready here, not sent**. The code is the same. No person has replied yet, so wait
+for that before sending v2.
+
+To send, in a terminal: `bash patches/wip/ucsi-legion-upstream/send.sh test`, and without `test` for
 the maintainers and lists.

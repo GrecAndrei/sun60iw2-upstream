@@ -1,7 +1,7 @@
-From bd66fd01332e5acd01195ea95880e625d1be00b8 Mon Sep 17 00:00:00 2001
+From 0e35c25f15b8d69e97df1ddfa9847ddf25aa2b81 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sun, 27 Dec 2026 18:53:02 +0200
-Subject: [PATCH] usb: typec: ucsi: acpi: Add quirk for Lenovo Legion 5 Pro
+Subject: [PATCH v2] usb: typec: ucsi: acpi: Add quirk for Lenovo Legion 5 Pro
  16IAH7H
 
 On the Lenovo Legion 5 Pro 16IAH7H (82RF, BIOS J2CN61WW) the read
@@ -26,12 +26,18 @@ contract and enumerates. Suspend and resume were not tested.
 Found, written and tested with an AI coding assistant (Claude), which read
 the ACPI tables with iasl.
 
-Fixes: c1b0bc2dabfa ("usb: typec: Add support for UCSI interface")
+Fixes: 8243edf44152 ("usb: typec: ucsi: Add ACPI driver")
 Cc: stable@vger.kernel.org
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
 
 Notes:
+    Changes in v2, from the review by sashiko-bot:
+      - Fixes: name the commit that added the version check
+      - remove the Co-Authored-By trailer
+    No change to the code.
+    
+    v1: https://lore.kernel.org/r/20261227170638.2888458-1-alex092lap@gmail.com
+    
     This uses ucsi_acer_ops, which the pending series "Zero version quirk for Lenovo
     ThinkPad T14 Gen 2a" renames to ucsi_zero_version_ops. I can resend after it is
     applied.

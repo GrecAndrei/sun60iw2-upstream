@@ -1,6 +1,6 @@
 From 6e3ef7024e1b3656ed553c0f6a4b8f35c93bf480 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 23:01:09 +0200
+Date: Mon, 28 Dec 2026 00:02:51 +0200
 Subject: [PATCH v2 0/3] ASoC: codecs: ES8389: fix unload, rebind and resume
 
 Three fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
@@ -16,8 +16,9 @@ fix for unbalanced MCLK disables in this driver, which is not part of this
 series. On the sound tree's for-next they are build tested only, each patch
 with W=1.
 
-Changes in v2, from the review by sashiko-bot:
-  - 2/3: drop the register cache when the supplies go off. Without that,
+Changes in v2, from the reviews by Mark Brown and sashiko-bot:
+  - 2/3: drop the register cache when the supplies go off, so that the
+    next probe writes every value to the chip again. Without that,
     removing and adding only the sound card left the cache claiming values
     that the chip had lost, and writing them again was skipped. This was
     reproduced on the board and is gone with the change.

@@ -54,4 +54,9 @@ removing and adding the sound card left `ADCL PGA Volume` reading 9 while the re
 setting 9 again wrote nothing; with v2 both agree. Recording and playback work, and mixer and
 registers match v1 after a fresh load. The mutex was not provoked.
 
-Give the maintainers a few days to comment on v1 before sending v2: `send.sh` as above.
+2026-12-27, Mark Brown (ASoC maintainer), on patch 2: the register cache gets out of sync if the
+supplies really turn off; restore the defaults, reset the chip, or resync the cache. v2 drops the
+cache with the supplies, so the next probe writes all of its values and other reads come from the
+chip. The cover letter names this.
+
+The maintainer has now commented, so v2 can go out: `send.sh` as above.

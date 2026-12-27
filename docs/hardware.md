@@ -287,9 +287,11 @@ The [IR receiver](archive/2026-12-26-ir-receiver.md) is prepared for a module on
 
 The [2026-12-27 AIC8800 boot retry record](archive/2026-12-27-aic8800-boot-retry.md)
 adds retries for a lost SDIO write confirmation and for the HCI reset that races the
-Bluetooth patch upload; the trial used replacement modules on the existing 00137 build.
-It also records that the board has no HYM8563 backup cell: cold starts set its
-voltage-low flag until NTP synchronization writes `rtc0`.
+Bluetooth patch upload. The first trial used replacement modules on the existing
+00137 build; a guarded OTA trial then booted the feature branch release
+`7.4.0-a733-v74-00141-gcd86f3a62615` on trial and normal reboots with Wi-Fi and
+Bluetooth working. It also records that the board has no HYM8563 backup cell:
+cold starts set its voltage-low flag until NTP synchronization writes `rtc0`.
 
 ## Trees
 

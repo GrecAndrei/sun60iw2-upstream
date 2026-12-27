@@ -10,7 +10,7 @@ exact files that they name.
 
 | Path | Use | State |
 |---|---|---|
-| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `4f477a2808c4`, no uncommitted changes |
+| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `cd86f3a62615`, no uncommitted changes |
 | `kernels/a733-v7.2.9` | previous kernel | `feature/a733-next` at `dd4231ace31f`, no uncommitted changes |
 | `kernels/a733-v7.1.3` | fallback kernel | `debug/a733-v7.1.3` at `23388f2c90d5`, no uncommitted changes |
 | `references/orangepi-vendor-linux-6.6` | vendor kernel, for reference only | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`, no uncommitted changes |
@@ -69,5 +69,5 @@ Different: 31
 
 ## Last build
 
-- `Image`: 20,761,088 bytes, built 2026-12-23T18:20+02:00
-- `sun60i-a733-orangepi-4-pro.dtb`: 38,115 bytes, built 2026-12-23T22:52+02:00
+- `Image`: 20,761,088 bytes, built 2026-12-27T20:27+02:00
+- `sun60i-a733-orangepi-4-pro.dtb`: 38,115 bytes, built 2026-12-27T20:21+02:00

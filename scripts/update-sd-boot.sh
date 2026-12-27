@@ -2,16 +2,6 @@
 
 set -euo pipefail
 
-# Local bring-up convenience: keep flash non-interactive on this machine.
-# Prefer password auth; Cursor's askpass conflicts with sudo -S.
-SUDO_PASSWORD="${SUDO_PASSWORD:-1235}"
-sudo() {
-    # shellcheck disable=SC2034
-    local SUDO_ASKPASS=
-    unset SUDO_ASKPASS
-    printf '%s\n' "${SUDO_PASSWORD}" | command sudo -S -p '' "$@"
-}
-
 DEVICE="/dev/mmcblk0p1"
 MOUNT_POINT="/mnt/sun60i-a733-rootfs"
 DTB_NAME="sun60i-a733-orangepi-4-pro.dtb"
@@ -175,6 +165,8 @@ if [[ ${INSTALL_BUSYBOX_MODUTILS} -eq 1 ]] && (( ${#MODULE_PATHS[@]} == 0 )); th
     exit 1
 fi
 
+# The default is the rootfs partition; the boot files written below live in its
+# /boot. Unlike deploy-a733-ota.sh, this script does not check the root UUID.
 if [[ ! -b "${DEVICE}" ]]; then
     echo "Block device not found: ${DEVICE}" >&2
     exit 1
@@ -206,6 +198,7 @@ fi
 
 trap cleanup EXIT
 
+# Unmount any other mount of the partition first; this script mounts it itself.
 EXISTING_MOUNT="$(findmnt -rn -S "${DEVICE}" -o TARGET || true)"
 if [[ -n "${EXISTING_MOUNT}" ]]; then
     echo "Unmounting existing mount: ${EXISTING_MOUNT}"
@@ -246,6 +239,7 @@ if [[ -d "${MOUNT_POINT}/boot/dtb/allwinner" ]]; then
     HAS_DTB_SUBDIR=1
 fi
 
+# Every file this run replaces gets a .old.TIMESTAMP copy first.
 if [[ -f "${TARGET_IMAGE}" ]]; then
     sudo cp -a "${TARGET_IMAGE}" "${TARGET_IMAGE}.old.${TIMESTAMP}"
 fi
@@ -264,6 +258,7 @@ fi
 
 sudo install -m 0644 "${IMAGE_PATH}" "${TARGET_IMAGE}"
 
+# A uImage already on the card is rebuilt from the new Image so the two match.
 if [[ -f "${TARGET_UIMAGE}" ]]; then
     if ! command -v mkimage >/dev/null 2>&1; then
         echo "uImage present on boot partition, but mkimage is missing." >&2
@@ -346,6 +341,7 @@ if (( ${#BUSYBOX_MODUTILS_PATHS[@]} > 0 )); then
     printf '  %s\n' "${BUSYBOX_MODUTILS[@]}"
 fi
 
+# Remount read-only so the checksums below read what is on the card.
 sudo umount "${MOUNT_POINT}"
 MOUNTED_BY_SCRIPT=0
 sudo mount -o ro "${DEVICE}" "${MOUNT_POINT}"

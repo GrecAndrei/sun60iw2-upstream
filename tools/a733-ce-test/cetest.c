@@ -796,6 +796,10 @@ static int __init cetest_init(void)
 
 	/* concurrent threads, each with its own tfms */
 	w = kcalloc(threads, sizeof(*w), GFP_KERNEL);
+	if (!w) {
+		FAIL("no memory for %d threads", threads);
+		threads = 0;
+	}
 	for (i = 0; i < threads; i++) {
 		bool cbc = i & 1;
 
@@ -805,12 +809,24 @@ static int __init cetest_init(void)
 		init_completion(&w[i].done);
 	}
 	/* Thread i runs CBC when i is odd; each keeps its mode in its ctx. */
-	for (i = 0; i < threads; i++)
+	for (i = 0; i < threads; i++) {
+		if (IS_ERR(w[i].c.hw) || IS_ERR(w[i].c.sw)) {
+			FAIL("alloc thread %d hw=%d sw=%d", i, PTR_ERR_OR_ZERO(w[i].c.hw), PTR_ERR_OR_ZERO(w[i].c.sw));
+			complete(&w[i].done);
+			continue;
+		}
 		w[i].t = kthread_run(wk_fn, &w[i], "cetest/%d", i);
+		if (IS_ERR(w[i].t)) {
+			FAIL("start thread %d: %ld", i, PTR_ERR(w[i].t));
+			complete(&w[i].done);
+		}
+	}
 	for (i = 0; i < threads; i++) {
 		wait_for_completion(&w[i].done);
-		crypto_free_skcipher(w[i].c.hw);
-		crypto_free_skcipher(w[i].c.sw);
+		if (!IS_ERR(w[i].c.hw))
+			crypto_free_skcipher(w[i].c.hw);
+		if (!IS_ERR(w[i].c.sw))
+			crypto_free_skcipher(w[i].c.sw);
 	}
 	kfree(w);
 
@@ -830,7 +846,6 @@ static int __init cetest_init(void)
 			for (k = 0; k < 40; k++)
 				for (i = 0; i < ARRAY_SIZE(clens); i++)
 					one(&c, "ctr", 16 + 8 * (k % 3), clens[i], 1 + k % 5, 1 + k % 4, true, k & 1 && !(k & 2));
-			c.cbc = true;
 			for (i = 0; i < 400; i++)
 				one(&c, "ctr", 16 + 8 * (i % 3), 1 + get_random_u32_below(20000), 1 + get_random_u32_below(8),
 				    1 + get_random_u32_below(8), true, i & 1);

@@ -1,0 +1,63 @@
+From 4aff130d0c3eed299a1865806a59ff36ef812833 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Sun, 27 Dec 2026 18:53:02 +0200
+Subject: [PATCH] usb: typec: ucsi: acpi: Add quirk for Lenovo Legion 5 Pro
+ 16IAH7H
+
+On the Lenovo Legion 5 Pro 16IAH7H (82RF, BIOS J2CN61WW) the read
+function of the UCSI _DSM copies only MESSAGE_IN and CCI from the
+embedded controller to the mailbox. Nothing in the ACPI tables writes the
+VERSION field, so it reads zero, ucsi_register() returns -ENODEV and none
+of the three Type-C ports is registered.
+
+Reuse the zero version workaround of the Acer Nitro ANV15-41, which
+assumes UCSI 1.2. With it all three ports register, and the port with a
+USB PD charger reports the partner and a contract of 3.25 A. The firmware
+does not support GET_PDOS, so the voltages stay unknown.
+
+Match the product name, because the board name LNVNB161216 does not look
+specific to this model.
+
+Tested on this laptop with a 7.3.9 distribution kernel and the ucsi_acpi
+module of v7.3.9 with this change.
+
+Found, written and tested with an AI coding assistant (Claude), which read
+the ACPI tables with iasl.
+
+Fixes: c1b0bc2dabfa ("usb: typec: Add support for UCSI interface")
+Cc: stable@vger.kernel.org
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+
+Notes:
+    This uses ucsi_acer_ops, which the pending series "Zero version quirk for Lenovo
+    ThinkPad T14 Gen 2a" renames to ucsi_zero_version_ops. I can resend after it is
+    applied.
+
+ drivers/usb/typec/ucsi/ucsi_acpi.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/usb/typec/ucsi/ucsi_acpi.c b/drivers/usb/typec/ucsi/ucsi_acpi.c
+index e685b65d06ab..2070375b8cff 100644
+--- a/drivers/usb/typec/ucsi/ucsi_acpi.c
++++ b/drivers/usb/typec/ucsi/ucsi_acpi.c
+@@ -271,6 +271,14 @@ static const struct dmi_system_id ucsi_acpi_quirks[] = {
+ 		},
+ 		.driver_data = (void *)&ucsi_hp_ops,
+ 	},
++	{
++		/* Lenovo Legion 5 Pro 16IAH7H */
++		.matches = {
++			DMI_MATCH(DMI_SYS_VENDOR, "LENOVO"),
++			DMI_MATCH(DMI_PRODUCT_NAME, "82RF"),
++		},
++		.driver_data = (void *)&ucsi_acer_ops,
++	},
+ 	{
+ 		.matches = {
+ 			DMI_MATCH(DMI_SYS_VENDOR, "LG Electronics"),
+
+base-commit: 190437dbf86ed6ae20b8d57d45f9c559c49abfe9
+-- 
+2.56.1
+

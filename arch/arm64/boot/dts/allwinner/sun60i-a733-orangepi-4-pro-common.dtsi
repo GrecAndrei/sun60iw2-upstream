@@ -15,7 +15,7 @@
 		mmc0 = &mmc0;
 		mmc1 = &mmc1;
 		mmc2 = &mmc2;
-		/* The battery-backed HYM8563 keeps time; the SoC RTC is second. */
+		/* HYM8563 keeps time while powered (no backup cell); the SoC RTC is second. */
 		rtc0 = &rtc_hym8563;
 		rtc1 = &rtc_ccu;
 	};

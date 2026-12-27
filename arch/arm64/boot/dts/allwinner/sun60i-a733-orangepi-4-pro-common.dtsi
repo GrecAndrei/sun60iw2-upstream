@@ -169,6 +169,14 @@
 	assigned-clock-rates = <600000000>, <90316800>;
 };
 
+&r_ccu {
+	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
+		 <&rtc_ccu CLK_IOSC>, <&ccu CLK_SYS_24M>,
+		 <&ccu CLK_PLL_PERIPH0_200M>,
+		 <&ccu CLK_PLL_PERIPH0_300M>,
+		 <&ccu CLK_PLL_PERIPH1_300M>;
+};
+
 &rtc_ccu {
 	clocks = <&r_ccu CLK_BUS_R_RTC>, <&dcxo26M>,
 		 <&r_ccu CLK_R_AHB>, <&ext32k>;
@@ -667,10 +675,19 @@
 	status = "okay";
 };
 
-/* 0.80 V, the lowest voltage of the CPU OPPs, is enough for this L3 clock */
+/*
+ * The CPU PLLs run from the 26 MHz DCXO too.  The cluster muxes are kept on
+ * their own PLLs.  0.80 V, the lowest voltage of the CPU OPPs, is enough for
+ * the L3 clock.
+ */
 &cpupll_ccu {
-	assigned-clocks = <&cpupll_ccu CLK_CPU_DSU>;
-	assigned-clock-rates = <888000000>;
+	clocks = <&dcxo26M>, <&ccu CLK_PLL_PERIPH0_2X>;
+	assigned-clocks = <&cpupll_ccu CLK_CPU_L>, <&cpupll_ccu CLK_CPU_B>,
+			  <&cpupll_ccu CLK_CPU_DSU>;
+	assigned-clock-parents = <&cpupll_ccu CLK_PLL_CPU_L>,
+				 <&cpupll_ccu CLK_PLL_CPU_B>,
+				 <&cpupll_ccu CLK_PLL_CPU_DSU>;
+	assigned-clock-rates = <0>, <0>, <888000000>;
 };
 
 &npu {

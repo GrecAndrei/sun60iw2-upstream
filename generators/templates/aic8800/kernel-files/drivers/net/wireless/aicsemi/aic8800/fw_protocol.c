@@ -1302,10 +1302,22 @@ int aic8800_protocol_disconnect(struct aic8800_core *core, u16 reason)
 		.reason = cpu_to_le16(reason),
 		.vif_index = protocol->vif_index,
 	};
+	int ret;
 
-	return aic8800_command(protocol, AIC_SM_DISCONNECT_REQ, AIC_TASK_SM,
-			       &request, sizeof(request), AIC_SM_DISCONNECT_CFM,
-			       NULL, 0);
+	ret = aic8800_command(protocol, AIC_SM_DISCONNECT_REQ, AIC_TASK_SM,
+			      &request, sizeof(request), AIC_SM_DISCONNECT_CFM,
+			      NULL, 0);
+	if (ret)
+		return ret;
+
+	/*
+	 * The firmware indication can arrive after cfg80211 has changed the
+	 * interface type, which is too late to drop the BSS. Report it now.
+	 */
+	if (aic8800_take_link(protocol))
+		cfg80211_disconnected(core->ndev, reason, NULL, 0, true,
+				      GFP_KERNEL);
+	return 0;
 }
 
 int aic8800_protocol_set_control_port(struct aic8800_core *core, bool opened)

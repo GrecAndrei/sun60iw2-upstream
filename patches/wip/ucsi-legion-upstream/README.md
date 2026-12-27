@@ -1,6 +1,8 @@
 # USB-C ports of the Lenovo Legion 5 Pro for upstream Linux
 
-One patch to `drivers/usb/typec/ucsi/ucsi_acpi.c`, prepared on 2026-12-27. **Not sent.** It is for the
+One patch to `drivers/usb/typec/ucsi/ucsi_acpi.c`, sent by the owner on 2026-12-27; do
+not send it again: <https://patchwork.kernel.org/project/linux-usb/patch/20261227170638.2888458-1-alex092lap@gmail.com/>.
+It is for the
 development laptop, not for the A733 board. The laptop's firmware never fills in the version of its
 USB-C controller, so the driver gives up and Linux shows no USB-C ports.
 
@@ -15,7 +17,7 @@ Related patches on Patchwork, read on 2026-12-27:
 - A patch to turn the driver off on a Legion Pro 7 was withdrawn: its charging test had been too
   short. So test for longer than a few minutes here.
 
-## Before sending
+## Tests
 
 | Check | Result |
 |---|---|
@@ -30,5 +32,5 @@ bit to "source" although the charger still ran the laptop. It stayed wrong after
 removed, and a replug of the charger cleared it. The `online` file of that port reads 0 meanwhile;
 the ACPI adapter `ADP0` stays right. Seen once, with UCSI 1.2 assumed; not tried with 1.0.
 
-Then, in a terminal: `bash patches/wip/ucsi-legion-upstream/send.sh test`, and without `test` for
+How it was sent, in a terminal: `bash patches/wip/ucsi-legion-upstream/send.sh test`, and without `test` for
 the maintainers and lists.

@@ -38,3 +38,14 @@ adds your `Signed-off-by` only after you type `yes`, and asks before sending. By
 sign-off you certify the [Developer Certificate of Origin](https://developercertificate.org/):
 read the patches first. The script removes the `Claude-Session` lines. Keep the
 sentence that says an AI assistant was used: the kernel asks for that.
+
+## Review
+
+2026-12-27, `sashiko-bot@kernel.org` (kernel.org's AI reviewer), checked against the code:
+
+- Patch 2: the register cache survives the power-off, so rebinding only the sound card can skip
+  writes. Valid, caused by the patch. Fix in v2: drop the cache when the supplies go off.
+- Patch 2: shutdown and card removal can overlap. Possible, very unlikely. Fix in v2: a mutex.
+- Patch 1: drop `Claude-Session` and `Co-Authored-By`. Both go in v2; the text keeps the disclosure.
+
+Test v2 on the board, and give the maintainers a few days to comment before sending it.

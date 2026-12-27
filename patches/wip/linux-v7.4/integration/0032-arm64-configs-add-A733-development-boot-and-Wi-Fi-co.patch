@@ -1,24 +1,24 @@
-From bce1c6553247d4c87878b3f26829f15bb9b270b3 Mon Sep 17 00:00:00 2001
+From 8bf271da30a6d3632e889c3e6a08ce1ad73b23b4 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 23:39:07 +0200
-Subject: [PATCH 31/31] arm64: configs: add A733 development boot and Wi-Fi
+Date: Mon, 28 Dec 2026 01:37:07 +0200
+Subject: [PATCH 32/32] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-integration part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
+integration part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig | 268 ++++++++++++++++++++++++++
- 1 file changed, 268 insertions(+)
+ arch/arm64/configs/sun60iw2_defconfig | 269 ++++++++++++++++++++++++++
+ 1 file changed, 269 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..3f75a4b06759cd9fcf19044ea0509c97fdc0755f
+index 0000000000000000000000000000000000000000..0519099bb2dff0e8349595dfdb7b0391472d3854
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,269 @@
 +CONFIG_64BIT=y
 +CONFIG_ARCH_SUNXI=y
 +CONFIG_ARM64=y
@@ -262,6 +262,7 @@ index 0000000000000000000000000000000000000000..3f75a4b06759cd9fcf19044ea0509c97
 +CONFIG_V4L_MEM2MEM_DRIVERS=y
 +CONFIG_VIDEO_SUNXI=y
 +CONFIG_VIDEO_SUNXI_CEDRUS=m
++CONFIG_VIDEO_SUNXI_CEDRUS_ENC=m
 +CONFIG_SRAM=y
 +CONFIG_CMA=y
 +CONFIG_DMA_CMA=y

@@ -1012,6 +1012,20 @@
 			allwinner,sram = <&ve_sram 1>;
 		};
 
+		video-codec@1c10000 {
+			compatible = "allwinner,sun60i-a733-video-encoder";
+			reg = <0x01c10000 0x1000>;
+			interrupts = <GIC_SPI 48 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ccu CLK_BUS_VE_ENC0>, <&ccu CLK_VE_ENC0>,
+				 <&ccu CLK_MBUS_VE_ENC0>,
+				 <&ccu CLK_AHB_VE_ENC>,
+				 <&ccu CLK_MBUS_VE_ENC0_GATE>;
+			clock-names = "ahb", "mod", "ram",
+				      "ahb-bridge", "mbus-bridge";
+			resets = <&ccu RST_BUS_VE_ENC0>;
+			power-domains = <&pck600 PD_VE_ENC>;
+		};
+
 		npu: npu@3600000 {
 			compatible = "vivante,gc";
 			reg = <0x03600000 0x1000>;

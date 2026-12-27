@@ -1,9 +1,9 @@
-From 1921be9b8358df8116734cdc3f8bae49f022e660 Mon Sep 17 00:00:00 2001
+From bb169bd0d2ad6be4fd5b1497eb046557f1898bb6 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 23:39:07 +0200
-Subject: [PATCH 16/31] rtc: hym8563: support A733 wake alarm integration
+Date: Mon, 28 Dec 2026 01:37:07 +0200
+Subject: [PATCH 16/32] rtc: hym8563: support A733 wake alarm integration
 
-boot part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
+boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

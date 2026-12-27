@@ -1,10 +1,10 @@
-From 86bf593e79cd72284e5803942e3160b9a0f49f01 Mon Sep 17 00:00:00 2001
+From e6200d86784e278c67fd48370d4e9e788bc61911 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 23:39:07 +0200
-Subject: [PATCH 12/31] thermal: sun8i: add A733 sensors and calibrated
+Date: Mon, 28 Dec 2026 01:37:07 +0200
+Subject: [PATCH 12/32] thermal: sun8i: add A733 sensors and calibrated
  readiness handling
 
-boot part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
+boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,10 +1,10 @@
-From 20bb2e317e7cb9ec03b6695ecca8ee52b0dcd887 Mon Sep 17 00:00:00 2001
+From a6f290b4fee2517e3f105dabb8e81f2de2372444 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 23:39:07 +0200
-Subject: [PATCH 30/31] bluetooth: add separate AIC8800 serdev integration
+Date: Mon, 28 Dec 2026 01:37:07 +0200
+Subject: [PATCH 31/32] bluetooth: add separate AIC8800 serdev integration
  draft
 
-aic8800 part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
+aic8800 part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

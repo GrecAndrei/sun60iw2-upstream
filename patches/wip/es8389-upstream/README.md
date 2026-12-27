@@ -35,5 +35,5 @@ titles match patches there. `lore.kernel.org` has a bot check, so it was not rea
 The script installs the two Perl modules `git send-email` lacks (asks for your sudo password),
 adds your `Signed-off-by` only after you type `yes`, and asks before sending. By adding the
 sign-off you certify the [Developer Certificate of Origin](https://developercertificate.org/):
-read the patches first. The `Claude-Session` link in each patch opens only for you. Keep the
+read the patches first. The script removes the `Claude-Session` lines. Keep the
 sentence that says an AI assistant was used: the kernel asks for that.

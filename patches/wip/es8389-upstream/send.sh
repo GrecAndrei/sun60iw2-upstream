@@ -32,6 +32,9 @@ git -C "$kernel" format-patch -q "${sign[@]}" --cover-letter --cover-from-descri
 	--description-file="$here/description.txt" --base="$(git -C "$kernel" rev-parse "$base")" \
 	-o "$out" "$base..$branch"
 
+# The session link is of no use to anyone else
+sed -i '/^Claude-Session:/d' "$out"/*.patch
+
 if [ "$mode" = test ]; then
 	to=(--to="$me" --suppress-cc=all)
 else

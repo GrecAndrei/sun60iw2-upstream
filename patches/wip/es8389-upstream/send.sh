@@ -44,6 +44,11 @@ fi
 extra=(--confirm=always)
 [ "$mode" = dry ] && extra=(--dry-run --confirm=never)
 
+secrets=~/.config/secrets/gmail.env
+if [ -z "${GMAIL_APP_PASSWORD:-}" ] && [ -r "$secrets" ]; then
+	. "$secrets"
+fi
+
 # With GMAIL_APP_PASSWORD set, git reads the password from the environment, so
 # it never shows up in the process list. Otherwise git asks for it.
 auth=()

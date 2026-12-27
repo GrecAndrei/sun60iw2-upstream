@@ -57,3 +57,14 @@ where noted.
 - **PowerVR 10 ms idle delay** (`12f88514dcc5`): mainline still has 0, no title matches. Needs
   a power measurement and an opinion from the Imagination maintainers.
 - **Testing:** D'Silva's USB 2.0 series (v4, 20 December) includes the Orange Pi 4 Pro.
+
+## Correction, 2026-12-28
+
+The AXP8191 is the AXP318W under the vendor's name. All register addresses in
+our driver match the AXP318W support that is in linux-next (next-20261218), so
+there is nothing to send. It is not in 7.4.
+
+Our voltage tables for DCDC6 to DCDC9 came from the vendor and are wrong; the
+ones in linux-next are right. DCDC8 reads `0xe4`, which is 1.8 V. Our driver
+reports 3.1 V. We never set these supplies, so nothing was harmed. The plan is
+to replace our driver with the linux-next one without changing any voltage.

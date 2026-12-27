@@ -10,7 +10,7 @@ exact files that they name.
 
 | Path | Use | State |
 |---|---|---|
-| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `7bd6e5056b35`, no uncommitted changes |
+| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `c1d70fccda09`, no uncommitted changes |
 | `kernels/a733-v7.2.9` | previous kernel | `feature/a733-next` at `dd4231ace31f`, no uncommitted changes |
 | `kernels/a733-v7.1.3` | fallback kernel | `debug/a733-v7.1.3` at `23388f2c90d5`, no uncommitted changes |
 | `references/orangepi-vendor-linux-6.6` | vendor kernel, for reference only | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`, no uncommitted changes |

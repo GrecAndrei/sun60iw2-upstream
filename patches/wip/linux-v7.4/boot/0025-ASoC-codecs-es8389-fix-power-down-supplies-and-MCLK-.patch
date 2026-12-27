@@ -1,10 +1,10 @@
-From d79f58ea96f440900fd20c5274e1d26f49aaf524 Mon Sep 17 00:00:00 2001
+From 4218dbbf9b9ef3b7ff74f62b17a99811e5afdb68 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 25/31] ASoC: codecs: es8389: fix power-down, supplies and MCLK
  handling
 
-boot part of integration 7bd6e5056b35a3d5c33ebf990ba81b1611474cad.
+boot part of integration c1d70fccda0940e56cf9bfab0f10f67443d07aef.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

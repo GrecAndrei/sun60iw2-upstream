@@ -44,3 +44,8 @@ owner cut and restored the power. Boot ID
 Wi-Fi, Bluetooth and both sound cards present. The serial capture started at
 0.7 s of kernel time and holds only pieces of the boot0 output:
 `artifacts/logs/uart/a733-uart-coldstart-00170-235132.log`.
+
+Later the same evening the commits after `a0ac6bf49f2a` were rewritten: Gmail
+address in sign-offs and authors, session links removed, all trees identical.
+The tip `7bd6e5056b35` that the board release names is now `c1d70fccda09`. The old
+commits stay reachable through `backup/a733-v7.4-before-email-fix`.

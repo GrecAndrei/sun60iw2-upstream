@@ -154,7 +154,11 @@ static noinline_for_stack void one(struct ctx *c, const char *tag, unsigned int 
 		FAIL("%s enc len=%u nsrc=%u ndst=%u inplace=%d r=%d/%d first_diff=%u sg=%s", tag, len, nsrc, ndst, inplace, r1, r2, k, lb);
 		goto out;
 	}
-	if (cbc && memcmp(ivhw, ivsw, blk)) {
+	/* Only CBC chains the last ciphertext block into the IV.  XTS request
+	 * IV semantics differ between implementations (xts-aes-ce advances
+	 * it to the next tweak); the ciphertext comparison above covers it.
+	 */
+	if (cbc && !xtsmode && memcmp(ivhw, ivsw, blk)) {
 		FAIL("%s enc output IV differs", tag);
 		goto out;
 	}

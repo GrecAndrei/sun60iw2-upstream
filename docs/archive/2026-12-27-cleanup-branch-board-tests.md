@@ -92,7 +92,19 @@ from commit 13 onward (the Wi-Fi supply change); commits 10–11 and 18, 24–25
   after stripping comments/whitespace, and the built DTBs were unchanged.
 - **12, 27–28 (Bluetooth)** — adapter power off/on, `rmmod`/`modprobe`
   `hci_aic8800` (hci0 recreated), and LE scanning all worked; no oops, double
-  free or warnings.  The retry commits were clean on a normal boot; their
+  free or warnings.  With the laptop's Intel Bluetooth adapter (BlueZ 5.88,
+  `70:32:17:75:9F:F8`) the host paired with the board `90:7A:DA:76:65:C2`
+  (`Pairing successful`, host `Paired: yes`, `Bonded: yes`).  After the board
+  adapter was powered off and on, a host ACL connection completed
+  (`Connect Complete`, status Success).  The board image has no BlueZ daemon
+  or SDP server, so the host's SDP search gets L2CAP PSM 1 `Connection
+  refused - PSM not supported` and disconnects; this is expected and not a
+  pairing or controller fault.  Unloading `hci_aic8800` while the host ACL
+  connection was active, then `modprobe`, recreated hci0 with no oops,
+  warning or double free.  Evidence is in
+  `artifacts/cleanup-trials/logs/29-bt-host-pair.log`,
+  `29-btmon-reconnect.txt` and `29-bt-board-active-unload.log`.  The retry
+  commits were clean on a normal boot; their
   fault-injection evidence is the feature-branch module test in
   [the AIC8800 retry record](2026-12-27-aic8800-boot-retry.md), not a module
   rebuilt from the cleanup tree.
@@ -130,8 +142,8 @@ from commit 13 onward (the Wi-Fi supply change); commits 10–11 and 18, 24–25
 
 - GPU tests were headless (no compositor or display); GL/Vulkan draw was not
   exercised.
-- No Bluetooth pairing peer was available; adapter restart/reload and LE scan
-  were tested instead.
+- Bluetooth pairing was tested with the laptop adapter; the board has no
+  BlueZ daemon/SDP server, so host profile/SDP discovery is unavailable.
 - No Ethernet cable and no USB3 device were attached; only probe, PHY
   binding, and suspend/resume were tested.
 - The cleanup commit messages 01–26 still carry `Claude-Session:` trailers;

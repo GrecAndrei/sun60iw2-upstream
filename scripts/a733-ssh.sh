@@ -25,6 +25,8 @@ HOST_KEY_ALIAS=${A733_HOST_KEY_ALIAS:-a733-board}
 
 HOST=$("$SCRIPT_DIR/find-a733-host.sh" --port "$PORT")
 echo "Connecting to A733 at $HOST" >&2
+# The pinned file is the only trust anchor: StrictHostKeyChecking=yes refuses an
+# unknown or changed key rather than learning it.
 exec ssh -i "$IDENTITY_FILE" -o IdentitiesOnly=yes -p "$PORT" \
 	-o ConnectTimeout=10 -o HostKeyAlias="$HOST_KEY_ALIAS" -o UserKnownHostsFile="$KNOWN_HOSTS" \
 	-o StrictHostKeyChecking=yes "$USER@$HOST" "$@"

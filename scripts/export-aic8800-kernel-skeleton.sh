@@ -15,6 +15,7 @@ if [[ ! -d "$LINUX_ROOT/drivers" || ! -f "$LINUX_ROOT/Makefile" || ! -f "$LINUX_
   exit 1
 fi
 
+# No --delete: a file removed from the skeleton stays in the kernel tree.
 rsync -a "$SRC/" "$LINUX_ROOT/"
 
 printf 'Exported generated AIC8800 kernel skeleton to %s\n' "$LINUX_ROOT"

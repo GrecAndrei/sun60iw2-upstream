@@ -168,6 +168,7 @@ static noinline_for_stack void one(struct ctx *c, const char *tag, unsigned int 
 		mksg(&s3, rt, len, nsrc);
 		d3 = s3;
 		r1 = run(c->hw, s3, d3, len, cbc ? ivd : NULL, false);
+		/* Only CBC chains the last ciphertext block into the IV. */
 		if (r1 || memcmp(rt, in, len))
 			FAIL("%s dec round trip len=%u r=%d", tag, len, r1);
 		else if (cbc && !ctrmode && !xtsmode && memcmp(ivd, hw + len - blk, blk))
@@ -220,6 +221,10 @@ static int wk_fn(void *arg)
 }
 
 
+/*
+ * Two-entry splits of a 4 KiB ECB request, one per 16-byte step. The driver
+ * bounces multi-entry requests, so no 'F' is expected (crypto-engine record).
+ */
 static void do_probe(void)
 {
 	struct crypto_skcipher *hw = crypto_alloc_skcipher("ecb-aes-sun60i-ce", 0, 0);
@@ -799,7 +804,7 @@ static int __init cetest_init(void)
 		w[i].c.sw = crypto_alloc_skcipher(cbc ? "cbc(aes-lib)" : "ecb(aes-lib)", 0, 0);
 		init_completion(&w[i].done);
 	}
-	/* workers pick cbc/ecb randomly; give each a cbc pair via the mode in worker tag */
+	/* Thread i runs CBC when i is odd; each keeps its mode in its ctx. */
 	for (i = 0; i < threads; i++)
 		w[i].t = kthread_run(wk_fn, &w[i], "cetest/%d", i);
 	for (i = 0; i < threads; i++) {
@@ -880,6 +885,7 @@ static int __init cetest_init(void)
 		unsigned int a, k;
 
 		for (a = 0; a < ARRAY_SIZE(dl); a++) {
+			/* blk is the IV and output size one() compares. */
 			blk = dl[a].blk;
 			c.hw = crypto_alloc_skcipher(dl[a].hw, 0, 0);
 			c.sw = crypto_alloc_skcipher(dl[a].sw, 0, CRYPTO_ALG_ASYNC);

@@ -177,6 +177,7 @@ static const u32 aic8800_cipher_suites[] = {
 	WLAN_CIPHER_SUITE_AES_CMAC,
 };
 
+/* wiphy_priv holds a pointer to the core, not the core itself. */
 static struct aic8800_core *aic8800_wiphy_to_core(struct wiphy *wiphy)
 {
 	return *((struct aic8800_core **)wiphy_priv(wiphy));

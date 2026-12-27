@@ -17,6 +17,7 @@ dt=$k/arch/arm64/boot/dts/allwinner/$boot-pvr-lab.dtb
 node=/soc/gpu@1800000
 blob=powervr/rogue_36.56.104.183_v1.fw
 rel=$(cat "$k/include/config/kernel.release")
+# Only the lab trial release name is accepted, and the GPU must stay disabled.
 [[ $rel =~ ^7\.2\.9-a733-pvr-trial[-a-zA-Z0-9.+]*$ ]] || die 'not the lab trial release'
 [[ $(fdtget -ts "$dt" "$node" status) == disabled ]] || die 'refusing enabled or absent GPU'
 [[ $(fdtget -ts "$dt" "$node" compatible) == allwinner,sun60i-a733-gpu ]] || die 'wrong GPU'
@@ -45,6 +46,7 @@ grep -Fx "insmod $ko " "$p/info/powervr.depends" >/dev/null ||
 	grep -Fx "insmod $ko" "$p/info/powervr.depends" >/dev/null || die 'no module load plan'
 install -D -m644 "$fw/$blob" "$root/lib/firmware/$blob"
 install -m644 "$fw/LICENSE.powervr" "$root/lib/firmware/powervr/"
+# The firmware blob must match the reviewed SHA-256 exactly.
 echo "1db1c399c17401d1f79d46c880db81c724d748c784d4639433b076aba2f9c0d2  $root/lib/firmware/$blob" | sha256sum -c -
 rsync -a --exclude='/include' --exclude='pkgconfig/' --exclude='/share/wayland-protocols' \
 	--exclude='/probe-runtime/libvulkan_powervr_mesa.so' "$mesa/" "$lib/"
@@ -57,6 +59,8 @@ done
 spirv-val "$lib/share/a733-lab/shader.comp.spv"
 [[ -z $(find "$root" \( -iname '*drm_shim*' -o -name 'pvrsrvkm*' -o -name 'libVK_IMG*' \) -print -quit) ]] ||
 	die 'mock or vendor component in payload'
+# A link must stay inside the payload; an absolute or external one would reach
+# the host filesystem once the bundle is unpacked there.
 while IFS= read -r -d '' link; do
 	target=$(realpath -e "$link") || die "broken link: $link"
 	[[ $target == "$dest/$root/"* && $(readlink "$link") != /* ]] || die "external link: $link"
@@ -84,6 +88,8 @@ printf '%s\n' 'Personal development bundle; not for redistribution or unattended
 	find boot rootfs info -type l -printf '%p\t%l\n' | sort > SYMLINKS
 	find boot rootfs info SYMLINKS -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
+# The archive is built with fixed ownership and mtime, then extracted again and
+# compared, so the sealed file is the one that was checked.
 archive=a733-pvr-offline-lab.tar.zst
 tar -C "$p" --sort=name --mtime=@0 --numeric-owner --owner=0 --group=0 -cf - . |
 	zstd -q -T1 -6 -o "$archive"

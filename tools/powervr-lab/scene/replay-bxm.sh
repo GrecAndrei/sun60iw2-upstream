@@ -58,6 +58,7 @@ docker run "${base[@]}" -v "$prefix:/opt/a733-pvr:ro" -v "$shim:/shim:ro" \
 ' > "$out/compiler.log" 2> "$out/replay.log"
 grep -q 'deviceID: 0x36104183' "$out/replay.log"
 grep -q 'Playing back 2 graphics pipelines took' "$out/replay.log"
+# The replay log decides the result: a skipped or failed pipeline fails the run.
 if grep -Eq 'Graphics pipeline .*skipping|Failed to create graphics pipeline|Fossilize ERROR' "$out/replay.log"; then
 	exit 1
 fi

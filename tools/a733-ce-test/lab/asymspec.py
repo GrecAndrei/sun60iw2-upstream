@@ -23,6 +23,7 @@ def check(name, ok, detail=""):
 
 def asym(method, op, words, blob, outbytes):
     t = time.perf_counter()
+    # asym_ctl: operand width in 32-bit words, op number from bit 16.
     r = run(TLR_ASYM, comm=(1 << 31) | method, asym=words | (op << 16),
             data_len=len(blob), sg=[(0, 0, len(blob), 2, 0, outbytes)], fill={0: blob})
     return r, r.slots[2], time.perf_counter() - t
@@ -117,6 +118,7 @@ print("== PRNG (hash/RNG task, method 1, SHA-1) ==")
 def prng(seed, sizes, reset=True):
     outs = []
     for i, nb in enumerate(sizes):
+        # One task per request. Only the first one resets the engine (0x100).
         r = run(TLR_HASH, comm=(1 << 12) | (1 << 16), ctl2=(1 << 8) | 1, kind=1, key=0,
                 sg=[(0, 0, 0, 2, 0, nb)], fill={0: seed},
                 prefill=0xa5 | (0x100 if reset and i == 0 else 0))

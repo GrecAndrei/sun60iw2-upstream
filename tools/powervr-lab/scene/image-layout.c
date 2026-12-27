@@ -43,6 +43,7 @@ static int layout(VkPhysicalDevice pd, VkDevice dev, const char *name,
 
 int main(void)
 {
+	/* Needs the .183 no-op shim: BVNC set and LD_PRELOAD in place. */
 	const char *bvnc = getenv("PVR_SHIM_DEVICE_BVNC");
 	VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
 				 .apiVersion = VK_API_VERSION_1_2};

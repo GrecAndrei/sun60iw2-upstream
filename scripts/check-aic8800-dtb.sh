@@ -16,6 +16,8 @@ fi
 
 SRC_DTS="$ROOT_DIR/arch/arm64/boot/dts/allwinner"
 DST_DTS="$LINUX_ROOT/arch/arm64/boot/dts/allwinner"
+# The board DTS and bindings are copied into the kernel tree, which is what its
+# make builds from. The files there are overwritten.
 cp "$SRC_DTS"/sun60i-a733-orangepi-4-pro*.dts{,i} \
   "$SRC_DTS"/sun60i-a733{,-cpu-opp}.dtsi "$DST_DTS/"
 rsync -a "$ROOT_DIR/include/dt-bindings/" "$LINUX_ROOT/include/dt-bindings/"

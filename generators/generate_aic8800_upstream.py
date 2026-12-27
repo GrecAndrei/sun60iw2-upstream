@@ -33,6 +33,7 @@ MARKERS = {
 
 def replacements(data):
     def flags(key):
+        # joined over several lines, as a C expression with line continuations
         return " | \\\n\t\t\t ".join(data[key]) or "0"
 
     values = {marker: str(data[key]) for marker, key in MARKERS.items()}
@@ -41,6 +42,7 @@ def replacements(data):
     values["__HT_CAP_FLAGS__"] = flags("wifi_ht_cap_flags")
     values["__HT_MCS32__"] = "0x01" if data["wifi_ht_mcs32"] else "0"
     values["__VHT_CAP_FLAGS__"] = flags("wifi_vht_cap_flags")
+    # the whole template line is replaced, one line per firmware name
     values['\t\t"__FW_FALLBACKS__",'] = "\n".join(
         f'\t\t"{name}",' for name in data["wifi_fw_fallback_names"])
     return values
@@ -67,6 +69,7 @@ def main():
         for marker, value in values.items():
             text = text.replace(marker, value)
         write(args.output_root / name, text)
+        # kernel-files/ templates also go to their place in the source tree
         if name.parts[0] == "kernel-files":
             write(ROOT / name.relative_to("kernel-files"), text)
 

@@ -23,9 +23,11 @@
 
 #define MAX_FILE_BUF 4096
 #define MAX_SPV_SIZE (1024U * 1024U)
+/* Fence wait limit in nanoseconds (5 s). */
 #define FENCE_TIMEOUT_NS UINT64_C(5000000000)
 
 #define A733_VENDOR_ID 0x1010
+/* The A733 BXM, BVNC 36.56.104.183 (RESULTS.md). */
 #define A733_DEVICE_ID 0x36104183
 #define A733_COMPATIBLE "allwinner,sun60i-a733-gpu"
 #define BOARD_COMPATIBLE "xunlong,orangepi-4-pro"

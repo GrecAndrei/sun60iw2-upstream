@@ -14,6 +14,7 @@ from pathlib import Path
 MAX_SIDE = 4096
 HEADER_LIMIT = 4096
 WS = b" \t\r\n\v\f"
+# Colour stops by height: sea below 96, land from 96 up.
 SEA = [(0, (8, 32, 55)), (56, (19, 78, 103)), (95, (98, 178, 176))]
 LAND = [(96, (232, 213, 161)), (134, (157, 186, 140)), (166, (72, 138, 122)),
         (192, (124, 127, 120)), (221, (204, 159, 120)), (255, (251, 242, 216))]
@@ -101,6 +102,7 @@ def reference(w, h, heights):
             south = heights[bot + left] + 2 * heights[bot + x] + heights[bot + right]
             north = heights[top + left] + 2 * heights[top + x] + heights[top + right]
             dot = 2 * (east - west) + south - north
+            # int() truncates toward zero, as the C filter's dot / 4 does.
             relief = max(96, min(244, 192 + int(dot / 4)))
             color = [min(255, c * relief // 192) for c in COLORS[z]]
             low = min(heights[r + left], heights[r + right], heights[top + x], heights[bot + x])
@@ -168,6 +170,7 @@ def island_chain(w, h):
 
 
 def render_rgb(args, w, h, heights):
+    # Board mode limits each side to 257 (README.md).
     dims = dimensions(w, h, 257 if args.mode == "board" else MAX_SIDE)
     exe = args.build.resolve() / "relief"
     cmd = [str(exe), "--" + args.mode, str(exe.parent), args.kernel, *map(str, dims)]

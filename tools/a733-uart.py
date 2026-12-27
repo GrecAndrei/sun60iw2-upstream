@@ -29,6 +29,7 @@ class Log:
 
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
+        # mode "x": an existing log is never overwritten
         self.events = path.open("x", encoding="utf-8")
         self.raw = path.with_suffix(".raw").open("xb")
 
@@ -82,6 +83,7 @@ def open_port(device, baud, writable):
     try:
         saved = termios.tcgetattr(fd)
         speed = getattr(termios, f"B{baud}")
+        # reads return at once; select() says when there is data
         control = list(saved[6])
         control[termios.VMIN] = control[termios.VTIME] = 0
         cflag = termios.CS8 | termios.CREAD | termios.CLOCAL
@@ -137,6 +139,7 @@ def transfer(port, log, interactive, deadline):
             sys.stdout.buffer.write(data)
             sys.stdout.buffer.flush()
 
+        # text typed before Ctrl-] is still sent; an empty read means stdin closed
         if STDIN in ready:
             typed = os.read(STDIN, 4096)
             data, quit_key, _ = typed.partition(QUIT)

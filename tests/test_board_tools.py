@@ -113,6 +113,7 @@ class UartTests(unittest.TestCase):
                     "listen", "--device", os.ttyname(slave), "--duration", "0.4",
                     "--log", str(log)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 try:
+                    # the bytes are sent only once the listener has created its log
                     deadline = time.monotonic() + 3
                     while not log.exists() and time.monotonic() < deadline:
                         time.sleep(0.01)

@@ -333,6 +333,7 @@ static int sun60i_serdes_reset_update(struct reset_controller_dev *rcdev,
 	if (id != SERDES_RST_USB2_PHY)
 		return -EINVAL;
 
+	/* Active low: clearing the USB2 PHY reset bit asserts the reset. */
 	spin_lock_irqsave(&serdes->lock, flags);
 	sun60i_serdes_rmw(serdes->sys + SYS_USB_CTRL,
 			  assert ? SYS_USB2_PHY_RSTN : 0,
@@ -427,6 +428,7 @@ static int sun60i_serdes_usb3_reset_release(struct sun60i_serdes *serdes)
 	u32 val;
 	int ret;
 
+	/* Reset sequence in the order the shipped image uses. */
 	sun60i_serdes_rmw(reset, COMBO_PHY_RSTN, 0);
 	usleep_range(1000, 2000);
 	sun60i_serdes_rmw(reset, 0, COMBO_PHY_RSTN);

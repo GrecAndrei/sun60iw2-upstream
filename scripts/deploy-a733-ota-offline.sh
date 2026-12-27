@@ -114,6 +114,7 @@ MOUNT_TARGET=$(findmnt -nro TARGET --target "$ROOT_MOUNT") ||
 	fail "$ROOT_MOUNT is inside $MOUNT_TARGET; pass the exact root mountpoint"
 [[ $(findmnt -nro FSTYPE --target "$ROOT_MOUNT") == ext4 ]] ||
 	fail "root filesystem must be ext4"
+# Check-only may run against a read-only root; a real stage needs read-write.
 case ",$(findmnt -nro OPTIONS --target "$ROOT_MOUNT")," in
 *,rw,*) ;;
 *) ((CHECK_ONLY)) || fail "root filesystem is not mounted read-write" ;;
@@ -129,6 +130,8 @@ ROOT_PART_DISK=$(lsblk -dnro PKNAME "$ROOT_PART")
 	fail "$ROOT_PART is not a partition of $DISK"
 [[ $(lsblk -dnro PARTN "$ROOT_PART") == 1 ]] ||
 	fail "root filesystem is not partition 1"
+# The raw marker at sector 65520 is free only while partition 1 starts at
+# 65536. The start and UUID checks below confirm that layout and the card.
 [[ $(cat "/sys/class/block/$ROOT_PART_NAME/start") == "$PARTITION_START" ]] ||
 	fail "partition 1 does not start at sector $PARTITION_START"
 [[ $(blkid -s UUID -o value "$ROOT_PART") == "$EXPECTED_UUID" ]] ||
@@ -158,6 +161,8 @@ for file in "$BOOT/boot.cmd" "$BOOT/boot.scr" "$BOOT/Image" \
 done
 [[ ! -e $OTA/pending ]] || fail "an A733 OTA trial is already pending"
 
+# Zero bytes mean no trial is armed. Any other value is a pending or attempted
+# trial, and staging a second one would overwrite its files.
 marker=$(dd if="$DISK" bs=512 skip="$MARKER_SECTOR" count=1 status=none |
 	od -An -tu1 -N4 | xargs)
 [[ $marker == "0 0 0 0" ]] || fail "raw OTA marker is not clear: $marker"
@@ -204,11 +209,14 @@ verify_module_pair() {
 verify_module_pair "$(dirname -- "$CORE")" "$NEW_RELEASE"
 
 ROLLBACK_RELEASE=$(image_release "$BOOT/Image")
+# The rollback modules must match the retained Image's full vermagic, not only
+# its release string, so the pair is compared against this value.
 ROLLBACK_VERMAGIC=$("$SCRIPT_DIR/check-a733-build.py" --image "$BOOT/Image" --vermagic-only) ||
 	fail "cannot infer rollback vermagic from the retained Image configuration"
 [[ -n $ROLLBACK_RELEASE ]] || fail "cannot read release from $BOOT/Image"
 [[ $ROLLBACK_RELEASE != "$NEW_RELEASE" ]] ||
 	fail "trial and rollback Images have the same release string"
+# Auto-discovery accepts a module pair only if every match is the same pair.
 if [[ -z $ROLLBACK_MODULE_DIR ]]; then
 	found_hashes=
 	while IFS= read -r -d '' candidate_core; do
@@ -305,6 +313,8 @@ if ((CHECK_ONLY)); then
 fi
 echo "A733 offline OTA: saving current boot set and installing matching module pairs"
 
+# The retained set is saved first. /boot/Image is never replaced here: the trial
+# lives under a733-ota/trial, so a reset before the marker boots the retained set.
 install_atomic "$BOOT/boot.cmd" "$ROLLBACK/boot.cmd"
 install_atomic "$BOOT/boot.scr" "$ROLLBACK/boot.scr"
 install_atomic "$BOOT/Image" "$ROLLBACK/Image"
@@ -389,6 +399,7 @@ mv -f "$OTA/.pending.new" "$OTA/pending"
 sync
 dd if=/dev/zero of="$WORK/marker" bs=512 count=1 status=none
 printf '\247\063\001\132' | dd of="$WORK/marker" conv=notrunc status=none
+# If the marker cannot be written, drop the pending file and clear the sector.
 if ! dd if="$WORK/marker" of="$DISK" bs=512 seek="$MARKER_SECTOR" count=1 \
 	conv=fsync,notrunc status=none; then
 	rm -f "$OTA/pending"

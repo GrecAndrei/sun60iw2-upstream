@@ -24,6 +24,10 @@ struct aic8800_core {
 	struct net_device *ndev;
 	struct aic8800_protocol *protocol;
 	void *bus_priv;
+	/*
+	 * tx_frame queues a data frame for the TX worker. tx_command waits
+	 * for buffer space and writes the message at once.
+	 */
 	int (*tx_frame)(struct aic8800_core *core, const u8 *data, size_t len);
 	int (*tx_command)(struct aic8800_core *core, const u8 *data,
 			  size_t len);

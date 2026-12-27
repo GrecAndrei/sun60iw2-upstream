@@ -143,6 +143,8 @@ command -v mkimage >/dev/null 2>&1 || {
 	exit 1
 }
 
+# A module must carry the Image's release string as its vermagic; the kernel
+# refuses a mismatched module at load time, so catch it before any upload.
 for module in "$CORE" "$SDIO"; do
 	vermagic=$(modinfo -F vermagic "$module")
 	[[ $vermagic == "$REL "* ]] || {
@@ -159,6 +161,8 @@ if [[ $HOST == auto ]]; then
 	echo "Discovered A733 at $HOST"
 fi
 
+# The pinned file is the only trust anchor: StrictHostKeyChecking=yes refuses
+# any key that is not in it, so an unknown board is never accepted.
 [[ -f $KNOWN_HOSTS ]] || {
 	echo "pinned A733 host key file not found: $KNOWN_HOSTS" >&2
 	echo "Set A733_KNOWN_HOSTS to the UART-verified known-hosts file." >&2
@@ -171,6 +175,8 @@ SCP=(scp -i "$IDENTITY_FILE" -o IdentitiesOnly=yes -P "$PORT" \
 	-o ConnectTimeout=10 -o HostKeyAlias="$HOST_KEY_ALIAS" -o UserKnownHostsFile="$KNOWN_HOSTS" \
 	-o StrictHostKeyChecking=yes)
 TARGET=$USER@$HOST
+# The root UUID identifies the development card. Everything after this point
+# writes /boot and /lib/modules, so any other root is refused before upload.
 "${SSH[@]}" "$TARGET" 'test "$(findmnt -n -o UUID /)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf' || {
 	echo "target root UUID is not the authorized A733 development card" >&2
 	exit 1
@@ -185,10 +191,15 @@ cleanup() {
 trap cleanup EXIT
 
 echo "Staging update on $TARGET"
+# The running Image is copied before anything changes: a failed trial boots it.
+# The remote half checks its hash again before it replaces the boot set.
 "${SCP[@]}" "$TARGET:/boot/boot.cmd" "$LOCAL_STAGE/boot.cmd.current"
 "${SCP[@]}" "$TARGET:/boot/Image" "$LOCAL_STAGE/rollback.Image"
 "$SCRIPT_DIR/check-a733-build.py" --image "$LOCAL_STAGE/rollback.Image" --vermagic-only > "$LOCAL_STAGE/rollback.vermagic"
 sha256sum "$LOCAL_STAGE/rollback.Image" | awk '{ print $1 }' > "$LOCAL_STAGE/rollback.image.sha256"
+# Insert the OTA guard just before the normal Image load. awk exits 40 when the
+# guard is already there (the file is kept as it is) and 41 when the anchor
+# line is missing; any status other than 0 or 40 refuses the install.
 awk '
 BEGIN { inserted = 0; managed = 0 }
 $0 == "# A733 OTA trial guard (managed by deploy-a733-ota.sh)" { managed = 1 }
@@ -229,6 +240,7 @@ mkimage -C none -A arm -T script -d "$TRIAL_BOOT_CMD" "$LOCAL_STAGE/a733-ota-tri
 	"$TRIAL_COMMIT" "$TRIAL_SERVICE" "$LOCAL_STAGE/boot.cmd" "$LOCAL_STAGE/boot.scr" \
 	"$LOCAL_STAGE/a733-ota-trial.scr" "$TARGET:$REMOTE_STAGE/"
 
+# Each upload is compared by SHA-256 before the remote half is allowed to run.
 verify_remote() {
 	local file=$1
 	local expected actual
@@ -278,6 +290,9 @@ if [[ -n $ROLLBACK_MODULE_DIR ]]; then
 fi
 
 echo "Checksums match; staging one-shot boot trial"
+# Remote order: rollback snapshot, boot scripts, trial files and modules, then
+# the pending file and the raw marker last. The marker is what arms a trial, so
+# it is written only after every other file is in place.
 "${SSH[@]}" "$TARGET" sh -s -- "$REMOTE_STAGE" "$REL" "$REBOOT" "$SELF_TEST" "$(basename "$DTB")" <<'REMOTE'
 set -eu
 

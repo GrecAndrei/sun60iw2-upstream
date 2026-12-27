@@ -30,6 +30,7 @@ def inspect(kernel, firmware):
     end = len(data) - 4096
     info, size, count, entry, bvnc, page, flags, major, minor, build, length, _ = (
         HEADER.unpack_from(data, end))
+    # BVNC 36.56.104.183 as four 16-bit fields: 0x24, 0x38, 0x68, 0xb7.
     if (info, size, count, entry, bvnc, page, flags) != (
             3, HEADER.size, 6, 24, 0x00240038006800b7, 4096, 1):
         raise ValueError("unexpected driver ABI header")

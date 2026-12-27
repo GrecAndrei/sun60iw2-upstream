@@ -44,6 +44,7 @@ int libusb_bulk_transfer(libusb_device_handle *h, unsigned char ep,
 	unsigned char head[5] = { ep & 0x80 ? 'I' : 'O' };
 	uint32_t n = length;
 
+	/* Little-endian, as serve() in emulate-a733-fel.py reads it. */
 	for (int i = 0; i < 4; i++)
 		head[1 + i] = n >> (8 * i);
 	if (all(out, head, 5, 1) ||
@@ -53,6 +54,7 @@ int libusb_bulk_transfer(libusb_device_handle *h, unsigned char ep,
 	return 0;
 }
 
+/* Bulk endpoints the tool sees: 0x81 IN and 0x01 OUT. */
 static struct libusb_endpoint_descriptor eps[2] = {
 	{ .bEndpointAddress = 0x81, .bmAttributes = LIBUSB_TRANSFER_TYPE_BULK },
 	{ .bEndpointAddress = 0x01, .bmAttributes = LIBUSB_TRANSFER_TYPE_BULK },
@@ -60,6 +62,7 @@ static struct libusb_endpoint_descriptor eps[2] = {
 static struct libusb_interface_descriptor setting = { .bNumEndpoints = 2, .endpoint = eps };
 static struct libusb_interface iface = { .altsetting = &setting, .num_altsetting = 1 };
 static struct libusb_config_descriptor config = { .bNumInterfaces = 1, .interface = &iface };
+/* The shim never dereferences these handles, so one static object serves. */
 static int dummy;
 
 int libusb_init(libusb_context **c) { return 0; }

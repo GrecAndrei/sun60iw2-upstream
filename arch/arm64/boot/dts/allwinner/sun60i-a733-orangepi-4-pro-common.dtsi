@@ -159,11 +159,13 @@
 };
 
 &ccu {
+	/* The board runs the CCU from the 26 MHz DCXO, not from osc24M. */
 	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
 		 <&rtc_ccu CLK_IOSC>,
 		 <&rtc_ccu CLK_OSC32K_FANOUT>;
 	assigned-clocks = <&ccu CLK_NSI>, <&ccu CLK_PLL_AUDIO0_4X>;
 	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
+	/* 90316800 Hz is 2048 times 44.1 kHz. */
 	assigned-clock-rates = <600000000>, <90316800>;
 };
 
@@ -271,6 +273,7 @@
 				regulator-always-on;
 			};
 
+			/* Turning DC1SW1 or DC1SW2 off cuts board power. */
 			reg_dc1sw1: dc1sw1 {
 				regulator-name = "axp8191-dc1sw1";
 				swin-supply = <&reg_dcdc1>;
@@ -577,6 +580,7 @@
 	status = "okay";
 	pinctrl-0 = <&uart6_pins>;
 	pinctrl-names = "default";
+	/* No DMA, as on uart0: the 8250 DMA path hung on this SoC. */
 	/delete-property/ dmas;
 	/delete-property/ dma-names;
 };
@@ -629,6 +633,7 @@
 
 &dwc3_usb2_phy {
 	phy-supply = <&reg_usb30_vbus>;
+	/* Tuning word from the vendor DTB. */
 	allwinner,phy-tuning = <0x143338d6>;
 };
 

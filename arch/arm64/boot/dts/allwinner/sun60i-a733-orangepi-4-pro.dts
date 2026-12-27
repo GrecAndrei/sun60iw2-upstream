@@ -16,7 +16,10 @@
 };
 
 &dwc3 {
-	/* Blue Type-A socket */
+	/*
+	 * The SuperSpeed lanes go to the blue Type-A socket. The USB 2 PHY
+	 * feeds the white socket below it.
+	 */
 	phys = <&dwc3_usb2_phy>, <&serdes SERDES_PHY_COMBO0_USB3>;
 	phy-names = "usb2-phy", "usb3-phy";
 	maximum-speed = "super-speed";

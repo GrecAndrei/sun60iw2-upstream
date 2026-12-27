@@ -61,6 +61,7 @@ def bus(reg):
 
 
 def print_commands():
+    # MUX and CLOCKS are the two registers that let the CPU in; see the last line
     print(f"md.w {bus(MUX):x} 1; md.w {bus(CLOCKS):x} 1")
     print(f"mw.w {bus(MUX):x} 0; mw.w {bus(CLOCKS):x} 3")
     for reg, count in reads:
@@ -81,6 +82,7 @@ def convert(name):
         sys.exit(f"{len(missing)} registers are not in the log, first {bus(missing[0]):x}")
 
     def dmem(offset):
+        # the data memory is read as 16-bit registers, so a byte is half of one
         return regs[DMEM + offset // 2] >> (offset & 1) * 8 & 0xFF
 
     wrong = [f"PHY register {r:x} is {regs[r]:x}, expected {v:x}" for r, v in fixed.items() if regs[r] != v]

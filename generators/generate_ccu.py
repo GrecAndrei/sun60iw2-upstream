@@ -13,6 +13,7 @@ SERIES = "Imported from the upstream A733 CCU v2 series: "
 DOMAINS = {
     "main": (DATA / "upstream/ccu-sun60i-a733.c", SERIES + "ccu-sun60i-a733.c"),
     "r": (DATA / "upstream/ccu-sun60i-a733-r.c", SERIES + "ccu-sun60i-a733-r.c"),
+    # the CPU PLL driver is not in the imported series; its source is kept here
     "cpupll": (DATA / "ccu-sun60i-a733-cpupll.c",
                "Source: generators/data/ccu-sun60i-a733-cpupll.c"),
 }

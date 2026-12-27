@@ -16,6 +16,7 @@ def cases():
     yield "one-column", 1, 19, bytes((i * 31) % 256 for i in range(19))
     yield "all-heights", 256, 1, bytes(range(256))
     yield "one-tile", 8, 8, bytes([95, 95, 95, 96, 96, 95, 96, 95]) * 8
+    # 17x13 is 221 heights, so its last packed u32 word is partly padding.
     for name, w, h in (("halo", 9, 9), ("word-tail", 17, 13), ("partial-xy", 129, 97),
                        ("wide-tail", 4095, 2)):
         data = bytes(((x * 73) ^ (y * 51) ^ ((x * y) >> 2)) & 255

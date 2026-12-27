@@ -29,6 +29,7 @@
 #define SUN60I_MSGBOX_MSG_FIFO(n)	(0x70 + 0x4 * (n))
 
 #define SUN60I_MSGBOX_RX_IRQ(n)		BIT(2 * (n))
+/* RX_IRQ() for each of the four channels */
 #define SUN60I_MSGBOX_RX_IRQ_MASK	0x55U
 #define SUN60I_MSGBOX_MSG_NUM_MASK	GENMASK(3, 0)
 
@@ -75,6 +76,10 @@ static int sun60i_msgbox_send_data(struct mbox_chan *chan, void *data)
 	u32 sta;
 	int ret;
 
+	/*
+	 * Busy-wait: the remoteproc kick sends while holding a spinlock.
+	 * Polls every 1 us for up to 100 us.
+	 */
 	ret = readl_poll_timeout_atomic(mbox->remote_base + SUN60I_MSGBOX_MSG_STA(n),
 					sta,
 					(sta & SUN60I_MSGBOX_MSG_NUM_MASK) < SUN60I_MSGBOX_FIFO_MAX,
@@ -109,6 +114,7 @@ static irqreturn_t sun60i_msgbox_irq(int irq, void *dev_id)
 			mbox_chan_received_data(chan, &msg);
 		}
 
+		/* The IRQ can be cleared only once the FIFO is empty. */
 		writel(SUN60I_MSGBOX_RX_IRQ(n),
 		       mbox->local_base + SUN60I_MSGBOX_RD_IRQ_STA);
 	}
@@ -239,6 +245,7 @@ static int sun60i_msgbox_probe(struct platform_device *pdev)
 	mbox->controller.ops = &sun60i_msgbox_chan_ops;
 	mbox->controller.chans = chans;
 	mbox->controller.num_chans = SUN60I_MSGBOX_NUM_CHANS;
+	/* No TX-done interrupt here: poll last_tx_done() every 1 ms. */
 	mbox->controller.txdone_irq = false;
 	mbox->controller.txdone_poll = true;
 	mbox->controller.txpoll_period = 1;

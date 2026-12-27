@@ -23,7 +23,7 @@ from unicorn import arm_const as arm
 from a733_emulation import DRAM, MMIO, SRAM_SIZE, Board, time_limit
 
 BASE, ENTRY = 0x47000, 0x47B00
-# Functions of this boot0
+# Functions of this boot0; the addresses hold only for the image in the docstring
 UDELAY, CARD_INIT, CARD_READ, JUMP = 0x48D80, 0x5D398, 0x5B918, 0x48EF0
 
 
@@ -62,6 +62,7 @@ def main():
         leave(count)
 
     def jump(*_):
+        # boot0 enters BL31 at the address in 0x08001004 (RVBAR), after an RMR reset
         board.stop(f"jump to BL31 at {board.memory(0x08001004, 4):#x}")
 
     hooks = {UDELAY: udelay}

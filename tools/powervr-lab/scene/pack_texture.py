@@ -13,6 +13,7 @@ def payload(pkm, side):
     padded = blocks * 4
     if len(pkm) != 16 + 8 * blocks**2 or pkm[:6] != b"PKM 10":
         raise ValueError(f"unexpected ETC1 block stream ({side}x{side})")
+    # PKM header fields are big-endian, unlike the little-endian KTX below.
     if struct.unpack_from(">5H", pkm, 6) != (0, padded, padded, side, side):
         raise ValueError("encoder returned the wrong format or dimensions")
     return pkm[16:]
@@ -23,6 +24,7 @@ def ktx_payload(data, side):
     if len(data) < 68 or data[:12] != b"\xabKTX 11\xbb\r\n\x1a\n":
         raise ValueError("expected KTX1")
     words = struct.unpack_from("<13I", data, 12)
+    # 0x9274 is GL_COMPRESSED_RGB8_ETC2 and 0x1907 is GL_RGB.
     if words[:12] != (0x04030201, 0, 1, 0, 0x9274, 0x1907, side, side, 0, 0, 1, 1):
         raise ValueError(f"unexpected ETC2 KTX1 properties: {words[:12]}")
     pos = 64 + words[12]

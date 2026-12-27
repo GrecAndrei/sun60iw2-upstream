@@ -4,6 +4,7 @@ K = bytes(range(0x40, 0x60)); IV = bytes(range(0x80, 0xa0)); S = bytes(range(0xc
 tot = wrote = 0
 for h, src, dlav, keyiv, sub in itertools.product((1, 3), (0, 32, 64), (0, 1), ("both", "key", "none"), ((2 << 16) | (1 << 28), 0, 1 << 28, 2 << 16)):
     comm = (1 << 12) | (1 << 16) | (dlav << 13)
+    # 0xa5 marks output the engine did not write. 0x100 resets before the task.
     r = run(TLR_HASH, comm=comm, ctl2=(3 << 8) | h | sub, kind=1, key=0 if keyiv != "none" else -1, iv=1 if keyiv == "both" else -1,
             data_len=src, sg=[(3, 0, src, 2, 0, 64)], fill={0: K, 1: IV, 3: S}, prefill=0x1a5)
     tot += 1

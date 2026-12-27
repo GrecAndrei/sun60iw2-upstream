@@ -21,6 +21,7 @@ static const struct clk_parent_data pll_parents[] = {
 	{ .fw_name = "dcxo" },
 };
 
+/* Only this PLL has an M divider and the wider N range. */
 static struct ccu_nm pll_cpu_back_clk = {
 	.enable		= BIT(31),
 	.lock		= BIT(28),
@@ -40,6 +41,10 @@ static struct ccu_nm pll_cpu_back_clk = {
 	},
 };
 
+/*
+ * The P divider sits in p_reg (0x101c), not in the PLL's own register; the
+ * cpu_l mux shares that register. The B and DSU PLLs follow the same layout.
+ */
 static struct ccu_nkmp pll_cpu_l_clk = {
 	.enable		= BIT(31),
 	.lock		= BIT(28),
@@ -97,6 +102,10 @@ static struct ccu_nkmp pll_cpu_dsu_clk = {
 	},
 };
 
+/*
+ * The list follows the 3-bit mux field at bit 24 of 0x101c, so values 0 to 2
+ * all select dcxo. cpu_b and cpu_dsu use the same layout.
+ */
 static const struct clk_parent_data cpu_l_parents[] = {
 	{ .fw_name = "dcxo", .name = "dcxo" },
 	{ .fw_name = "dcxo", .name = "dcxo" },

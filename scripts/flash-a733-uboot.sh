@@ -65,12 +65,18 @@ done
 DEVICE="$(readlink -f "${DEVICE}")"
 PACKAGE="$(readlink -f "${PACKAGE}")"
 [[ -b "${DEVICE}" ]] || fail "not a block device: ${DEVICE}"
+# A partition node would add its own start to the sector offset, so the write
+# would land inside the root filesystem. Only a whole disk is accepted.
 [[ "$(lsblk -dn -o TYPE "${DEVICE}")" == "disk" ]] || \
 	fail "device must be a whole disk, not a partition: ${DEVICE}"
 
+# The raw write bypasses any mounted filesystem, so nothing on the disk may be
+# mounted, including its partitions.
 mapfile -t MOUNTED_PATHS < <(lsblk -nrpo NAME,MOUNTPOINT "${DEVICE}" | awk 'NF > 1 { print }')
 (( ${#MOUNTED_PATHS[@]} == 0 )) || fail "device or child partition is mounted: ${MOUNTED_PATHS[*]}"
 
+# The package must fit between sector 32800 and the root partition at 65536
+# (docs/guides/bootloader.md). build-a733-uboot.sh enforces the same limit.
 PACKAGE_SIZE="$(stat -c %s "${PACKAGE}")"
 MAX_PACKAGE_SIZE=$(( (PARTITION_START_SECTOR - BOOT_PACKAGE_SECTOR) * SECTOR_SIZE ))
 (( PACKAGE_SIZE > 0 )) || fail "package is empty"
@@ -96,9 +102,12 @@ if (( ASSUME_YES == 0 )); then
 fi
 
 sudo -v
+# The whole 32 MiB reserved region is saved before the first write.
 sudo dd if="${DEVICE}" of="${BACKUP}" bs=1M count=32 conv=fsync status=none
 sha256sum "${BACKUP}" >"${BACKUP}.sha256"
 
+# Only the package sectors are written; boot0 at sector 16 and the partition
+# table before sector 32800 are not touched.
 sudo dd if="${PACKAGE}" of="${DEVICE}" bs="${SECTOR_SIZE}" \
 	seek="${BOOT_PACKAGE_SECTOR}" conv=notrunc,fsync status=none
 sync

@@ -293,6 +293,7 @@ class PmicBus:
             self.registers[faults.side[1]] = faults.side[2]
         self.log.write(f"W {self.pointer:02x} {self.data:02x}\n")
         self.writes += 1
+        # bit 7 of this register switches the modelled PMIC off
         if self.pointer == self.POWER_OFF and self.data & bit(7):
             self.switch_off()
         self.pointer += 1
@@ -315,6 +316,7 @@ class PmicBus:
     def drive_lines(self, value):
         """The bus driven by hand with the line control register."""
         old_scl, old_sda = self.lines
+        # bits 2 and 0 say that a line is driven by hand; bits 3 and 1 are its level
         scl = value >> 3 & 1 if value & bit(2) else 1
         if old_scl and not scl and self.held():
             self.faults.hold[1] -= 1
@@ -563,12 +565,14 @@ class Aarch64:
         return cp.op0 == 3 and (gic or disr or cp.crn == 15)  # 15: specific to a core
 
     def write_register(self, _uc, reg, cp, data):
+        # boot0 enters BL31 through an RMR_EL3 reset; the emulator skips that write
         if self.is_missing(cp) or (cp.op0, cp.op1, cp.crn, cp.crm, cp.op2) == self.RMR_EL3:
             return self.replace(self.NOP)
         return False
 
     def read_register(self, _uc, reg, cp, data):
         if self.is_missing(cp):
+            # a missing register reads as zero: MOVZ into the register the MRS named
             target = self.word(self.uc.reg_read(arm64.UC_ARM64_REG_PC)) & 31
             return self.replace(self.MOV_ZERO | target)
         value = self.IDS.get((cp.op0, cp.op1, cp.crn, cp.crm, cp.op2))

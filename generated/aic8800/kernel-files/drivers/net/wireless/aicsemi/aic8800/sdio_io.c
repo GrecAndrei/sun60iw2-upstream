@@ -49,6 +49,9 @@ int aic8800_sdio_io_init(struct sdio_func *func)
 	/* The pad configuration below writes function 0 below 0xf0. */
 	func->card->quirks |= MMC_QUIRK_LENIENT_FN0;
 
+	/*
+	 * The vendor driver sets the block size before enabling the function.
+	 */
 	ret = sdio_set_block_size(func, AIC8800_SDIO_BLOCK_SIZE);
 	if (ret) {
 		sdio_release_host(func);
@@ -81,6 +84,7 @@ int aic8800_sdio_io_init(struct sdio_func *func)
 	if (ret) {
 		dev_err(&func->dev, "failed to select SDIO block mode: %d\n",
 			ret);
+		/* err_disable expects the host to be claimed. */
 		sdio_claim_host(func);
 		goto err_disable;
 	}

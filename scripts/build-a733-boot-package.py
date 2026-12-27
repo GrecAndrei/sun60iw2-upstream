@@ -9,7 +9,9 @@ import hashlib
 import struct
 from pathlib import Path
 
+# the checksum is taken with SEED in its field, as in the base package
 HEAD, ITEM, SEED = 64, 368, 0x5F0A6C39
+# the package must end before the first partition
 MAGIC, MAX_SIZE = 0x89119800, 16760832
 
 
@@ -55,7 +57,7 @@ def main():
         data = new.pop(name, base[offset:offset + length])
         struct.pack_into("<2I", head, entry + 64, first + len(body), len(data))
         print(f"{name:8} {first + len(body):#8x} {len(data):#8x} {hashlib.sha256(data).hexdigest()}")
-        body += data + bytes(-len(data) % 1024)
+        body += data + bytes(-len(data) % 1024)  # each item is padded to 1 KiB
     if new:
         raise SystemExit(f"base package has no item {', '.join(new)}")
     out = bytearray(head) + bytes(first - len(head)) + body
@@ -63,6 +65,7 @@ def main():
     if len(out) > MAX_SIZE:
         raise SystemExit("package does not fit before the first partition")
     struct.pack_into("<I", out, 36, len(out))
+    # the sum covers the header with SEED in place, and then replaces it
     struct.pack_into("<I", out, 20, SEED)
     struct.pack_into("<I", out, 20, words_sum(bytes(out)))
     args.output.write_bytes(out)

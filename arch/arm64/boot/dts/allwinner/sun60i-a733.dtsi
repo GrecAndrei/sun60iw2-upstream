@@ -1086,6 +1086,10 @@
 			#hwlock-cells = <1>;
 		};
 
+		/*
+		 * The core reset bit is in R_CPUCFG, outside the remoteproc
+		 * window. The firmware runs from SRAM A2, not DRAM.
+		 */
 		rproc_e902: remoteproc@7032000 {
 			compatible = "allwinner,sun60i-a733-rproc";
 			reg = <0x07032000 0x400>,

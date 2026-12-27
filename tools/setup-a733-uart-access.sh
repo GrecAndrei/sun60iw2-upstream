@@ -6,6 +6,7 @@ if [[ ${EUID} -ne 0 ]]; then
     exit 1
 fi
 
+# The rule grants the desktop user who ran sudo, not root, access to the UART.
 owner="${SUDO_USER:-}"
 if [[ -z "$owner" || "$owner" == root ]]; then
     printf 'Run through sudo from the desktop user session so the rule can grant that user access.\n' >&2
@@ -28,6 +29,8 @@ cat >"$rule_path" <<EOF
 SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d3", ATTRS{serial}=="$serial", OWNER="$owner", GROUP="uucp", MODE="0600", ENV{ID_MM_DEVICE_IGNORE}="1"
 EOF
 
+# Re-trigger only an adapter that is already present, so access applies without
+# unplugging it.
 udevadm control --reload-rules
 if [[ -e /dev/ttyACM0 ]]; then
     udevadm trigger --action=change --subsystem-match=tty --sysname-match=ttyACM0

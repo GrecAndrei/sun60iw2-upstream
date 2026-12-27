@@ -12,6 +12,8 @@ set -eu
 
 DEVMEM=${DEVMEM:-/usr/bin/devmem}
 SDIO_IOS=${A733_SDIO_IOS:-/sys/kernel/debug/mmc1/ios}
+# SMHC1 clock register. DEFAULT is the reset value, a 24 MHz module clock that
+# gives 12 MHz SDIO. TARGET selects the 400 MHz output divided by 4 (100 MHz).
 REG=0x02002d10
 DEFAULT=0x80000000
 TARGET=0x81000003
@@ -29,6 +31,8 @@ if [ "$SDIO_IOS" = /sys/kernel/debug/mmc1/ios ] && [ ! -r "$SDIO_IOS" ] &&
 	mount -t debugfs -o nosuid,nodev,noexec debugfs /sys/kernel/debug 2>/dev/null || true
 fi
 
+# A rate of 25 MHz or more means the kernel already drives SDIO faster than the
+# legacy 12 MHz, so the register is left alone.
 if [ -r "$SDIO_IOS" ]; then
 	actual_hz=$(awk '$1 == "actual" && $2 == "clock:" { print $3; exit }' "$SDIO_IOS")
 	case "$actual_hz" in

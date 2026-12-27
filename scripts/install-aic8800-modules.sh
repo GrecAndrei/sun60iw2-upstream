@@ -33,6 +33,7 @@ trap cleanup EXIT
 if [[ $SKIP_MOUNT -ne 1 ]]; then
 	[[ -b $PART ]] || { echo "no $PART"; exit 1; }
 	mkdir -p "$MNT"
+	# The direct mount can fail; retry through a loop device on the partition.
 	if ! mount "$PART" "$MNT" 2>/dev/null; then
 		if [[ $LOOP_FALLBACK -eq 1 ]]; then
 			echo "direct mount failed (stale ext4 sysfs?) — using loop fallback"
@@ -76,6 +77,7 @@ if [[ -f $DTB ]]; then
 	mkdir -p "$MNT/boot/dtb/allwinner"
 	cp -a "$DTB" "$MNT/boot/dtb/allwinner/sun60i-a733-orangepi-4-pro.dtb"
 fi
+# Also overwrites the mainline-backup Image that restore-mainline-boot.sh reads.
 cp -a "$IMG" "$MNT/boot/mainline-backup/Image" 2>/dev/null || true
 if command -v depmod >/dev/null 2>&1; then
 	depmod -b "$MNT" "$REL" 2>/dev/null || true
@@ -93,6 +95,8 @@ if [[ -x $MNT/lib/systemd/systemd ]]; then
 fi
 
 # Bootargs: no init= override; systemd runs as PID 1.
+# This rewrites boot.cmd whole, so an OTA guard added by deploy-a733-ota.sh is
+# dropped. Run it only when no OTA trial is pending.
 if [[ -f $MNT/boot/boot.cmd ]]; then
 	cp -a "$MNT/boot/boot.cmd" "$MNT/boot/boot.cmd.bak-wifi-auto-$(date +%Y%m%d-%H%M%S)"
 	cat > "$MNT/boot/boot.cmd" <<'BOOTCMD'

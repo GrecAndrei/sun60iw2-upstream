@@ -35,6 +35,7 @@ def preflight():
         raise ValueError("not the authorized A733 root UUID")
     if Path("/boot/a733-ota/pending").exists():
         raise ValueError("trial promotion must finish before the expiry test")
+    # systemd feeds the watchdog too (15 s in the trials), which would hide the expiry
     if command("systemctl", "show", "--value", "-p", "RuntimeWatchdogUSec") != "0":
         raise ValueError("systemd runtime watchdog must be disabled for the isolated test")
     if read(SYSFS + "/identity") != "sunxi-wdt":
@@ -61,6 +62,7 @@ def disarm(fd):
 
 
 def expire(timeout):
+    # the hardware watchdog (WDT0) has a 16 s timeout
     if not 1 <= timeout <= 16:
         raise ValueError("timeout must be between 1 and 16 seconds")
     evidence = preflight()
@@ -81,6 +83,7 @@ def expire(timeout):
                           "timeout_seconds": actual, **evidence}), flush=True)
         # This bounded hardware observation runs inside a managed job. There
         # is no reboot syscall, deliberate kernel hang, or CPU stress here.
+        # The reset is due within the timeout; the 8 s is a margin for it.
         time.sleep(actual + 8)
         print("A733_WATCHDOG_EXPIRY_FAILED: still running; disarming", flush=True)
         return 1

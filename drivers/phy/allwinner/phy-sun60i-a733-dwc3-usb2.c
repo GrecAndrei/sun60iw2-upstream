@@ -72,6 +72,7 @@ static int sun60i_usb2_phy_init(struct phy *phy)
 	sun60i_usb2_rmw(data->base + PHY_CTRL, PHY_CTRL_SIDDQ, PHY_CTRL_ENABLE);
 	writel(data->tuning, data->base + PHY_TUNE);
 
+	/* Released last, after the tuning and calibration above. */
 	ret = reset_control_deassert(data->reset);
 	if (ret)
 		goto err_disable_clk;

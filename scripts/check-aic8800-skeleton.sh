@@ -14,6 +14,8 @@ LINUX_ROOT="$1"
 
 make -C "$LINUX_ROOT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- M=drivers/net/wireless/aicsemi/aic8800 modules
 
+# The Bluetooth object needs CONFIG_SERIAL_DEV_BUS. When the tree lacks it, the
+# object is built with that symbol forced, and the JSON output records the override.
 if grep -q '^CONFIG_SERIAL_DEV_BUS=y' "$LINUX_ROOT/.config"; then
   make -C "$LINUX_ROOT" ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- drivers/bluetooth/hci_aic8800.o
   export AIC8800_BT_CHECK="compiled"

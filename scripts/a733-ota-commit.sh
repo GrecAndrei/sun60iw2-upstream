@@ -12,6 +12,7 @@ TIMEOUT=${A733_OTA_HEALTH_TIMEOUT:-150}
 case "$TIMEOUT" in
 ''|*[!0-9]*) echo "invalid OTA health timeout" >&2; exit 1 ;;
 esac
+# 150 s of polling stays below TimeoutStartSec=180 in a733-ota-commit.service.
 [ "$TIMEOUT" -gt 0 ] && [ "$TIMEOUT" -le 150 ] || exit 1
 MARKER_DEVICE=/dev/mmcblk0
 MARKER_PARTITION=/sys/class/block/mmcblk0/mmcblk0p1/start
@@ -30,6 +31,8 @@ healthy()
 	ip route show default dev wlan0 2>/dev/null | grep -q '^default ' || return 1
 }
 
+# The marker is left set on purpose: U-Boot sees the unfinished trial on the
+# next reset and loads the retained boot set.
 rollback()
 {
 	log "trial did not become healthy; rebooting into rollback set"
@@ -37,6 +40,8 @@ rollback()
 	systemctl reboot --message='A733 OTA trial health check failed' || reboot
 }
 
+# The raw marker sits in the gap before the root partition. Its sector is only
+# free while the root starts at 65536, so the layout is checked before writing.
 clear_marker()
 {
 	[ "$(findmnt -nro SOURCE /)" = /dev/mmcblk0p1 ] || return 1
@@ -80,6 +85,8 @@ promote()
 	log "trial promoted successfully"
 }
 
+# U-Boot marks its boots on the kernel command line: a733.ota_trial=1 for a
+# trial, a733.ota_rollback=1 for the retained set. Other boots exit here.
 case " $(cat /proc/cmdline 2>/dev/null) " in
 *' a733.ota_rollback=1 '*)
 	# A failed promotion may have replaced only part of the normal boot set.
@@ -106,6 +113,7 @@ while [ "$elapsed" -lt "$TIMEOUT" ]; do
 	if healthy; then
 		case "$(uname -r)" in
 		*-a733-pvr-lab*|*-a733-pvr-trial*)
+			# Lab kernels are not promoted here; the rollback stays armed.
 			log "PowerVR lab is online; leaving next-reset rollback armed"
 			exit 0
 			;;

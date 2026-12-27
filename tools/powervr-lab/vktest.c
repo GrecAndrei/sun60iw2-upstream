@@ -304,6 +304,7 @@ int main(int argc, char **argv)
 	vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
 	vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1,
 				&ds, 0, NULL);
+	/* One 64-invocation workgroup, as local_size_x in shader.comp. */
 	vkCmdDispatch(cb, 1, 1, 1);
 	VkMemoryBarrier barrier = {
 		.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,

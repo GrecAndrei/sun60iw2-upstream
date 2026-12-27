@@ -331,6 +331,10 @@ static int aic_bt_serdev_probe(struct serdev_device *serdev)
 		return ret;
 	}
 
+	/*
+	 * The vendor patch table uses flow control and 1500000 baud. Without
+	 * flow control a 245-byte HCI write overflowed the controller's FIFO.
+	 */
 	serdev_device_set_flow_control(serdev, true);
 	serdev_device_set_baudrate(serdev, __BT_UART_SPEED__);
 

@@ -59,6 +59,7 @@ class CommitTests(unittest.TestCase):
         self.script = self.base / "commit.sh"
         self.script.write_text(source)
         self.add_commands()
+        # the health check gives up after 1 s, not the 150 s of the script
         self.env = {**os.environ, "PATH": str(self.bin) + ":" + os.environ["PATH"],
                     "A733_OTA_HEALTH_TIMEOUT": "1"}
 
@@ -218,6 +219,7 @@ class OfflineInstallerFixture:
         self.boot = self.rootfs / "boot"
         (self.boot / "dtb/allwinner").mkdir(parents=True)
         self.disk = self.base / "testdisk"
+        # just enough sectors for the marker at 65520
         with self.disk.open("wb") as disk:
             disk.truncate(65521 * 512)
         self.part = self.base / "testpart"
@@ -252,6 +254,7 @@ class OfflineInstallerFixture:
         source = (ROOT / "scripts/deploy-a733-ota-offline.sh").read_text()
         source = source.replace('SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)',
                                 f'SCRIPT_DIR={ROOT / "scripts"}')
+        # the tests run as a user, and the disk and partition are plain files
         source = source.replace('[[ $EUID -eq 0 ]]', 'true')
         source = source.replace('[[ -b $DISK ]]', '[[ -f $DISK ]]')
         source = source.replace('[[ -b $ROOT_SOURCE ]]', '[[ -f $ROOT_SOURCE ]]')
@@ -307,6 +310,7 @@ esac
                               capture_output=True, text=True, timeout=15)
 
     def marker(self):
+        # sector 65520, which is 16 sectors before the partition at 65536
         with self.disk.open("rb") as disk:
             disk.seek(65520 * 512)
             return disk.read(4)
@@ -421,6 +425,7 @@ class RemoteTransactionTests(OfflineInstallerFixture, unittest.TestCase):
             (stage / name).write_bytes(b"staged-script")
         rollback_dir = self.rootfs / "lib/modules/7.1.3-rollback/extra"
         rollback_dir.mkdir(parents=True, exist_ok=True)
+        # the rollback pair is either supplied in the stage, or already on the card
         for name in ("core", "sdio"):
             origin = self.rollback / f"aic8800_{name}.ko"
             if supplied_pair:
@@ -429,6 +434,7 @@ class RemoteTransactionTests(OfflineInstallerFixture, unittest.TestCase):
                 (rollback_dir / f"aic8800_{name}.ko").write_bytes(origin.read_bytes())
         source = (ROOT / "scripts/deploy-a733-ota.sh").read_text()
         source = source.split("<<'REMOTE'\n", 1)[1].split("\nREMOTE", 1)[0]
+        # the board's paths are moved into the test root
         for old, new in (("/boot", str(self.boot)), ("/lib/modules", str(self.rootfs / "lib/modules")),
                          ("/lib/firmware", str(self.firmware)),
                          ("/root/aic8800", str(self.rootfs / "root/aic8800")),

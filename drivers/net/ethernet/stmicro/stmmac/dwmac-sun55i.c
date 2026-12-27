@@ -145,12 +145,14 @@ static int sun60i_gmac210_configure(struct platform_device *pdev,
 	u32 delay, val = 0;
 	int ret;
 
+	/* The delays are in picoseconds, in steps of 100 up to 3100 */
 	if (!of_property_read_u32(node, "tx-internal-delay-ps", &delay)) {
 		if (delay > 3100 || delay % 100)
 			return dev_err_probe(dev, -EINVAL,
 					     "Invalid TX clock delay: %ups\n",
 					     delay);
 		delay /= 100;
+		/* The top two bits of the step count are in a separate field */
 		val |= FIELD_PREP(GMAC210_ETXDC_HIGH, delay >> 3) |
 		       FIELD_PREP(SYSCON_ETXDC_MASK, delay & 7);
 	}

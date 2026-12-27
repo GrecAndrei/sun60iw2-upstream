@@ -69,6 +69,7 @@ def identity():
          'PCK owner not bound')
     need(dtstrings(PCK / 'of_node/compatible')
          == ['allwinner,sun60i-a733-pck-600'], 'wrong PCK variant')
+    # Device-tree reg values are big-endian: address, then size.
     need((PCK / 'of_node/reg').read_bytes()
          == struct.pack('>II', 0x07060000, 0xb000),
          'unexpected PCK aperture')
@@ -105,6 +106,7 @@ def pck_words():
         with mmap.mmap(fd, 0x2000, flags=mmap.MAP_SHARED,
                        prot=mmap.PROT_READ, offset=0x07065000) as region:
             out = {}
+            # Two banks, 4 KiB apart: PCK banks 5 and 6 (README.md).
             for name, offset in [('top', 0), ('core', 0x1000)]:
                 out[name] = {
                     reg: struct.unpack_from('<I', region,
@@ -132,9 +134,11 @@ def collect(read_pck):
     reasons = []
     if words is None:
         reasons.append('no hardware PCK readback')
+    # Low nibble 8 means ON in the policy and status registers (2026-11-24 record).
     elif (words['core']['pwsr'] & 15) != 8 or \
             (words['core']['pwpr'] & 15) != 8:
         reasons.append('GPU_CORE policy/status not both ON')
+    # Passive bounds: 400 or 600 MHz, and 0.80 to 0.96 V on DCDC4.
     if c['gpu0']['clk_rate'] not in (400000000, 600000000) \
             or not 800000 <= uv <= 960000:
         reasons.append('rate/rail outside passive trial bounds')

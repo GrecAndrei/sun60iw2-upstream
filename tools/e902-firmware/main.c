@@ -49,6 +49,10 @@ extern uint32_t e902_read_mhcr(void);
 #define MMIO32(addr)		(*(volatile uint32_t *)(uintptr_t)(addr))
 #define FENCE()			__asm__ volatile("fence rw, rw" ::: "memory")
 
+/*
+ * SRAM A2 is 0x00044000..0x00073fff on the A733 bus. The E902 sees the same
+ * bytes at 0x40004000, so addresses from Linux are offset by 0x3ffc0000.
+ */
 static inline uintptr_t host_addr_to_e902(uint32_t addr)
 {
 	if (addr >= 0x00044000U && addr < 0x00074000U)
@@ -148,9 +152,14 @@ struct __attribute__((packed)) rpmsg_ns_msg {
 	uint32_t flags;
 };
 
+/* Linux reads this buffer through debugfs trace0 (see RSC_TRACE below). */
 static char trace_buf[TRACE_BUF_SIZE] __attribute__((section(".trace_buffer"), aligned(16)));
 static uint32_t trace_pos;
 
+/*
+ * Linux remoteproc reads this table from the firmware image. The vring
+ * addresses are FW_RSC_ADDR_ANY, so Linux picks them (vring0 was 0x40014000).
+ */
 struct e902_resource_table resource_table
 	__attribute__((section(".resource_table"), used)) = {
 	.ver = 1,
@@ -336,6 +345,7 @@ static void mbox_init(void)
 
 static void mbox_drain_rx(void)
 {
+	/* Empty the FIFO, then clear its RX bit, as sun60i-msgbox.c does. */
 	while ((MMIO32(R_MBOX_BASE + MBOX_MSG_STA(MBOX_CHAN)) & 0xfU) > 0U)
 		(void)MMIO32(R_MBOX_BASE + MBOX_MSG_FIFO(MBOX_CHAN));
 	MMIO32(R_MBOX_BASE + MBOX_RD_IRQ_STA) = (1U << (MBOX_CHAN * 2U));
@@ -343,6 +353,7 @@ static void mbox_drain_rx(void)
 
 static void mbox_kick_host(uint32_t vqid)
 {
+	/* Each channel FIFO holds 8 words (MBOX_FIFO_MAX). Wait for room. */
 	while ((MMIO32(CPUX_MBOX_BASE + MBOX_MSG_STA(MBOX_CHAN)) & 0xfU) >= MBOX_FIFO_MAX)
 		;
 	FENCE();
@@ -571,6 +582,7 @@ void e902_main(void)
 			rx_src = hdr->src;
 			rx_dst = hdr->dst;
 			rx_len = hdr->len;
+			/* Payloads over 256 bytes are truncated. */
 			if (rx_len > sizeof(local_buf))
 				rx_len = sizeof(local_buf);
 			e902_memcpy(local_buf, hdr->data, rx_len);

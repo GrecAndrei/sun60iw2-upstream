@@ -18,6 +18,7 @@ def table():
         for slot in range(672):
             h = slot if slot < 256 else (slot - 256 if slot < 512
                                        else slot - 416)
+            # Light 192 is flat ground; colour scales by light / 192.
             c = [min(255, b * light // 192) for b in COLORS[h]]
             if slot >= 512:
                 c = [(v + 2 * k) // 3 for v, k in zip(c, (253, 232, 175))]

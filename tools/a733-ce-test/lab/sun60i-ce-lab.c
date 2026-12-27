@@ -130,6 +130,7 @@ static ssize_t lab_write(struct file *f, const char __user *ubuf, size_t n,
 
 		t->comm_ctl = cpu_to_le32(r->comm);
 		t->main_cmd = cpu_to_le32(r->ctl2);
+		/* The hash task's data_len field is 5 bytes wide. */
 		memcpy(t->data_len, &dl, 5);
 		if (r->key_slot >= 0)
 			sun60i_ce_addr(t->key, lab_addr(r->key_slot, 0));

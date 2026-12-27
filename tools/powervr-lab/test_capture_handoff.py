@@ -35,6 +35,7 @@ WORDS_ON = {
     'core': {'pwpr': 8, 'pwsr': 8},
 }
 
+# Observed earlier: GPU_CORE policy ON, status OFF (README.md).
 WORDS_HISTORICAL = {
     'top': {'pwpr': 8, 'pwsr': 8},
     'core': {'pwpr': 8, 'pwsr': 0},

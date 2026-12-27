@@ -59,6 +59,8 @@ struct aic8800_sdio {
 /*
  * Function 2 (0x0182) is used to load the firmware, function 1 (0x0082) to
  * run it. Both are there from the start, so function 1 has to wait.
+ * The boot probe stores 0 once the firmware runs, or its error. It starts
+ * as -EPROBE_DEFER.
  */
 static int aic8800_fw_status;
 
@@ -234,6 +236,7 @@ int aic8800_sdio_tx_frame(struct aic8800_core *core, const u8 *data, size_t len)
 		return -ENOSPC;
 	}
 
+	/* Called from ndo_start_xmit, which cannot sleep. */
 	skb = alloc_skb(len, GFP_ATOMIC);
 	if (!skb)
 		return -ENOMEM;
@@ -294,6 +297,10 @@ int aic8800_sdio_tx_command(struct aic8800_core *core, const u8 *data,
 
 static void aic8800_sdio_tx_flush(struct aic8800_sdio *sdio)
 {
+	/*
+	 * Set first: a flow control wait in tx_work checks this flag and
+	 * gives up, so cancel_work_sync() does not wait for the firmware.
+	 */
 	sdio->tx_stopping = true;
 	cancel_delayed_work_sync(&sdio->tx_watchdog_work);
 	cancel_work_sync(&sdio->tx_work);
@@ -505,6 +512,10 @@ static int aic8800_sdio_probe(struct sdio_func *func,
 	skb_queue_head_init(&sdio->txq);
 
 	sdio_set_drvdata(bound_func, sdio);
+	/*
+	 * In boot mode the IRQ handler runs on function 1, so that function
+	 * needs the same drvdata.
+	 */
 	if (func != bound_func)
 		sdio_set_drvdata(func, sdio);
 	sdio->core.bus_priv = sdio;

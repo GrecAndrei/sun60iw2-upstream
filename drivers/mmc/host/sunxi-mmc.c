@@ -790,6 +790,7 @@ static int sunxi_mmc_select_phases(struct sunxi_mmc_host *host)
 	/* Change the drive phase only while the module clock is stopped */
 	clk_disable_unprepare(host->clk_mmc);
 
+	/* Same phases as the vendor 400 kHz setup: CMD at 180, DAT at 90 */
 	rval = mmc_readl(host, REG_DRV_DL);
 	rval |= SDXC_DRV_DL_CMD_PHASE_180;
 	rval &= ~SDXC_DRV_DL_DAT_PHASE_180;
@@ -1324,6 +1325,7 @@ static int sunxi_mmc_enable(struct sunxi_mmc_host *host)
 		goto error_assert_reset;
 	}
 
+	/* mmc0 and mmc1 share the store, MBUS and MSI gate clocks */
 	ret = clk_prepare_enable(host->clk_store);
 	if (ret) {
 		dev_err(host->dev, "Enable store clk err %d\n", ret);

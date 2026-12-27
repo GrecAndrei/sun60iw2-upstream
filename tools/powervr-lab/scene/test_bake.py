@@ -14,6 +14,7 @@ class BakeTests(unittest.TestCase):
         self.assertEqual(len(grid), 129**2 * 4)
         for i, (x, y, height) in enumerate(struct.iter_unpack("<BBH", grid)):
             self.assertEqual((x, y), (i % 129, i // 129))
+            # A UNORM16 UV of u16/257 is the texel position (see bake.py).
             u, v = (int(c / 128 * 65535 + .5) / 65535 * 255 for c in (x, y))
             a, b = int(u), int(v)
             frac_x, frac_y = u-a, v-b

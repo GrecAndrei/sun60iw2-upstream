@@ -33,6 +33,7 @@
 #define SUN20I_PWM_PCCR_CLK_SRC		GENMASK(8, 7)
 #define SUN20I_PWM_PCCR_CLK_SRC_HOSC	0
 #define SUN20I_PWM_PCCR_DIV_M		GENMASK(3, 0)
+/* Driver limit. The DIV_M field itself is 4 bits wide. */
 #define SUN20I_PWM_PCCR_DIV_M_MAX	8
 
 #define SUN20I_PWM_PCGR			0x40

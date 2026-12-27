@@ -42,6 +42,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+/* Vertices per side: 128 cells plus one, so grid 32/64/128 steps by 4/2/1. */
 #define GRID_DIM 129
 #define HEIGHT_SIZE (256 * 256)
 #define SURFACE_SIZE (256 * 256 * 4)
@@ -180,6 +181,7 @@ static int make_uv_vbo(GLuint *vbo, const char *dir, int packed)
 {
 	char path[1024];
 	uint8_t *buf;
+	/* Both the u16 UV grid and grid.xyhh take 4 bytes per vertex. */
 	const size_t size = (size_t)GRID_DIM * GRID_DIM * 4;
 
 	if (packed) {
@@ -210,6 +212,7 @@ static int make_uv_vbo(GLuint *vbo, const char *dir, int packed)
 
 		if (!uv)
 			return fail("out of memory");
+		/* UV is 0..65535 over 128 cells, rounded to nearest. */
 		for (unsigned y = 0; y < GRID_DIM; y++)
 			for (unsigned x = 0; x < GRID_DIM; x++) {
 				uv[2 * (y * GRID_DIM + x) + 0] =
@@ -313,6 +316,7 @@ static int put_etc2(GLenum target, const char *path, int side, int faces)
 	}
 	for (int level = 0, sz = side; sz >= 1; sz >>= 1, level++) {
 		size_t b = ((size_t)sz + 3) / 4;
+		/* ETC2 RGB8 takes 8 bytes per 4x4 block. */
 		size_t block = b * b * 8;
 
 		for (int i = 0; i < faces; i++) {
@@ -340,6 +344,7 @@ static GLuint upload_textures(const char *dir, GLuint tex[2])
 	if (pick_asset(dir, "surface.rgba", "surface.etc2", surf_path,
 		       sizeof(surf_path), &surf_etc2))
 		return 0;
+	/* Height map first, then the raw surface if it is not ETC2. */
 	buf = malloc(surf_etc2 ? HEIGHT_SIZE : SURFACE_SIZE);
 	if (!buf) {
 		fail("out of memory");
@@ -540,6 +545,7 @@ static int scene_init(struct scene *sc, const char *dir)
 	sc->sky_camera_loc = glGetUniformLocation(sc->sky, "camera");
 	glUseProgram(sc->sky);
 	glUniform1i(glGetUniformLocation(sc->sky, "horizonMap"), 2);
+	/* The packed-grid shader binds gridHeight at attribute location 0. */
 	int packed = glGetAttribLocation(sc->terrain, "gridHeight") == 0;
 
 	if (glGetAttribLocation(sc->terrain, "bakedHeight") >= 0)
@@ -771,6 +777,7 @@ static int run_software(const char *dir, int gi, const char *out,
 			"GL %s | %s | grid %d | %d triangles | %d frames\n",
 			ver ? ver : "?", rend, grids[gi], sc.icount[gi] / 3,
 			frames);
+	/* ANGLE is in degrees; each frame adds 0.75 degrees and 1/24 s. */
 	for (int f = 0; f < frames; f++)
 		draw_frame(&sc, gi, (angle + f * 0.75) * M_PI / 180.0,
 			   aspect, start + f / 24.0);

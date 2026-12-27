@@ -86,6 +86,7 @@ def check_clocks():
             ("cpupll", "cpupll_ccu", "sun60i-a733-cpupll-ccu.h", False)):
         clocks = table_entries(drivers[domain], "CLK")
         ids = defines(f"clock/{header}", "CLK")
+        # a *_NUMBER define is the count of clocks, not a clock (see the cpupll header)
         check(f"{domain}: all clock IDs have a clock",
               {i for i in ids if not i.endswith("_NUMBER")} - clocks)
         check(f"{domain}: all clocks in the device trees exist",

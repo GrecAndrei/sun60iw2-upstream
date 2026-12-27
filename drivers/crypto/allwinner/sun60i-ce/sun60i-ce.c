@@ -55,6 +55,7 @@
 
 #define CE_HASH_IV_IN		BIT(8)
 #define CE_HASH_LAST		BIT(12)
+/* Hash data uses the first 32 KiB of ce->xbuf, the state areas follow it. */
 #define CE_HASH_XBUF		SZ_32K
 #define CE_HASH_SCR_IN		CE_HASH_XBUF
 #define CE_HASH_SCR_OUT		(CE_HASH_XBUF + 128)
@@ -79,6 +80,7 @@
 #define CE_CTR_SIZE_128		3
 #define CE_COMM_DIR_DEC		1
 
+/* The engine takes eight entries, the driver only fills the first. */
 #define CE_SG_PER_TASK		8
 #define CE_ADDR_MASK		0xffffffffffULL
 
@@ -90,6 +92,10 @@ struct sun60i_ce_sg {
 	__le32 dst_len;
 } __packed;
 
+/*
+ * Cipher task descriptor, read by the engine. Addresses are 40 bits, stored
+ * in five bytes. data_len is in bytes.
+ */
 struct sun60i_ce_task {
 	__le32 chan;
 	__le32 comm_ctl;
@@ -353,7 +359,10 @@ static int sun60i_ce_skcipher_do(struct crypto_engine *engine, void *areq)
 			ret = -ENOMEM;
 			goto unmap_key;
 		}
-		/* The chaining value handed back to the caller is the last ciphertext block. */
+		/*
+		 * The next IV is the last ciphertext block, saved before
+		 * an in-place decrypt overwrites the source.
+		 */
 		if (rctx->decrypt)
 			scatterwalk_map_and_copy(nextiv, req->src, len - ivsize, ivsize, 0);
 		iv_dma = dma_map_single(dev, iv, ivsize, DMA_TO_DEVICE);
@@ -578,6 +587,7 @@ static int sun60i_ce_ctr_do(struct crypto_engine *engine, struct skcipher_reques
 		goto free;
 
 	sg_copy_from_buffer(req->dst, sg_nents_for_len(req->dst, len), buf, len);
+	/* A partial last block still counts as one block. */
 	sun60i_ce_ctr_add(req->iv, plen / AES_BLOCK_SIZE);
 free:
 	kfree_sensitive(buf);
@@ -1188,6 +1198,7 @@ static int sun60i_ce_hash_packet(struct sun60i_ce *ce, struct sun60i_ce_hash_alg
 	}
 	t->comm_ctl = cpu_to_le32(comm);
 	t->main_cmd = cpu_to_le32(ha->method);
+	/* data_len is in bits here, five bytes, unlike the cipher tasks. */
 	memcpy(t->data_len, &bits, 5);
 	if (len) {
 		sun60i_ce_addr(t->sg[0].src, ce->xbuf_dma);
@@ -1195,6 +1206,7 @@ static int sun60i_ce_hash_packet(struct sun60i_ce *ce, struct sun60i_ce_hash_alg
 	}
 	sun60i_ce_addr(t->sg[0].dst, ce->xbuf_dma + CE_HASH_SCR_OUT);
 	t->sg[0].dst_len = cpu_to_le32(last ? ha->digestsize : ha->statesize);
+	/* Total message length in bits, in the last two reserved words. */
 	t->reserved[2] = cpu_to_le32(lower_32_bits(total));
 	t->reserved[1] = cpu_to_le32(upper_32_bits(total));
 
@@ -1529,6 +1541,7 @@ static int sun60i_ce_rng_read(struct hwrng *rng, void *data, size_t max, bool wa
 	if (!ret) {
 		len = min(len, max);
 		memcpy(data, ce->xbuf, len);
+		/* Surplus bytes are wiped too. */
 		memzero_explicit(ce->xbuf, CE_RNG_MAX);
 		ret = len;
 	}
@@ -1567,6 +1580,7 @@ static int sun60i_ce_probe(struct platform_device *pdev)
 	if (IS_ERR(ce->rst))
 		return dev_err_probe(dev, PTR_ERR(ce->rst), "no reset\n");
 
+	/* The task descriptor takes 40-bit addresses, see sun60i_ce_addr(). */
 	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(40));
 	if (ret)
 		return ret;

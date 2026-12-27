@@ -172,6 +172,7 @@ def packed_grid(heights):
             right = min(i+1, SIDE-1)
             t = lerp(heights[top+i], heights[top+right], fx)
             b = lerp(heights[bot+i], heights[bot+right], fx)
+            # height * 257 repeats the 8-bit value in both bytes (an R8 pair).
             out.extend(struct.pack("<BBH", x, y, lerp(t, b, fy)*257))
     return out
 

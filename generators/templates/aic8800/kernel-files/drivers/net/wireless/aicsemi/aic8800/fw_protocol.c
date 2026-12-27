@@ -23,6 +23,7 @@
 #define AIC_TASK_SCANU	4
 #define AIC_TASK_ME	5
 #define AIC_TASK_SM	6
+/* A message id is the task above bit 9 and the message index below it. */
 #define AIC_MSG(task, index) (((task) << 10) | (index))
 
 #define AIC_MM_RESET_REQ		AIC_MSG(AIC_TASK_MM, 0)
@@ -340,6 +341,7 @@ struct aic8800_protocol {
 	struct aic_mac_chan_op monitor_chan;
 };
 
+/* The firmware reads these messages as fixed layouts, so sizes are checked. */
 static_assert(sizeof(struct aic_mm_start_req) == 72);
 static_assert(sizeof(struct aic_me_config_req) == 112);
 static_assert(sizeof(struct aic_me_chan_config_req) == 254);
@@ -410,6 +412,11 @@ static int aic8800_send_message(struct aic8800_protocol *protocol, u16 id,
 	if (!frame)
 		return -ENOMEM;
 
+	/*
+	 * Bytes 0 to 3 are the SDIO frame header and bytes 4 to 7 stay zero.
+	 * The message id, destination, source and parameter length follow,
+	 * and the parameters start at byte 16.
+	 */
 	put_unaligned_le16(lmac_len + 4, frame);
 	frame[2] = 0x11;
 	frame[3] = aic8800_crc8(frame, 3);
@@ -581,11 +588,16 @@ static int aic8800_request_firmware(struct device *dev,
 static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 {
 	static const u8 pt_tag[13] = "AICBT_PT_TAG";
+	/*
+	 * Written for the type 3 entries of the patch table. These are the
+	 * vendor's values: 1500000 baud, flow control on and LPM off.
+	 */
 	static const u32 mode_vals[9] = { 0, 0, 0, 5, 2, 1500000, 1, 0, 0x6f2f };
 	struct device *dev = protocol->core->dev;
 	const struct firmware *pt_fw = NULL;
 	const struct firmware *adid_fw = NULL;
 	const struct firmware *patch_fw = NULL;
+	/* Defaults, used unless a type 0 section has two or more entries. */
 	u32 adid_addr = 0x00201940;
 	u32 patch_addr = 0x0020b43c;
 	size_t off;
@@ -604,7 +616,11 @@ static void aic8800_protocol_boot_bt(struct aic8800_protocol *protocol)
 		goto out;
 	}
 
-	/* First pass: extract ADID/patch load addresses from AICBT_PINF_T (type 0). */
+	/*
+	 * First pass: take the ADID and patch load addresses from the type 0
+	 * section, AICBT_PINF_T. A section has a 24-byte header with its type
+	 * at byte 16 and its length at byte 20, counted in 8-byte entries.
+	 */
 	for (off = 16; off + 24 <= pt_fw->size;) {
 		u32 sec_type = get_unaligned_le32(pt_fw->data + off + 16);
 		u32 sec_len = get_unaligned_le32(pt_fw->data + off + 20);
@@ -713,6 +729,10 @@ static int aic8800_configure_firmware_patch(struct aic8800_protocol *protocol)
 	ret = aic8800_mem_read(protocol, AIC_FW_ADDR + 0x1c, &version);
 	if (ret)
 		return ret;
+	/*
+	 * Firmware newer than 0x06090100 reports its patch buffer. Older
+	 * firmware keeps the default.
+	 */
 	if (version > 0x06090100) {
 		ret = aic8800_mem_read(protocol, AIC_FW_ADDR + 0x1a4,
 				       &patch_buffer);
@@ -797,6 +817,10 @@ int aic8800_protocol_boot(struct aic8800_core *core)
 	if (ret)
 		goto release;
 
+	/*
+	 * Reads the firmware words that the blob write just put in place, so
+	 * it has to run after aic8800_write_blob().
+	 */
 	ret = aic8800_configure_firmware_patch(protocol);
 	if (ret)
 		goto release;
@@ -814,6 +838,7 @@ static void aic8800_fill_channels(struct aic_me_chan_config_req *request)
 {
 	int index;
 
+	/* Channel 14 (2484 MHz) breaks the 5 MHz spacing of the others. */
 	for (index = 0; index < 14; index++) {
 		request->channels_2g[index].frequency =
 			cpu_to_le16(index == 13 ? 2484 : 2412 + index * 5);
@@ -821,6 +846,7 @@ static void aic8800_fill_channels(struct aic_me_chan_config_req *request)
 		request->channels_2g[index].tx_power = 20;
 	}
 	request->count_2g = 14;
+	/* The same channels, in the same order, as aic8800_channels_5ghz. */
 	for (index = 0; index < 28; index++) {
 		static const u8 channels[] = {
 			36,  40,  44,  48,  52,	 56,  60,  64,	100, 104,
@@ -1001,6 +1027,7 @@ int aic8800_protocol_set_monitor_channel(struct aic8800_core *core,
 	protocol->monitor_chan = chan;
 	protocol->monitor_chan_set = true;
 
+	/* protocol_open sends the saved channel to a monitor interface. */
 	if (!protocol->interface_open)
 		return 0;
 	return aic8800_send_config_monitor(protocol, true, &chan);
@@ -1144,6 +1171,7 @@ int aic8800_protocol_scan(struct aic8800_core *core,
 		request.channels[index].frequency =
 			cpu_to_le16(scan->channels[index]->center_freq);
 		request.channels[index].band = scan->channels[index]->band;
+		/* Channel flags: bit 0 no-IR, bit 1 disabled, bit 2 radar. */
 		if (scan->channels[index]->flags & IEEE80211_CHAN_NO_IR)
 			request.channels[index].flags |= BIT(0);
 		if (scan->channels[index]->flags & IEEE80211_CHAN_DISABLED)
@@ -1212,6 +1240,10 @@ int aic8800_protocol_connect(struct aic8800_core *core,
 	} else {
 		request.channel_frequency = cpu_to_le16(U16_MAX);
 	}
+	/*
+	 * Connect flags: bit 0 control port, bit 1 control port without
+	 * encryption, bit 2 legacy ciphers (WEP, TKIP), bit 3 WPA, bit 4 MFP.
+	 */
 	for (index = 0; index < sme->crypto.n_ciphers_pairwise; index++)
 		if (sme->crypto.ciphers_pairwise[index] ==
 			    WLAN_CIPHER_SUITE_WEP40 ||
@@ -1330,6 +1362,7 @@ int aic8800_protocol_add_key(struct aic8800_core *core, u8 key_index,
 	    params->key_len > sizeof(request.key_value))
 		return cipher < 0 ? cipher : -EINVAL;
 	request.key_index = key_index;
+	/* Pairwise keys belong to the AP station; group keys use 0xff. */
 	request.station_index = pairwise ? protocol->ap_index : 0xff;
 	request.key_length = params->key_len;
 	memcpy(request.key_value, params->key, params->key_len);
@@ -1384,6 +1417,7 @@ static void aic8800_scan_result(struct aic8800_protocol *protocol,
 	data.chan = ieee80211_get_channel(protocol->core->wiphy, frequency);
 	if (!data.chan)
 		return;
+	/* cfg80211 takes the signal in mBm, hundredths of a dBm. */
 	data.signal = result->rssi * 100;
 	bss = cfg80211_inform_bss_frame_data(protocol->core->wiphy, &data,
 					     (void *)result->payload, frame_len,
@@ -1469,6 +1503,11 @@ static void aic8800_handle_message(struct aic8800_protocol *protocol, u16 id,
 	}
 }
 
+/*
+ * Replies put the message id at byte 4 of the SDIO frame and the parameter
+ * length at byte 10. Host commands use bytes 8 and 14. Both start the
+ * parameters at byte 16.
+ */
 static int aic8800_rx_command(struct aic8800_protocol *protocol,
 			      const u8 *frame, size_t length)
 {
@@ -1617,6 +1656,7 @@ static int aic8800_build_host_tx(struct aic8800_core *core, const u8 *payload,
 		return -EINVAL;
 
 	packet_len = sizeof(*descriptor) + payload_len;
+	/* The data path calls this from ndo_start_xmit, which cannot sleep. */
 	buffer = kzalloc(packet_len, GFP_ATOMIC);
 	if (!buffer)
 		return -ENOMEM;

@@ -107,6 +107,7 @@ def export(kernel, base, tip, replace):
     try:
         git(kernel, "worktree", "add", "--detach", str(worktree), base_commit)
         added = True
+        # each patch keeps the author and date of the integration tip
         author = git(kernel, "show", "-s", "--format=%an%n%ae%n%aI", tip_commit).splitlines()
         env = dict(os.environ, GIT_AUTHOR_NAME=author[0], GIT_AUTHOR_EMAIL=author[1],
                    GIT_COMMITTER_NAME=author[0], GIT_COMMITTER_EMAIL=author[1],

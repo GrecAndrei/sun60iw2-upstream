@@ -135,6 +135,7 @@ class RiscvCore:
         self._write("firmware", fw_name)
 
     def _ensure_rpmsg_modules(self) -> None:
+        # /dev/ttyRPMSG0 comes from rpmsg_tty, so these load before the core starts
         for mod in ("rpmsg_ns", "rpmsg_tty", "rpmsg_char"):
             subprocess.run(
                 ["modprobe", mod],
@@ -176,6 +177,7 @@ class RiscvCore:
         try:
             for line in Path("/proc/interrupts").read_text(encoding="utf-8").splitlines():
                 if "3004000.mailbox" in line:
+                    # adds the per-CPU counts after the colon, up to the name
                     total = 0
                     for tok in line.split(":", 1)[1].split():
                         if not tok.isdigit():
@@ -200,6 +202,7 @@ class RiscvCore:
     def _open_raw_tty(self) -> int:
         fd = os.open(str(self.tty), os.O_RDWR | os.O_NOCTTY)
         attrs = termios.tcgetattr(fd)
+        # no input, output or line processing; VTIME is in tenths of a second
         attrs[0] = 0
         attrs[1] = 0
         attrs[3] = 0

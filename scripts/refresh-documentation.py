@@ -75,6 +75,7 @@ def compare_sources():
         if not target.exists():
             missing.append(name)
         elif name.endswith(".fragment"):
+            # a fragment counts as present when each of its option lines is in the file
             lines = [line.strip() for line in source.read_text().splitlines()]
             text = target.read_text()
             if all(line in text for line in lines if line and not line.startswith("#")):
@@ -111,6 +112,7 @@ def file_list(title, names):
 
 
 def render():
+    # validate-factory prints its JSON report first, then any FAILED lines
     factory, _ = json.JSONDecoder().raw_decode(run_check("validate-factory.py"))
     same, different, missing = compare_sources()
     boot = KERNEL / "arch/arm64/boot"

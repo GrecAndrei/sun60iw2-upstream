@@ -51,12 +51,16 @@ ROM_FILL = b"\x5A"
 ROM_STATE = {"SP": 0xF3400, "SP_irq": 0x48C00, "VBAR": 0x20000, "ICC_PMR": 0xF0, "ICC_IGRPEN1": 1}
 
 RETURN_ADDRESS = 0x20  # of code that the boot ROM starts
+# the magic and the AArch32 entry after it, as on the A523 (not read from an A733 ROM)
 HOTPLUG, HOTPLUG_MAGIC = 0x070501C0, 0xFA50392F
+# where an earlier return_to_fel wrote the magic; the fault is recorded in
+# docs/archive/2026-12-26-usb-boot-rehearsal.md
 OLD_HOTPLUG = 0x080001AC
 RVBAR = 0x08001004  # start address after a reset into AArch64
 
 SVC_MODE, IRQ_MODE = 0x13, 0x12
 INTERRUPTS_OFF = 0xC0
+# SVC mode, with abort, IRQ and FIQ masked
 RESET_CPSR = 0x1D3
 VBAR = (15, 0, 0, 12, 0, 0, 0)
 WFI_ARM, WFI_ARM64 = 0xE320F003, 0xD503207F
@@ -149,6 +153,7 @@ class Machine:
             uc.reg_write(arm.UC_ARM_REG_R0, self.rmr)
         elif word == WRITE_RMR:
             self.rmr = uc.reg_read(arm.UC_ARM_REG_R0)
+        # a WFI after an RMR request is the warm reset into the state it names
         elif word == WFI_ARM and self.rmr & RMR_REQUEST:
             state = "AArch64" if self.rmr & RMR_AARCH64 else "AArch32"
             self.board.stop(f"reset to {state}")

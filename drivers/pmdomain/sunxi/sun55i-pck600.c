@@ -192,6 +192,7 @@ static int sunxi_pck600_probe(struct platform_device *pdev)
 
 		is_off = FIELD_GET(PPU_PWR_STATUS, readl(pd->base + PPU_PWSR)) !=
 			 PPU_POWER_MODE_ON;
+		/* Power on an always-on domain that the boot left off */
 		if (is_off && (pd_desc->flags & GENPD_FLAG_ALWAYS_ON)) {
 			ret = sunxi_pck600_pd_set_power(pd, true);
 			if (ret)

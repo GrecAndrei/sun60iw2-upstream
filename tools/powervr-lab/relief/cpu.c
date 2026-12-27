@@ -95,6 +95,7 @@ static int light_at(const uint8_t *up, const uint8_t *cur,
 	int wv = cur[clamp_x(x - 1, w)], e = cur[clamp_x(x + 1, w)];
 	int sw = dn[clamp_x(x - 1, w)], s = dn[x], se = dn[clamp_x(x + 1, w)];
 	int dot = 3 * (se - nw) + (ne - sw) + 4 * (e - wv) + 2 * (s - n);
+	/* 192 is flat ground. Slope moves it, clamped to 96..244. */
 	int light = 192 + dot / 4;
 
 	return light < 96 ? 96 : light > 244 ? 244 : light;
@@ -133,6 +134,7 @@ static void shade_row(const uint8_t *up, const uint8_t *cur,
 				  diff8(ne, sw)),
 			vaddq_s16(vmulq_n_s16(diff8(e, wv), 4),
 				  vmulq_n_s16(diff8(s, n), 2)));
+		/* C's dot / 4 rounds toward zero; add 3 when dot < 0. */
 		int16x8_t bias = vandq_s16(vshrq_n_s16(dot, 15),
 					   vdupq_n_s16(3));
 		int16x8_t light = vminq_s16(
@@ -217,6 +219,7 @@ int main(int argc, char **argv)
 		}
 		shade_row(up, cur, dn, w, pal, rgb);
 		if (mf) {
+			/* The match file is top-down RGBA rows. */
 			if (fread(check, 4, w, mf) != w)
 				return fail("readback length differs");
 			for (uint32_t x = 0; x < w; x++) {

@@ -29,6 +29,7 @@ def read_feed(path):
     else:
         request = urllib.request.Request(FEED_URL, headers={"User-Agent": "a733-release-monitor/1"})
         with urllib.request.urlopen(request, timeout=15) as response:
+            # one byte over the limit, so that a larger feed is seen as too big
             data = response.read(MAX_FEED_BYTES + 1)
     if len(data) > MAX_FEED_BYTES:
         raise ValueError("release feed exceeds size limit")
@@ -81,6 +82,7 @@ def alerts(feed, baseline):
 
 def save_state(path, state):
     path.parent.mkdir(parents=True, exist_ok=True)
+    # write a temporary file in the same directory, then rename it over the old state
     name = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as stream:
@@ -109,10 +111,12 @@ def main():
         state = json.loads(args.state.read_text()) if args.state.exists() else {}
         if not isinstance(state, dict):
             raise ValueError("invalid state object")
+        # alerts seen for another baseline are sent again
         seen = state.get("seen", []) if state.get("baseline") == args.baseline else []
         if not isinstance(seen, list) or not all(isinstance(item, str) for item in seen):
             raise ValueError("invalid notification state")
         fresh = [(key, message) for key, message in findings if key not in seen]
+        # a failed notification raises here, so its alerts are not saved as seen
         if fresh and args.desktop_notify:
             subprocess.run(["notify-send", "A733 kernel release monitor",
                             "\n".join(message for _, message in fresh)], check=True, timeout=10)

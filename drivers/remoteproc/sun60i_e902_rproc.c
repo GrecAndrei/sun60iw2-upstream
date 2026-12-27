@@ -24,6 +24,7 @@
 
 #include "remoteproc_internal.h"
 
+/* Start address of the E902, written before the core is released. */
 #define E902_STA_ADD_REG	0x0204
 
 #define E902_CORE_RST_RELEASE	BIT(0)
@@ -42,6 +43,7 @@ struct sun60i_e902_carveout {
 	bool map;
 };
 
+/* Offsets from the start of the SRAM window. Together they fill 192 KiB. */
 static const struct sun60i_e902_carveout sun60i_e902_carveouts[] = {
 	{ "sram", 0, E902_FW_SRAM_SIZE, true },
 	{ "vdev0vring0", 0x10000, 0x2000, true },
@@ -69,6 +71,10 @@ struct sun60i_e902_rproc {
 	bool has_mbox;
 };
 
+/*
+ * The mailbox core holds these pointers until tx done, so they cannot be
+ * stack variables.
+ */
 static const u32 sun60i_e902_vq_msgs[2] = { 0, 1 };
 
 static void sun60i_e902_core_reset_set(struct sun60i_e902_rproc *priv,
@@ -107,6 +113,7 @@ static void sun60i_e902_mbox_rx(struct mbox_client *cl, void *data)
 		container_of(cl, struct sun60i_e902_rproc, mbox_client);
 	u32 vqid = *(u32 *)data;
 
+	/* pending_vqs has one bit per vqid. */
 	if (vqid < 32) {
 		atomic_or(BIT(vqid), &priv->pending_vqs);
 		queue_work(priv->wq, &priv->vq_work);
@@ -252,6 +259,7 @@ static int sun60i_e902_rproc_start(struct rproc *rproc)
 	struct sun60i_e902_rproc *priv = rproc->priv;
 	u32 entry = lower_32_bits(rproc->bootaddr);
 
+	/* The E902 has the C extension, so 2-byte alignment is enough. */
 	if (rproc->bootaddr < priv->sram_da ||
 	    rproc->bootaddr >= priv->sram_da + E902_FW_SRAM_SIZE ||
 	    !IS_ALIGNED(entry, 2)) {
@@ -338,6 +346,7 @@ static int sun60i_e902_rproc_probe(struct platform_device *pdev)
 	if (!rproc)
 		return -ENOMEM;
 
+	/* Boot on request: a start replaces the vendor scp.fex firmware. */
 	rproc->auto_boot = false;
 
 	priv = rproc->priv;

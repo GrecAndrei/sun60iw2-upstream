@@ -198,6 +198,11 @@ static void dw8250_set_divisor(struct uart_port *p, unsigned int baud,
 	if (ret < 0)
 		return;
 
+	/*
+	 * The fraction goes here, inside the idle handling: the library
+	 * set_divisor, used for fractional dividers, does not keep the UART
+	 * idle while DLAB is set.
+	 */
 	if (d->data.dlf_size)
 		dw8250_writel_ext(p, DW_UART_DLF, quot_frac);
 
@@ -892,6 +897,10 @@ static const struct dw8250_platform_data dw8250_intc10ee = {
 	.quirks = DW_UART_QUIRK_IER_KICK,
 };
 
+/*
+ * The A733 UARTs have 256-byte FIFOs and automatic flow control, but their
+ * CPR register reads as zero, so the value is given here.
+ */
 static const struct dw8250_platform_data dw8250_sun60i_a733_data = {
 	.usr_reg = DW_UART_USR,
 	.cpr_value = FIELD_PREP_CONST(DW_UART_CPR_ABP_DATA_WIDTH, 2) |

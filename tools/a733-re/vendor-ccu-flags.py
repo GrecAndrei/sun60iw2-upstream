@@ -22,6 +22,7 @@ for i in range(rela_off, rela_off + rela_size, 24):
     if r_info & 0xffffffff == 1027:  # R_AARCH64_RELATIVE
         ptr[r_off] = r_add & 0xffffffffffffffff
 
+# Stored pointers are not relocated in the Image, so prefer the RELA addend.
 def q(va):
     v = struct.unpack_from("<Q", img, va - TEXT)[0]
     return ptr.get(va, v)
@@ -41,6 +42,7 @@ for desc in ("sun60iw2_ccu_desc", "sun60iw2_r_ccu_desc", "sun60iw2_rtc_ccu_desc"
     num = struct.unpack_from("<I", img, hw_clks - TEXT)[0]
     rows = []
     for idx in range(num):
+        # hws[] starts at +8: the u32 num is padded to pointer alignment.
         hw = q(hw_clks + 8 + 8 * idx)
         if not hw:
             continue
@@ -48,6 +50,7 @@ for desc in ("sun60iw2_ccu_desc", "sun60iw2_r_ccu_desc", "sun60iw2_rtc_ccu_desc"
         if not init:
             continue
         name = cstr(q(init))
+        # flags is at +48: num_parents (u8) at +40 is padded to 8 bytes.
         flags = struct.unpack_from("<Q", img, init + 48 - TEXT)[0]
         rows.append({"index": idx, "name": name, "flags": flags,
                      "decoded": [v for k, v in FLAGS.items() if flags & k]})

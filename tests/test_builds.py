@@ -24,21 +24,26 @@ class BuildSetTests(unittest.TestCase):
             path.write_bytes(b"module")
         (self.kernel / "include/config/kernel.release").write_text(RELEASE)
         self.image = self.kernel / "arch/arm64/boot/Image"
+        # an arm64 Image has its magic at offset 56
         self.image.write_bytes(b"\0" * 56 + b"ARM\x64" + b"\0" * 4 +
                                f"Linux version {RELEASE} (test)".encode())
+        # a DTB header only: magic, then the total size of 40 bytes
         self.dtb = self.kernel / f"arch/arm64/boot/dts/allwinner/{DTB}"
         self.dtb.write_bytes(bytes.fromhex("d00dfeed00000028") + b"\0" * 32)
         self.checker = load("scripts/check-a733-build.py")
         write_metadata(self.kernel, "trial")
+        # every required option, and one option of each either-or group
         options = self.checker.REQUIRED_CONFIG | {min(group) for group in self.checker.REQUIRED_ANY}
         self.set_config("\n".join(sorted(options)) + "\n")
         self.magic = [RELEASE + " SMP mod_unload aarch64"] * 2
 
     def set_config(self, text):
+        # the embedded configuration is the .config, gzipped between the IKCFG markers
         (self.kernel / ".config").write_text(text)
         header = self.image.read_bytes().split(b"IKCFG_ST", 1)[0]
         self.image.write_bytes(header + b"IKCFG_ST" + gzip.compress(text.encode()) + b"IKCFG_ED")
 
+    # stand-ins for fdtget and modinfo, with the answers of a valid build
     def command(self, args, **kwargs):
         if args[0] == "fdtget":
             if args[-1] == "clock-names":

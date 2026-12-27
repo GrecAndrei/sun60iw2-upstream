@@ -5,6 +5,7 @@ set -euo pipefail
 [[ $# == 2 ]] || { echo "usage: $0 KUNIT_BUILD NEW_LOG_DIR" >&2; exit 2; }
 kernel=$(realpath -e "$1")
 image=$kernel/arch/arm64/boot/Image
+# Only a build tagged as a QEMU test release may boot here.
 case "$(<"$kernel/include/config/kernel.release")" in
 *-pvr-qemu-test-only*) ;;
 *) echo "refusing non-test build" >&2; exit 1 ;;
@@ -24,6 +25,7 @@ phandle=$(fdtget -tx no-ahb.dtb "$node" clocks)
 fdtput -tx no-ahb.dtb "$node" clocks "$phandle" "$phandle" "$phandle"
 fdtput -ts no-ahb.dtb "$node" clock-names core mem sys
 
+# Each variant breaks the GPU clocks differently and expects its own error.
 for variant in core-only no-ahb disabled; do
 	log=$variant.console
 	timeout 90 "${qemu[@]}" -machine virt -accel tcg -nographic -serial stdio \

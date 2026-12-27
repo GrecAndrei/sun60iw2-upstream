@@ -95,6 +95,8 @@ BIN="${PACK_ROOT}/sun60iw2/bin"
 BUILD_LOG="${OUT}/build.log"
 PACKAGE_LOG="${OUT}/package.log"
 
+# A fixed SOURCE_DATE_EPOCH makes the package reproducible; otherwise the
+# U-Boot commit time is used, which needs a Git checkout.
 BUILD_EPOCH="${SOURCE_DATE_EPOCH:-}"
 if [[ -z "${BUILD_EPOCH}" ]]; then
 	BUILD_EPOCH="$(git -C "${SOURCE}" log -1 --format=%ct 2>/dev/null)" || \
@@ -137,6 +139,7 @@ popd >/dev/null
 
 PACKAGE="${OUT}/boot_package.fex"
 [[ -f "${PACKAGE}" ]] || fail "packaging finished without boot_package.fex; see ${PACKAGE_LOG}"
+# The package must end before the root partition at sector 65536.
 PACKAGE_SIZE="$(stat -c %s "${PACKAGE}")"
 MAX_PACKAGE_SIZE=$(( (PARTITION_START_SECTOR - BOOT_PACKAGE_SECTOR) * SECTOR_SIZE ))
 (( PACKAGE_SIZE % SECTOR_SIZE == 0 )) || fail "boot package is not sector aligned: ${PACKAGE_SIZE} bytes"

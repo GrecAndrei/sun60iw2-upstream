@@ -18,7 +18,8 @@ import sys
 PMIC_ADDR, I2C_RDWR, I2C_M_RD = 0x36, 0x0707, 0x0001
 CARD_UUID = "6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf"
 
-# name, voltage register, its mask, expected bits, enable register, its bit, mV, what needs it
+# name, voltage register, its mask, expected bits, enable register, its bit, mV,
+# what needs it
 EXACT = (
     ("DCDC2", 0x13, 0x7F, 0x1E, 0x10, 1, 800, "open boot code"),
     ("DCDC6", 0x17, 0x7F, 0x06, 0x10, 5, 560, "open boot code"),
@@ -58,6 +59,7 @@ def judge_pmic(regs):
              + (f"expected {want:02x} ({mv} mV, {user})" if on else f"off, so its value does not matter yet ({user})"))
     for name, reg, most in AT_MOST:
         n = regs[reg] & 0x7F
+        # above step 70 the steps are 20 mV
         mv = 500 + 10 * n if n <= 70 else 1200 + 20 * (n - 70)
         line(mv <= most, f"{name} register {reg:02x} = {regs[reg]:02x}: {mv} mV, at most {most} allowed")
     return out
@@ -66,6 +68,7 @@ def judge_pmic(regs):
 def judge_flash(data):
     """data: the whole SPI flash. Returns (level, text) pairs."""
     used = len(data) - data.count(0xFF)
+    # eGON.BT0 is 4 bytes into a 512-byte block; TOC0.GLH is at its start
     found = [hex(at) for at in range(0, len(data), 512)
              if data[at + 4:at + 12] == b"eGON.BT0" or data[at:at + 8] == b"TOC0.GLH"]
     out = [("note", f"SPI flash: {len(data) >> 20} MiB, {used} bytes are not ff")]
@@ -113,6 +116,7 @@ def read_pmic():
     try:
         regs, changed = {}, []
         for reg in wanted:
+            # each register is read twice; one that changes is reported as STOP
             regs[reg], again = read_byte(fd, reg), read_byte(fd, reg)
             if again != regs[reg]:
                 changed.append(f"{reg:02x}: {regs[reg]:02x} then {again:02x}")

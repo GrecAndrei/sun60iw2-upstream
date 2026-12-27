@@ -52,6 +52,7 @@ def hw(c, method, op, ops, outw):
     B = c["bytes"]
     blob = b"".join((x % (1 << (8 * B))).to_bytes(B, "little") for x in ops)
     t = time.perf_counter()
+    # asym_ctl: operand width in 32-bit words, op number from bit 16.
     r = run(TLR_ASYM, comm=(1 << 31) | method, asym=(B // 4) | (op << 16), data_len=len(blob),
             sg=[(0, 0, len(blob), 2, 0, outw * B)], fill={0: blob})
     o = r.slots[2]
@@ -193,6 +194,7 @@ for cn in ("sm2", "p256", "bp256"):
     check("%s op 3 rejects forgeries (s+1)" % cn, acc("forged") == 0, "accepted %d/%d" % (acc("forged"), len(T["forged"])))
     check("%s op 3 returns 1 per word (not the accept value 2) for (0, 0)" % cn,
           all(v == "one" for v in T["zero"]), str(sorted(set(T["zero"]))))
+    # SM2 x-bar width: w = ceil(ceil(log2 n) / 2) - 1 (2026-12-18 record).
     w = (n.bit_length() + 1) // 2 - 1
     xbar = lambda xx: (1 << w) + (xx & ((1 << w) - 1))
     m1 = m0 = kx = agree = sg = sgv = sgw = 0
@@ -237,6 +239,7 @@ check("SM2 ops 5-7 are rejected at once (engine error 0x1 in dmesg)",
 
 print("== harness rule ==")
 c = SM2; g = G(c); P = ecc.mul(5, g, c)
+# A destination one slot longer than the output stalls until the driver times out.
 ret = hw(c, 0x22, 0, [7, c["p"], c["a"], g[0], g[1], 1, P[0], P[1]], 6)[0]
 check("valid SM2 op 0 with a destination one slot too long stalls (timeout)", ret == -110, "ret=%d" % ret)
 check("AES-128 FIPS-197 vector after the run (engine still healthy)", selftest())

@@ -35,5 +35,6 @@ for variant in direct tiled raster export raster-table export-table; do
 	grep -Fx 'BXM PIPELINES CREATED (no submission)' "$log/$variant.log"
 done
 rc=0
+# A wrong BVNC must be refused: the run has to exit 1 with the .183 message.
 run tiled 36.53.104.796 > "$log/wrong-bvnc.log" 2>&1 || rc=$?
 [[ $rc == 1 ]] && grep -Fx 'no matching open Mesa BXM .183' "$log/wrong-bvnc.log"

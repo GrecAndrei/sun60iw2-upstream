@@ -68,6 +68,7 @@ class Model:
             self.r, m = lfsr_block(self.r, self.clocks)
             x = sha(xo(x, m) if self.use_mask else x)
             out.append(x)
+        # R advances 160 clocks per block, including the last block's.
         self.r, _ = lfsr_block(self.r, self.clocks)
         self.state = x
         return b"".join(out)

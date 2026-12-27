@@ -25,7 +25,9 @@
 #define MODE_BOARD 2
 
 #define MAX_DIM_SOFTWARE 4096
+/* Board mode limits each side to 257 (relief/README.md). */
 #define MAX_DIM_BOARD 257
+/* Size for --pipeline-only: small and asymmetric. */
 #define PIPE_DIM_W 17
 #define PIPE_DIM_H 13
 
@@ -420,6 +422,7 @@ static VkPhysicalDevice select_device(VkInstance inst, int mode)
 		int match;
 
 		vkGetPhysicalDeviceProperties2(pdev[i], &p);
+		/* A733 GPU: BXM .183, device 0x36104183 (not BXS .796). */
 		if (is_gpu)
 			match = p.properties.vendorID == A733_VENDOR_ID &&
 				p.properties.deviceID == A733_DEVICE_ID &&
@@ -529,6 +532,7 @@ static void record_run(VkCommandBuffer cb, int dispatch, int draw, int split,
 			   VK_SHADER_STAGE_COMPUTE_BIT |
 			   VK_SHADER_STAGE_FRAGMENT_BIT,
 			   0, 8, push);
+	/* relief.comp uses 8x8 workgroups, so round the counts up. */
 	if (dispatch)
 		vkCmdDispatch(cb, (d.w + 7) / 8, (d.h + 7) / 8, 1);
 
@@ -653,6 +657,7 @@ int main(int argc, char **argv)
 
 	bool table = !strcmp(variant, "raster-table") ||
 		     !strcmp(variant, "export-table");
+	/* direct and tiled: compute writes the field, then a draw reads it. */
 	bool split = !strcmp(variant, "direct") || !strcmp(variant, "tiled");
 	bool draw = split || !strcmp(variant, "raster") ||
 		    (table && !strcmp(variant, "raster-table"));
@@ -792,7 +797,9 @@ int main(int argc, char **argv)
 	vkGetDeviceQueue(dev, qf, 0, &queue);
 
 	size_t pixels = (size_t)d.w * d.h;
+	/* Heights are read as packed u32 words: pad to 4 bytes. */
 	size_t upload_size = (pixels + 3u) & ~(size_t)3;
+	/* 1,024-byte palette, or 149 x 672 RGBA tone table (400,512 B). */
 	size_t lut_size = table ? 149u * 672u * 4u : 1024u;
 	const char *lut_name = table ? "tones.rgba" : "palette.rgba";
 	char pal_path[PATH_MAX];

@@ -44,7 +44,15 @@ fi
 extra=(--confirm=always)
 [ "$mode" = dry ] && extra=(--dry-run --confirm=never)
 
-git -C "$kernel" send-email --smtp-server=smtp.gmail.com --smtp-server-port=587 \
+# With GMAIL_APP_PASSWORD set, git reads the password from the environment, so
+# it never shows up in the process list. Otherwise git asks for it.
+auth=()
+if [ -n "${GMAIL_APP_PASSWORD:-}" ]; then
+	auth=(-c credential.helper=
+	      -c 'credential.helper=!f() { [ "$1" != get ] || echo "password=$GMAIL_APP_PASSWORD"; }; f')
+fi
+
+git -C "$kernel" "${auth[@]}" send-email --smtp-server=smtp.gmail.com --smtp-server-port=587 \
 	--smtp-encryption=tls --smtp-user="$me" --from="$(git -C "$kernel" config user.name) <$me>" \
 	--thread --no-chain-reply-to "${to[@]}" "${extra[@]}" "$out"/*.patch
 echo "The files that were used are in $out"

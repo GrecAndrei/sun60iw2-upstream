@@ -14,6 +14,9 @@
 #include <net/bluetooth/bluetooth.h>
 #include <net/bluetooth/hci_core.h>
 
+#define AIC_BT_RESET_ATTEMPTS	4
+#define AIC_BT_RESET_RETRY_MS	300
+
 enum aic_h4_len_type {
 	AIC_H4_NO_LEN,
 	AIC_H4_LEN_U8,
@@ -259,13 +262,32 @@ static int aic_bt_close(struct hci_dev *hdev)
 static int aic_bt_setup(struct hci_dev *hdev)
 {
 	struct sk_buff *skb;
+	int attempt;
+	int ret;
 
-	skb = __hci_cmd_sync(hdev, HCI_OP_RESET, 0, NULL, HCI_INIT_TIMEOUT);
-	if (IS_ERR(skb))
-		return PTR_ERR(skb);
+	/*
+	 * The SDIO boot driver uploads the Bluetooth patch before the
+	 * controller answers. Both drivers probe independently, so the first
+	 * reset can arrive while that upload is still running or delayed by a
+	 * retried write.
+	 */
+	for (attempt = 1; attempt <= AIC_BT_RESET_ATTEMPTS; attempt++) {
+		skb = __hci_cmd_sync(hdev, HCI_OP_RESET, 0, NULL,
+				     HCI_INIT_TIMEOUT);
+		if (!IS_ERR(skb)) {
+			kfree_skb(skb);
+			return 0;
+		}
+		ret = PTR_ERR(skb);
+		if (ret != -ETIMEDOUT || attempt == AIC_BT_RESET_ATTEMPTS)
+			return ret;
+		dev_warn(&hdev->dev,
+			 "reset timed out, retrying (%d/%d)\n",
+			 attempt + 1, AIC_BT_RESET_ATTEMPTS);
+		msleep(AIC_BT_RESET_RETRY_MS);
+	}
 
-	kfree_skb(skb);
-	return 0;
+	return ret;
 }
 
 static int aic_bt_send_frame(struct hci_dev *hdev, struct sk_buff *skb)

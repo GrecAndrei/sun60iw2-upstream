@@ -77,6 +77,7 @@
 
 #define AIC_DRIVER_TASK		100
 #define AIC_CMD_TIMEOUT		msecs_to_jiffies(3000)
+#define AIC_WRITE_ATTEMPTS	3
 #define AIC_SCAN_CHANNELS	42
 #define AIC_SCAN_SSIDS		3
 #define AIC_FW_ADDR		0x00120000
@@ -517,6 +518,31 @@ static int aic8800_mem_read(struct aic8800_protocol *protocol, u32 address,
 	return ret;
 }
 
+/*
+ * Boot-time memory and block writes are idempotent. A single lost
+ * confirmation, such as after a transient SDIO read error, must not leave the
+ * Bluetooth firmware unpatched, so repeat the request on a timeout.
+ */
+static int aic8800_write_command(struct aic8800_protocol *protocol, u16 id,
+				 const void *parameters, size_t parameter_len,
+				 u16 confirmation_id)
+{
+	int attempt;
+	int ret = -ETIMEDOUT;
+
+	for (attempt = 1; attempt <= AIC_WRITE_ATTEMPTS; attempt++) {
+		ret = aic8800_command(protocol, id, AIC_TASK_DBG, parameters,
+				      parameter_len, confirmation_id, NULL, 0);
+		if (ret != -ETIMEDOUT || attempt == AIC_WRITE_ATTEMPTS)
+			break;
+		dev_warn(protocol->core->dev,
+			 "write command %#x timed out, retrying (%d/%d)\n",
+			 id, attempt + 1, AIC_WRITE_ATTEMPTS);
+	}
+
+	return ret;
+}
+
 static int aic8800_mem_write(struct aic8800_protocol *protocol, u32 address,
 			     u32 value)
 {
@@ -525,9 +551,9 @@ static int aic8800_mem_write(struct aic8800_protocol *protocol, u32 address,
 		__le32 value;
 	} request = { cpu_to_le32(address), cpu_to_le32(value) };
 
-	return aic8800_command(protocol, AIC_DBG_MEM_WRITE_REQ, AIC_TASK_DBG,
-			       &request, sizeof(request), AIC_DBG_MEM_WRITE_CFM,
-			       NULL, 0);
+	return aic8800_write_command(protocol, AIC_DBG_MEM_WRITE_REQ,
+				     &request, sizeof(request),
+				     AIC_DBG_MEM_WRITE_CFM);
 }
 
 static int aic8800_write_blob(struct aic8800_protocol *protocol,
@@ -555,9 +581,9 @@ static int aic8800_write_blob(struct aic8800_protocol *protocol,
 		if (count < AIC_FW_BLOCK)
 			memset(request->data + count, 0, AIC_FW_BLOCK - count);
 
-		ret = aic8800_command(protocol, AIC_DBG_BLOCK_WRITE_REQ,
-				      AIC_TASK_DBG, request, sizeof(*request),
-				      AIC_DBG_BLOCK_WRITE_CFM, NULL, 0);
+		ret = aic8800_write_command(protocol, AIC_DBG_BLOCK_WRITE_REQ,
+					    request, sizeof(*request),
+					    AIC_DBG_BLOCK_WRITE_CFM);
 		if (ret)
 			break;
 	}

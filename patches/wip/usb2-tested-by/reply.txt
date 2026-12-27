@@ -1,0 +1,31 @@
+On Mon, 21 Dec 2026 09:32:51 +1100, Alastair D'Silva wrote:
+> arm64: dts: allwinner: sun60i-a733-orangepi-4-pro: Enable USB 2.0 host
+
+I tried this series on an Orange Pi 4 Pro (8 GB, Rev B) and USB 2.0 works.
+
+Tested on next-20261218 with, in this order:
+
+  - "arm64: dts: allwinner: Add Xunlong OrangePi 4 Pro support" v4
+  - "phy: sun4i-usb: A733 USB PHY binding and OTG bus clock" v4
+  - "Allwinner A733 AHB clock hierarchy and MSI-Lite MBUS power domains"
+  - this series
+
+The onboard hub (1a40:0101) comes up at 480 Mbit/s behind ehci1, and so
+does a Kingston DataTraveler plugged into it. Six reads of the first
+128 MiB, one every five seconds, gave 38.7 to 38.9 MB/s without errors.
+The MSI-Lite domain at 4400000 was on while ehci1 was in use, and
+nothing was left in devices_deferred.
+
+What I did not test: ohci1 only probed, as I had no low or full speed
+device connected. This was one warm boot, with the drivers built in and
+regulator_ignore_unused on the command line, so it doesn't show whether
+USB survives unused supplies being switched off. ehci0 and ohci0 are not
+enabled on this board.
+
+For patches 2 to 5:
+
+Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
+
+The test program and this mail were written with the help of Claude Code.
+
+Alexander

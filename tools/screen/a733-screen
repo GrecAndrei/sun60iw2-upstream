@@ -1,0 +1,9 @@
+#!/bin/sh
+# Desktop on a virtual screen, shared over VNC on localhost only.
+# From the laptop: ssh -L 5900:localhost:5900 a733, then open localhost:5900.
+if [ "$1" = share ]; then
+	wlr-randr --output HEADLESS-1 --custom-mode "${A733_SCREEN_MODE:-1920x1080@60}"
+	exec wayvnc --max-fps=60 127.0.0.1 5900
+fi
+export WLR_BACKENDS=headless WLR_RENDER_DRM_DEVICE=/dev/dri/renderD128
+exec a733-desktop -s "$0 share"

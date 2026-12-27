@@ -1,0 +1,20 @@
+#!/bin/sh
+# Show the Orange Pi's desktop in a window on this laptop, over Wi-Fi.
+#   a733-view            60 fps video from the board's hardware encoder
+#   a733-view 30         the same with 30 Mbit/s instead of 15
+#   a733-view vnc        plain VNC, for when the video does not work
+# Keyboard, mouse and picture all go through one SSH connection. F11: full screen.
+P=5933
+S="${XDG_RUNTIME_DIR:-/tmp}/a733-view.ssh"
+ssh -M -S "$S" -f -N -o ExitOnForwardFailure=yes -L 127.0.0.1:$P:127.0.0.1:5900 a733 </dev/null || exit 1
+trap 'ssh -S "$S" -O exit a733 2>/dev/null' EXIT
+trap 'exit 1' INT TERM
+ssh -S "$S" a733 'systemctl is-active -q a733-screen || systemd-run -q --collect --unit=a733-screen --uid=alarm -p PAMName=login /usr/local/bin/a733-screen
+	for i in $(seq 40); do ss -ltn | grep -q 127.0.0.1:5900 && exit 0; sleep 0.25; done; echo "the board did not start its desktop" >&2; exit 1' </dev/null || exit 1
+if [ "$1" = vnc ]; then
+	shift
+	vncviewer -SecurityTypes=None -RemoteResize=0 -QualityLevel=8 "$@" 127.0.0.1::$P
+else
+	ssh -S "$S" a733 "cd /; runuser -u alarm -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 a733-cast ${1:-15}" </dev/null |
+		{ a733-window $P; ssh -S "$S" -O exit a733 2>/dev/null; }
+fi

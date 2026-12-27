@@ -285,6 +285,12 @@ PCIe and the M.2 slot have a [driver](archive/2026-12-23-pcie-nvme-driver.md) th
 
 The [IR receiver](archive/2026-12-26-ir-receiver.md) is prepared for a module on header pin 7; none was found on the board.
 
+The [2026-12-27 AIC8800 boot retry record](archive/2026-12-27-aic8800-boot-retry.md)
+adds retries for a lost SDIO write confirmation and for the HCI reset that races the
+Bluetooth patch upload; the trial used replacement modules on the existing 00137 build.
+It also records that the board has no HYM8563 backup cell: cold starts set its
+voltage-low flag until NTP synchronization writes `rtc0`.
+
 ## Trees
 
 | Tree | Role |

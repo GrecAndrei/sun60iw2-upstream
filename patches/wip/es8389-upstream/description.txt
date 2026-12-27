@@ -1,16 +1,17 @@
 ASoC: codecs: ES8389: fix unload, rebind and resume
 
-Four fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
+Three fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
 
   1. The codec stops answering at its I2C address after the sound card is
      removed, until power is cut.
   2. The core supplies are left enabled after each removal.
-  3. MCLK is disabled twice if the card is removed soon after playback.
-  4. Resume from suspend fails with -ENXIO.
+  3. Resume from suspend fails with -ENXIO.
 
 The board needs A733 support that is not upstream yet, so they were tested
-on a 7.4 kernel with that support added. On the sound tree's for-next they
-are build tested only, each patch with W=1.
+on a 7.4 kernel with that support added. That kernel also had a separate
+fix for unbalanced MCLK disables in this driver, which is not part of this
+series. On the sound tree's for-next they are build tested only, each patch
+with W=1.
 
 An AI coding assistant (Claude) was asked to bring up and test sound on
 the board. It found these bugs while doing that, wrote the fixes and the

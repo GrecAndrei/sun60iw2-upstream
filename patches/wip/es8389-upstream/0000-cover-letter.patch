@@ -1,32 +1,32 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 9aecbcb2efc77cd2e82a5c8b950dcc20c8319bce Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sat, 26 Dec 2026 13:24:20 +0200
-Subject: [PATCH 0/4] ASoC: codecs: ES8389: fix unload, rebind and resume
+Date: Sun, 27 Dec 2026 17:22:58 +0200
+Subject: [PATCH 0/3] ASoC: codecs: ES8389: fix unload, rebind and resume
 
-Four fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
+Three fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
 
   1. The codec stops answering at its I2C address after the sound card is
      removed, until power is cut.
   2. The core supplies are left enabled after each removal.
-  3. MCLK is disabled twice if the card is removed soon after playback.
-  4. Resume from suspend fails with -ENXIO.
+  3. Resume from suspend fails with -ENXIO.
 
 The board needs A733 support that is not upstream yet, so they were tested
-on a 7.4 kernel with that support added. On the sound tree's for-next they
-are build tested only, each patch with W=1.
+on a 7.4 kernel with that support added. That kernel also had a separate
+fix for unbalanced MCLK disables in this driver, which is not part of this
+series. On the sound tree's for-next they are build tested only, each patch
+with W=1.
 
 An AI coding assistant (Claude) was asked to bring up and test sound on
 the board. It found these bugs while doing that, wrote the fixes and the
 changelogs, and ran the tests on the board.
 
-Alexander Grec (4):
+Alexander Grec (3):
   ASoC: codecs: ES8389: keep the pin pulls on power-down
   ASoC: codecs: ES8389: release the supplies on removal
-  ASoC: codecs: ES8389: do not disable MCLK twice
   ASoC: codecs: ES8389: write one register at a time
 
- sound/soc/codecs/es8389.c | 69 ++++++++++++++++++++++++++-------------
- 1 file changed, 46 insertions(+), 23 deletions(-)
+ sound/soc/codecs/es8389.c | 35 ++++++++++++++++-------------------
+ 1 file changed, 16 insertions(+), 19 deletions(-)
 
 
 base-commit: eaaf7f79bea5c7341e435014631eea2bdba91ee1

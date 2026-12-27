@@ -1,7 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 9aecbcb2efc77cd2e82a5c8b950dcc20c8319bce Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 17:24:39 +0200
-Subject: [PATCH 4/4] ASoC: codecs: ES8389: write one register at a time
+Subject: [PATCH 3/3] ASoC: codecs: ES8389: write one register at a time
 
 The maple tree register cache combines adjacent registers into one bulk
 write when it is synced. The ES8389 does not acknowledge a second data
@@ -28,10 +28,10 @@ Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
  1 file changed, 3 insertions(+)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index 5d3ce968ee64..67f11ffffa56 100644
+index d5ade43bcaad..2dfcae57c73b 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
-@@ -1161,6 +1161,9 @@ static const struct regmap_config es8389_regmap = {
+@@ -1135,6 +1135,9 @@ static const struct regmap_config es8389_regmap = {
  	.reg_bits = 8,
  	.val_bits = 8,
  

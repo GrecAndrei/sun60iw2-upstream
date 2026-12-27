@@ -1,14 +1,17 @@
 # ES8389 codec fixes for upstream Linux
 
-Four fixes to `sound/soc/codecs/es8389.c`, prepared on 2026-12-26. **Not sent.**
+Three fixes to `sound/soc/codecs/es8389.c`, prepared on 2026-12-26. **Not sent.**
 They concern the codec driver only and do not need A733 support.
 
 | Patch | Fixes | Seen and tested as |
 |---|---|---|
 | 0001 keep the pin pulls | codec moves off its I2C address until power is cut | repeated load and unload, a warm reboot, two cold starts |
 | 0002 release the supplies | supplies stay enabled after removal | repeated load and unload; the enable count was not read |
-| 0003 MCLK disabled twice | clock warning on removal | nine load and unload cycles without the warning |
-| 0004 one register at a time | resume fails with -6 | s2idle resume without the error, I2C trace |
+| 0003 one register at a time | resume fails with -6 | s2idle resume without the error, I2C trace |
+
+A fourth fix, "do not disable MCLK twice", was left out on 2026-12-27 to keep the first series
+simple. It is on the kernel branch `wip/es8389-with-mclk` and can follow later. The board tests
+ran with all four fixes together, and the cover letter says so.
 
 The board tests ran on the 7.4 integration kernel, see
 [the audio record](../../../docs/archive/2026-12-23-audio-jack.md). The export is based on
@@ -24,6 +27,7 @@ titles match patches there. `lore.kernel.org` has a bot check, so it was not rea
 
 1. Create an app password at <https://myaccount.google.com/apppasswords> (needs 2-step
    verification). Do not paste it into a chat.
+   The script takes the password from `GMAIL_APP_PASSWORD` if that is set; otherwise git asks.
 2. In a terminal: `bash patches/wip/es8389-upstream/send.sh test` sends the series to your own
    address only. Look at what arrives.
 3. `bash patches/wip/es8389-upstream/send.sh` sends it to the maintainers and lists.

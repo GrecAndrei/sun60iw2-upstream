@@ -1,7 +1,7 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From 37344c374edfe21cbe4b24ff4222ee25d9968434 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 16:10:41 +0200
-Subject: [PATCH 2/4] ASoC: codecs: ES8389: release the supplies on removal
+Subject: [PATCH 2/3] ASoC: codecs: ES8389: release the supplies on removal
 
 es8389_probe() enables the core supplies, but only the I2C shutdown handler
 disables them, so each rebind of the sound card leaves one more enable

@@ -35,8 +35,9 @@ the ACPI adapter `ADP0` stays right. Seen once, with UCSI 1.2 assumed; not tried
 
 2026-12-27, `sashiko-bot@kernel.org`: the `Fixes:` tag named the wrong commit (checked: the version
 check came with `8243edf44152`), and the `Co-Authored-By` trailer is not a kernel tag. Both are
-corrected in **v2, ready here, not sent**. The code is the same. No person has replied yet, so wait
-for that before sending v2.
+corrected in **v2, ready here, not sent**. The code is the same. No person has replied by
+2026-12-28. The merge window for 7.5 is open, so send v2 after 7.5-rc1 (about 3 January 2027), or
+earlier if a maintainer replies.
 
 To send, in a terminal: `bash patches/wip/ucsi-legion-upstream/send.sh test`, and without `test` for
 the maintainers and lists.

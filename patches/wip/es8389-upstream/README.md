@@ -48,7 +48,7 @@ sentence that says an AI assistant was used: the kernel asks for that.
 - Patch 2: shutdown and card removal can overlap. Possible, very unlikely. Fix in v2: a mutex.
 - Patch 1: drop `Claude-Session` and `Co-Authored-By`. Both go in v2; the text keeps the disclosure.
 
-**v2 is ready here, not sent** (`v2-*.patch`). Built per patch with `W=1`. The change from v1 was
+v2 (`v2-*.patch`) was built per patch with `W=1`. The change from v1 was
 tested on the board on 2026-12-27 as a module built from the 7.4 integration driver: with v1,
 removing and adding the sound card left `ADCL PGA Volume` reading 9 while the register held 0, and
 setting 9 again wrote nothing; with v2 both agree. Recording and playback work, and mixer and
@@ -59,4 +59,6 @@ supplies really turn off; restore the defaults, reset the chip, or resync the ca
 cache with the supplies, so the next probe writes all of its values and other reads come from the
 chip. The cover letter names this.
 
-The maintainer has now commented, so v2 can go out: `send.sh` as above.
+**v2 was sent by the owner on 2026-12-27.** `sashiko-bot` on patch 3: also set `use_single_read`, like
+the other Everest drivers. Fair but without effect today: the driver has no bulk or raw reads. Add
+it if a v3 is needed for another reason; it is not worth a new version alone.

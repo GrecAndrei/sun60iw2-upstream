@@ -12,3 +12,6 @@ owner runs it.
 - Serial log: `artifacts/upstream-review/usb2-v4/uart-test-1.log`, SHA-256
   `6d00c68f191d9590be848a41163ef375caf026876ad623af69b49a35936ba136`.
 - All supplies were already inside the limits of that board file, so nothing was changed.
+
+The author said on 21 December 2026 that v5 will use the generic bindings and drop the driver
+patches (2 and 3), after 7.5-rc1. The mail offers to test it.

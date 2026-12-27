@@ -26,6 +26,9 @@ For patches 2 to 5:
 
 Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
 
+I saw that v5 will go back to the generic compatibles and drop patches 2
+and 3. I have not tried that, but I can test v5 on this board.
+
 The test program and this mail were written with the help of Claude Code.
 
 Alexander

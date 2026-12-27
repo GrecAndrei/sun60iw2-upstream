@@ -1,10 +1,10 @@
-From 556dcf55afe466a2915e9e196a5bcbd2cd70f03e Mon Sep 17 00:00:00 2001
+From f8c986e63411434d4c905aa780b7b68de4cceab1 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sat, 26 Dec 2026 13:16:17 +0200
+Date: Sun, 27 Dec 2026 20:02:16 +0200
 Subject: [PATCH 29/33] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-Reconstructed boot split of integration 4f477a2808c4e16ce71f5b68c450473385fd00e7.
+Reconstructed boot split of integration cd86f3a626158dd16c47d032dd5f36d61b9fb468.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -355,7 +355,7 @@ index 0000000000000000000000000000000000000000..584be86f498b6d86286913ec43a61e71
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..1c53c9af8cd5e2264d99f8c575d41bde8aa1cf2f
+index 0000000000000000000000000000000000000000..32119f947206bf4b068f11ecf3358b97434ed499
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 @@ -0,0 +1,772 @@
@@ -376,7 +376,7 @@ index 0000000000000000000000000000000000000000..1c53c9af8cd5e2264d99f8c575d41bde
 +		mmc0 = &mmc0;
 +		mmc1 = &mmc1;
 +		mmc2 = &mmc2;
-+		/* The battery-backed HYM8563 keeps time; the SoC RTC is second. */
++		/* HYM8563 keeps time while powered (no backup cell); the SoC RTC is second. */
 +		rtc0 = &rtc_hym8563;
 +		rtc1 = &rtc_ccu;
 +	};

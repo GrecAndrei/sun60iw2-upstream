@@ -15,6 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT.parents[1] / "artifacts"
 BASES = ("v7.2.9", "v7.4")
 # Full net-delta coverage, ordered by provider/dependency; AIC8800 is separate.
+ENCODER = "media: cedrus-enc: add the A733 H.264 encoder"
+# People whose code was adapted, so that they are not the author of a commit
+ORIGINS = {
+    ENCODER: ["Paul Kocialkowski <paul.kocialkowski@bootlin.com> (cedrus/h264-encoding)",
+              "Klebiano (https://github.com/Klebiano/sunxi-cedrus-h616-enc)"],
+}
 GROUPS = [
     ("boot", "dt-bindings: describe A733 clock reset RTC watchdog and USB hosts", [
         "Documentation/devicetree/bindings/", "include/dt-bindings/"]),
@@ -57,6 +63,9 @@ GROUPS = [
     ("boot", "ASoC: codecs: es8389: fix power-down, supplies and MCLK handling", ["sound/soc/codecs/"]),
     ("boot", "ASoC: sun4i-i2s: add an optional capture click filter", ["sound/soc/sunxi/"]),
     ("boot", "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations", ["arch/arm64/boot/dts/"]),
+    ("boot", ENCODER, [
+        "drivers/staging/media/sunxi/cedrus-enc/", "drivers/staging/media/sunxi/Kconfig",
+        "drivers/staging/media/sunxi/Makefile"]),
     ("boot", "media: cedrus: add Allwinner A733 support", ["drivers/staging/media/sunxi/cedrus/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [
         "tools/testing/a733-"]),
@@ -81,6 +90,14 @@ def partition(paths):
     if remaining:
         raise ValueError("unclassified integration changes: " + ", ".join(sorted(remaining)))
     return groups
+
+
+def credits(kernel, base, tip, subject, paths):
+    """Name everyone but the owner whose work is in these files."""
+    owner = git(kernel, "show", "-s", "--format=<%ae>", tip)
+    authors = git(kernel, "log", "--format=%an <%ae>", f"{base}..{tip}", "--", *paths).splitlines()
+    names = ORIGINS.get(subject, []) + sorted(a for a in set(authors) if not a.endswith(owner))
+    return "\n\nIncludes work by:\n" + "\n".join("  " + name for name in names) if names else ""
 
 
 def export(kernel, base, tip, replace):
@@ -116,7 +133,8 @@ def export(kernel, base, tip, replace):
             git(worktree, "restore", "--source=" + tip_commit, "--staged", "--worktree", "--", *paths)
             body = (f"{area} part of integration {tip_commit}.\n\n"
                     "WIP integration export: not an upstream submission or hardware-validation claim.\n"
-                    "Preserve generated sources as committed; generated inputs live in the source project.")
+                    "Preserve generated sources as committed; generated inputs live in the source project."
+                    + credits(kernel, base_commit, tip_commit, subject, paths))
             git(worktree, "-c", "commit.gpgsign=false", "commit", "-m", subject, "-m", body, env=env)
         if git(worktree, "rev-parse", "HEAD^{tree}") != expected_tree:
             raise ValueError("split series does not exactly reconstruct integration tree")

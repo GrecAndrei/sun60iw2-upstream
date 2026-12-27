@@ -1,9 +1,9 @@
-From 41c6404ab65956bf38175efd3beeba4d0c4d3f0e Mon Sep 17 00:00:00 2001
+From 9fe0b6204fc4533f9e300dee1676147e29de16ca Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 22:25:58 +0200
+Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 10/31] nvmem: sunxi: add A733 SID support
 
-boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
+boot part of integration 7bd6e5056b35a3d5c33ebf990ba81b1611474cad.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

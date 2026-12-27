@@ -1,10 +1,10 @@
-From 2bef76d9cdb7ec09ddc29bf8cd7d0e6012fa0ca3 Mon Sep 17 00:00:00 2001
+From fb4ca285350209643e1ad88cefc4b7caedbd2868 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 22:25:58 +0200
+Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 31/31] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-integration part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
+integration part of integration 7bd6e5056b35a3d5c33ebf990ba81b1611474cad.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

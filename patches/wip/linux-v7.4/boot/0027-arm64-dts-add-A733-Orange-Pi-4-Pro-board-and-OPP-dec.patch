@@ -1,19 +1,19 @@
-From e8a54e173b017062b9192af7097e605bb1fa14ae Mon Sep 17 00:00:00 2001
+From f71c437f33954f4ad9d2a740ad02fdaa9f966699 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Sun, 27 Dec 2026 22:25:58 +0200
+Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 27/31] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-boot part of integration 8aa3ae23f0e63ee4327786db0c821c48fd642073.
+boot part of integration 7bd6e5056b35a3d5c33ebf990ba81b1611474cad.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
  arch/arm64/boot/dts/allwinner/Makefile        |    1 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  308 ++++
- .../sun60i-a733-orangepi-4-pro-common.dtsi    |  694 ++++++++
+ .../sun60i-a733-orangepi-4-pro-common.dtsi    |  702 ++++++++
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   43 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1477 +++++++++++++++++
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1469 +++++++++++++++++
  5 files changed, 2523 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
@@ -345,10 +345,10 @@ index 0000000000000000000000000000000000000000..aad47e26be18377a2f931b57fb2e192b
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a808ce1da732caf5c221c33919ac3b35c17690c
+index 0000000000000000000000000000000000000000..0a819a35fd93ff90aeb91cb61536fe8fc74a037b
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
-@@ -0,0 +1,694 @@
+@@ -0,0 +1,702 @@
 +// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -518,6 +518,14 @@ index 0000000000000000000000000000000000000000..5a808ce1da732caf5c221c33919ac3b3
 +	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
 +	/* 90316800 Hz is 2048 times 44.1 kHz. */
 +	assigned-clock-rates = <600000000>, <90316800>;
++};
++
++&r_ccu {
++	clocks = <&dcxo26M>, <&rtc_ccu CLK_OSC32K>,
++		 <&rtc_ccu CLK_IOSC>, <&ccu CLK_SYS_24M>,
++		 <&ccu CLK_PLL_PERIPH0_200M>,
++		 <&ccu CLK_PLL_PERIPH0_300M>,
++		 <&ccu CLK_PLL_PERIPH1_300M>;
 +};
 +
 +&rtc_ccu {
@@ -1094,10 +1102,10 @@ index 0000000000000000000000000000000000000000..361718f408ebbd23fb2835c35d8722bd
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..9867109fb041e77827b27521ef942177df9b1044
+index 0000000000000000000000000000000000000000..069a8778328b10c9ce34a3afe62baeff963f4f58
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1477 @@
+@@ -0,0 +1,1469 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1598,14 +1606,6 @@ index 0000000000000000000000000000000000000000..9867109fb041e77827b27521ef942177
 +			clock-names = "hosc", "losc";
 +		};
 +
-+		soc_timer0: timer@3009000 {
-+			compatible = "allwinner,sun60i-a733-timer",
-+				     "allwinner,sun8i-a23-timer";
-+			reg = <0x3009000 0xa0>;
-+			interrupts = <GIC_SPI 89 IRQ_TYPE_LEVEL_HIGH>;
-+			clocks = <&osc24M>;
-+		};
-+
 +		dma: dma-controller@4601000 {
 +			compatible = "allwinner,sun60i-a733-dma",
 +				     "allwinner,sun50i-a100-dma";
@@ -1795,7 +1795,7 @@ index 0000000000000000000000000000000000000000..9867109fb041e77827b27521ef942177
 +			compatible = "allwinner,sun60i-a733-pwm";
 +			reg = <0x02527000 0x400>;
 +			interrupts = <GIC_SPI 35 IRQ_TYPE_LEVEL_HIGH>;
-+			clocks = <&ccu CLK_BUS_PWM0>, <&osc24M>;
++			clocks = <&ccu CLK_BUS_PWM0>, <&ccu CLK_SYS_24M>;
 +			clock-names = "bus", "hosc";
 +			resets = <&ccu RST_BUS_PWM0>;
 +			#pwm-cells = <3>;
@@ -1806,7 +1806,7 @@ index 0000000000000000000000000000000000000000..9867109fb041e77827b27521ef942177
 +			compatible = "allwinner,sun60i-a733-pwm";
 +			reg = <0x02528000 0x400>;
 +			interrupts = <GIC_SPI 36 IRQ_TYPE_LEVEL_HIGH>;
-+			clocks = <&ccu CLK_BUS_PWM1>, <&osc24M>;
++			clocks = <&ccu CLK_BUS_PWM1>, <&ccu CLK_SYS_24M>;
 +			clock-names = "bus", "hosc";
 +			resets = <&ccu RST_BUS_PWM1>;
 +			#pwm-cells = <3>;

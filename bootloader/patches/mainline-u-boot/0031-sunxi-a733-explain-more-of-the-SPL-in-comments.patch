@@ -1,0 +1,168 @@
+From 9197dc9836e69ccc6c21b9fecc18cb46190e2c4d Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Sun, 27 Dec 2026 14:40:45 +0200
+Subject: [PATCH] sunxi: a733: explain more of the SPL in comments
+
+Say where the crystal value, the training result and the oscillator counts
+come from, and what happens when the RAM fails. Only comments change.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
+---
+ arch/arm/mach-sunxi/clock_sun50i_h6.c      | 3 ++-
+ arch/arm/mach-sunxi/dram_sun60i_a733.c     | 5 +++++
+ arch/arm/mach-sunxi/dram_sun60i_a733_phy.c | 3 +++
+ board/sunxi/sun60i.c                       | 3 ++-
+ drivers/power/axp_spl.c                    | 8 +++++---
+ 5 files changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm/mach-sunxi/clock_sun50i_h6.c b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+index 77d64dc3..89c8f94a 100644
+--- a/arch/arm/mach-sunxi/clock_sun50i_h6.c
++++ b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+@@ -54,7 +54,7 @@ void sunxi_a733_clock_init(void)
+ 	clrbits_le32(SUNXI_SYSCTRL_RESCAL_CAL, SUNXI_SYSCTRL_RESCAL_CAL_MASK);
+ }
+ 
+-/* The crystal that the BROM has found */
++/* The crystal that the BROM found: the board reads 983fb0f7, 26 MHz */
+ #define A733_RTC_XTAL_CTRL	0x160
+ #define A733_RTC_XTAL_19M2	BIT(14)
+ #define A733_RTC_XTAL_26M	BIT(15)
+@@ -105,6 +105,7 @@ static void clock_a733_set_cpu_plls(void)
+ 	if (xtal & A733_RTC_XTAL_19M2) {
+ 		return;
+ 	} else if (xtal & A733_RTC_XTAL_26M) {
++		/* 39 x 26 MHz is 1014 MHz, 30 x 26 MHz is 780 MHz */
+ 		n_cpu = 39;
+ 		n_dsu = 30;
+ 	} else {
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733.c b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+index e76bbdc8..71382474 100644
+--- a/arch/arm/mach-sunxi/dram_sun60i_a733.c
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+@@ -604,6 +604,7 @@ static bool phy_train(void)
+ 			break;
+ 		}
+ 		msg &= 0xffff;
++		/* 7 is the result that boot0 logs for a passed training */
+ 		if (msg == 0x07) {
+ 			ok = true;
+ 			break;
+@@ -763,6 +764,7 @@ static void ddrc_leave_selfref(ulong base)
+ 
+ static void ddrc_refresh_on(ulong base)
+ {
++	/* auto refresh, switched off in ddrc_common, is switched on again */
+ 	writel(0, base + RFSHCTL0);
+ 	clrsetbits_le32(base + DFIMISC, DFIMISC_FREQ_FSP_MASK,
+ 			DFIMISC_FREQ_FSP(1));
+@@ -814,6 +816,7 @@ static bool dram_init_all(void)
+ 	dram_subsys_release();
+ 
+ 	phy_config();
++	/* the tuned build starts the DRAM with its own code and table */
+ 	if (IS_ENABLED(CONFIG_DRAM_SUN60I_A733_TUNED)) {
+ 		if (!dram_select_frequency())
+ 			return false;
+@@ -826,6 +829,7 @@ static bool dram_init_all(void)
+ 		phy_cpu_access(true);
+ 		phy_write(PHY_UCCLK_HCLK_ENABLES, 0);
+ 		phy_cpu_access(false);
++		/* the training measures these; the table has them here */
+ 		turnaround = a733_dram_tuning.turnaround;
+ 	} else {
+ 		phy_load_code();
+@@ -977,6 +981,7 @@ static bool dram_check(phys_size_t size)
+ 
+ unsigned long sunxi_dram_init(void)
+ {
++	/* 0 means that the RAM failed, and board.c then hangs */
+ 	if (!board_id_check() || !dram_init_all())
+ 		return 0;
+ 	if (!dram_check(DRAM_SIZE) || !dram_check_data(DRAM_SIZE))
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733_phy.c b/arch/arm/mach-sunxi/dram_sun60i_a733_phy.c
+index 83eb2abe..94b9a112 100644
+--- a/arch/arm/mach-sunxi/dram_sun60i_a733_phy.c
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733_phy.c
+@@ -529,6 +529,7 @@ static bool dram_mode_register_read(const struct dram_wiring *wiring, int ch,
+ static bool dram_measure_oscillator(const struct dram_wiring *wiring, int ch,
+ 				    int rank, bool read)
+ {
++	/* MR35 and MR36 hold the write count, MR38 and MR39 the read count */
+ 	const u8 result = read ? 38 : 35;
+ 	struct sequence seq = { };
+ 	u8 low[2], high[2];
+@@ -555,6 +556,7 @@ static bool dram_measure_oscillator(const struct dram_wiring *wiring, int ch,
+ 
+ 	for (i = 0; i < 2; i++) {
+ 		const u32 count = high[i] << 8 | low[i];
++		/* reference for later retraining: 0x80000 / count */
+ 		const u32 rate = count ? min(0x80000U / count, 0xffffU) :
+ 					 0xffff;
+ 
+@@ -830,6 +832,7 @@ bool phy_start_dram(const struct dram_wiring *wiring)
+ 		return false;
+ 
+ 	phy_finish();
++	/* the reads above used the identity order; the board wiring returns */
+ 	for (i = 0; i < PHY_BYTES; i++)
+ 		for (j = 0; j < 8; j++)
+ 			phy_write(PHY_BYTE(i) + 0x80 + j, wiring->dq[i][j]);
+diff --git a/board/sunxi/sun60i.c b/board/sunxi/sun60i.c
+index 082abf39..3b1e4cb0 100644
+--- a/board/sunxi/sun60i.c
++++ b/board/sunxi/sun60i.c
+@@ -29,7 +29,7 @@ DECLARE_GLOBAL_DATA_PTR;
+ #define SUN60I_HEAD_DRAM_SCAN_SIZE	0x4f8
+ #define SUN60I_DRAM_MAX_MIB		(16 * 1024)
+ 
+-/* While this is set, boot0 has the SRAM of the NPU */
++/* While this bit is set the NPU has no SRAM; boot0 leaves it set */
+ #define SUN60I_SRAM_REMAP_REG		(SUNXI_SRAMC_BASE + 0x8)
+ #define SUN60I_SRAM_REMAP_NPU		BIT(1)
+ 
+@@ -47,6 +47,7 @@ static int sun60i_boot0_dram_size(phys_size_t *size)
+ {
+ 	u32 mib;
+ 
++	/* Chainloaded: boot0 did not load it, the header is not used */
+ 	if (IS_ENABLED(CONFIG_SUNXI_A733_CHAINLOAD))
+ 		return -ENOENT;
+ 
+diff --git a/drivers/power/axp_spl.c b/drivers/power/axp_spl.c
+index e5201cc1..573c16c8 100644
+--- a/drivers/power/axp_spl.c
++++ b/drivers/power/axp_spl.c
+@@ -214,9 +214,9 @@ int axp_set_dcdc5(unsigned int mvolt)
+ 
+ #ifdef CONFIG_AXP8191_POWER
+ /*
+- * The supplies that boot0 sets, in the order the board needs them. A wrong
+- * voltage can damage the SoC or the DRAM, so nothing outside the limits gets
+- * built, and each step is read back.
++ * The supplies that boot0 sets, in the same order. A wrong voltage can damage
++ * the SoC or the DRAM, so nothing outside the limits gets built, and each step
++ * is read back.
+  */
+ struct axp8191_supply {
+ 	const char *name;
+@@ -337,6 +337,7 @@ static int axp8191_set_all(struct axp8191_state *state)
+ 	if (!ret)
+ 		ret = axp8191_check_limit(state, 5, AXP8191_CPU_MAX_MV);
+ 
++	/* DCDC4 is only switched on, its voltage stays as the PMIC has it */
+ 	if (!ret)
+ 		ret = axp8191_enable(state, &axp_spl_dcdc_regulators[3]);
+ 
+@@ -488,6 +489,7 @@ void axp8191_power_up(void)
+ 		ret = axp8191_read(AXP8191_PAGE, &page);
+ 	if (!ret)
+ 		ret = axp8191_read_all(&state);
++	/* only the build that writes refuses a selected page */
+ 	if (!ret && page && !IS_ENABLED(CONFIG_AXP8191_READ_ONLY)) {
+ 		printf("PMIC: register page is %x\n", page);
+ 		ret = -EINVAL;
+-- 
+2.56.1
+

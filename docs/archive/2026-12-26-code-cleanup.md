@@ -1,8 +1,8 @@
 # Code cleanup, 2026-12-26
 
 Branch `cleanup/a733-v7.4` of the kernel, based on `4f477a2808c4` of
-`feature/a733-v7.4`, tip `6fa2c51ac5f9`. U-Boot: branch `cleanup/a733`,
-`9f83963c`. TF-A needed no change. **None of this has run on the board.** The
+`feature/a733-v7.4`, tip `36e8b223c6d9`. U-Boot: branch `cleanup/a733`,
+`9197dc98`. TF-A needed no change. **None of this has run on the board.** The
 feature branch stays the known-good kernel, and `patches/wip/linux-v7.4` still
 exports that one.
 
@@ -30,6 +30,22 @@ did, but the order of the checks and the power-off path have to be proven.
 | Crypto: shared code, order of the removal | self tests, module unload |
 | E902: memory table | start and stop the firmware |
 | YT8531: GMII only without a MAC | suspend with Ethernet never used, then connect it |
+
+## Possible fault: the input clock of the CPU PLLs
+
+`cpupll_ccu` gets `osc24M` as its `dcxo` input. Three things say that it should
+be the 26 MHz crystal:
+
+- The vendor device tree gives its CPU PLLs clock 12 of the RTC clock block, not
+  the fixed 24 MHz clock.
+- The crystal selection `0x07090160` reads `983fb0f7`, which selects 26 MHz.
+- boot0 multiplies by 39 for a 26 MHz crystal and by 42 otherwise, for about
+  1010 MHz each time.
+
+If so, the CPUs run 26/24 as fast as Linux reports, about 2158 instead of
+1992 MHz, with the voltage for the lower speed. This is not measured. The fault
+is older than the clean-up. First count CPU cycles against the architected timer
+at a fixed low frequency; change the device tree only after that.
 
 ## Generators
 

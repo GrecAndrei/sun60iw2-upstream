@@ -22,13 +22,14 @@ exact files that they name.
 
 ## Compared with `kernels/a733-v7.4`
 
-Identical: 26
+Identical: 22
 
-Different: 27
+Different: 31
 
 - `arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi`
 - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi`
 - `arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts`
+- `arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi`
 - `configs/sun60iw2_defconfig`
 - `drivers/bluetooth/hci_aic8800.c`
 - `drivers/clk/sunxi-ng/ccu-sun60i-a733-cpupll.c`
@@ -36,6 +37,7 @@ Different: 27
 - `drivers/crypto/allwinner/sun60i-ce/sun60i-ce.c`
 - `drivers/mailbox/sun60i-msgbox.c`
 - `drivers/mmc/host/sunxi-mmc.c`
+- `drivers/net/ethernet/stmicro/stmmac/dwmac-sun55i.c`
 - `drivers/net/wireless/aicsemi/aic8800/Makefile`
 - `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.c`
 - `drivers/net/wireless/aicsemi/aic8800/cfg80211_core.h`
@@ -50,8 +52,10 @@ Different: 27
 - `drivers/phy/allwinner/phy-sun60i-a733-dwc3-usb2.c`
 - `drivers/phy/allwinner/phy-sun60i-a733-serdes.c`
 - `drivers/pmdomain/sunxi/sun55i-pck600.c`
+- `drivers/pwm/pwm-sun20i.c`
 - `drivers/remoteproc/sun60i_e902_rproc.c`
 - `drivers/thermal/sun8i_thermal.c`
+- `drivers/tty/serial/8250/8250_dw.c`
 - `drivers/watchdog/sunxi_wdt.c`
 
 ## Kernel options

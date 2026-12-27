@@ -3,6 +3,7 @@
  * Copyright (C) 2026 Alexander Grec
  */
 
+#include <linux/clk.h>
 #include <linux/clk-provider.h>
 #include <linux/io.h>
 #include <linux/module.h>
@@ -103,6 +104,13 @@ static struct ccu_nkmp pll_cpu_dsu_clk = {
 };
 
 /*
+ * A rate change must stay on the cluster's own PLL: pll-cpu-back is shared,
+ * so a cluster moved there would follow the other one's rate requests.
+ */
+#define CPU_MUX_FLAGS	(CLK_SET_RATE_PARENT | CLK_SET_RATE_NO_REPARENT | \
+			 CLK_IS_CRITICAL)
+
+/*
  * The list follows the 3-bit mux field at bit 24 of 0x101c, so values 0 to 2
  * all select dcxo. cpu_b and cpu_dsu use the same layout.
  */
@@ -117,7 +125,7 @@ static const struct clk_parent_data cpu_l_parents[] = {
 
 static SUNXI_CCU_MUX_DATA(cpu_l_clk, "cpu_l", cpu_l_parents,
 			  0x101c, 24, 3,
-			  CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);
+			  CPU_MUX_FLAGS);
 
 static const struct clk_parent_data cpu_b_parents[] = {
 	{ .fw_name = "dcxo", .name = "dcxo" },
@@ -130,7 +138,7 @@ static const struct clk_parent_data cpu_b_parents[] = {
 
 static SUNXI_CCU_MUX_DATA(cpu_b_clk, "cpu_b", cpu_b_parents,
 			  0x201c, 24, 3,
-			  CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);
+			  CPU_MUX_FLAGS);
 
 static const struct clk_parent_data cpu_dsu_parents[] = {
 	{ .fw_name = "dcxo", .name = "dcxo" },
@@ -143,7 +151,18 @@ static const struct clk_parent_data cpu_dsu_parents[] = {
 
 static SUNXI_CCU_MUX_DATA(cpu_dsu_clk, "cpu_dsu", cpu_dsu_parents,
 			  0x301c, 24, 3,
-			  CLK_SET_RATE_PARENT | CLK_IS_CRITICAL);
+			  CPU_MUX_FLAGS);
+
+/*
+ * A cluster waits on the DCXO while its PLL changes: the P divider takes
+ * effect before a new N does, so the PLL can briefly run far above both the
+ * old and the new rate.
+ */
+static struct ccu_mux_nb sun60i_a733_cpu_mux_nbs[] = {
+	{ .common = &cpu_l_clk.common, .cm = &cpu_l_clk.mux, .delay_us = 1 },
+	{ .common = &cpu_b_clk.common, .cm = &cpu_b_clk.mux, .delay_us = 1 },
+	{ .common = &cpu_dsu_clk.common, .cm = &cpu_dsu_clk.mux, .delay_us = 1 },
+};
 
 static struct ccu_common *sun60i_a733_cpupll_ccu_clks[] = {
 	&pll_cpu_back_clk.common,
@@ -177,14 +196,31 @@ static const struct sunxi_ccu_desc sun60i_a733_cpupll_ccu_desc = {
 
 static int sun60i_a733_cpupll_ccu_probe(struct platform_device *pdev)
 {
+	struct ccu_common *plls[] = {
+		&pll_cpu_l_clk.common,
+		&pll_cpu_b_clk.common,
+		&pll_cpu_dsu_clk.common,
+	};
 	void __iomem *reg;
+	int ret, i;
 
 	reg = devm_platform_ioremap_resource(pdev, 0);
 	if (IS_ERR(reg))
 		return PTR_ERR(reg);
 
-	return devm_sunxi_ccu_probe(&pdev->dev, reg,
-				    &sun60i_a733_cpupll_ccu_desc);
+	ret = devm_sunxi_ccu_probe(&pdev->dev, reg,
+				   &sun60i_a733_cpupll_ccu_desc);
+	if (ret)
+		return ret;
+
+	for (i = 0; i < ARRAY_SIZE(plls); i++) {
+		ret = ccu_mux_notifier_register(plls[i]->hw.clk,
+						&sun60i_a733_cpu_mux_nbs[i]);
+		if (ret)
+			return ret;
+	}
+
+	return 0;
 }
 
 static const struct of_device_id sun60i_a733_cpupll_ccu_ids[] = {

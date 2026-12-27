@@ -1,7 +1,7 @@
 # Code cleanup, 2026-12-26
 
 Branch `cleanup/a733-v7.4` of the kernel, based on `4f477a2808c4` of
-`feature/a733-v7.4`, tip `36e8b223c6d9`. U-Boot: branch `cleanup/a733`,
+`feature/a733-v7.4`, tip `db21b5ddd0b1`. U-Boot: branch `cleanup/a733`,
 `9197dc98`. TF-A needed no change. **None of this has run on the board.** The
 feature branch stays the known-good kernel, and `patches/wip/linux-v7.4` still
 exports that one.
@@ -21,6 +21,7 @@ did, but the order of the checks and the power-off path have to be proven.
 | AXP8191 handled like the other AXP chips | compare all supplies with the old kernel, then a real power-off |
 | Wi-Fi supply in the DT, no more rescan file for SDIO | cold start, Wi-Fi after suspend |
 | Wi-Fi driver: deferred probe, no second receive queue | join, throughput, suspend, module unload |
+| Wi-Fi driver: report a local disconnect at once | join, switch to monitor while connected, switch back, join again; no warning in the log |
 | Bluetooth: double free, order of the shutdown | pair, restart the adapter |
 | CPU PLL driver: one parent list, same values | all CPU frequencies |
 | MMC clean-up | SD card, checksum of a large file |

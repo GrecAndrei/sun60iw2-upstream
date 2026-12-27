@@ -1,9 +1,9 @@
-From 48075ff9e047726d5b0a64ad57f5b2e45457c9bb Mon Sep 17 00:00:00 2001
+From 550abe2fb2b7d40d46f75f65623dab75fa38a658 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 28/31] media: cedrus: add Allwinner A733 support
 
-boot part of integration c1d70fccda0940e56cf9bfab0f10f67443d07aef.
+boot part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

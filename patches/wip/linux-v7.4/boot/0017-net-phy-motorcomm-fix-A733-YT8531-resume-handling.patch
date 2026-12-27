@@ -1,9 +1,9 @@
-From 1693368eadb06439d381200f6183e7062e4b7b5b Mon Sep 17 00:00:00 2001
+From 5168e5d7dc55c5d30458b1cf93cd3b1dc6c2a12b Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 17/31] net: phy: motorcomm: fix A733 YT8531 resume handling
 
-boot part of integration c1d70fccda0940e56cf9bfab0f10f67443d07aef.
+boot part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,9 +1,9 @@
-From 29d45e50301426b4d75ad23f33bb58611d5d8f9b Mon Sep 17 00:00:00 2001
+From d8d1c10196f70c3d920cba7d436c49b9837b685f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 06/31] regulator: axp20x: add AXP8191 rails
 
-boot part of integration c1d70fccda0940e56cf9bfab0f10f67443d07aef.
+boot part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,9 +1,9 @@
-From eba1bed1fda27ff175fa341c8e23f9e6cd0f2f0b Mon Sep 17 00:00:00 2001
+From 4426c2274f79ce8dacb92fe0689c24377f855ec8 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Sun, 27 Dec 2026 23:39:07 +0200
 Subject: [PATCH 02/31] clk: sunxi-ng: extend shared primitives for A733
 
-boot part of integration c1d70fccda0940e56cf9bfab0f10f67443d07aef.
+boot part of integration 1f644082ea84c654bf425411f509b1e5a921a987.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

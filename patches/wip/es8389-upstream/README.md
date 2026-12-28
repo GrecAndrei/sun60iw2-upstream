@@ -94,4 +94,13 @@ driver does not write the register on start. Answer: `reply-zhangyi-2.txt`, **se
 
 **v3** (`v3-*.patch`): patch 1 writes `0x10`, patch 3 also sets `use_single_read`. Each patch builds with `W=1` and
 passes `checkpatch.pl --strict` apart from the sign-off; the driver is unchanged in `for-next` of 2026-12-28.
-Not sent yet: `send.sh` in a terminal. v2 is the kernel branch `es8389-upstream-v2`.
+**Sent by the owner on 2026-12-28** at 12:25 (all three are on Patchwork). v2 is the kernel branch `es8389-upstream-v2`.
+
+2026-12-28, `sashiko-bot` on patch 2 of v3, two smaller points, checked against the code:
+
+- If binding the sound card fails halfway, the MCLK that `es8389_probe()` turned on stays on. Real, but
+  `es8389_remove()` did not turn it off before this series either. It belongs with the MCLK fix that was left out.
+- After removal, reading the registers through debugfs talks to a chip without power. Real and harmless
+  (I2C errors); cache-only mode after the power-off would prevent it.
+
+Neither needs a v4 alone. Wait for Mark Brown; if a new version is wanted, add the second one.

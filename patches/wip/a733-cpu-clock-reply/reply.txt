@@ -5,22 +5,16 @@ On Sat, 5 Dec 2026, Vinicius Pedrosa wrote:
 
 Hi Vinicius,
 
-Not Andre, but I have an out-of-tree driver for this on an Orange Pi 4
-Pro, and separate clocks work there. The PLL and its P divider are one
-clock and the mux is another. The A76 cores go up to 1992 MHz and the
-A55 to 1800, and the measured speeds match.
+I'd keep the mux separate. I have it like that in my own tree on an
+Orange Pi 4 Pro, with P as part of the PLL clock, and it's fine up to
+1992 MHz on the A76s.
 
-For a new rate it writes N and P, sets bit 26 and waits until it clears,
-then waits for the lock.
+Just switch the mux to the 26 MHz osc while you change the PLL. I didn't
+at first and the board hung, because P changes before the new N kicks in.
 
-One thing to watch out for: P takes effect before the new N does, so the
-PLL can run way too fast for a moment. The board hung when I switched
-rates quickly. Moving the mux to the 26 MHz oscillator during the change
-fixed it.
+boot0 leaves the PLLs on here though, so no idea about starting with
+them off.
 
-boot0 already turns the PLLs on here, so I've never started from PLL off
-like you do. That may be why I didn't see the enable count problem.
-
-I can test your driver on this board when you post it.
+I can test it when you post it.
 
 Alexander

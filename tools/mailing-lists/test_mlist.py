@@ -383,6 +383,20 @@ class NntpTest(Base):
         nntp.sync("linux-sunxi", mlist.stamp("2026-11-01"))
         self.assertEqual(len(nntp.rows(group)), 2500)
 
+    def test_refresh_looks_for_new_mails_once(self):
+        mails = [(f"n{n}@x", raw_mail(f"mail {n}", msgid=f"n{n}@x")) for n in range(12)]
+        news, since = News(mails[:10]), mlist.stamp("2026-11-01")
+        group = Nntp(self.cache, opener=news).sync("linux-sunxi", since)
+        news.mails = mails
+        Nntp(self.cache, opener=news).sync("linux-sunxi", since)
+        self.assertEqual(len(Nntp(self.cache, opener=news).rows(group)), 10)
+        nntp = Nntp(self.cache, opener=news, refresh=True)
+        nntp.sync("linux-sunxi", since)
+        self.assertEqual(len(nntp.rows(group)), 12)
+        news.commands.clear()
+        nntp.sync("linux-sunxi", since)
+        self.assertEqual(news.commands, [])
+
     def test_too_many(self):
         nntp = Nntp(self.cache, opener=News(self.MAILS), max_new=2)
         with self.assertRaises(CouldNotLook):

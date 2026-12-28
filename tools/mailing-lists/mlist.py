@@ -107,7 +107,8 @@ class Reader:
         self.cache = cache or Cache()
         self.http = http or Http(self.cache, options.offline, options.refresh)
         self.patchwork = Patchwork(self.http)
-        self.nntp = nntp or Nntp(self.cache, options.offline, max_new=options.max_sync, say=say)
+        self.nntp = nntp or Nntp(self.cache, options.offline, max_new=options.max_sync, say=say,
+                                 refresh=options.refresh)
 
 
 # -- small helpers ----------------------------------------------------------------------
@@ -1060,7 +1061,7 @@ def parser():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--json", action="store_true", help="structured output")
     common.add_argument("--offline", action="store_true", help="use only the cache")
-    common.add_argument("--refresh", action="store_true", help="ignore cached web answers")
+    common.add_argument("--refresh", action="store_true", help="ignore cached web answers and look for new mails")
     common.add_argument("--quiet", action="store_true", help="no progress on stderr")
     common.add_argument("--max-sync", type=int, default=40000, metavar="N",
                         help="refuse to fetch more new overviews of a list (default 40000)")

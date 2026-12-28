@@ -24,7 +24,8 @@ def connect():
 
 class Nntp:
     def __init__(self, cache, offline=False, opener=connect, max_new=40000, say=None,
-                 sleep=time.sleep):
+                 sleep=time.sleep, refresh=False):
+        self.refresh, self.fresh = refresh, set()
         self.cache, self.offline, self.opener = cache, offline, opener
         self.max_new, self.say, self.sleep = max_new, say or (lambda text: None), sleep
         self.sock, self.buffer, self.inflate, self.group = None, b"", None, None
@@ -176,6 +177,8 @@ class Nntp:
         group = self.resolve(name)
         row = self.cache.query("SELECT low, high, since, checked FROM span WHERE grp=?", (group,))
         now = time.time()
+        if self.refresh and group not in self.fresh:
+            max_age = 0
         if row and row[0][2] <= since and (self.offline or now - row[0][3] < max_age):
             return group
         if self.offline:
@@ -212,6 +215,7 @@ class Nntp:
             at = bottom - 1
             self.span(group, bottom, last, have_since, now)
         self.span(group, min(start, have_low), last, min(since, have_since), now)
+        self.fresh.add(group)
         return group
 
     def store(self, rows):

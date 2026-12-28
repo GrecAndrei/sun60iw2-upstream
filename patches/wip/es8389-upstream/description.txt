@@ -13,6 +13,11 @@ fix for unbalanced MCLK disables in this driver, which is not part of this
 series. On the sound tree's for-next they are build tested only, each patch
 with W=1.
 
+Changes in v3:
+  - 1/3: write 0x10 to ES8389_PULL_DOWN instead of dropping the write, as
+    advised by Zhang Yi.
+  - 3/3: set use_single_read too (sashiko-bot).
+
 Changes in v2, from the reviews by Mark Brown and sashiko-bot:
   - 2/3: drop the register cache when the supplies go off, so that the
     next probe writes every value to the chip again. Without that,
@@ -22,6 +27,7 @@ Changes in v2, from the reviews by Mark Brown and sashiko-bot:
   - 2/3: add a mutex so that shutdown and removal cannot both power down.
   - All: remove the Co-Authored-By trailers.
 
+v2: https://lore.kernel.org/r/20261227223450.3282818-1-alex092lap@gmail.com
 v1: https://lore.kernel.org/r/20261227152631.2812750-1-alex092lap@gmail.com
 
 An AI coding assistant (Claude) was asked to bring up and test sound on

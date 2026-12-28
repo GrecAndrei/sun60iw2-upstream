@@ -3,10 +3,11 @@ On Mon, 28 Dec 2026, zhangyi wrote:
 > to 0x10.
 > This won't cause any other issues.
 
-Great, thanks for checking!
+That works, thanks for checking!
 
-So 0x10 instead of 0x00 in es8389_remove() and es8389_i2c_shutdown(),
-right? I'll try it on my board tomorrow and send a v3 if the codec
-keeps its address.
+With 0x10 instead of 0x00 on power-down the codec stays at its address
+here, also after a reboot. With 0x00 it still moves every time.
+
+I'll send a v3 with that.
 
 Alexander

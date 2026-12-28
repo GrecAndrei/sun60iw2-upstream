@@ -76,6 +76,21 @@ the reply asks. Patches 2 and 3 do not apply without patch 1, so a v3 is needed 
 Reply: `reply-zhangyi.txt`, **sent by the owner on 2026-12-28** with `send-reply.sh`
 (`20261228092820.3731118-1-alex092lap@gmail.com`). Next: test the code Zhang Yi sends, then v3.
 
-2026-12-28, Zhang Yi, after asking the chip's designer: `ES8389_PULL_DOWN` may be set to `0x10`, without other
-effects. So patch 1 of v3 writes `0x10` instead of dropping the write, if the codec then stays at I2C address
-`0x10` on the board. **Not tested yet.** Draft answer: `reply-zhangyi-2.txt`, sent with `send-reply.sh`.
+2026-12-28, Zhang Yi, after asking the chip's designer: set `ES8389_PULL_DOWN` to `0x10`, without other effects.
+Tested on the board the same day, kernel `7.4.0-a733-v74-00191-g507c8c8edb38`, drivers loaded as modules:
+
+| Test | Result |
+|---|---|
+| Unbind the sound card, last write `0xF2` = `0x00` | codec at `0x12`, 3 of 3 |
+| The same with `0x10` | codec stays at `0x10`, 11 of 11 |
+| Reboot, `0x10` written on shutdown | codec at `0x10`, `0xF2` reads `0x10` |
+| The v3 driver itself (plus the MCLK fix): 6 rebinds | stays at `0x10`, both supply counts go down and up by one |
+| v3: s2idle and resume, then playback | no error |
+| v3: reboot | `0xF2` set to `0x7f` before; `0x10` and codec at `0x10` after |
+
+Playback was checked for errors only, not by ear. The value stays at `0x10` while the card is in use, because the
+driver does not write the register on start. Answer: `reply-zhangyi-2.txt`, sent with `send-reply.sh`.
+
+**v3** (`v3-*.patch`): patch 1 writes `0x10`, patch 3 also sets `use_single_read`. Each patch builds with `W=1` and
+passes `checkpatch.pl --strict` apart from the sign-off; the driver is unchanged in `for-next` of 2026-12-28.
+Not sent yet: the answer first, then `send.sh`. v2 is the kernel branch `es8389-upstream-v2`.

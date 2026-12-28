@@ -1,45 +1,48 @@
-From bef323ac1c92d8cb979fa24e139c73d2f13bbcba Mon Sep 17 00:00:00 2001
+From 2b6ddd74fbc8d21f782c786499b3b9fd7e7d9248 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 16:03:09 +0200
-Subject: [PATCH v2 1/3] ASoC: codecs: ES8389: keep the pin pulls on power-down
+Subject: [PATCH v3 1/3] ASoC: codecs: ES8389: keep the I2C address on
+ power-down
 
 The last write of es8389_remove() and es8389_i2c_shutdown() clears
 ES8389_PULL_DOWN. On the Orange Pi 4 Pro the codec stops answering at I2C
 address 0x10 right after it, and its chip ID (0x83 0x89 0x01) reads back
-from address 0x12 instead. The address pin probably depends on the internal
-pull. The next probe then gets no answer, until power is removed.
+from address 0x12 instead. The next probe then gets no answer, until power
+is removed.
 
-Leave the register alone. The codec still answers after all the other
-power-down writes.
+Write 0x10 instead, as advised by Everest Semiconductor. The codec then
+stays at its address.
 
 Found and fixed with an AI coding assistant (Claude). Tested on an
 Orange Pi 4 Pro (Allwinner A733) running a 7.4 kernel with out-of-tree
-board support, over repeated module loads and unloads, a warm reboot and
-two cold starts.
+board support, over repeated rebinds of the sound card and a warm reboot.
 
 Fixes: 0319c26889f7 ("ASoC: codecs: add support for ES8389")
+Suggested-by: Zhang Yi <zhangyi@everest-semi.com>
+Link: https://lore.kernel.org/r/03df01dd96b0$ff868780$fe939680$@everest-semi.com
 ---
- sound/soc/codecs/es8389.c | 3 ---
- 1 file changed, 3 deletions(-)
+ sound/soc/codecs/es8389.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index 40de047d1872..9b24c7fc609c 100644
+index 40de047d1872..c52aa111bfb4 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
-@@ -1101,8 +1101,6 @@ static void es8389_remove(struct snd_soc_component *component)
+@@ -1101,7 +1101,7 @@ static void es8389_remove(struct snd_soc_component *component)
  	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
  	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
  	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
 -	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x00);
--
++	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x10);
+ 
  }
  
- static const struct snd_soc_component_driver soc_codec_dev_es8389 = {
-@@ -1147,7 +1145,6 @@ static void es8389_i2c_shutdown(struct i2c_client *i2c)
+@@ -1147,7 +1147,7 @@ static void es8389_i2c_shutdown(struct i2c_client *i2c)
  	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
  	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
  	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
 -	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x00);
++	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x10);
  
  	regulator_bulk_disable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
  }

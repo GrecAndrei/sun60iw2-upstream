@@ -1,7 +1,7 @@
-From 548aa6a55f64f9c63fc9a771ea14656861826570 Mon Sep 17 00:00:00 2001
+From 7c454cfa501c66c895926da7dd31be8201f4b78f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 16:10:41 +0200
-Subject: [PATCH v2 2/3] ASoC: codecs: ES8389: release the supplies on removal
+Subject: [PATCH v3 2/3] ASoC: codecs: ES8389: release the supplies on removal
 
 es8389_probe() enables the core supplies, but only the I2C shutdown handler
 disables them, so each rebind of the sound card leaves one more enable
@@ -22,11 +22,11 @@ board support, over repeated module loads and unloads.
 
 Fixes: 59e447ca608b ("ASoC: codecs: ES8389: Add members related to power supply")
 ---
- sound/soc/codecs/es8389.c | 44 ++++++++++++++++++++++++---------------
- 1 file changed, 27 insertions(+), 17 deletions(-)
+ sound/soc/codecs/es8389.c | 44 +++++++++++++++++++++++----------------
+ 1 file changed, 26 insertions(+), 18 deletions(-)
 
 diff --git a/sound/soc/codecs/es8389.c b/sound/soc/codecs/es8389.c
-index 9b24c7fc609c..8e1b5f4cfb1b 100644
+index c52aa111bfb4..13c749c6ab10 100644
 --- a/sound/soc/codecs/es8389.c
 +++ b/sound/soc/codecs/es8389.c
 @@ -13,6 +13,7 @@
@@ -78,11 +78,10 @@ index 9b24c7fc609c..8e1b5f4cfb1b 100644
  
  	regmap_write(es8389->regmap, ES8389_MASTER_MODE, 0x28);
  	regmap_write(es8389->regmap, ES8389_HPSW, 0x00);
-@@ -1101,6 +1110,17 @@ static void es8389_remove(struct snd_soc_component *component)
- 	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
- 	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
+@@ -1103,6 +1112,16 @@ static void es8389_remove(struct snd_soc_component *component)
  	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
-+
+ 	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x10);
+ 
 +	regulator_bulk_disable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
 +	es8389->powered = false;
 +
@@ -96,7 +95,7 @@ index 9b24c7fc609c..8e1b5f4cfb1b 100644
  }
  
  static const struct snd_soc_component_driver soc_codec_dev_es8389 = {
-@@ -1132,21 +1152,7 @@ static const struct regmap_config es8389_regmap = {
+@@ -1134,22 +1153,7 @@ static const struct regmap_config es8389_regmap = {
  
  static void es8389_i2c_shutdown(struct i2c_client *i2c)
  {
@@ -113,13 +112,14 @@ index 9b24c7fc609c..8e1b5f4cfb1b 100644
 -	regmap_write(es8389->regmap, ES8389_CSM_JUMP, 0x00);
 -	regmap_write(es8389->regmap, ES8389_ANA_CTL1, 0x08);
 -	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0xC1);
+-	regmap_write(es8389->regmap, ES8389_PULL_DOWN, 0x10);
 -
 -	regulator_bulk_disable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
 +	es8389_power_off(i2c_get_clientdata(i2c));
  }
  
  static int es8389_i2c_probe(struct i2c_client *i2c_client)
-@@ -1164,6 +1170,10 @@ static int es8389_i2c_probe(struct i2c_client *i2c_client)
+@@ -1167,6 +1171,10 @@ static int es8389_i2c_probe(struct i2c_client *i2c_client)
  		return dev_err_probe(&i2c_client->dev, PTR_ERR(es8389->regmap),
  			"regmap_init() failed\n");
  

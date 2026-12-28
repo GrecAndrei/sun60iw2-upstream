@@ -28,7 +28,7 @@ if [ "$mode" != dry ]; then
 fi
 
 out=$(mktemp -d)
-git -C "$kernel" format-patch -q -v2 "${sign[@]}" --cover-letter --cover-from-description=subject \
+git -C "$kernel" format-patch -q -v3 "${sign[@]}" --cover-letter --cover-from-description=subject \
 	--description-file="$here/description.txt" --base="$(git -C "$kernel" rev-parse "$base")" \
 	-o "$out" "$base..$branch"
 

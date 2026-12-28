@@ -1,7 +1,7 @@
-From 6e3ef7024e1b3656ed553c0f6a4b8f35c93bf480 Mon Sep 17 00:00:00 2001
+From d41ef62aa79162550ff439aa7a8690192252b3bd Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 00:02:51 +0200
-Subject: [PATCH v2 0/3] ASoC: codecs: ES8389: fix unload, rebind and resume
+Date: Mon, 28 Dec 2026 12:05:38 +0200
+Subject: [PATCH v3 0/3] ASoC: codecs: ES8389: fix unload, rebind and resume
 
 Three fixes for bugs seen on an Orange Pi 4 Pro (Allwinner A733):
 
@@ -16,6 +16,11 @@ fix for unbalanced MCLK disables in this driver, which is not part of this
 series. On the sound tree's for-next they are build tested only, each patch
 with W=1.
 
+Changes in v3:
+  - 1/3: write 0x10 to ES8389_PULL_DOWN instead of dropping the write, as
+    advised by Zhang Yi.
+  - 3/3: set use_single_read too (sashiko-bot).
+
 Changes in v2, from the reviews by Mark Brown and sashiko-bot:
   - 2/3: drop the register cache when the supplies go off, so that the
     next probe writes every value to the chip again. Without that,
@@ -25,6 +30,7 @@ Changes in v2, from the reviews by Mark Brown and sashiko-bot:
   - 2/3: add a mutex so that shutdown and removal cannot both power down.
   - All: remove the Co-Authored-By trailers.
 
+v2: https://lore.kernel.org/r/20261227223450.3282818-1-alex092lap@gmail.com
 v1: https://lore.kernel.org/r/20261227152631.2812750-1-alex092lap@gmail.com
 
 An AI coding assistant (Claude) was asked to bring up and test sound on
@@ -32,12 +38,12 @@ the board. It found these bugs while doing that, wrote the fixes and the
 changelogs, and ran the tests on the board.
 
 Alexander Grec (3):
-  ASoC: codecs: ES8389: keep the pin pulls on power-down
+  ASoC: codecs: ES8389: keep the I2C address on power-down
   ASoC: codecs: ES8389: release the supplies on removal
   ASoC: codecs: ES8389: write one register at a time
 
- sound/soc/codecs/es8389.c | 48 +++++++++++++++++++++++----------------
- 1 file changed, 29 insertions(+), 19 deletions(-)
+ sound/soc/codecs/es8389.c | 50 ++++++++++++++++++++++++---------------
+ 1 file changed, 31 insertions(+), 19 deletions(-)
 
 
 base-commit: eaaf7f79bea5c7341e435014631eea2bdba91ee1

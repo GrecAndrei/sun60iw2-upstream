@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0-only
+[Unit]
+Description=Note that the system on the NVMe drive has started
+ConditionPathIsMountPoint=/mnt/card
+After=multi-user.target sshd.service wpa_supplicant@wlan0.service
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/systemctl --quiet is-active sshd.service
+ExecStart=/usr/bin/rm -f /boot/a733-ssd-tries
+ExecStart=/usr/bin/sync -f /boot
+
+[Install]
+WantedBy=multi-user.target

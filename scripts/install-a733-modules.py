@@ -41,7 +41,7 @@ def digest(path):
 
 def install(source, vermagic):
     release = os.uname().release
-    uuid = subprocess.check_output(["findmnt", "-nro", "UUID", "/"], text=True).strip()
+    uuid = subprocess.check_output(["findmnt", "-nro", "UUID", "-T", "/boot"], text=True).strip()
     if os.geteuid() != 0 or uuid != ROOT_UUID or vermagic.split()[0] != release:
         raise ValueError("wrong board, privileges or running release")
     source = source / "lib/modules" / release

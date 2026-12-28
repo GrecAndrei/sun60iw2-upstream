@@ -91,6 +91,7 @@ before every command that uses `sudo`.
 The deployment/install scripts consume these files; they are not general host
 commands unless copied to the board:
 
+- System on the NVMe drive: `a733-ssd-root.sh`, `a733-ssd-root-ok.service`.
 - Boot/OTA: `a733-ota-commit.sh`, `a733-ota-commit.service`,
   `a733-ota-trial-boot.txt`.
 - Wi-Fi startup for the 7.1.3 fallback only (current kernels autoload the

@@ -41,10 +41,10 @@ rollback()
 }
 
 # The raw marker sits in the gap before the root partition. Its sector is only
-# free while the root starts at 65536, so the layout is checked before writing.
+# free while the partition starts at 65536, so the layout is checked before writing.
 clear_marker()
 {
-	[ "$(findmnt -nro SOURCE /)" = /dev/mmcblk0p1 ] || return 1
+	[ "$(findmnt -nrvo SOURCE -T /boot)" = /dev/mmcblk0p1 ] || return 1
 	[ "$(cat "$MARKER_PARTITION")" = 65536 ] || return 1
 	dd if=/dev/zero of="$MARKER_DEVICE" bs=512 seek="$MARKER_SECTOR" count=1 \
 		conv=fsync,notrunc status=none

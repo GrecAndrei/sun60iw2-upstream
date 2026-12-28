@@ -175,9 +175,10 @@ SCP=(scp -i "$IDENTITY_FILE" -o IdentitiesOnly=yes -P "$PORT" \
 	-o ConnectTimeout=10 -o HostKeyAlias="$HOST_KEY_ALIAS" -o UserKnownHostsFile="$KNOWN_HOSTS" \
 	-o StrictHostKeyChecking=yes)
 TARGET=$USER@$HOST
-# The root UUID identifies the development card. Everything after this point
-# writes /boot and /lib/modules, so any other root is refused before upload.
-"${SSH[@]}" "$TARGET" 'test "$(findmnt -n -o UUID /)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf' || {
+# The UUID behind /boot identifies the development card, also when the running
+# system is on the NVMe drive (a733-ssd-root.sh). Everything after this point
+# writes /boot and /lib/modules, so any other card is refused before upload.
+"${SSH[@]}" "$TARGET" 'test "$(findmnt -n -o UUID -T /boot)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf' || {
 	echo "target root UUID is not the authorized A733 development card" >&2
 	exit 1
 }
@@ -349,12 +350,12 @@ fi
 }
 
 # Check rollback pairing before modifying any boot or module files.
-[ "$(findmnt -n -o UUID /)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf ] || {
+[ "$(findmnt -n -o UUID -T /boot)" = 6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf ] || {
 	echo "target root UUID is not the authorized A733 development card" >&2
 	exit 1
 }
-[ "$(findmnt -nro SOURCE /)" = /dev/mmcblk0p1 ] || {
-	echo "root filesystem is not /dev/mmcblk0p1" >&2; exit 1;
+[ "$(findmnt -nrvo SOURCE -T /boot)" = /dev/mmcblk0p1 ] || {
+	echo "/boot is not on /dev/mmcblk0p1" >&2; exit 1;
 }
 [ "$(sha256sum /boot/Image | awk '{ print $1 }')" = "$(cat "$stage/rollback.image.sha256")" ] || {
 	echo "retained Image changed during staging" >&2; exit 1;
@@ -484,6 +485,14 @@ done
 if command -v depmod >/dev/null 2>&1; then
 	depmod -a "$rollback_release"
 	[ "$self_test" = 1 ] || depmod -a "$release"
+fi
+# With the system on the NVMe drive, the one on the card stays as a fallback
+# and needs the same modules.
+if mountpoint -q /mnt/card; then
+	for metadata_release in "$rollback_release" "$trial_release"; do
+		mkdir -p "/mnt/card/lib/modules/$metadata_release"
+		cp -a "/lib/modules/$metadata_release/." "/mnt/card/lib/modules/$metadata_release/"
+	done
 fi
 sync
 printf '1' > "$ota/.pending.new"

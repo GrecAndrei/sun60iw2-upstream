@@ -126,8 +126,8 @@ def read_pmic():
 
 
 def root_uuid():
-    """UUID of the mounted root; the command line may name it as /dev/mmcblk0p1"""
-    device = os.stat("/").st_dev
+    """UUID of the card behind /boot; the system itself may be on the NVMe drive"""
+    device = os.stat("/boot").st_dev
     for link in glob.glob("/dev/disk/by-uuid/*"):
         if os.stat(link).st_rdev == device:
             return os.path.basename(link)
@@ -139,7 +139,7 @@ def main():
     out.append(("note", f"kernel {os.uname().release}"))
     root = root_uuid()
     out.append(("OK" if root == CARD_UUID else "STOP",
-                "booted from the expected card" if root == CARD_UUID else f"unexpected root: {root}"))
+                "booted from the expected card" if root == CARD_UUID else f"unexpected card behind /boot: {root}"))
     try:
         bus, regs, changed = read_pmic()
         out.append(("note", f"PMIC on I2C bus {bus}"))

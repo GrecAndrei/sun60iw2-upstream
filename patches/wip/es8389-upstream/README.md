@@ -73,4 +73,5 @@ sequence without a `0x7E` write, and `0xF2` = `0x7F` brought it back. But cleari
 codec did not move it. ASDOUT may be the address pin, with the pull holding it low; that is a guess, and
 the reply asks. Patches 2 and 3 do not apply without patch 1, so a v3 is needed if it is dropped.
 
-Reply: `reply-zhangyi.txt`, sent by the owner with `send-reply.sh`. Not sent yet.
+Reply: `reply-zhangyi.txt`, **sent by the owner on 2026-12-28** with `send-reply.sh`
+(`20261228092820.3731118-1-alex092lap@gmail.com`). Next: test the code Zhang Yi sends, then v3.

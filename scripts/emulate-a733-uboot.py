@@ -39,6 +39,9 @@ DE, TCON_TOP, HDMI, TCON = 0x05000000, 0x05510000, 0x05520000, 0x05730000
 SYSCON = 0x03000000
 EHCI1 = 0x04200000
 THS, THS_READINGS = 0x02522000, (2010, 2020, 2000, 1900, 1990)
+GPADC, GPADC_READINGS = 0x02521000, (4093, 1373, 1925, 3002, 3710, 2038, 1695, 1649)
+R_I2C2, RTC_TIME = 0x07085000, bytes.fromhex("00 00 45 30 12 28 01 12 26")  # 2026-12-28 12:30:45
+PSCI_AFFINITY_INFO = 0xC4000004
 WRAP = HDMI + 0xE0000
 
 PNG_HEADER = b"\x89PNG\r\n\x1a\n"
@@ -188,6 +191,48 @@ def write_png(path, width, height, pitch, data):
                 chunk(b"IEND", b""))
 
 
+class ClockChip:
+    """The HYM8563 behind the TWI controller: registers that the bus reads and writes"""
+    ADDRESS = 0x51
+    DATA, CONTROL, STATUS = 8, 0xC, 0x10
+
+    def __init__(self):
+        self.registers = bytearray(RTC_TIME.ljust(16, b"\0"))
+        self.data, self.state = 0, 0xF8
+        self.expect, self.pointer = "nothing", 0
+
+    def read(self, reg, current):
+        if reg == self.CONTROL:
+            return current & ~0x30 | 8  # start and stop are over, the interrupt flag is up
+        return {self.DATA: self.data, self.STATUS: self.state}.get(reg, current)
+
+    def write(self, reg, value):
+        if reg == self.DATA:
+            self.data = value & 0xFF
+        elif reg == self.CONTROL and value & 0x20:
+            self.state, self.expect = (8 if self.expect == "nothing" else 0x10), "address"
+        elif reg == self.CONTROL and value & 0x10:
+            self.state, self.expect = 0xF8, "nothing"
+        elif reg == self.CONTROL and value & 8:  # clears the flag: go on
+            self.next_byte(value & 4)
+
+    def next_byte(self, more):
+        if self.expect == "address":
+            read = self.data & 1
+            if self.data >> 1 != self.ADDRESS:
+                self.state = 0x48 if read else 0x20
+            else:
+                self.state, self.expect = (0x40, "read") if read else (0x18, "pointer")
+        elif self.expect == "pointer":
+            self.pointer, self.state, self.expect = self.data, 0x28, "write"
+        elif self.expect == "write":
+            self.registers[self.pointer % 16] = self.data
+            self.pointer, self.state = self.pointer + 1, 0x28
+        elif self.expect == "read":
+            self.data = self.registers[self.pointer % 16]
+            self.pointer, self.state = self.pointer + 1, 0x50 if more else 0x58
+
+
 class UbootBoard(Board):
     """The board, with a display, an empty USB port and keys that arrive slowly."""
     QUIET = 1.2  # seconds without output after which the screen has settled
@@ -201,6 +246,8 @@ class UbootBoard(Board):
         self.pictures = []
         self.finish_when_quiet = False
         self.at_countdown = bool(keys)
+        self.clock_chip = ClockChip()
+        uc.hook_add(unicorn.UC_HOOK_INTR, self.firmware_call)
 
     def next_keys(self):
         """The next group of keys, once the screen has settled"""
@@ -236,6 +283,12 @@ class UbootBoard(Board):
             return self.usb(addr - EHCI1, current)
         if THS <= addr < THS + 0x400:
             return self.temperature(addr - THS, current)
+        if addr == GPADC + 0x38:
+            return 0xFF  # every conversion is done
+        if GPADC + 0x80 <= addr < GPADC + 0xA0:
+            return GPADC_READINGS[(addr - GPADC - 0x80) // 4]
+        if R_I2C2 <= addr < R_I2C2 + 0x20:
+            return self.clock_chip.read(addr - R_I2C2, current)
         x = self.display.read(addr, 4, current)
         return x if x is not None else super().status(addr, current)
 
@@ -262,6 +315,16 @@ class UbootBoard(Board):
             self.stop(f"FROZEN: write to {addr:#x} from pc={self.pc:#x} while {why}")
         super().write(uc, access, addr, size, value, data)
         self.display.written(addr, value & 0xFF)
+        if R_I2C2 <= addr < R_I2C2 + 0x20:
+            self.clock_chip.write(addr - R_I2C2, value)
+
+    def firmware_call(self, uc, number, data):
+        """BL31: only the first core is on"""
+        function, core = uc.reg_read(arm64.UC_ARM64_REG_X0), uc.reg_read(arm64.UC_ARM64_REG_X1)
+        if function != PSCI_AFFINITY_INFO:
+            return self.stop(f"firmware call {function:#x} from pc={self.pc:#x}")
+        uc.reg_write(arm64.UC_ARM64_REG_X0, int(core != 0))
+        uc.reg_write(arm64.UC_ARM64_REG_PC, uc.reg_read(arm64.UC_ARM64_REG_PC) + 4)
 
 
 def shared_memory(size):

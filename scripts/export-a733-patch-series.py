@@ -16,6 +16,8 @@ ARTIFACTS = ROOT.parents[1] / "artifacts"
 BASES = ("v7.2.9", "v7.4")
 # Full net-delta coverage, ordered by provider/dependency; AIC8800 is separate.
 ENCODER = "media: cedrus-enc: add the A733 H.264 encoder"
+# Posted by AICSemi as v6, Patchwork 1246175. The commits carry their author.
+AICSEMI = "wifi: aic: AICSemi's AIC8800D80 driver, with Bluetooth firmware and monitor mode"
 # People whose code was adapted, so that they are not the author of a commit
 ORIGINS = {
     ENCODER: ["Paul Kocialkowski <paul.kocialkowski@bootlin.com> (cedrus/h264-encoding)",
@@ -70,6 +72,7 @@ GROUPS = [
     ("boot", "media: cedrus: add Allwinner A733 support", ["drivers/staging/media/sunxi/cedrus/"]),
     ("integration", "testing: exercise A733 laboratory USB clock ownership and handoff", [
         "tools/testing/a733-"]),
+    ("aic8800", AICSEMI, ["drivers/net/wireless/aic/", "MAINTAINERS"]),
     ("aic8800", "wifi: add separate AIC8800 SDIO integration draft", ["drivers/net/wireless/"]),
     ("aic8800", "bluetooth: add separate AIC8800 serdev integration draft", ["drivers/bluetooth/"]),
     ("integration", "arm64: configs: add A733 development boot and Wi-Fi configurations", ["arch/arm64/configs/"]),

@@ -34,6 +34,7 @@ class BuildSetTests(unittest.TestCase):
         write_metadata(self.kernel, "trial")
         # every required option, and one option of each either-or group
         options = self.checker.REQUIRED_CONFIG | {min(group) for group in self.checker.REQUIRED_ANY}
+        options |= {"CONFIG_AIC8800_CORE=m", "CONFIG_AIC8800_SDIO=m"}
         self.set_config("\n".join(sorted(options)) + "\n")
         self.magic = [RELEASE + " SMP mod_unload aarch64"] * 2
 
@@ -68,6 +69,35 @@ class BuildSetTests(unittest.TestCase):
     def test_missing_module_metadata_is_rejected(self):
         (self.kernel / "modules.builtin.modinfo").unlink()
         with self.assertRaises(ValueError):
+            self.validate()
+
+    def use_fdrv(self):
+        """A build with AICSemi's single Wi-Fi module."""
+        path = "drivers/net/wireless/aic/aic8800_fdrv/aic8800_fdrv.ko"
+        (self.kernel / path).parent.mkdir(parents=True)
+        (self.kernel / path).write_bytes(b"module")
+        (self.kernel / "modules.order").write_text(path.replace(".ko", ".o") + "\n")
+        config = (self.kernel / ".config").read_text()
+        config = config.replace("CONFIG_AIC8800_CORE=m\nCONFIG_AIC8800_SDIO=m\n", "")
+        self.set_config(config + "CONFIG_AIC8800_WLAN_SUPPORT=m\n")
+        return path
+
+    def test_single_wifi_module(self):
+        path = self.use_fdrv()
+        hashes = self.validate()["sha256"]
+        self.assertIn(path, hashes)
+        self.assertFalse([name for name in hashes if "aicsemi" in name])
+
+    def test_single_wifi_module_mismatch(self):
+        self.use_fdrv()
+        self.magic[1] = RELEASE + " preempt aarch64"
+        with self.assertRaises(ValueError):
+            self.validate()
+
+    def test_build_without_wifi_driver_is_rejected(self):
+        config = (self.kernel / ".config").read_text()
+        self.set_config(config.replace("CONFIG_AIC8800_SDIO=m\n", ""))
+        with self.assertRaisesRegex(ValueError, "Wi-Fi driver"):
             self.validate()
 
     def test_module_order_must_include_both_modules(self):

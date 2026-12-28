@@ -164,8 +164,7 @@ DEFCONFIG_SPEC = {
         # with the Wi-Fi driver instead of failing before root is mounted.
         "CONFIG_CFG80211": "m",
         "CONFIG_WLAN_VENDOR_AICSEMI": "y",
-        "CONFIG_AIC8800_CORE": "m",
-        "CONFIG_AIC8800_SDIO": "m",
+        "CONFIG_AIC8800_WLAN_SUPPORT": "m",
     },
     "usb": {
         "CONFIG_USB": "y",
@@ -309,6 +308,7 @@ DEFCONFIG_SPEC = {
         "CONFIG_V4L_MEM2MEM_DRIVERS": "y",
         "CONFIG_VIDEO_SUNXI": "y",
         "CONFIG_VIDEO_SUNXI_CEDRUS": "m",
+        "CONFIG_VIDEO_SUNXI_CEDRUS_ENC": "m",
         "CONFIG_SRAM": "y",
         "CONFIG_CMA": "y",
         "CONFIG_DMA_CMA": "y",
@@ -339,10 +339,17 @@ DEFCONFIG_SPEC = {
         "CONFIG_MACVLAN": "m",
         "CONFIG_MACVTAP": "m",
     },
+    "pcie_nvme": {
+        "CONFIG_PCI": "y",
+        "CONFIG_PCIEPORTBUS": "y",
+        "CONFIG_PCI_MSI": "y",
+        "CONFIG_PCIE_SUN60I_A733": "y",
+        "CONFIG_BLK_DEV_NVME": "y",
+    },
 }
 
 # The options of these sections keep the order given above.
-ORDERED_SECTIONS = {"video_decoder", "cpu_performance", "virtualization"}
+ORDERED_SECTIONS = {"video_decoder", "cpu_performance", "virtualization", "pcie_nvme"}
 
 
 def generate_defconfig(spec):

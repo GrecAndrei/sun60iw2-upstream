@@ -26,8 +26,15 @@ REQUIRED_CONFIG = {
     "CONFIG_CPUFREQ_DT=y", "CONFIG_CPU_THERMAL=y", "CONFIG_SUN8I_THERMAL=y",
     "CONFIG_NVMEM_SUNXI_SID=y",
     "CONFIG_IKCONFIG=y", "CONFIG_IKCONFIG_PROC=y", "CONFIG_DEVMEM=y",
-    "CONFIG_CFG80211=m", "CONFIG_AIC8800_CORE=m", "CONFIG_AIC8800_SDIO=m",
+    "CONFIG_CFG80211=m",
 }
+WIFI = "drivers/net/wireless/"
+# The Wi-Fi driver, by the options that build it: AICSemi's, or our older pair
+WIFI_MODULES = (
+    ({"CONFIG_AIC8800_WLAN_SUPPORT=m"}, (WIFI + "aic/aic8800_fdrv/aic8800_fdrv.ko",)),
+    ({"CONFIG_AIC8800_CORE=m", "CONFIG_AIC8800_SDIO=m"},
+     (WIFI + "aicsemi/aic8800/aic8800_core.ko", WIFI + "aicsemi/aic8800/aic8800_sdio.ko")),
+)
 # At least one option of each set is needed
 REQUIRED_ANY = (
     # 7.2.9 has a polled driver of its own; 7.4 uses the mainline one
@@ -85,8 +92,6 @@ def validate(kernel):
         raise ValueError("invalid kernel release")
     image = kernel / "arch/arm64/boot/Image"
     dtb = kernel / "arch/arm64/boot/dts/allwinner" / DTB
-    modules = [kernel / "drivers/net/wireless/aicsemi/aic8800" / name
-               for name in ("aic8800_core.ko", "aic8800_sdio.ko")]
     image_data = image.read_bytes()
     if len(image_data) < 64 or image_data[56:60] != b"ARM\x64":
         raise ValueError("not an arm64 Linux Image")
@@ -99,6 +104,10 @@ def validate(kernel):
     enabled = set(config.splitlines())
     missing = REQUIRED_CONFIG - enabled
     missing |= {" or ".join(sorted(group)) for group in REQUIRED_ANY if not group & enabled}
+    modules = next(([kernel / name for name in names]
+                    for options, names in WIFI_MODULES if options <= enabled), None)
+    if modules is None:
+        missing.add("an AIC8800 Wi-Fi driver")
     if missing:
         raise ValueError("build lacks required boot/recovery features: " + ", ".join(sorted(missing)))
     dtb_data = dtb.read_bytes()

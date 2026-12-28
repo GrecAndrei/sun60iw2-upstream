@@ -14,6 +14,8 @@ For the Orange Pi 4 Pro GPU, start with the [PowerVR lab](tools/powervr-lab/READ
 Its kernel trial, graphics viewer and processing tools are separate deliverables;
 their offline checks do not qualify the GPU on hardware.
 
+To see what others have posted for this chip, use the [mailing list reader](tools/mailing-lists/README.md).
+
 ## Repository layout
 
 | Path | Ownership |

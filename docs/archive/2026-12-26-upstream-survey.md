@@ -31,6 +31,9 @@ A733 USB recovery. Do not send competing versions; test theirs and report.
 
 ## Not posted by anyone we found
 
+Outdated in parts: the AXP8191 is upstream as AXP318W, and others work on the CPU clocks. See the
+[audit of 2026-12-28](2026-12-28-upstream-audit.md).
+
 In rough order of value. Each needs rebasing onto current mainline and a new board test.
 
 1. AXP8191 power chip: Linux MFD and regulator, and the U-Boot driver. Real control of the

@@ -8,8 +8,8 @@ The picture is what the display engine would read from memory. It is only writte
 whole path to the HDMI output is set up. An access to a block that has no clock, reset or
 power stops the run, because it freezes the real chip.
 
---type is sent to the serial port, one key at a time. "|" waits for the next prompt or
-for the screen to settle, and "\\e", "\\r", "\\t" stand for the usual characters.
+--type is sent to the serial port when the countdown starts. "|" waits until the output
+has settled, and "\\e", "\\r", "\\t" stand for the usual characters.
 Environment: OUT = trace file, UNTIL = UART text that ends the run, SECONDS_MAX.
 """
 import argparse
@@ -38,6 +38,7 @@ R_CCU_PPU = 0x070101AC
 DE, TCON_TOP, HDMI, TCON = 0x05000000, 0x05510000, 0x05520000, 0x05730000
 SYSCON = 0x03000000
 EHCI1 = 0x04200000
+THS, THS_READINGS = 0x02522000, (2010, 2020, 2000, 1900, 1990)
 WRAP = HDMI + 0xE0000
 
 PNG_HEADER = b"\x89PNG\r\n\x1a\n"
@@ -189,7 +190,7 @@ def write_png(path, width, height, pitch, data):
 
 class UbootBoard(Board):
     """The board, with a display, an empty USB port and keys that arrive slowly."""
-    QUIET = 0.4  # seconds without output after which the screen has settled
+    QUIET = 1.2  # seconds without output after which the screen has settled
 
     def __init__(self, uc, trace, keys):
         super().__init__(uc, arm64.UC_ARM64_REG_PC, arm64.UC_ARM64_REG_LR, trace)
@@ -199,10 +200,17 @@ class UbootBoard(Board):
         self.last_output = time.time()
         self.pictures = []
         self.finish_when_quiet = False
+        self.at_countdown = bool(keys)
 
     def next_keys(self):
         """The next group of keys, once the screen has settled"""
-        if self.typing or time.time() - self.last_output < self.QUIET:
+        if self.typing:
+            return
+        if self.at_countdown:  # the first keys belong to the countdown
+            if b"stop autoboot" not in self.uart:
+                return
+            self.at_countdown = False
+        elif time.time() - self.last_output < self.QUIET:
             return
         if self.keys:
             self.typing = self.keys.pop(0)
@@ -226,8 +234,18 @@ class UbootBoard(Board):
             return 0
         if EHCI1 <= addr < EHCI1 + 0x100:
             return self.usb(addr - EHCI1, current)
+        if THS <= addr < THS + 0x400:
+            return self.temperature(addr - THS, current)
         x = self.display.read(addr, 4, current)
         return x if x is not None else super().status(addr, current)
+
+    def temperature(self, reg, current):
+        """Made-up readings around 50 degrees, if the sensors have a clock and are on"""
+        if not self.display.on(0xFE4, 0, 16):
+            self.stop("FROZEN: the temperature sensors are off")
+        if 0xC0 <= reg < 0xD4 and self.memory(THS + 4, 4) >> (reg - 0xC0) // 4 & 1:
+            return THS_READINGS[(reg - 0xC0) // 4]
+        return current
 
     def usb(self, reg, current):
         """An EHCI controller with one port and nothing in it"""

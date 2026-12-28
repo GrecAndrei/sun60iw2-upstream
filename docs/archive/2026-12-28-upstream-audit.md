@@ -243,8 +243,8 @@ to follow. Open review points there: the header must be named like the compatibl
 numbers must start at 0 or 1.
 
 What we can add: separate clocks work in our driver up to 1992 MHz, and the CPU has to be on another
-clock while its PLL changes. Pedrosa already uses the 26 MHz crystal. Draft answer:
-`patches/wip/a733-cpu-clock-reply/`. Order: clocks,
+clock while its PLL changes. Pedrosa already uses the 26 MHz crystal. Answer sent by the
+owner on 2026-12-28, with an offer to test: `patches/wip/a733-cpu-clock-reply/`. Order: clocks,
 thermal, then operating points. The operating points set supply voltages, so they need their own
 careful review.
 

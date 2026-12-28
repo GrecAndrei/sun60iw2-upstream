@@ -29,7 +29,7 @@ blocks we do not use.
 | 2 | Test the next Orange Pi 4 Pro series: board file v5, USB 2 v5, Ethernet v3, and the power domain series | Everything else for this board builds on them. For Ethernet two owners report opposite results, and our setup works | Board; wait for the new versions |
 | 3 | Send the A733 thermal sensors | Written, nobody else has it, and CPU frequency scaling should not go in without it | One board test; 7.5-rc1; the A523 series below it |
 | 4 | One-line patch: GPU `36.56.104.183` as experimental | The driver's maintainers said they welcome such additions. A similar patch was taken within days | Test the unchanged mainline driver with the open firmware |
-| 5 | Answer Pedrosa's question about the A733 CPU clocks and offer to test | Pedrosa is writing this driver, so do not send ours. Nobody has answered since 5 December, and we know the 26 MHz trap and that a CPU must be parked during a PLL change | Nothing to write the answer; the board to test the driver |
+| 5 | Answer Pedrosa's question about the A733 CPU clocks and offer to test | Pedrosa is writing this driver, so do not send ours. Nobody has answered since 5 December, and we know that separate clocks work and that a CPU must be parked during a PLL change | Nothing to write the answer; the board to test the driver |
 | 6 | Fix the alarm of the HYM8563 clock chip | Real bug for all boards with this chip: programs waiting for an alarm are not told. Small and independent | Board test on a current kernel |
 | 7 | Measure the CPU capacities and send them | The author of the SoC file left them out "until measured on A733" | Board; one benchmark at a fixed clock |
 | 8 | `Tested-by` for the hardware spinlock series, then the A733 name | The posted fix is the same as ours. It has waited since September | Run the posted patches |
@@ -242,8 +242,9 @@ the A76 cores at 416 MHz on a Cubie A7Z. Nobody answered on the list. The A523 d
 to follow. Open review points there: the header must be named like the compatible, and clock
 numbers must start at 0 or 1.
 
-What we can add: the CPU PLLs run from the 26 MHz crystal, not 24 MHz (a wrong reference gave us
-8 % too much speed), and the CPU has to be on another clock while its PLL changes. Order: clocks,
+What we can add: separate clocks work in our driver up to 1992 MHz, and the CPU has to be on another
+clock while its PLL changes. Pedrosa already uses the 26 MHz crystal. Draft answer:
+`patches/wip/a733-cpu-clock-reply/`. Order: clocks,
 thermal, then operating points. The operating points set supply voltages, so they need their own
 careful review.
 

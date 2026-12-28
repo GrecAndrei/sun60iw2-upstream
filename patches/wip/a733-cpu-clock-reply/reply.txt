@@ -1,0 +1,26 @@
+On Sat, 5 Dec 2026, Vinicius Pedrosa wrote:
+> Before I go further with the driver: does a single clock per CPU
+> domain make sense to you for the A733, or would you keep the PLL,
+> divider and mux separate?
+
+Hi Vinicius,
+
+Not Andre, but I have an out-of-tree driver for this on an Orange Pi 4
+Pro, and separate clocks work there. The PLL and its P divider are one
+clock and the mux is another. The A76 cores go up to 1992 MHz and the
+A55 to 1800, and the measured speeds match.
+
+For a new rate it writes N and P, sets bit 26 and waits until it clears,
+then waits for the lock.
+
+One thing to watch out for: P takes effect before the new N does, so the
+PLL can run way too fast for a moment. The board hung when I switched
+rates quickly. Moving the mux to the 26 MHz oscillator during the change
+fixed it.
+
+boot0 already turns the PLLs on here, so I've never started from PLL off
+like you do. That may be why I didn't see the enable count problem.
+
+I can test your driver on this board when you post it.
+
+Alexander

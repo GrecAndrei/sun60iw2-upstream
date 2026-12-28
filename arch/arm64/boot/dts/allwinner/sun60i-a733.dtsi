@@ -1228,13 +1228,14 @@
 		gmac0: ethernet@4500000 {
 			compatible = "allwinner,sun60i-a733-gmac210", "snps,dwmac-5.20";
 			reg = <0x04500000 0x8000>, <0x04508000 0x1000>;
-			interrupts = <GIC_SPI 172 IRQ_TYPE_LEVEL_HIGH>;
-			interrupt-names = "macirq";
+			interrupts = <GIC_SPI 172 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 178 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 173 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 174 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "macirq", "eth_lpi", "tx-queue-0", "rx-queue-0";
 			clocks = <&ccu CLK_BUS_GMAC0>, <&ccu CLK_MBUS_GMAC0>,
-				 <&ccu CLK_GMAC0_PHY>, <&ccu CLK_GMAC_PTP>;
-			clock-names = "stmmaceth", "pclk", "phy", "ptp_ref";
-			assigned-clocks = <&ccu CLK_GMAC0_PHY>;
-			assigned-clock-rates = <25000000>;
+				 <&ccu CLK_GMAC_PTP>;
+			clock-names = "stmmaceth", "mbus", "ptp_ref";
 			resets = <&ccu RST_BUS_GMAC0_AXI>, <&ccu RST_BUS_GMAC0>;
 			reset-names = "stmmaceth", "ahb";
 			status = "disabled";
@@ -1249,13 +1250,14 @@
 		gmac1: ethernet@4510000 {
 			compatible = "allwinner,sun60i-a733-gmac210", "snps,dwmac-5.20";
 			reg = <0x04510000 0x8000>, <0x04518000 0x1000>;
-			interrupts = <GIC_SPI 175 IRQ_TYPE_LEVEL_HIGH>;
-			interrupt-names = "macirq";
+			interrupts = <GIC_SPI 175 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 179 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 176 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 177 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "macirq", "eth_lpi", "tx-queue-0", "rx-queue-0";
 			clocks = <&ccu CLK_BUS_GMAC1>, <&ccu CLK_MBUS_GMAC1>,
-				 <&ccu CLK_GMAC1_PHY>, <&ccu CLK_GMAC_PTP>;
-			clock-names = "stmmaceth", "pclk", "phy", "ptp_ref";
-			assigned-clocks = <&ccu CLK_GMAC1_PHY>;
-			assigned-clock-rates = <25000000>;
+				 <&ccu CLK_GMAC_PTP>;
+			clock-names = "stmmaceth", "mbus", "ptp_ref";
 			resets = <&ccu RST_BUS_GMAC1_AXI>, <&ccu RST_BUS_GMAC1>;
 			reset-names = "stmmaceth", "ahb";
 			status = "disabled";

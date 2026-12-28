@@ -614,10 +614,9 @@
 	pinctrl-0 = <&rgmii0_pins>;
 	phy-mode = "rgmii-id";
 	phy-handle = <&gmac0_phy0>;
-	allwinner,rgmii-clk-ext;
-	tx-internal-delay-ps = <1200>;
-	rx-internal-delay-ps = <1000>;
-	mac-supply = <&reg_dc1sw2>;
+	/* 12 and 10 steps, as the vendor uses; each step is 180 ps */
+	tx-internal-delay-ps = <2160>;
+	rx-internal-delay-ps = <1800>;
 	phy-supply = <&reg_dc1sw1>;
 	status = "okay";
 };
@@ -627,13 +626,6 @@
 		compatible = "ethernet-phy-ieee802.3-c22";
 		reg = <1>;
 		max-speed = <1000>;
-		/*
-		 * The MAC takes its transmit clock from the PHY and does not
-		 * leave reset without it, so keep it on without a link.
-		 */
-		motorcomm,clk-out-frequency-hz = <125000000>;
-		motorcomm,keep-pll-enabled;
-		motorcomm,auto-sleep-disabled;
 		rx-internal-delay-ps = <1900>;
 		tx-internal-delay-ps = <150>;
 	};

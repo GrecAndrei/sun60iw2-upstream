@@ -1,0 +1,39 @@
+Hi,
+
+I tried v3 on an Orange Pi 4 Pro too, and I get a different result for the
+clock. Here SYSCON_ETCS_INT_GMII is fine at 1 Gbps.
+
+Unmodified v3 with the A733 properties (tx-internal-delay-ps = 2160,
+rx-internal-delay-ps = 1800, the vendor's 12 and 10 steps):
+
+  TCP to the board     946 Mbit/s
+  TCP from the board   938 Mbit/s
+  ping -f -s 1400      20000 sent, 0 lost
+
+It's the same with the YT8531's CLKOUT turned off, so nothing comes in on that
+pin, and also after five down/ups and one s2idle.
+
+Alastair, I also tried your setup, with ERXIE set, no MAC delays, no RX delay in
+the PHY and 1950 ps TX delay in the PHY, but on the internal clock. That gives
+945 / 940 Mbit/s and 0 lost of 20000 as well. So I don't think
+allwinner,rgmii-clk-ext is needed for this board. What did the stall look like
+for you, and what delays did you have then?
+
+The stall I do know from this board is the other way round. The PHY driver turns
+CLKOUT off unless motorcomm,clk-out-frequency-hz is set, and with EXT_GMII the
+DMA reset then times out.
+
+ERXIE works well here. Without it, and with 1.9 ns from the PHY and nothing from
+the MAC, I lose every packet, like Jerome on the Cubie.
+
+It also makes a nice ruler for the delay steps. I stepped the RX delay through
+all 32 values with ERXIE off and on. The 4 ns move the working window by about
+20 steps, so one step is roughly 200 ps. That fits the 180 ps in this series and
+not 100 ps.
+
+For v3:
+
+Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
+
+Thanks,
+Alexander

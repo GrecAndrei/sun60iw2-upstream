@@ -16,7 +16,7 @@ boot/0015-usb-add-experimental-A733-USB-PHYs-and-shared-bus-wr.patch
 boot/0016-PCI-dwc-add-the-Allwinner-A733-host-driver.patch
 boot/0017-rtc-hym8563-support-A733-wake-alarm-integration.patch
 boot/0018-net-phy-motorcomm-fix-A733-YT8531-resume-handling.patch
-boot/0019-net-stmmac-add-A733-GMAC210-glue-support.patch
+boot/0019-net-stmmac-sun55i-Jerome-Brunet-s-A733-GMAC210-suppo.patch
 boot/0020-drm-imagination-add-A733-PowerVR-power-sequencing.patch
 boot/0021-drm-etnaviv-support-cores-with-more-than-one-reset-l.patch
 boot/0022-drm-sun4i-add-A733-display-engine-and-HDMI-output.patch

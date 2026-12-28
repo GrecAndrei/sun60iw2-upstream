@@ -54,7 +54,7 @@ GROUPS = [
     ("boot", "rtc: hym8563: support A733 wake alarm integration", ["drivers/rtc/"]),
     ("boot", "firmware: psci: prepare A733 system suspend integration", ["drivers/firmware/psci/"]),
     ("boot", "net: phy: motorcomm: fix A733 YT8531 resume handling", ["drivers/net/phy/"]),
-    ("boot", "net: stmmac: add A733 GMAC210 glue support", ["drivers/net/ethernet/"]),
+    ("boot", "net: stmmac: sun55i: Jerome Brunet's A733 GMAC210 support", ["drivers/net/ethernet/"]),
     ("boot", "drm/imagination: add A733 PowerVR power sequencing", ["drivers/gpu/drm/imagination/"]),
     ("boot", "drm/etnaviv: support cores with more than one reset line", ["drivers/gpu/drm/etnaviv/"]),
     ("boot", "drm/sun4i: add A733 display engine and HDMI output", [

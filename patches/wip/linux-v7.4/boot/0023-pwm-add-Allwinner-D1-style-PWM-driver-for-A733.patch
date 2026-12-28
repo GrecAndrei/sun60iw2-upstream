@@ -1,9 +1,9 @@
-From e63fac5e5fa9607b680eb55a4c973d366e585ddb Mon Sep 17 00:00:00 2001
+From f2e924997f6c8226a2c9907132ea19e0815be796 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 02:18:03 +0200
-Subject: [PATCH 22/32] pwm: add Allwinner D1-style PWM driver for A733
+Date: Wed, 23 Dec 2026 22:03:38 +0200
+Subject: [PATCH 23/33] pwm: add Allwinner D1-style PWM driver for A733
 
-boot part of integration 5b3faedb8bd64c019246b975e61b7a826acf68b6.
+boot part of integration e23e4f0ebd301ba1804cd4db474dd825f9889f6d.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

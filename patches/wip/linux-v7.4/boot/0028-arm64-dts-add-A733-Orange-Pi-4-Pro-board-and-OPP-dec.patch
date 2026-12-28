@@ -1,10 +1,10 @@
-From ac70222332dc55af2105bb786650aa518f36eb61 Mon Sep 17 00:00:00 2001
+From 40ac4da6f329f40742174e95b72085180fc21a3f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 02:18:03 +0200
-Subject: [PATCH 27/32] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
+Date: Wed, 23 Dec 2026 22:03:38 +0200
+Subject: [PATCH 28/33] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-boot part of integration 5b3faedb8bd64c019246b975e61b7a826acf68b6.
+boot part of integration e23e4f0ebd301ba1804cd4db474dd825f9889f6d.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -12,9 +12,9 @@ Preserve generated sources as committed; generated inputs live in the source pro
  arch/arm64/boot/dts/allwinner/Makefile        |    1 +
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  308 ++++
  .../sun60i-a733-orangepi-4-pro-common.dtsi    |  702 ++++++++
- .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   43 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1484 +++++++++++++++++
- 5 files changed, 2538 insertions(+)
+ .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   83 +
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1527 +++++++++++++++++
+ 5 files changed, 2621 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
@@ -1053,17 +1053,46 @@ index 0000000000000000000000000000000000000000..0a819a35fd93ff90aeb91cb61536fe8f
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
 new file mode 100644
-index 0000000000000000000000000000000000000000..361718f408ebbd23fb2835c35d8722bd0e8733ef
+index 0000000000000000000000000000000000000000..ef39bc58224ce13d440bc930755babf7f5834025
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,83 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/dts-v1/;
 +
 +#include "sun60i-a733-orangepi-4-pro-common.dtsi"
 +
++/ {
++	/*
++	 * M.2 slot, U90. The 5.15 vendor kernel raises PL3 before it starts
++	 * the slot. An SY8113B makes 3.39 V from the 5 V input.
++	 */
++	reg_vcc3v3_m2: regulator-vcc3v3-m2 {
++		compatible = "regulator-fixed";
++		regulator-name = "vcc3v3-m2";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpios = <&r_pio 0 3 GPIO_ACTIVE_HIGH>; /* PL3 */
++		enable-active-high;
++		startup-delay-us = <50000>;
++		off-on-delay-us = <100000>;
++	};
++};
++
 +&pmu0 {
 +	regulators {
++		/*
++		 * I/O supply of the M.2 slot, 1.8 V. The vendor device tree
++		 * also uses it for TWI9 and the camera pins on port PE.
++		 */
++		reg_bldo1: bldo1 {
++			regulator-name = "axp8191-bldo1";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-enable-ramp-delay = <1000>;
++			regulator-always-on;
++		};
++
 +		reg_cldo5: cldo5 {
 +			regulator-name = "axp8191-cldo5";
 +			regulator-min-microvolt = <1800000>;
@@ -1092,6 +1121,17 @@ index 0000000000000000000000000000000000000000..361718f408ebbd23fb2835c35d8722bd
 +	status = "okay";
 +};
 +
++/* M.2 M-key slot */
++&pcie {
++	status = "okay";
++};
++
++&pcie_port {
++	reset-gpios = <&pio 3 22 GPIO_ACTIVE_LOW>; /* PD22 */
++	vpcie1v8-supply = <&reg_bldo1>;
++	vpcie3v3-supply = <&reg_vcc3v3_m2>;
++};
++
 +&serdes {
 +	vdd18-supply = <&reg_cldo5>;
 +	status = "okay";
@@ -1102,10 +1142,10 @@ index 0000000000000000000000000000000000000000..361718f408ebbd23fb2835c35d8722bd
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..59ca6f8253e0fb7fa0593bc34aaf3031dab134ca
+index 0000000000000000000000000000000000000000..9472e92e65ee9c228b7c9167260bb77dbb9414d9
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1484 @@
+@@ -0,0 +1,1527 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -2014,6 +2054,46 @@ index 0000000000000000000000000000000000000000..59ca6f8253e0fb7fa0593bc34aaf3031
 +			#size-cells = <0>;
 +		};
 +
++		pcie: pcie@6000000 {
++			compatible = "allwinner,sun60i-a733-pcie";
++			reg = <0x06000000 0x1000>, <0x06100000 0x1000>,
++			      <0x06300000 0x2000>, <0x06400000 0x1000>,
++			      <0x20000000 0x1000000>;
++			reg-names = "dbi", "dbi2", "atu", "elbi", "config";
++			device_type = "pci";
++			#address-cells = <3>;
++			#size-cells = <2>;
++			ranges = <0x01000000 0x0 0x00000000 0x21000000 0x0 0x00100000>,
++				 <0x02000000 0x0 0x22000000 0x22000000 0x0 0x06000000>;
++			bus-range = <0x00 0xff>;
++			num-lanes = <1>;
++			max-link-speed = <3>;
++			interrupts = <GIC_SPI 153 IRQ_TYPE_LEVEL_HIGH>,
++				     <GIC_SPI 152 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "msi", "sys";
++			clocks = <&ccu CLK_PCIE_AUX>, <&ccu CLK_PCIE_AXI_SLV>,
++				 <&ccu CLK_BUS_ITS_PCIE0_ACLK>;
++			clock-names = "aux", "slv", "mstr";
++			assigned-clocks = <&ccu CLK_PCIE_AXI_SLV>;
++			assigned-clock-rates = <400000000>;
++			resets = <&ccu RST_BUS_PCIE>, <&ccu RST_BUS_PCIE_PWRUP>,
++				 <&ccu RST_BUS_ITS_PCIE0>;
++			reset-names = "core", "pwr", "mstr";
++			power-domains = <&pck600 PD_PCIE>;
++			status = "disabled";
++
++			pcie_port: pcie@0 {
++				compatible = "pciclass,0604";
++				device_type = "pci";
++				reg = <0x0 0x0 0x0 0x0 0x0>;
++				bus-range = <0x01 0xff>;
++				#address-cells = <3>;
++				#size-cells = <2>;
++				ranges;
++				phys = <&serdes SERDES_PHY_COMBO1_PCIE>;
++			};
++		};
++
 +		usb3: usb3 {
 +			compatible = "allwinner,sun60i-a733-dwc3";
 +			#address-cells = <1>;
@@ -2062,11 +2142,14 @@ index 0000000000000000000000000000000000000000..59ca6f8253e0fb7fa0593bc34aaf3031
 +		serdes: phy@6c00000 {
 +			compatible = "allwinner,sun60i-a733-serdes";
 +			reg = <0x06c00000 0x400>, <0x06c01000 0xa00>,
-+			      <0x06c06000 0x2000>, <0x06c80000 0x20000>;
-+			reg-names = "sys", "combo0", "common", "combo0-pma";
++			      <0x06c06000 0x2000>, <0x06c80000 0x20000>,
++			      <0x06c02000 0xa00>, <0x06ca0000 0x20000>;
++			reg-names = "sys", "combo0", "common", "combo0-pma",
++				    "combo1", "combo1-pma";
 +			clocks = <&ccu CLK_AHB_SERDES>, <&ccu CLK_MBUS_SERDES>,
-+				 <&ccu CLK_SERDES_PHY>, <&rtc_ccu CLK_HOSC_SERDES0>;
-+			clock-names = "bus", "mbus", "cfg", "ref";
++				 <&ccu CLK_SERDES_PHY>, <&rtc_ccu CLK_HOSC_SERDES0>,
++				 <&rtc_ccu CLK_HOSC_SERDES1>;
++			clock-names = "bus", "mbus", "cfg", "ref", "combo1-ref";
 +			assigned-clocks = <&ccu CLK_SERDES_PHY>;
 +			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
 +			assigned-clock-rates = <100000000>;

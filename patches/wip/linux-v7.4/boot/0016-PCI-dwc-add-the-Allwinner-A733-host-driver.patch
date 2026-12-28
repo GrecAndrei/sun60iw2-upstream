@@ -1,0 +1,455 @@
+From dae1c31a2788e9ec560c3b7fe8dfbabd221f9286 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Wed, 23 Dec 2026 22:03:38 +0200
+Subject: [PATCH 16/33] PCI: dwc: add the Allwinner A733 host driver
+
+boot part of integration e23e4f0ebd301ba1804cd4db474dd825f9889f6d.
+
+WIP integration export: not an upstream submission or hardware-validation claim.
+Preserve generated sources as committed; generated inputs live in the source project.
+---
+ drivers/pci/controller/dwc/Kconfig            |  13 +
+ drivers/pci/controller/dwc/Makefile           |   1 +
+ drivers/pci/controller/dwc/pcie-sun60i-a733.c | 397 ++++++++++++++++++
+ 3 files changed, 411 insertions(+)
+ create mode 100644 drivers/pci/controller/dwc/pcie-sun60i-a733.c
+
+diff --git a/drivers/pci/controller/dwc/Kconfig b/drivers/pci/controller/dwc/Kconfig
+index 0a0d56fcf0ac96af8ef06f3a2c04aee5999bc030..51b096af175f93cffb65c2d7e481c6b17d184627 100644
+--- a/drivers/pci/controller/dwc/Kconfig
++++ b/drivers/pci/controller/dwc/Kconfig
+@@ -422,6 +422,19 @@ config PCIE_UNIPHIER
+ 	  Say Y here if you want PCIe host controller support on UniPhier SoCs.
+ 	  This driver supports LD20 and PXs3 SoCs.
+ 
++config PCIE_SUN60I_A733
++	tristate "Allwinner A733 PCIe controller (host mode)"
++	depends on ARCH_SUNXI || COMPILE_TEST
++	depends on OF && HAS_IOMEM
++	depends on PCI_MSI
++	select PCIE_DW_HOST
++	select PCI_PWRCTRL_GENERIC
++	help
++	  Say Y here to enable the PCIe controller of the Allwinner A733
++	  SoC. It is based on the DesignWare core and has one Gen3 lane,
++	  which boards usually wire to an M.2 slot. It also needs the
++	  driver of the SerDes subsystem, PHY_SUN60I_A733_SERDES.
++
+ config PCIE_UNIPHIER_EP
+ 	bool "Socionext UniPhier PCIe controller (endpoint mode)"
+ 	depends on ARCH_UNIPHIER || COMPILE_TEST
+diff --git a/drivers/pci/controller/dwc/Makefile b/drivers/pci/controller/dwc/Makefile
+index d4f88cfc6229fdddf7b921f378e1f6d3f2227b89..ed99caae8a85922e72f5add73c39dcdcebb9dddd 100644
+--- a/drivers/pci/controller/dwc/Makefile
++++ b/drivers/pci/controller/dwc/Makefile
+@@ -39,6 +39,7 @@ obj-$(CONFIG_PCIE_RCAR_GEN4) += pcie-rcar-gen4.o
+ obj-$(CONFIG_PCIE_SPACEMIT_K1) += pcie-spacemit-k1.o
+ obj-$(CONFIG_PCIE_STM32_HOST) += pcie-stm32.o
+ obj-$(CONFIG_PCIE_STM32_EP) += pcie-stm32-ep.o
++obj-$(CONFIG_PCIE_SUN60I_A733) += pcie-sun60i-a733.o
+ obj-$(CONFIG_PCIE_ULTRARISC) += pcie-ultrarisc.o
+ 
+ # The following drivers are for devices that use the generic ACPI
+diff --git a/drivers/pci/controller/dwc/pcie-sun60i-a733.c b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..11172ef0eb9b17b0bc4d8705a87c285caab0f59e
+--- /dev/null
++++ b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
+@@ -0,0 +1,397 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * PCIe host driver for the Allwinner A733
++ *
++ * The controller is a Synopsys DesignWare core with one Gen3 lane and a
++ * small block of Allwinner application registers. Its register clocks and
++ * the reference clock of the slot come from the SerDes subsystem, so the
++ * registers are only accessible while the PHY is initialized.
++ *
++ * INTx interrupts are latched in the application registers and are not
++ * supported; devices have to use MSI or MSI-X.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/bits.h>
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/io.h>
++#include <linux/iopoll.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/pci.h>
++#include <linux/pci-pwrctrl.h>
++#include <linux/phy/phy.h>
++#include <linux/platform_device.h>
++#include <linux/pm.h>
++#include <linux/pm_runtime.h>
++#include <linux/reset.h>
++
++#include "../../pci.h"
++#include "pcie-designware.h"
++
++/* Application registers */
++#define A733_PCIE_LTSSM_CTRL		0xc00
++#define A733_PCIE_LTSSM_EN		BIT(0)
++#define A733_PCIE_DEVICE_TYPE		GENMASK(7, 4)
++#define A733_PCIE_DEVICE_TYPE_RC	4
++#define A733_PCIE_LINK_STAT		0xe0c
++#define A733_PCIE_SMLH_LINK_UP		BIT(0)
++#define A733_PCIE_RDLH_LINK_UP		BIT(1)
++
++#define A733_PCIE_DETECT_US		(100 * USEC_PER_MSEC)
++#define A733_PCIE_LINK_UP_US		(900 * USEC_PER_MSEC)
++#define A733_PCIE_SPEED_CHANGE_US	(20 * USEC_PER_MSEC)
++
++struct a733_pcie {
++	struct dw_pcie pci;
++	struct clk_bulk_data *clks;
++	int num_clks;
++	struct reset_control_bulk_data resets[3];
++	struct gpio_desc *perst;
++	struct phy *phy;
++	/* The registers are accessible. */
++	bool active;
++};
++
++#define to_a733_pcie(dw_pcie)	container_of(dw_pcie, struct a733_pcie, pci)
++
++static void a733_pcie_app_rmw(struct dw_pcie *pci, u32 reg, u32 clear, u32 set)
++{
++	u32 val = readl(pci->elbi_base + reg);
++
++	writel((val & ~clear) | set, pci->elbi_base + reg);
++}
++
++static bool a733_pcie_link_up(struct dw_pcie *pci)
++{
++	u32 mask = A733_PCIE_SMLH_LINK_UP | A733_PCIE_RDLH_LINK_UP;
++
++	if (!to_a733_pcie(pci)->active)
++		return false;
++
++	return (readl(pci->elbi_base + A733_PCIE_LINK_STAT) & mask) == mask;
++}
++
++/*
++ * The link can settle at 2.5 GT/s even though a faster speed was requested
++ * before training started. The shipped kernel requests the change once more
++ * when the link is up.
++ */
++static void a733_pcie_retry_speed_change(struct dw_pcie *pci)
++{
++	u8 cap = dw_pcie_find_capability(pci, PCI_CAP_ID_EXP);
++	u32 max, cur, val;
++
++	max = FIELD_GET(PCI_EXP_LNKCAP_SLS,
++			dw_pcie_readl_dbi(pci, cap + PCI_EXP_LNKCAP));
++	cur = FIELD_GET(PCI_EXP_LNKSTA_CLS,
++			dw_pcie_readw_dbi(pci, cap + PCI_EXP_LNKSTA));
++	if (cur >= max)
++		return;
++
++	dw_pcie_dbi_ro_wr_en(pci);
++	val = dw_pcie_readl_dbi(pci, LINK_WIDTH_SPEED_CTRL);
++	val &= ~SPEED_CHANGE;
++	dw_pcie_writel_dbi(pci, LINK_WIDTH_SPEED_CTRL, val);
++	val |= SPEED_CHANGE;
++	dw_pcie_writel_dbi(pci, LINK_WIDTH_SPEED_CTRL, val);
++	dw_pcie_dbi_ro_wr_dis(pci);
++
++	/* The controller clears the bit when the change is done. */
++	if (read_poll_timeout(dw_pcie_readl_dbi, val,
++			      !(val & SPEED_CHANGE), 100,
++			      A733_PCIE_SPEED_CHANGE_US, false, pci,
++			      LINK_WIDTH_SPEED_CTRL))
++		dev_warn(pci->dev, "link speed change timed out\n");
++}
++
++static int a733_pcie_start_link(struct dw_pcie *pci)
++{
++	bool up;
++	int ret;
++
++	a733_pcie_app_rmw(pci, A733_PCIE_LTSSM_CTRL, 0, A733_PCIE_LTSSM_EN);
++
++	ret = read_poll_timeout(a733_pcie_link_up, up, up, 1000,
++				A733_PCIE_DETECT_US, false, pci);
++	/* An empty slot stays in the Detect states: do not wait any longer. */
++	if (ret && dw_pcie_get_ltssm(pci) > DW_PCIE_LTSSM_DETECT_ACT)
++		ret = read_poll_timeout(a733_pcie_link_up, up, up, 1000,
++					A733_PCIE_LINK_UP_US, false, pci);
++	if (!ret)
++		a733_pcie_retry_speed_change(pci);
++
++	/* The core reports a missing link. */
++	return 0;
++}
++
++static void a733_pcie_stop_link(struct dw_pcie *pci)
++{
++	if (!to_a733_pcie(pci)->active)
++		return;
++
++	a733_pcie_app_rmw(pci, A733_PCIE_LTSSM_CTRL, A733_PCIE_LTSSM_EN, 0);
++}
++
++static const struct dw_pcie_ops a733_pcie_ops = {
++	.link_up	= a733_pcie_link_up,
++	.start_link	= a733_pcie_start_link,
++	.stop_link	= a733_pcie_stop_link,
++};
++
++/* The PCI core still accesses the root port if a resume has failed. */
++static void __iomem *a733_pcie_map_bus(struct pci_bus *bus, unsigned int devfn,
++				       int where)
++{
++	struct dw_pcie_rp *pp = bus->sysdata;
++
++	if (!to_a733_pcie(to_dw_pcie_from_pp(pp))->active)
++		return NULL;
++
++	return dw_pcie_own_conf_map_bus(bus, devfn, where);
++}
++
++static struct pci_ops a733_pci_ops = {
++	.map_bus	= a733_pcie_map_bus,
++	.read		= pci_generic_config_read,
++	.write		= pci_generic_config_write,
++};
++
++static int a733_pcie_host_init(struct dw_pcie_rp *pp)
++{
++	struct dw_pcie *pci = to_dw_pcie_from_pp(pp);
++	struct a733_pcie *pcie = to_a733_pcie(pci);
++	int ret;
++
++	/*
++	 * The power domain is switched off during system sleep, see
++	 * a733_pcie_probe(). Endpoints must not rely on their state.
++	 */
++	pp->bridge->broken_l1ss_resume = true;
++	pp->bridge->ops = &a733_pci_ops;
++
++	gpiod_set_value_cansleep(pcie->perst, 1);
++
++	ret = reset_control_bulk_deassert(ARRAY_SIZE(pcie->resets),
++					  pcie->resets);
++	if (ret)
++		return ret;
++
++	ret = clk_bulk_prepare_enable(pcie->num_clks, pcie->clks);
++	if (ret)
++		goto err_assert_resets;
++
++	ret = phy_init(pcie->phy);
++	if (ret)
++		goto err_disable_clks;
++
++	pcie->active = true;
++	a733_pcie_app_rmw(pci, A733_PCIE_LTSSM_CTRL,
++			  A733_PCIE_DEVICE_TYPE | A733_PCIE_LTSSM_EN,
++			  FIELD_PREP(A733_PCIE_DEVICE_TYPE,
++				     A733_PCIE_DEVICE_TYPE_RC));
++
++	/* Power and the reference clock are stable from here on. */
++	msleep(PCIE_T_PVPERL_MS);
++	gpiod_set_value_cansleep(pcie->perst, 0);
++
++	return 0;
++
++err_disable_clks:
++	clk_bulk_disable_unprepare(pcie->num_clks, pcie->clks);
++err_assert_resets:
++	reset_control_bulk_assert(ARRAY_SIZE(pcie->resets), pcie->resets);
++	return ret;
++}
++
++static void a733_pcie_host_deinit(struct dw_pcie_rp *pp)
++{
++	struct a733_pcie *pcie = to_a733_pcie(to_dw_pcie_from_pp(pp));
++
++	/* Already off if a resume has failed. */
++	if (!pcie->active)
++		return;
++	pcie->active = false;
++
++	gpiod_set_value_cansleep(pcie->perst, 1);
++	phy_exit(pcie->phy);
++	clk_bulk_disable_unprepare(pcie->num_clks, pcie->clks);
++	reset_control_bulk_assert(ARRAY_SIZE(pcie->resets), pcie->resets);
++}
++
++static const struct dw_pcie_host_ops a733_pcie_host_ops = {
++	.init	= a733_pcie_host_init,
++	.deinit	= a733_pcie_host_deinit,
++};
++
++static int a733_pcie_parse_port(struct a733_pcie *pcie)
++{
++	struct device *dev = pcie->pci.dev;
++
++	/* The controller has a single root port. */
++	struct device_node *port __free(device_node) =
++		of_get_next_available_child(dev->of_node, NULL);
++
++	if (!port)
++		return dev_err_probe(dev, -ENODEV, "no root port node\n");
++
++	pcie->phy = devm_of_phy_get(dev, port, NULL);
++	if (IS_ERR(pcie->phy))
++		return dev_err_probe(dev, PTR_ERR(pcie->phy),
++				     "failed to get PHY\n");
++
++	pcie->perst = devm_fwnode_gpiod_get(dev, of_fwnode_handle(port),
++					    "reset", GPIOD_OUT_HIGH, "PERST#");
++	if (IS_ERR(pcie->perst))
++		return dev_err_probe(dev, PTR_ERR(pcie->perst),
++				     "failed to get PERST# GPIO\n");
++
++	return 0;
++}
++
++static int a733_pcie_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct a733_pcie *pcie;
++	int ret;
++
++	pcie = devm_kzalloc(dev, sizeof(*pcie), GFP_KERNEL);
++	if (!pcie)
++		return -ENOMEM;
++
++	pcie->pci.dev = dev;
++	pcie->pci.ops = &a733_pcie_ops;
++	pcie->pci.pp.ops = &a733_pcie_host_ops;
++	pcie->pci.pp.num_vectors = MAX_MSI_IRQS;
++	pcie->pci.pp.use_atu_msg = true;
++	/* genpd powers the controller down in every system sleep state. */
++	pcie->pci.pp.suspend_poweroff = true;
++	/* Reading the LTSSM state after PME_Turn_Off hangs the bus. */
++	pcie->pci.pp.skip_l23_ready = true;
++	platform_set_drvdata(pdev, pcie);
++
++	pcie->num_clks = devm_clk_bulk_get_all(dev, &pcie->clks);
++	if (pcie->num_clks < 0)
++		return dev_err_probe(dev, pcie->num_clks,
++				     "failed to get clocks\n");
++
++	pcie->resets[0].id = "core";
++	pcie->resets[1].id = "pwr";
++	pcie->resets[2].id = "mstr";
++	ret = devm_reset_control_bulk_get_exclusive(dev,
++						    ARRAY_SIZE(pcie->resets),
++						    pcie->resets);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to get resets\n");
++
++	ret = a733_pcie_parse_port(pcie);
++	if (ret)
++		return ret;
++
++	/* Hold the power domain for as long as the driver is bound. */
++	ret = devm_pm_runtime_enable(dev);
++	if (ret)
++		return ret;
++	ret = pm_runtime_resume_and_get(dev);
++	if (ret)
++		return dev_err_probe(dev, ret, "failed to power up\n");
++
++	/*
++	 * The slot stays powered during system sleep: regulators can be
++	 * behind I2C, which is not available in the noirq phase.
++	 */
++	ret = pci_pwrctrl_create_devices(dev);
++	if (ret) {
++		dev_err_probe(dev, ret, "failed to create the slot device\n");
++		goto err_pm_put;
++	}
++	ret = pci_pwrctrl_power_on_devices(dev);
++	if (ret) {
++		dev_err_probe(dev, ret, "failed to power on the slot\n");
++		goto err_pwrctrl_destroy;
++	}
++
++	ret = dw_pcie_host_init(&pcie->pci.pp);
++	if (ret) {
++		dev_err_probe(dev, ret, "failed to initialize the host\n");
++		goto err_pwrctrl_off;
++	}
++
++	return 0;
++
++err_pwrctrl_off:
++	pci_pwrctrl_power_off_devices(dev);
++err_pwrctrl_destroy:
++	/* Keep the devices while their driver has yet to be loaded. */
++	if (ret != -EPROBE_DEFER)
++		pci_pwrctrl_destroy_devices(dev);
++err_pm_put:
++	pm_runtime_put(dev);
++	return ret;
++}
++
++static void a733_pcie_remove(struct platform_device *pdev)
++{
++	struct a733_pcie *pcie = platform_get_drvdata(pdev);
++
++	dw_pcie_host_deinit(&pcie->pci.pp);
++	pci_pwrctrl_power_off_devices(&pdev->dev);
++	pci_pwrctrl_destroy_devices(&pdev->dev);
++	pm_runtime_put(&pdev->dev);
++}
++
++static int a733_pcie_suspend_noirq(struct device *dev)
++{
++	struct a733_pcie *pcie = dev_get_drvdata(dev);
++
++	return dw_pcie_suspend_noirq(&pcie->pci);
++}
++
++static int a733_pcie_resume_noirq(struct device *dev)
++{
++	struct a733_pcie *pcie = dev_get_drvdata(dev);
++	int ret;
++
++	ret = dw_pcie_resume_noirq(&pcie->pci);
++	if (ret != -ETIMEDOUT)
++		return ret;
++
++	/*
++	 * The device did not come back and the core has shut the controller
++	 * down. Keep the root port accessible, without a link.
++	 */
++	dev_err(dev, "no link after system sleep\n");
++	ret = a733_pcie_host_init(&pcie->pci.pp);
++	if (ret)
++		return ret;
++
++	return dw_pcie_setup_rc(&pcie->pci.pp);
++}
++
++static const struct dev_pm_ops a733_pcie_pm_ops = {
++	NOIRQ_SYSTEM_SLEEP_PM_OPS(a733_pcie_suspend_noirq,
++				  a733_pcie_resume_noirq)
++};
++
++static const struct of_device_id a733_pcie_of_match[] = {
++	{ .compatible = "allwinner,sun60i-a733-pcie" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, a733_pcie_of_match);
++
++static struct platform_driver a733_pcie_driver = {
++	.probe	= a733_pcie_probe,
++	.remove	= a733_pcie_remove,
++	.driver	= {
++		.name		= "sun60i-a733-pcie",
++		.of_match_table	= a733_pcie_of_match,
++		.pm		= pm_sleep_ptr(&a733_pcie_pm_ops),
++		.probe_type	= PROBE_PREFER_ASYNCHRONOUS,
++	},
++};
++module_platform_driver(a733_pcie_driver);
++
++MODULE_DESCRIPTION("Allwinner A733 PCIe host driver");
++MODULE_LICENSE("GPL");

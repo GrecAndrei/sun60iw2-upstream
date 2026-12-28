@@ -3,8 +3,37 @@
 
 #include "sun60i-a733-orangepi-4-pro-common.dtsi"
 
+/ {
+	/*
+	 * M.2 slot, U90. The 5.15 vendor kernel raises PL3 before it starts
+	 * the slot. An SY8113B makes 3.39 V from the 5 V input.
+	 */
+	reg_vcc3v3_m2: regulator-vcc3v3-m2 {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc3v3-m2";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		gpios = <&r_pio 0 3 GPIO_ACTIVE_HIGH>; /* PL3 */
+		enable-active-high;
+		startup-delay-us = <50000>;
+		off-on-delay-us = <100000>;
+	};
+};
+
 &pmu0 {
 	regulators {
+		/*
+		 * I/O supply of the M.2 slot, 1.8 V. The vendor device tree
+		 * also uses it for TWI9 and the camera pins on port PE.
+		 */
+		reg_bldo1: bldo1 {
+			regulator-name = "axp8191-bldo1";
+			regulator-min-microvolt = <1800000>;
+			regulator-max-microvolt = <1800000>;
+			regulator-enable-ramp-delay = <1000>;
+			regulator-always-on;
+		};
+
 		reg_cldo5: cldo5 {
 			regulator-name = "axp8191-cldo5";
 			regulator-min-microvolt = <1800000>;
@@ -31,6 +60,17 @@
 
 &pck600 {
 	status = "okay";
+};
+
+/* M.2 M-key slot */
+&pcie {
+	status = "okay";
+};
+
+&pcie_port {
+	reset-gpios = <&pio 3 22 GPIO_ACTIVE_LOW>; /* PD22 */
+	vpcie1v8-supply = <&reg_bldo1>;
+	vpcie3v3-supply = <&reg_vcc3v3_m2>;
 };
 
 &serdes {

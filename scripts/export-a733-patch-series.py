@@ -48,6 +48,7 @@ GROUPS = [
     ("boot", "remoteproc: add Allwinner A733 XuanTie E902 RISC-V driver", ["drivers/remoteproc/"]),
     ("boot", "usb: add experimental A733 USB PHYs and shared-bus wrapper", [
         "drivers/phy/allwinner/", "drivers/usb/dwc3/"]),
+    ("boot", "PCI: dwc: add the Allwinner A733 host driver", ["drivers/pci/"]),
     ("boot", "rtc: hym8563: support A733 wake alarm integration", ["drivers/rtc/"]),
     ("boot", "firmware: psci: prepare A733 system suspend integration", ["drivers/firmware/psci/"]),
     ("boot", "net: phy: motorcomm: fix A733 YT8531 resume handling", ["drivers/net/phy/"]),

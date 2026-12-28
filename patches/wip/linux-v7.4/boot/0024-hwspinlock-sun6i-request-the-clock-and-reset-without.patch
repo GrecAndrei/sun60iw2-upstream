@@ -1,10 +1,10 @@
-From 7a2c3edfa5edd3fdf6ff1c9ac65c4ec49acb8d7f Mon Sep 17 00:00:00 2001
+From 59c82e7ca6091b15b1971050eb373e98e277cfc5 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 02:18:03 +0200
-Subject: [PATCH 23/32] hwspinlock: sun6i: request the clock and reset without
+Date: Wed, 23 Dec 2026 22:03:38 +0200
+Subject: [PATCH 24/33] hwspinlock: sun6i: request the clock and reset without
  a name
 
-boot part of integration 5b3faedb8bd64c019246b975e61b7a826acf68b6.
+boot part of integration e23e4f0ebd301ba1804cd4db474dd825f9889f6d.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

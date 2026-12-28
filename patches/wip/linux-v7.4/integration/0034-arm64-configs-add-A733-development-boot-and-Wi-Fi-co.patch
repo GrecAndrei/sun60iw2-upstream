@@ -1,24 +1,24 @@
-From 95ed1148087f81df6df128687588ce7311df7d58 Mon Sep 17 00:00:00 2001
+From 8a6229b6ab2e0ab9120bff944c606f10f984c1ce Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 22:03:38 +0200
-Subject: [PATCH 33/33] arm64: configs: add A733 development boot and Wi-Fi
+Date: Mon, 28 Dec 2026 19:20:23 +0200
+Subject: [PATCH 34/34] arm64: configs: add A733 development boot and Wi-Fi
  configurations
 
-integration part of integration e23e4f0ebd301ba1804cd4db474dd825f9889f6d.
+integration part of integration 1eb5cf3c6f9fe0d667ecfca496fed3e6248faa9f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- arch/arm64/configs/sun60iw2_defconfig | 275 ++++++++++++++++++++++++++
- 1 file changed, 275 insertions(+)
+ arch/arm64/configs/sun60iw2_defconfig | 274 ++++++++++++++++++++++++++
+ 1 file changed, 274 insertions(+)
  create mode 100644 arch/arm64/configs/sun60iw2_defconfig
 
 diff --git a/arch/arm64/configs/sun60iw2_defconfig b/arch/arm64/configs/sun60iw2_defconfig
 new file mode 100644
-index 0000000000000000000000000000000000000000..b74bd97f8901b61d3c5466f3c9264d3aa06f636d
+index 0000000000000000000000000000000000000000..0a5f5a2113a2f25032858c6b8529ae27162b8d40
 --- /dev/null
 +++ b/arch/arm64/configs/sun60iw2_defconfig
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,274 @@
 +CONFIG_64BIT=y
 +CONFIG_ARCH_SUNXI=y
 +CONFIG_ARM64=y
@@ -128,8 +128,7 @@ index 0000000000000000000000000000000000000000..b74bd97f8901b61d3c5466f3c9264d3a
 +CONFIG_WATCHDOG=y
 +CONFIG_WATCHDOG_NOWAYOUT=n
 +CONFIG_WATCHDOG_SYSFS=y
-+CONFIG_AIC8800_CORE=m
-+CONFIG_AIC8800_SDIO=m
++CONFIG_AIC8800_WLAN_SUPPORT=m
 +CONFIG_CFG80211=m
 +CONFIG_DWMAC_SUN55I=m
 +CONFIG_ETHERNET=y

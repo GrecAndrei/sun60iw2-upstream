@@ -2,173 +2,178 @@
   "format": "a733-wip-series-v1",
   "base_tag": "v7.4",
   "base_commit": "87b69755cfd30f028f8f8822a7f1ea88036f7d88",
-  "integration_tip": "e23e4f0ebd301ba1804cd4db474dd825f9889f6d",
-  "expected_tree": "608801b26713612d460654e008094080e3b1990e",
+  "integration_tip": "1eb5cf3c6f9fe0d667ecfca496fed3e6248faa9f",
+  "expected_tree": "af5310518daabbe748b27fc6eb22c27223e5f489",
   "patches": [
     {
       "path": "boot/0001-dt-bindings-describe-A733-clock-reset-RTC-watchdog-a.patch",
       "subject": "dt-bindings: describe A733 clock reset RTC watchdog and USB hosts",
-      "sha256": "2657cf4e0c7a7d286e404a16d658b708a0913dcf941aa76a2973d3f3b82ba002"
+      "sha256": "fcb68a4094d860ff5f84b569fd68c3b60c072f8809dcffd9d626c6d129efab13"
     },
     {
       "path": "boot/0002-clk-sunxi-ng-extend-shared-primitives-for-A733.patch",
       "subject": "clk: sunxi-ng: extend shared primitives for A733",
-      "sha256": "697c7e2dca9cd1838fdc9afc03c95097532d54b44c698bc63c8005d94db183b7"
+      "sha256": "d88ebb33e59cdb13f3b74d7bebaf44e1fd6d91ed32676591716c92701f6701c2"
     },
     {
       "path": "boot/0003-clk-sunxi-ng-add-A733-controllers-and-RTC-clock-inte.patch",
       "subject": "clk: sunxi-ng: add A733 controllers and RTC clock integration",
-      "sha256": "18df9cb8f5f141c6c91c99c64a797653f49378db0a8676e26e5e62a1d50d3d60"
+      "sha256": "3e1379819b742938dcbea1a88bbdb1b8083aa54a6eccc3385d65a7ef7a07b68d"
     },
     {
       "path": "boot/0004-serial-8250_dw-add-A733-256-byte-FIFO-and-AFCE-suppo.patch",
       "subject": "serial: 8250_dw: add A733 256-byte FIFO and AFCE support",
-      "sha256": "204591468f5f59c8479f0daa1fc76890bdf7757661e9e9bd834fb9c240ce93b9"
+      "sha256": "440e8174d231f758fe2bc4b110a46da4c08251d9a89d21686edf4006cbeb4c2d"
     },
     {
       "path": "boot/0005-mfd-axp20x-add-AXP8191-and-sleepable-power-off-prepa.patch",
       "subject": "mfd: axp20x: add AXP8191 and sleepable power-off preparation",
-      "sha256": "37ce8ff3dd364c445bd19029ebd82efb93045c9b0b1f3b079821df3a48b01801"
+      "sha256": "f22a1684554ef38365369c1926512fb616fdf046f5581dcee1e343f45001ae68"
     },
     {
       "path": "boot/0006-regulator-axp20x-add-AXP8191-rails.patch",
       "subject": "regulator: axp20x: add AXP8191 rails",
-      "sha256": "6cb2cb3a7e67688346b8154e7e25806049b98b15eb969460d1baae31c7283b6e"
+      "sha256": "5b3ecf720d2a7a1344aba57ba48ff0e96663ea19c651037bc080f305ca4ebc9d"
     },
     {
       "path": "boot/0007-pmdomain-sunxi-initialize-PCK600-domain-owner.patch",
       "subject": "pmdomain: sunxi: initialize PCK600 domain owner",
-      "sha256": "16abfda813e56818c318944a11d5dcbb6fe03a10affc363302197f16b6e4ef80"
+      "sha256": "84e6e6e936269be8f88c3f7bee2ab06ad4f82ee38291cd36d3d2d04f59d19344"
     },
     {
       "path": "boot/0008-mmc-sunxi-add-A733-clocks-and-SDIO-bring-up-handling.patch",
       "subject": "mmc: sunxi: add A733 clocks and SDIO bring-up handling",
-      "sha256": "01852ca1e1af5c0d0a743ca71448b3a9d793702e18465e7a30eb88aa53a6a3c6"
+      "sha256": "c292ed7ea2c71f48c849ca4c929adccf34ba935e5f0750110d8363992391da10"
     },
     {
       "path": "boot/0009-watchdog-sunxi-prioritize-A733-hardware-watchdog-res.patch",
       "subject": "watchdog: sunxi: prioritize A733 hardware watchdog restart over PSCI",
-      "sha256": "d4ccb560696806ce3c232ba614649b98c09562c1ed52d4c5b4aa37e50e78ab6b"
+      "sha256": "8b50739087d7f1aea4602ccca0197e8d489346c40abc28f45f924af5d83c8df5"
     },
     {
       "path": "boot/0010-nvmem-sunxi-add-A733-SID-support.patch",
       "subject": "nvmem: sunxi: add A733 SID support",
-      "sha256": "2b1d64c4ba7a01fcb2659faaea67d496b27b5679782f4410580d7d662d1c0fb5"
+      "sha256": "51b5331ba1f0fcb25ee031c0de140ac720bf4aca2b3a208a175e23f90265c365"
     },
     {
       "path": "boot/0011-cpufreq-sun50i-add-A733-speed-bin-nvmem-support.patch",
       "subject": "cpufreq: sun50i: add A733 speed-bin nvmem support",
-      "sha256": "23bb637be75ca42f12f55aa992afaf99b2af26e73c43a50af7521edc7794d388"
+      "sha256": "d0782145762533cdee0cc9b0dd96baeefcb634398c9b339c1fb326c8f67f49a9"
     },
     {
       "path": "boot/0012-thermal-sun8i-add-A733-sensors-and-calibrated-readin.patch",
       "subject": "thermal: sun8i: add A733 sensors and calibrated readiness handling",
-      "sha256": "7169195f78dbe8883809abdb9f4dbb2f96adcac9df06efee280695056dfbbcc6"
+      "sha256": "e88ed9c46fe86ffdd1bd9507589c249976f389efe2678399cf940299b929001e"
     },
     {
       "path": "boot/0013-mailbox-add-Allwinner-A733-dual-bank-message-box-dri.patch",
       "subject": "mailbox: add Allwinner A733 dual-bank message box driver",
-      "sha256": "08a14bedabf752672ec11d61c61a0613cbfe6858e2c8adde3d2ef74989613a3f"
+      "sha256": "6f11c3fb91feeb85c01a6b155a3e61235735e68911d0f9cf40670f668643bc6d"
     },
     {
       "path": "boot/0014-remoteproc-add-Allwinner-A733-XuanTie-E902-RISC-V-dr.patch",
       "subject": "remoteproc: add Allwinner A733 XuanTie E902 RISC-V driver",
-      "sha256": "233bc14e64102d9c1f47f94baedbb8ce3d91a3bba9f2b5ae1b913ea772183377"
+      "sha256": "1d5d302226a6b7f4d700bb40f8916b6b8133f5f5e972a02c3fde6b2120ddd4ee"
     },
     {
       "path": "boot/0015-usb-add-experimental-A733-USB-PHYs-and-shared-bus-wr.patch",
       "subject": "usb: add experimental A733 USB PHYs and shared-bus wrapper",
-      "sha256": "6a5280781f6f595964671aff2cb13ec5dd62d77c65a2e856efabd54ea60d3abf"
+      "sha256": "4b934431a3a74519efa27681aa97cc041dfb46a1c621ae3c54cdab1aa9ed073c"
     },
     {
       "path": "boot/0016-PCI-dwc-add-the-Allwinner-A733-host-driver.patch",
       "subject": "PCI: dwc: add the Allwinner A733 host driver",
-      "sha256": "d7824bb988c7a0fda193caeb66bf4b5cda43b0b74c943e9ff0fdc1e42c0d6aef"
+      "sha256": "aa397269576ba393409643ca9d5d1f8e54968bcfc8d56035b01a4b8b36a49f7b"
     },
     {
       "path": "boot/0017-rtc-hym8563-support-A733-wake-alarm-integration.patch",
       "subject": "rtc: hym8563: support A733 wake alarm integration",
-      "sha256": "0ac268a6f9765453ac01862b79e7b6301396033e9e0f8563b490d7850bc8e6b5"
+      "sha256": "c4bb8b2daa949fb74b6cd0b795635b2efcfb3612eb2ae9d3007f9e49c3c7ce2d"
     },
     {
       "path": "boot/0018-net-phy-motorcomm-fix-A733-YT8531-resume-handling.patch",
       "subject": "net: phy: motorcomm: fix A733 YT8531 resume handling",
-      "sha256": "cd8cdd561afbc19d27c952f655ba7ad024ae23c2daf57354a060c34041ba6247"
+      "sha256": "6702e0b4800fcb6b496a7376f6589a58c7bdc398493be5197133a5181e461999"
     },
     {
       "path": "boot/0019-net-stmmac-add-A733-GMAC210-glue-support.patch",
       "subject": "net: stmmac: add A733 GMAC210 glue support",
-      "sha256": "a3a84de1adca5819f1f871d6d11c11bc40a301bffe8b4f91aaf0cb12b6a1c402"
+      "sha256": "e7c48275e283dfd69ca0cd472a63ae8ce86580c5b7fdfdf672a67437831a31d3"
     },
     {
       "path": "boot/0020-drm-imagination-add-A733-PowerVR-power-sequencing.patch",
       "subject": "drm/imagination: add A733 PowerVR power sequencing",
-      "sha256": "6b777c32a8ee4133e462c9a55631eff0545bb3763658a2e3f693cd60f7af8a42"
+      "sha256": "5d951449b434e4e265907562c71c4651addb0740c13ee900896b6d508db3714e"
     },
     {
       "path": "boot/0021-drm-etnaviv-support-cores-with-more-than-one-reset-l.patch",
       "subject": "drm/etnaviv: support cores with more than one reset line",
-      "sha256": "ca75835a782cfb705495e7b48d013e98f551be36bd3f89037aac66f78c0cf9e4"
+      "sha256": "f16f6519c992c87a4b126aed92e1e4e5804a05fc7ef84d1e4f8d3134fc43bb07"
     },
     {
       "path": "boot/0022-drm-sun4i-add-A733-display-engine-and-HDMI-output.patch",
       "subject": "drm/sun4i: add A733 display engine and HDMI output",
-      "sha256": "34a286586ebd74b8f5fafbb8cf8aa3572495c3cff6dfb3d4399319fd02c186d1"
+      "sha256": "12e22d29916252d279c248723cb308d12a431fa82c0936ea63649dff5485b6b4"
     },
     {
       "path": "boot/0023-pwm-add-Allwinner-D1-style-PWM-driver-for-A733.patch",
       "subject": "pwm: add Allwinner D1-style PWM driver for A733",
-      "sha256": "ade08926d5e89c3720b40951c5a73dc87b26d8de92bff226050a831410b3dfde"
+      "sha256": "4cfb9dbc8494fa884c7ae7c97b9217d4e320a4cc11ded5ec05036bedd34aa1e3"
     },
     {
       "path": "boot/0024-hwspinlock-sun6i-request-the-clock-and-reset-without.patch",
       "subject": "hwspinlock: sun6i: request the clock and reset without a name",
-      "sha256": "b811a5f0a4af3ffbcf8be0c1fa7981a9e521fd7b0fdef17dc6c2bc04241fafb4"
+      "sha256": "8b2721e880cb1a57de99b80e3af05594ce66d7c25dca749e72c93d39e3a44c22"
     },
     {
       "path": "boot/0025-crypto-sun60i-ce-add-A733-crypto-engine-AES-driver.patch",
       "subject": "crypto: sun60i-ce: add A733 crypto engine AES driver",
-      "sha256": "37b41bc2b8c669a68bb68fcf09d286e493e53981de3e0e753b9ef5c43e54e05a"
+      "sha256": "d24d38e7bc2477d84fed046ee268c057137e05cbac7620752655bcf970c1dd89"
     },
     {
       "path": "boot/0026-ASoC-codecs-es8389-fix-power-down-supplies-and-MCLK-.patch",
       "subject": "ASoC: codecs: es8389: fix power-down, supplies and MCLK handling",
-      "sha256": "5508910636c65346774e67c33f29f026d08a1355ba9a835988e053e3a1da14b2"
+      "sha256": "0b5ccf1d35a0850062331e019eba866435e0529583f4e03a74f0b7f97d15950f"
     },
     {
       "path": "boot/0027-ASoC-sun4i-i2s-add-an-optional-capture-click-filter.patch",
       "subject": "ASoC: sun4i-i2s: add an optional capture click filter",
-      "sha256": "563ab96312a8d961b71407b9680d78959ac5b5bbb5862d48a837411c52c13aa7"
+      "sha256": "c857e656dd280647e9b9c161415ddb10ba299ce27e60ed387c41322f743e5322"
     },
     {
       "path": "boot/0028-arm64-dts-add-A733-Orange-Pi-4-Pro-board-and-OPP-dec.patch",
       "subject": "arm64: dts: add A733 Orange Pi 4 Pro board and OPP declarations",
-      "sha256": "2861acc9809e3589f2368159ccfe55bc0133ce2bd2d951e2a77b01f459152da9"
+      "sha256": "6e35ef518a3921d722c9b894e835b02fedf4fe6310861573a1edfb04769493de"
     },
     {
       "path": "boot/0029-media-cedrus-enc-add-the-A733-H.264-encoder.patch",
       "subject": "media: cedrus-enc: add the A733 H.264 encoder",
-      "sha256": "93bd86f8b71f45830d524f7cb2c9e700eed928c260176d415cd1c67d89aa13e8"
+      "sha256": "bc9b90528d42f0d5e1f33ddd5884d6c1561b3d93e3edbabcd1868e457ebd2a3b"
     },
     {
       "path": "boot/0030-media-cedrus-add-Allwinner-A733-support.patch",
       "subject": "media: cedrus: add Allwinner A733 support",
-      "sha256": "e8219ace7dd686c6ddf916b1f0a46b75202810b96f772f6aae066c73759031e9"
+      "sha256": "8cd423c9649ec12cf7b3fb74bdd078495d7d0c72e6d0644ea1b675fb0d094139"
     },
     {
-      "path": "aic8800/0031-wifi-add-separate-AIC8800-SDIO-integration-draft.patch",
+      "path": "aic8800/0031-wifi-aic-AICSemi-s-AIC8800D80-driver-with-Bluetooth-.patch",
+      "subject": "wifi: aic: AICSemi's AIC8800D80 driver, with Bluetooth firmware and monitor mode",
+      "sha256": "eb7af8d6751772420797a1221145d0602808954a20e25d9d14979ec013aa6259"
+    },
+    {
+      "path": "aic8800/0032-wifi-add-separate-AIC8800-SDIO-integration-draft.patch",
       "subject": "wifi: add separate AIC8800 SDIO integration draft",
-      "sha256": "29683fe19e42d0f8a98783452be7e11b0ad17d4a40e7a072839d0088e96bce69"
+      "sha256": "58e2e46dd3e80fe1bcbf19a3e9076f0e95e6a01396f0f2de4f2c6494d7115a60"
     },
     {
-      "path": "aic8800/0032-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch",
+      "path": "aic8800/0033-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch",
       "subject": "bluetooth: add separate AIC8800 serdev integration draft",
-      "sha256": "8a0c3e0662c727d8190a6b41063d8174fd20384c3537e853bcaa9df6db24ad3c"
+      "sha256": "68a7ce4483c89d1a16fe006e75abff31554f899d6e407d0be472ccf03b7d86fa"
     },
     {
-      "path": "integration/0033-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch",
+      "path": "integration/0034-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch",
       "subject": "arm64: configs: add A733 development boot and Wi-Fi configurations",
-      "sha256": "098bbc1bc7a0269e346c9b81a3d4580ba72bc5262f059068f8007e81bacb6b0f"
+      "sha256": "bcc15112bc535fa464988704f27854f705a1829f97cc6a0a450d3fd39c0457aa"
     }
   ],
   "status": "WIP; hardware validation pending"

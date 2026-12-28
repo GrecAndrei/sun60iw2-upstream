@@ -286,6 +286,10 @@ PCIe and the M.2 slot work with an NVMe drive, also after s2idle, see the
 
 The [IR receiver](archive/2026-12-26-ir-receiver.md) is prepared for a module on header pin 7; none was found on the board.
 
+The [2026-12-28 AICSemi Wi-Fi driver record](archive/2026-12-28-aic-v6-wifi-test.md) covers the
+switch to the chip maker's posted driver, with Bluetooth, monitor mode and injection, and the installed
+release `7.4.0-a733-v74-00205-g1eb5cf3c6f9f`.
+
 The [2026-12-27 AIC8800 boot retry record](archive/2026-12-27-aic8800-boot-retry.md)
 adds retries for a lost SDIO write confirmation and for the HCI reset that races the
 Bluetooth patch upload. The first trial used replacement modules on the existing

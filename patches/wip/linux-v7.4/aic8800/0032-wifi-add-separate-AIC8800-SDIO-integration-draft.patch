@@ -1,15 +1,18 @@
-From 427bd22969632f02fb37fc1403a8b0bc7f8d57f6 Mon Sep 17 00:00:00 2001
+From e75c8888492d8030f0576213a0e86134d6e52452 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Wed, 23 Dec 2026 22:03:38 +0200
-Subject: [PATCH 31/33] wifi: add separate AIC8800 SDIO integration draft
+Date: Mon, 28 Dec 2026 19:20:23 +0200
+Subject: [PATCH 32/34] wifi: add separate AIC8800 SDIO integration draft
 
-aic8800 part of integration e23e4f0ebd301ba1804cd4db474dd825f9889f6d.
+aic8800 part of integration 1eb5cf3c6f9fe0d667ecfca496fed3e6248faa9f.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
+
+Includes work by:
+  Zhirun Liu <zhirunliu@aicsemi.com>
 ---
- drivers/net/wireless/Kconfig                  |    1 +
- drivers/net/wireless/Makefile                 |    1 +
+ drivers/net/wireless/Kconfig                  |    2 +
+ drivers/net/wireless/Makefile                 |    2 +
  drivers/net/wireless/aicsemi/Kconfig          |   13 +
  drivers/net/wireless/aicsemi/Makefile         |    3 +
  drivers/net/wireless/aicsemi/aic8800/Kconfig  |   17 +
@@ -25,7 +28,7 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../net/wireless/aicsemi/aic8800/sdio_io.c    |  311 +++
  .../net/wireless/aicsemi/aic8800/sdio_io.h    |   72 +
  .../net/wireless/aicsemi/aic8800/sdio_probe.c |  720 +++++++
- 17 files changed, 3802 insertions(+)
+ 17 files changed, 3804 insertions(+)
  create mode 100644 drivers/net/wireless/aicsemi/Kconfig
  create mode 100644 drivers/net/wireless/aicsemi/Makefile
  create mode 100644 drivers/net/wireless/aicsemi/aic8800/Kconfig
@@ -43,25 +46,27 @@ Preserve generated sources as committed; generated inputs live in the source pro
  create mode 100644 drivers/net/wireless/aicsemi/aic8800/sdio_probe.c
 
 diff --git a/drivers/net/wireless/Kconfig b/drivers/net/wireless/Kconfig
-index f4f969fdbc020e7f6d170e92dc090eaedbe83f61..81cc2d3de6ef7428916ecb74535e081c907c876b 100644
+index f4f969fdbc020e7f6d170e92dc090eaedbe83f61..001130f292f2fd872d3d686a04c8440bf5704e8d 100644
 --- a/drivers/net/wireless/Kconfig
 +++ b/drivers/net/wireless/Kconfig
-@@ -19,6 +19,7 @@ menuconfig WLAN
+@@ -19,6 +19,8 @@ menuconfig WLAN
  if WLAN
  
  source "drivers/net/wireless/admtek/Kconfig"
++source "drivers/net/wireless/aic/Kconfig"
 +source "drivers/net/wireless/aicsemi/Kconfig"
  source "drivers/net/wireless/ath/Kconfig"
  source "drivers/net/wireless/atmel/Kconfig"
  source "drivers/net/wireless/broadcom/Kconfig"
 diff --git a/drivers/net/wireless/Makefile b/drivers/net/wireless/Makefile
-index fa3100ff3bf7bf1fbcc35a88245d6e4455f2006f..745f71dcfb9190b5a7d928c43ab44a8c82954580 100644
+index fa3100ff3bf7bf1fbcc35a88245d6e4455f2006f..63a97cae430bd2f141183f05d5d28181d71997df 100644
 --- a/drivers/net/wireless/Makefile
 +++ b/drivers/net/wireless/Makefile
-@@ -4,6 +4,7 @@
+@@ -4,6 +4,8 @@
  #
  
  obj-$(CONFIG_WLAN_VENDOR_ADMTEK) += admtek/
++obj-$(CONFIG_WLAN_VENDOR_AIC) += aic/
 +obj-$(CONFIG_WLAN_VENDOR_AICSEMI) += aicsemi/
  obj-$(CONFIG_WLAN_VENDOR_ATH) += ath/
  obj-$(CONFIG_WLAN_VENDOR_ATMEL) += atmel/

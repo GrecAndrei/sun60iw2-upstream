@@ -10,7 +10,7 @@ exact files that they name.
 
 | Path | Use | State |
 |---|---|---|
-| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `e23e4f0ebd30`, no uncommitted changes |
+| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `1eb5cf3c6f9f`, no uncommitted changes |
 | `kernels/a733-v7.2.9` | previous kernel | `feature/a733-next` at `dd4231ace31f`, no uncommitted changes |
 | `kernels/a733-v7.1.3` | fallback kernel | `debug/a733-v7.1.3` at `23388f2c90d5`, no uncommitted changes |
 | `references/orangepi-vendor-linux-6.6` | vendor kernel, for reference only | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`, no uncommitted changes |
@@ -38,7 +38,7 @@ Different: 4
 | CPU frequency scaling | yes | yes | yes |
 | Thermal sensors and cooling | yes | yes | yes |
 | AXP8191 PMIC | yes | yes | yes |
-| AIC8800 Wi-Fi | yes | yes | yes |
+| AIC8800 Wi-Fi | no | no | no |
 
 ## Last build
 

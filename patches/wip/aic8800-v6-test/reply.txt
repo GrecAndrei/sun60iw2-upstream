@@ -4,14 +4,19 @@ I gave v6 a go on an Orange Pi 4 Pro (Allwinner A733, AIC8800D80 on SDIO),
 built as a module for a 7.4 based kernel, with the firmware from
 linux-firmware 20261124. It works nicely.
 
-Loading, WPA2 on 5 GHz (VHT80), reconnecting, scanning, two rounds of s2idle
-and unloading/reloading the module were all fine, and nothing bad showed up in
-the log. After s2idle it was connected again about 4 seconds later.
+This is plain v6 with nothing changed. Loading, WPA2 on 5 GHz (VHT80),
+reconnecting, scanning, two rounds of s2idle and unloading/reloading the
+module were all fine, and nothing bad showed up in the log. After s2idle it
+was connected again about 4 seconds later.
 
 TCP over WiFi, to a laptop on the same AP, so both share the air:
 
   to the board:    37 - 111 Mbit/s
   from the board:  68 - 84 Mbit/s
+
+Now and then a short transfer (about 1 in 25) hangs for some 3 seconds with
+round trips of 250 ms to 1 s, then it's fine again. The laptop is on WiFi
+too, so that may well be my side and not the driver.
 
 The SDIO bus runs at 50 MHz here, so I can't say anything about SDR104. My AP
 has neither HE nor WPA3, so those are untested too.
@@ -20,6 +25,21 @@ Two small things I noticed in aicwf_sdiov3_func_init() and
 aicwf_sdio_resume(): "wakeup fail" is only printed and the probe carries on,
 and resume attaches the netdevs before the chip is awake. Neither caused any
 trouble here.
+
+One bigger thing is Bluetooth. This driver and your btaic v5 both want SDIO
+function 1 (c8a1:0082), so only one of them can bind and I can't have WiFi and
+Bluetooth at the same time. How is that meant to work? For now I load the
+Bluetooth firmware from the WiFi driver, before the WiFi firmware starts, and
+use a small UART driver of my own. Both work together that way.
+
+btaic v5 on its own didn't get going here either. It says the firmware is
+ready, but the HCI reset on the UART always times out (-110). I did have to add
+my board's compatible to it, so maybe my setup is missing something. Happy to
+try things if you have an idea.
+
+I also added monitor mode and frame injection on top of v6 and the firmware is
+fine with both. If you want that in the driver, I can send it once this is
+merged.
 
 Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
 

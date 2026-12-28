@@ -28,6 +28,7 @@ boot/0027-ASoC-sun4i-i2s-add-an-optional-capture-click-filter.patch
 boot/0028-arm64-dts-add-A733-Orange-Pi-4-Pro-board-and-OPP-dec.patch
 boot/0029-media-cedrus-enc-add-the-A733-H.264-encoder.patch
 boot/0030-media-cedrus-add-Allwinner-A733-support.patch
-aic8800/0031-wifi-add-separate-AIC8800-SDIO-integration-draft.patch
-aic8800/0032-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch
-integration/0033-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch
+aic8800/0031-wifi-aic-AICSemi-s-AIC8800D80-driver-with-Bluetooth-.patch
+aic8800/0032-wifi-add-separate-AIC8800-SDIO-integration-draft.patch
+aic8800/0033-bluetooth-add-separate-AIC8800-serdev-integration-dr.patch
+integration/0034-arm64-configs-add-A733-development-boot-and-Wi-Fi-co.patch

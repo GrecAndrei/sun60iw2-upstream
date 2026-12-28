@@ -1,0 +1,26 @@
+Hi Jernej,
+
+this works on the Allwinner A733 too (Orange Pi 4 Pro). I applied the three
+patches unchanged on v7.4 with your fixes series, on top of my local A733
+support for cedrus (not in mainline), plus one line for
+CEDRUS_CAPABILITY_VP9_DEC. VE at 624 MHz.
+
+With GStreamer's v4l2slvp9dec, compared against FFmpeg's software decoder:
+
+  640x360, 1280x720, 1920x1080, 3840x2160, 2560x1440 with tiles   identical
+  854x478, 66x66, error resilient with segments                   identical
+  10-bit 1280x720                                   upper 8 bits identical
+
+v4l2-compliance gives 49 tests, 0 failures. I haven't run the libvpx vectors.
+
+The reset after each VP9 frame is needed here as well. I decoded VP9, H.265
+and H.264 streams at the same time for 50 seconds, comparing each output with
+the one from decoding it alone. With your patches all of them matched. With
+only the cedrus_engine_reset() call removed, the VP9 and H.264 ones still
+matched, but all four H.265 runs failed with "Failed to setup decoding job:
+-22". Decoding them one after another didn't show it.
+
+Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
+
+Thanks,
+Alexander

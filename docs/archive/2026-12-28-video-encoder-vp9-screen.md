@@ -64,6 +64,20 @@ send.
 Not tested: MPEG-2 after the new series, VP9 with a changing picture size
 (the series says it is mostly unsupported).
 
+### The reset after each VP9 frame
+
+Series 1224041 resets the decoder core after every VP9 frame and says an H.265
+picture of another context fails otherwise (seen on H616). Checked on the A733
+with the installed kernel (00212): six streams at once for 50 s (VP9 640x360,
+1920x1080, altref and error resilient, HEVC 3840x2160, H.264 1920x1080), each
+output compared with the one decoded alone. With the reset, 136 decodes all
+matched, 4 of them HEVC. With only the `cedrus_engine_reset()` call removed
+(out-of-tree copy of the module), HEVC failed 4 of 4 with `Failed to setup
+decoding job: -22`; the other streams still matched. HEVC, VP9, HEVC run one
+after another did not show it. The installed module was loaded again after.
+
+A test report for the series is in `patches/wip/cedrus-vp9-tested-by/`.
+
 ## Screen over Wi-Fi
 
 See `tools/screen/README.md`. 1080p60, 35 ms from a key to the decoded

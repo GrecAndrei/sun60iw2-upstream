@@ -64,7 +64,26 @@ The AXP8191 is the AXP318W under the vendor's name. All register addresses in
 our driver match the AXP318W support that is in linux-next (next-20261218), so
 there is nothing to send. It is not in 7.4.
 
-Our voltage tables for DCDC6 to DCDC9 came from the vendor and are wrong; the
-ones in linux-next are right. DCDC8 reads `0xe4`, which is 1.8 V. Our driver
-reports 3.1 V. We never set these supplies, so nothing was harmed. The plan is
-to replace our driver with the linux-next one without changing any voltage.
+Our voltage tables for DCDC6 to DCDC9 came from the vendor's Linux driver (5.15 and 6.6 have the
+same) and are wrong. The ones in linux-next are right:
+
+- The vendor's own U-Boot has other limits than its Linux driver: DCDC7 goes to 1.84 V, and DCDC8
+  and DCDC9 use 20 mV steps up to 1.84 V, then 100 mV steps to 3.4 V. That is what linux-next has.
+  The binary in the shipped image has the same table: offsets 0x10bf548 to 0x10bf788 of the first
+  32 MiB, SHA-256 `1f5811bf7627cca6e14d3ef05e8ad3a2045930d70fa5414b37aee000bf92c60b`.
+- The board's schematic (V1.3.2) labels DCDC8 "0.8/1.2/1.8V". The register reads `0xe4`. That is
+  1.8 V with the U-Boot and linux-next tables, and 3.1 V with the vendor's Linux table.
+
+No voltage was measured with a meter. We never set these supplies, so nothing was harmed.
+
+DCDC1 is different: the vendor's U-Boot and Linux both allow 3.8 V, linux-next 3.4 V. Nothing shows
+which is the chip's real limit. We take 3.4 V because it is the safer one and the board uses 3.3 V.
+
+All 37 supplies now have the same registers and voltages as in linux-next (kernel branch
+`wip/a733-axp-tables`). The driver itself can be replaced when we move to a kernel that has it.
+
+Booted on the board on 2026-12-28 as `7.4.0-a733-v74-00191-g507c8c8edb38` (Image SHA-256
+`6410db51d12c2d167aaf503b71c0fd20f826f0bbe0756c5813cadae902c06f6a`, DTB
+`5a6b2cce7c045576ebb9b07db3ec44db3f1032ed3823f143507333a23f70927f`). Of the 86 registers of the power
+chip that debugfs shows, only 0x16 (DCDC5, a CPU supply that follows the CPU's speed) differed from
+the kernel before. DCDC8 is now reported as 1.8 V.

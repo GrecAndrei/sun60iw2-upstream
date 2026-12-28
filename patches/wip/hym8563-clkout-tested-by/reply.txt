@@ -1,0 +1,18 @@
+Hi,
+
+I ran into the same bug on an Orange Pi 4 Pro and was about to send a fix when
+I found yours, so I tested it instead.
+
+I built the driver from next-20261218 as a module, renamed it and gave the
+clock its own name, so it wouldn't clash with the built-in driver, then loaded
+and unloaded it twice. Without your patch the clock stays behind after unload
+and the second load says:
+
+  error -EEXIST: failed to register clk
+
+With it the clock is gone after each unload and the second load is clean.
+
+Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
+
+Thanks,
+Alexander

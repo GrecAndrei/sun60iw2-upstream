@@ -1,0 +1,36 @@
+From 9653beb2bd042e1e241e19802e67d70ef78d3a45 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 19:47:54 +0200
+Subject: [PATCH] rtc: hym8563: report the alarm to the RTC core
+
+The interrupt handler clears the alarm flag but never calls
+rtc_update_irq(). The alarm can wake the system, but the RTC core does not
+hear about it: a program that waits for the alarm on /dev/rtcN blocks
+forever, and other timers in the core's queue are not handled either.
+
+Report the alarm when the alarm flag is set.
+
+Tested on an Orange Pi 4 Pro: poll() on the RTC device returned nothing at
+the alarm time before, and returns the alarm event now.
+
+Found and fixed with an AI coding assistant (Claude).
+
+Fixes: dcaf03849352 ("rtc: add hym8563 rtc-driver")
+---
+ drivers/rtc/rtc-hym8563.c | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/drivers/rtc/rtc-hym8563.c b/drivers/rtc/rtc-hym8563.c
+index 62726eaf57c1..485206f1d6f8 100644
+--- a/drivers/rtc/rtc-hym8563.c
++++ b/drivers/rtc/rtc-hym8563.c
+@@ -428,6 +428,9 @@ static irqreturn_t hym8563_irq(int irq, void *dev_id)
+ 		return IRQ_HANDLED;
+ 	}
+ 
++	if (data & HYM8563_CTL2_AF)
++		rtc_update_irq(hym8563->rtc, 1, RTC_IRQF | RTC_AF);
++
+ 	data &= ~HYM8563_CTL2_AF;
+ 
+ 	ret = i2c_smbus_write_byte_data(client, HYM8563_CTL2, data);

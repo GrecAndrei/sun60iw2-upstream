@@ -1,4 +1,4 @@
-From 85bd332d6c0444598381fd6293ea600efe89a491 Mon Sep 17 00:00:00 2001
+From 3ccbbd3d8cb214f88c48241538e8af1bb6170dea Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 18:08:36 +0200
 Subject: [PATCH] net: phy: wake up a PHY that was left powered down
@@ -54,6 +54,3 @@ index cb4fba93..20e037f0 100644
  			result = 1; /* do restart aneg */
  	}
  
--- 
-2.56.1
-

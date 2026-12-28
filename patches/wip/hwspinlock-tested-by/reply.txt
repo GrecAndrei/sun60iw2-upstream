@@ -1,0 +1,19 @@
+Hi,
+
+this is needed and works on the Allwinner A733 too (Orange Pi 4 Pro). I had
+made the same two-line change there, the patch id is identical to yours. The
+node is in my local device tree, the A733 isn't described in mainline yet.
+
+The driver probes and finds 32 locks. On each of them a lock taken through the
+hwspinlock API reads back as taken and shows up in the status register, and one
+taken directly in the register is refused by hwspin_trylock().
+
+The API also takes a software lock, so for contention I used the lock register
+directly: all eight cores (A55 and A76) added 1 to a shared counter 200000
+times each. With the lock the total was exact, without it over 80% of the
+updates were lost. I didn't test against the other processors on the chip.
+
+Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
+
+Thanks,
+Alexander

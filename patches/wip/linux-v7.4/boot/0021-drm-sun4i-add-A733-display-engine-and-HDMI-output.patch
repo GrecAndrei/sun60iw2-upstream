@@ -1,9 +1,9 @@
-From 9256189e81b96a749fc763d1de65a76963d30434 Mon Sep 17 00:00:00 2001
+From c591481fa49f7509a27cd80600c8444a3d04c743 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:37:07 +0200
+Date: Mon, 28 Dec 2026 01:58:07 +0200
 Subject: [PATCH 21/32] drm/sun4i: add A733 display engine and HDMI output
 
-boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
+boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,9 +1,9 @@
-From c1ad613f98951e42212b7f64e88836ce9506a969 Mon Sep 17 00:00:00 2001
+From 2c970f9b750116f90c6dc70126abb014e2ce76d6 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:37:07 +0200
+Date: Mon, 28 Dec 2026 01:58:07 +0200
 Subject: [PATCH 24/32] crypto: sun60i-ce: add A733 crypto engine AES driver
 
-boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
+boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,9 +1,9 @@
-From d4d68e34c075defb60f3c234f531b483a9f9a58a Mon Sep 17 00:00:00 2001
+From 23fd3e8aceebaf87947738e301ad4c236c5ab62c Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:37:07 +0200
+Date: Mon, 28 Dec 2026 01:58:07 +0200
 Subject: [PATCH 28/32] media: cedrus-enc: add the A733 H.264 encoder
 
-boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
+boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

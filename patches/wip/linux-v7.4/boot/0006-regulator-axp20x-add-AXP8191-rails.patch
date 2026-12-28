@@ -1,26 +1,26 @@
-From b82fc8eeb67522d3c800b25f1c51361f97f2e6c0 Mon Sep 17 00:00:00 2001
+From 7d8e1037fbae1408b92e8765ae7b7a6faaf38926 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:37:07 +0200
+Date: Mon, 28 Dec 2026 01:58:07 +0200
 Subject: [PATCH 06/32] regulator: axp20x: add AXP8191 rails
 
-boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
+boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
 ---
- drivers/regulator/axp20x-regulator.c | 159 +++++++++++++++++++++++++++
- 1 file changed, 159 insertions(+)
+ drivers/regulator/axp20x-regulator.c | 164 +++++++++++++++++++++++++++
+ 1 file changed, 164 insertions(+)
 
 diff --git a/drivers/regulator/axp20x-regulator.c b/drivers/regulator/axp20x-regulator.c
-index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..63937bad715b9b4f99b4a4be78951bc94ccfd141 100644
+index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..2b9fd74a4e3de75bb3e678a1f1385bc968917fb0 100644
 --- a/drivers/regulator/axp20x-regulator.c
 +++ b/drivers/regulator/axp20x-regulator.c
-@@ -846,6 +846,156 @@ static const struct regulator_desc axp717_regulators[] = {
+@@ -846,6 +846,161 @@ static const struct regulator_desc axp717_regulators[] = {
  		 AXP717_MODULE_EN_CONTROL_2, BIT(4)),
  };
  
 +static const struct linear_range axp8191_dcdc1_ranges[] = {
-+	REGULATOR_LINEAR_RANGE(1000000, 0x0, 0x1c, 100000),
++	REGULATOR_LINEAR_RANGE(1000000, 0x0, 0x18, 100000),
 +};
 +
 +static const struct linear_range axp8191_dcdc234_ranges[] = {
@@ -31,19 +31,24 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..63937bad715b9b4f99b4a4be78951bc9
 +static const struct linear_range axp8191_dcdc6_ranges[] = {
 +	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
 +	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
-+	REGULATOR_LINEAR_RANGE(1800000, 0x58, 0x67, 20000),
-+	REGULATOR_LINEAR_RANGE(2440000, 0x68, 0x70, 40000),
++	REGULATOR_LINEAR_RANGE(1800000, 0x58, 0x76, 20000),
++	REGULATOR_LINEAR_RANGE(2440000, 0x77, 0x7f, 40000),
++};
++
++static const struct linear_range axp8191_dcdc7_ranges[] = {
++	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
++	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x66, 20000),
 +};
 +
 +static const struct linear_range axp8191_dcdc89_ranges[] = {
 +	REGULATOR_LINEAR_RANGE(500000, 0x0, 0x46, 10000),
-+	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x57, 20000),
-+	REGULATOR_LINEAR_RANGE(1900000, 0x58, 0x67, 100000),
++	REGULATOR_LINEAR_RANGE(1220000, 0x47, 0x66, 20000),
++	REGULATOR_LINEAR_RANGE(1900000, 0x67, 0x76, 100000),
 +};
 +
 +static const struct regulator_desc axp8191_regulators[] = {
 +	AXP_DESC_RANGES(AXP8191, DCDC1, "dcdc1", "vin-ps",
-+			axp8191_dcdc1_ranges, 0x1d,
++			axp8191_dcdc1_ranges, 0x19,
 +			AXP8191_DC1OUT_VOL, GENMASK(4, 0),
 +			AXP8191_DCDC_CTL1, BIT(0)),
 +	AXP_DESC_RANGES(AXP8191, DCDC2, "dcdc2", "vin-ps",
@@ -63,19 +68,19 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..63937bad715b9b4f99b4a4be78951bc9
 +			AXP8191_DC5OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL1, BIT(4)),
 +	AXP_DESC_RANGES(AXP8191, DCDC6, "dcdc6", "vin-ps",
-+			axp8191_dcdc6_ranges, 0x71,
++			axp8191_dcdc6_ranges, 0x80,
 +			AXP8191_DC6OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL1, BIT(5)),
 +	AXP_DESC_RANGES(AXP8191, DCDC7, "dcdc7", "vin-ps",
-+			axp8191_dcdc234_ranges, 0x58,
++			axp8191_dcdc7_ranges, 0x67,
 +			AXP8191_DC7OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL1, BIT(6)),
 +	AXP_DESC_RANGES(AXP8191, DCDC8, "dcdc8", "vin-ps",
-+			axp8191_dcdc89_ranges, 0x68,
++			axp8191_dcdc89_ranges, 0x77,
 +			AXP8191_DC8OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL1, BIT(7)),
 +	AXP_DESC_RANGES(AXP8191, DCDC9, "dcdc9", "vin-ps",
-+			axp8191_dcdc89_ranges, 0x68,
++			axp8191_dcdc89_ranges, 0x77,
 +			AXP8191_DC9OUT_VOL, GENMASK(6, 0),
 +			AXP8191_DCDC_CTL2, BIT(0)),
 +	AXP_DESC_SW(AXP8191, DC1SW1, "dc1sw1", "swin",
@@ -172,7 +177,7 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..63937bad715b9b4f99b4a4be78951bc9
  /* DCDC ranges shared with AXP813 */
  static const struct linear_range axp803_dcdc234_ranges[] = {
  	REGULATOR_LINEAR_RANGE(500000,
-@@ -1358,6 +1508,11 @@ static int axp20x_set_dcdc_freq(struct platform_device *pdev, u32 dcdcfreq)
+@@ -1358,6 +1513,11 @@ static int axp20x_set_dcdc_freq(struct platform_device *pdev, u32 dcdcfreq)
  		}
  
  		return 0;
@@ -184,7 +189,7 @@ index 53b1e0499c00aa53bc0a147f4cf3724e84223c2e..63937bad715b9b4f99b4a4be78951bc9
  	default:
  		dev_err(&pdev->dev,
  			"Setting DCDC frequency for unsupported AXP variant\n");
-@@ -1589,6 +1744,10 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
+@@ -1589,6 +1749,10 @@ static int axp20x_regulator_probe(struct platform_device *pdev)
  		regulators = axp717_regulators;
  		nregulators = AXP717_REG_ID_MAX;
  		break;

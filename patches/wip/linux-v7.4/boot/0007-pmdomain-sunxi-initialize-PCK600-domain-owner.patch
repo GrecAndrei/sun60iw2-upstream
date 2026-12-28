@@ -1,9 +1,9 @@
-From 1d7e6786438fe65a6d89ea0350c9d850c62ac7c1 Mon Sep 17 00:00:00 2001
+From 6ffdd48f29c1343ae53235bd510b18adf32b9b37 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:37:07 +0200
+Date: Mon, 28 Dec 2026 01:58:07 +0200
 Subject: [PATCH 07/32] pmdomain: sunxi: initialize PCK600 domain owner
 
-boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
+boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

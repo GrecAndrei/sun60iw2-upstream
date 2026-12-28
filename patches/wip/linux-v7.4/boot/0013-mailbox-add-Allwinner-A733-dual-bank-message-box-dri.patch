@@ -1,10 +1,10 @@
-From f4bcde13e1ae7f55a88cf10e71f3e2a1345abb2d Mon Sep 17 00:00:00 2001
+From be8dab4033f35aa607689c1dbe789d0f243113c3 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:37:07 +0200
+Date: Mon, 28 Dec 2026 01:58:07 +0200
 Subject: [PATCH 13/32] mailbox: add Allwinner A733 dual-bank message box
  driver
 
-boot part of integration 9d93b153ccce1d7d1754ecbdc578e92bd59cccb4.
+boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

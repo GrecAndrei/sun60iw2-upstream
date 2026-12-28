@@ -25,9 +25,10 @@ power-domains added for it.
 
 Ethernet is similar. With Jerome's v3 driver and a gmac0 node of my own,
 opening the interface fails with "Failed to reset the dma". With
-power-domains in that node it comes up and links at 1 Gbps. I don't get
-any received packets on this linux-next build, also with
-clk_ignore_unused, so that's something else that I haven't tracked down.
+power-domains in that node it comes up and links at 1 Gbps. I couldn't
+test traffic: my node still had three-cell interrupts, so the RX queue
+interrupt was missing. That's my mistake and has nothing to do with your
+series.
 
 This is next-20261218 plus posted A733 patches. I haven't run it without
 your series, but from the code mbus-msi-lite0 isn't critical there

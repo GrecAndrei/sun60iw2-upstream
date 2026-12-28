@@ -15,5 +15,9 @@ Reply to patch 4 of Alastair D'Silva's series (v1, 20 December 2026), tested on 
   out), `run4-lite0.log` (bit 29 of `0x020025e0` set by hand), `run10-pd.log` (power
   domain). `run1.log` and `run2-lite0.log` were cut off by U-Boot's watchdog, which this
   tree has no node for, and show nothing about the series.
-- Open: `gmac0` receives nothing on this linux-next build, also with `clk_ignore_unused`.
-  Not tracked down.
+- `gmac0` received nothing in these runs because of the local test node: linux-next uses four
+  interrupt cells for the GIC, the node had three, so `rx-queue-0` did not exist and the driver
+  never requested a receive interrupt. Found by reading the code on 28 December, not yet
+  retested. Fixed on the branch (`cf239eaa3daf`); the DTB for the next run is `board-irqfix.dtb`,
+  SHA-256 `294dabeb15aab07a57d1192a73595de4f1a84217d3d1b8f278225559d2ce41be`, also copied to
+  `board.dtb`. The test `init` now prints the `eth0` interrupts.

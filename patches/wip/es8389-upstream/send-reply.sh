@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Send the answer to Zhang Yi about ES8389 patch 1. Run by the owner.
+# Send the second answer to Zhang Yi about ES8389 patch 1. Run by the owner.
 # usage: send-reply.sh test   to your own address only
 #        send-reply.sh        to Zhang Yi, the maintainers and the lists
 #        send-reply.sh now    the same without asking, for a shell without a terminal
@@ -15,7 +15,7 @@ mail=$(mktemp -d)/reply.eml
 	echo "From: Alexander Grec <$me>"
 	echo "Subject: Re: [PATCH 1/3] ASoC: codecs: ES8389: keep the pin pulls on power-down"
 	echo
-	cat "$here/reply-zhangyi.txt"
+	cat "$here/reply-zhangyi-2.txt"
 } > "$mail"
 
 if [ "$mode" = test ]; then
@@ -44,5 +44,5 @@ fi
 git "${auth[@]}" send-email --smtp-server=smtp.gmail.com --smtp-server-port=587 \
 	--smtp-encryption=tls --smtp-user="$me" --from="Alexander Grec <$me>" \
 	--suppress-cc=all --no-thread --no-signed-off-by-cc \
-	--in-reply-to='03d601dd9678$8f217780$ad646680$@everest-semi.com' \
+	--in-reply-to='03df01dd96b0$ff868780$fe939680$@everest-semi.com' \
 	"${to[@]}" "${extra[@]}" "$mail"

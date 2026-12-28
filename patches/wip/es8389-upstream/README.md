@@ -75,3 +75,7 @@ the reply asks. Patches 2 and 3 do not apply without patch 1, so a v3 is needed 
 
 Reply: `reply-zhangyi.txt`, **sent by the owner on 2026-12-28** with `send-reply.sh`
 (`20261228092820.3731118-1-alex092lap@gmail.com`). Next: test the code Zhang Yi sends, then v3.
+
+2026-12-28, Zhang Yi, after asking the chip's designer: `ES8389_PULL_DOWN` may be set to `0x10`, without other
+effects. So patch 1 of v3 writes `0x10` instead of dropping the write, if the codec then stays at I2C address
+`0x10` on the board. **Not tested yet.** Draft answer: `reply-zhangyi-2.txt`, sent with `send-reply.sh`.

@@ -13,6 +13,9 @@ Python 3 and nothing else, and a `git` for `merged` and `--ref`.
 
 Everything below was tried on 2026-12-28.
 
+`replies.py` shows the answers to your own mails from your Gmail, also those that did not go to a list. It
+opens the mailbox read-only. The owner runs it, because it logs in with the app password.
+
 ## Commands
 
 | Command | What it does |

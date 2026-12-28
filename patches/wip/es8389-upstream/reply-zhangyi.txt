@@ -5,39 +5,28 @@ On Mon, 28 Dec 2026, zhangyi wrote:
 > the cause of the address error is that ES8389_RESET is set to 0x7E in
 > es8389_init.
 
-Thanks for looking at this. You know the chip, so I am happy to drop
-patch 1 if your fix works here. Before that, here is what I measured, as
-the 0xF2 write does make a difference on this board.
+Hi,
 
-With the codec answering at 0x10, I repeated the writes of
-es8389_remove() by hand with i2cset and read the chip ID (0xFD) after
-each one:
+OK, I'll drop patch 1 if your fix works here.
 
-  0x01=0x28 0x69=0x00 0x60=0x00 0x00=0x00
-  0x10=0xCC 0x10=0x00 0x61=0x08 0xF3=0xC1   still at 0x10 after each
-  0xF2=0x00                                 no answer at 0x10,
-                                            answers at 0x12
+It's odd though. I did the writes from es8389_remove() by hand with
+i2cset, and the codec stayed at 0x10 until the last one, 0xF2=0x00. Then
+it was at 0x12. Writing 0xF2=0x7F at 0x12 brought it back. I never wrote
+0x7E to ES8389_RESET during that.
 
-There was no write of 0x7E to ES8389_RESET in that sequence. Writing
-0xF2=0x7F at address 0x12 then brought the codec back to 0x10, without a
-reset or a power cut.
+Only writing 0xF2=0x00 while the codec is running doesn't move it.
 
-0xF2=0x00 alone, with the codec running, did not move it. So the pull is
-probably not the whole story.
-
-Is ASDOUT also the address pin? If so, both could be true: 0xF2=0x00
-removes the pull that keeps ASDOUT low here, and the chip then sees it
-high.
+Is ASDOUT also the address pin? That would explain it, if 0xF2 turns off
+the pull on it.
 
 > I can provide you with the test code, and then I'll provide a patch to fix
 > this issue.
 
-Yes, please send it. I can test it on the Orange Pi 4 Pro with module
-unload and reload, a warm reboot and suspend-to-idle.
+Yes please, I can test it on my board.
 
-Mark, please hold off on v2 until this is settled. Patches 2 and 3 do
-not apply without patch 1, so I will send a v3.
+Mark, please don't take v2 yet. Patches 2 and 3 don't apply without
+patch 1, so I'll send a v3 once this is sorted out.
 
-The measurements and this mail were made with the help of Claude Code.
+(I used Claude Code for the testing and for help with this mail.)
 
 Alexander

@@ -1,7 +1,11 @@
-# A733 PCIe and M.2 slot, untested draft
+# A733 PCIe and M.2 slot, draft
 
-Base: `76e47a7cdb77` (`feature/a733-v7.4`, not a plain v7.4). Tip: `2c50120143e5f37436b71e65ca873563370e5343`.
-Apply with `git am`. Compiled and compared with the shipped kernels in an emulator; it has
-**never run on hardware**. See [the record](../../../docs/archive/2026-12-23-pcie-nvme-driver.md).
+Base: `5b3faedb8bd6` (`feature/a733-v7.4`, not a plain v7.4). Tip: `7567139b4260005e98ddf2bb3f56cb95096e1b65`.
+Apply with `git am`. Ran on the board with an **empty slot** on 2026-12-28, built from `0c15c69293de`, which has the
+same tree and only other commit messages. No drive has been tried. See
+[the record](../../../docs/archive/2026-12-23-pcie-nvme-driver.md).
+
+Not for upstream as it is: the PHY belongs in mainline's Cadence Torrent driver (review of
+D'Silva's series, Patchwork 1226285).
 
 Before sending, change the maintainer line in the binding to `Alexander Grec <alex092lap@gmail.com>`.

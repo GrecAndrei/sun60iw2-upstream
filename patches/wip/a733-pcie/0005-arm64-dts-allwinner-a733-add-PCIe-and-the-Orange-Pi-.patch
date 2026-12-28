@@ -1,5 +1,5 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@gmail.com>
+From 1b2193a3d7d8f99ac7e850da7d8e416c8613404b Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 22:03:38 +0200
 Subject: [PATCH 5/6] arm64: dts: allwinner: a733: add PCIe and the Orange Pi 4
  Pro M.2 slot
@@ -10,14 +10,13 @@ BLDO1 is set to 1.8 V, as the shipped kernel does.
 Not tested on hardware.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  | 40 +++++++++++++++
  .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 51 +++++++++++++++++--
  2 files changed, 87 insertions(+), 4 deletions(-)
 
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
-index d69997b02552..db6aa4da6d6a 100644
+index 361718f408eb..ef39bc58224c 100644
 --- a/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
 @@ -3,8 +3,37 @@
@@ -27,7 +26,7 @@ index d69997b02552..db6aa4da6d6a 100644
 +/ {
 +	/*
 +	 * M.2 slot, U90. The 5.15 vendor kernel raises PL3 before it starts
-+	 * the slot; what feeds the regulator is not known.
++	 * the slot. An SY8113B makes 3.39 V from the 5 V input.
 +	 */
 +	reg_vcc3v3_m2: regulator-vcc3v3-m2 {
 +		compatible = "regulator-fixed";
@@ -55,10 +54,10 @@ index d69997b02552..db6aa4da6d6a 100644
 +			regulator-always-on;
 +		};
 +
- 		/* Shared 1.8 V rail; it also supplies the SerDes. */
  		reg_cldo5: cldo5 {
  			regulator-name = "axp8191-cldo5";
-@@ -31,6 +60,17 @@ &pck600 {
+ 			regulator-min-microvolt = <1800000>;
+@@ -33,6 +62,17 @@ &pck600 {
  	status = "okay";
  };
  
@@ -77,10 +76,10 @@ index d69997b02552..db6aa4da6d6a 100644
  	vdd18-supply = <&reg_cldo5>;
  	status = "okay";
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-index 2fe075d56399..b6305b345989 100644
+index 59ca6f8253e0..9472e92e65ee 100644
 --- a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -913,6 +913,46 @@ mmc3: mmc@4023000 {
+@@ -906,6 +906,46 @@ mmc3: mmc@4023000 {
  			#size-cells = <0>;
  		};
  
@@ -127,7 +126,7 @@ index 2fe075d56399..b6305b345989 100644
  		usb3: usb3 {
  			compatible = "allwinner,sun60i-a733-dwc3";
  			#address-cells = <1>;
-@@ -961,11 +1001,14 @@ dwc3_usb2_phy: phy@6b00000 {
+@@ -954,11 +994,14 @@ dwc3_usb2_phy: phy@6b00000 {
  		serdes: phy@6c00000 {
  			compatible = "allwinner,sun60i-a733-serdes";
  			reg = <0x06c00000 0x400>, <0x06c01000 0xa00>,
@@ -146,3 +145,6 @@ index 2fe075d56399..b6305b345989 100644
  			assigned-clocks = <&ccu CLK_SERDES_PHY>;
  			assigned-clock-parents = <&ccu CLK_PLL_PERIPH0_600M>;
  			assigned-clock-rates = <100000000>;
+-- 
+2.56.1
+

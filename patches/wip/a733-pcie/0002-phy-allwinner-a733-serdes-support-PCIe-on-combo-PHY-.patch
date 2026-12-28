@@ -1,5 +1,5 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@gmail.com>
+From ec7da6deeda66b3f26ffee53a05e0fd0293e751e Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 22:03:37 +0200
 Subject: [PATCH 2/6] phy: allwinner: a733-serdes: support PCIe on combo PHY 1
 
@@ -9,11 +9,10 @@ them, bound the wait for the PMA and leave the reset shared with USB 3 alone.
 Compile-tested only.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  .../phy-sun60i-a733-serdes-pcie-profile.h     | 101 +++++++++
- .../phy/allwinner/phy-sun60i-a733-serdes.c    | 195 +++++++++++++++++-
- 2 files changed, 286 insertions(+), 10 deletions(-)
+ .../phy/allwinner/phy-sun60i-a733-serdes.c    | 198 +++++++++++++++++-
+ 2 files changed, 288 insertions(+), 11 deletions(-)
  create mode 100644 drivers/phy/allwinner/phy-sun60i-a733-serdes-pcie-profile.h
 
 diff --git a/drivers/phy/allwinner/phy-sun60i-a733-serdes-pcie-profile.h b/drivers/phy/allwinner/phy-sun60i-a733-serdes-pcie-profile.h
@@ -124,20 +123,22 @@ index 000000000000..4d303b9841e6
 +	{ 0x103fe, 0x0001 },
 +};
 diff --git a/drivers/phy/allwinner/phy-sun60i-a733-serdes.c b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
-index 1ec20db6109c..47dbe6329f6a 100644
+index 81c9d130e04d..69d63dab2caf 100644
 --- a/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
 +++ b/drivers/phy/allwinner/phy-sun60i-a733-serdes.c
-@@ -5,7 +5,8 @@
-  * The subsystem control block holds the bus gates of the USB 3.1
-  * controller and the reset of its dedicated USB2 PHY; these are exposed
-  * as clock and reset providers. Combo PHY 0 is driven as a fixed-host
-- * USB 3 lane. DisplayPort and the PCIe/USB combo PHY 1 are not supported.
-+ * USB 3 lane and combo PHY 1 as a PCIe lane. DisplayPort on combo PHY 0
-+ * and USB 3 on combo PHY 1 are not supported.
+@@ -3,8 +3,9 @@
+  * Allwinner A733 SerDes subsystem
   *
-  * Register sequences follow the shipped Orange Pi 4 Pro kernel image
-  * (SHA256 fa1f28e4e6b53dc5976e626d3d104f5ac94255bd2df3e5e676ebba50eab81f9a).
-@@ -30,12 +31,17 @@
+  * The control block holds the bus gates of the USB 3.1 controller and the
+- * reset of its USB2 PHY. Combo PHY 0 is only used as a USB 3 host lane.
+- * DisplayPort and the PCIe/USB combo PHY 1 are not supported.
++ * reset of its USB2 PHY. Combo PHY 0 is only used as a USB 3 host lane and
++ * combo PHY 1 as a PCIe lane. DisplayPort on combo PHY 0 and USB 3 on combo
++ * PHY 1 are not supported.
+  */
+ 
+ #include <linux/bits.h>
+@@ -26,12 +27,17 @@
  #include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
  
  /* Subsystem control block */
@@ -145,8 +146,8 @@ index 1ec20db6109c..47dbe6329f6a 100644
 +#define SYS_PCIE_CLK_EN			GENMASK(18, 16)
  #define SYS_USB_CTRL			0x08
  #define SYS_USB2_PHY_RSTN		BIT(4)
- #define SYS_USB3_HCLK_EN		BIT(16)
- #define SYS_USB3_ACLK_EN		BIT(17)
+ #define SYS_USB3_HCLK_EN		16
+ #define SYS_USB3_ACLK_EN		17
  
 -/* Combo PHY 0 wrapper */
 +#define SYS_CLK_GATING			0xf0
@@ -156,7 +157,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  #define COMBO_RESET			0x000
  #define COMBO_PHY_RSTN			BIT(0)
  #define COMBO_PIPE_RSTN			BIT(4)
-@@ -43,6 +49,8 @@
+@@ -39,6 +45,8 @@
  #define COMBO_ORIENTATION		BIT(12)
  #define COMBO_CLK_CTRL			0x004
  #define COMBO_USB_CLK_EN		(BIT(24) | BIT(20) | BIT(0))
@@ -165,7 +166,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  #define COMBO_POWER			0x008
  #define COMBO_POWER_DOWN_1		BIT(1)
  #define COMBO_POWER_DOWN_0		BIT(0)
-@@ -50,6 +58,9 @@
+@@ -46,6 +54,9 @@
  #define COMBO_REQUEST_EN		BIT(0)
  #define COMBO_REQUEST_MODE		GENMASK(9, 4)
  #define COMBO_REQUEST_MODE_USB		BIT(4)
@@ -175,7 +176,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  #define COMBO_STATUS			0x900
  #define COMBO_PMA_READY			BIT(0)
  
-@@ -59,6 +70,8 @@
+@@ -55,6 +66,8 @@
  #define COMMON_CLK_DIS0			0x100
  #define COMMON_CLK_DIS1			0x104
  #define COMMON_CLK_DIS_COMBO0		GENMASK(3, 0)
@@ -183,8 +184,8 @@ index 1ec20db6109c..47dbe6329f6a 100644
 +#define COMMON_COMBO1_PIPE_PCIE		BIT(0)
  
  /*
-  * Combo PHY 0 PMA, 16-bit registers at byte offsets. The shipped image
-@@ -68,22 +81,43 @@
+  * Combo PHY 0 PMA. Not documented: the vendor kernel clears this field if
+@@ -63,6 +76,22 @@
  #define PMA_OVERRIDE			0x18010
  #define PMA_OVERRIDE_FIELD		GENMASK(11, 8)
  
@@ -207,11 +208,12 @@ index 1ec20db6109c..47dbe6329f6a 100644
  struct sun60i_serdes_pma_setting {
  	u32 offset;
  	u16 value;
+@@ -298,15 +327,21 @@ static const struct sun60i_serdes_pma_setting sun60i_serdes_usb3_profile[] = {
+ 	{ 0x00216, 0x007f },
  };
  
 +#include "phy-sun60i-a733-serdes-pcie-profile.h"
- #include "phy-sun60i-a733-serdes-usb3-profile.h"
- 
++
  struct sun60i_serdes {
  	struct device *dev;
  	void __iomem *sys;
@@ -228,7 +230,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  	struct reset_controller_dev rcdev;
  	struct clk_hw_onecell_data *clk_data;
  	/* Protects the shared subsystem control register. */
-@@ -96,6 +130,21 @@ static void sun60i_serdes_rmw(void __iomem *reg, u32 clear, u32 set)
+@@ -319,6 +354,21 @@ static void sun60i_serdes_rmw(void __iomem *reg, u32 clear, u32 set)
  	writel((readl(reg) & ~clear) | set, reg);
  }
  
@@ -247,10 +249,10 @@ index 1ec20db6109c..47dbe6329f6a 100644
 +		writew(profile[i].value, pma + profile[i].offset);
 +}
 +
- /*
-  * Reset controller: the DWC3 USB2 PHY reset is active low in the
-  * subsystem control register.
-@@ -190,14 +239,11 @@ static void sun60i_serdes_usb3_power_set(struct sun60i_serdes *serdes, bool on)
+ static struct sun60i_serdes *to_serdes(struct reset_controller_dev *rcdev)
+ {
+ 	return container_of(rcdev, struct sun60i_serdes, rcdev);
+@@ -410,14 +460,11 @@ static void sun60i_serdes_usb3_power_set(struct sun60i_serdes *serdes, bool on)
  
  static void sun60i_serdes_usb3_load_profile(struct sun60i_serdes *serdes)
  {
@@ -267,7 +269,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  }
  
  static int sun60i_serdes_usb3_reset_release(struct sun60i_serdes *serdes)
-@@ -325,15 +371,128 @@ static const struct phy_ops sun60i_serdes_usb3_ops = {
+@@ -546,15 +593,128 @@ static const struct phy_ops sun60i_serdes_usb3_ops = {
  	.owner		= THIS_MODULE,
  };
  
@@ -399,7 +401,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  }
  
  static int sun60i_serdes_register_clocks(struct sun60i_serdes *serdes)
-@@ -402,6 +561,12 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
+@@ -623,6 +783,12 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
  	serdes->pma0 = devm_platform_ioremap_resource_byname(pdev, "combo0-pma");
  	if (IS_ERR(serdes->pma0))
  		return PTR_ERR(serdes->pma0);
@@ -412,7 +414,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  
  	serdes->cfg_clk = devm_clk_get(dev, "cfg");
  	if (IS_ERR(serdes->cfg_clk))
-@@ -411,6 +576,10 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
+@@ -632,6 +798,10 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
  	if (IS_ERR(serdes->ref_clk))
  		return dev_err_probe(dev, PTR_ERR(serdes->ref_clk),
  				     "failed to get ref clock\n");
@@ -423,7 +425,7 @@ index 1ec20db6109c..47dbe6329f6a 100644
  
  	ret = devm_regulator_get_enable(dev, "vdd18");
  	if (ret)
-@@ -446,6 +615,12 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
+@@ -667,6 +837,12 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
  				     "failed to create USB3 PHY\n");
  	phy_set_drvdata(serdes->usb3_phy, serdes);
  
@@ -436,3 +438,6 @@ index 1ec20db6109c..47dbe6329f6a 100644
  	provider = devm_of_phy_provider_register(dev, sun60i_serdes_xlate);
  	return PTR_ERR_OR_ZERO(provider);
  }
+-- 
+2.56.1
+

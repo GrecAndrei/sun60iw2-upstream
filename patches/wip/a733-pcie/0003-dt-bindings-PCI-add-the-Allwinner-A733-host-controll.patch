@@ -1,12 +1,11 @@
-From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
-From: GrecAndrei <alex092lap@gmail.com>
+From c4bd03f91f5855256fcf073158d2a096047bf54f Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 22:03:38 +0200
 Subject: [PATCH 3/6] dt-bindings: PCI: add the Allwinner A733 host controller
 
 DesignWare core with one Gen3 lane and Allwinner application registers.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01GpFr6nreDQmHMzB3E6iQA4
 ---
  .../pci/allwinner,sun60i-a733-pcie.yaml       | 154 ++++++++++++++++++
  1 file changed, 154 insertions(+)
@@ -172,3 +171,6 @@ index 000000000000..b76d66d1499d
 +        };
 +    };
 +...
+-- 
+2.56.1
+

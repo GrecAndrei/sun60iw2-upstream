@@ -1,7 +1,8 @@
-# PCIe host and M.2 slot: driver written, not yet run (2026-12-23)
+# PCIe host and M.2 slot: works with an empty slot, no drive tried yet (2026-12-23)
 
-Status: **compiled and compared with the shipped kernels in an emulator. Never run on
-hardware.** Kernel branch `wip/a733-pcie`, on top of `76e47a7cdb77`; patches in
+Status: **run on the board with an empty slot on 2026-12-28, see the end. Never run with a drive.
+The slot's voltage has not been measured.** Written on 2026-12-23 and
+compared with the shipped kernels in an emulator. Kernel branch `wip/a733-pcie`, on top of `76e47a7cdb77`; patches in
 `patches/wip/a733-pcie/`. The board default is unchanged.
 
 ## What was written
@@ -101,3 +102,33 @@ What the board really has there is not measured yet.
 3. Switch off, fit a drive, preferably one that may be lost. The first test **only reads**: link
    speed, `lspci`, SMART, reads. Nothing is written until the owner says so.
 4. s2idle with the drive fitted.
+
+## First run, empty slot (2026-12-28)
+
+Kernel `7.4.0-a733-v74-00198-g0c15c69293de`: the six patches on top of `5b3faedb8bd6`, branch
+`wip/a733-pcie-v2`. The host driver and the PCIe PHY table are unchanged; the PHY driver differs from the
+reviewed one only where the cleanup touched its USB 3 part. Image SHA256
+`327ddd85ca66556fb1241b1475b4ec4abf9854aff3053e06b3a7728320be5f93`, DTB SHA256
+`0c69510407c7260bcc47d0e3b7aab58a1150936118fcbfc9c172e9f3313c0e86`. It was loaded over the network into
+RAM, with its modules in a tmpfs; nothing was installed.
+
+| Step | Result |
+|---|---|
+| Unpowered, meter from ground to C90285 and to the two capacitors next to the "4R7" inductor (owner) | no short: ground end about 0 Ohm, other end rising to hundreds of kOhm; the supply ends are connected |
+| Old kernel, PMIC read | BLDO1, CLDO5 and DCDC1 on at the expected values; PL3 is not used (mux 0xf) |
+| Old kernel, PL3 high for 60 s | no restart, supplies unchanged |
+| New kernel | PHY ready, root port `1f6d:abcd` (8 GT/s x1 capable), `Device not found` after 1.1 s, no failed units |
+| PMIC under the new kernel | same values as before |
+| Unbind and bind, three times | PL3 goes low and high with it, clean each time |
+| USB | the USB 2 devices stay connected; no USB 3 device was plugged in |
+
+Kernel log `artifacts/logs/a733-kernel-pcie-emptyslot-20261228.txt` (SHA256 `5a3e28cfb538ef967ad96eb34d733aa1564ab7d950cc07ee644f28662cff3faa`), console
+`artifacts/logs/uart/a733-pcie-emptyslot-20261228T145033Z.log`.
+
+Still open: the voltage at the slot, sleep, USB 3 at the same time, a drive. The inductor on the board is
+marked 4R7 (4.7 uH) where the schematic has 2.2 uH. `of_irq_parse_pci: failed with rc=-22` for the root port is
+expected, INTx is not supported. The registers of the PL and PM pins start at offset 0 of `0x07025000`, not 0x80.
+
+Others: D'Silva's posted driver (Patchwork 1226285, v2) ran a Micron NVMe drive on an Orange Pi 4 Pro at
+8 GT/s, 476 MB/s read, with the same PL3 switch. Škrabec wants the PHY to use mainline's Cadence Torrent
+driver, so neither that version nor ours should be sent.

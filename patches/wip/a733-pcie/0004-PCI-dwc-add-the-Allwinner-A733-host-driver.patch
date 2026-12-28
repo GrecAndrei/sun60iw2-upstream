@@ -1,4 +1,4 @@
-From 78424c6ab4e6d75c63f55d6cdbc1d6efe864c91e Mon Sep 17 00:00:00 2001
+From 59c383911b1377bb42b723d8546d3c2ab370df8a Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 22:03:38 +0200
 Subject: [PATCH 4/6] PCI: dwc: add the Allwinner A733 host driver
@@ -11,8 +11,8 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  drivers/pci/controller/dwc/Kconfig            |  13 +
  drivers/pci/controller/dwc/Makefile           |   1 +
- drivers/pci/controller/dwc/pcie-sun60i-a733.c | 395 ++++++++++++++++++
- 3 files changed, 409 insertions(+)
+ drivers/pci/controller/dwc/pcie-sun60i-a733.c | 397 ++++++++++++++++++
+ 3 files changed, 411 insertions(+)
  create mode 100644 drivers/pci/controller/dwc/pcie-sun60i-a733.c
 
 diff --git a/drivers/pci/controller/dwc/Kconfig b/drivers/pci/controller/dwc/Kconfig
@@ -53,10 +53,10 @@ index d4f88cfc6229..ed99caae8a85 100644
  # The following drivers are for devices that use the generic ACPI
 diff --git a/drivers/pci/controller/dwc/pcie-sun60i-a733.c b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
 new file mode 100644
-index 000000000000..47d3426a4e88
+index 000000000000..11172ef0eb9b
 --- /dev/null
 +++ b/drivers/pci/controller/dwc/pcie-sun60i-a733.c
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,397 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * PCIe host driver for the Allwinner A733
@@ -327,6 +327,8 @@ index 000000000000..47d3426a4e88
 +	pcie->pci.pp.use_atu_msg = true;
 +	/* genpd powers the controller down in every system sleep state. */
 +	pcie->pci.pp.suspend_poweroff = true;
++	/* Reading the LTSSM state after PME_Turn_Off hangs the bus. */
++	pcie->pci.pp.skip_l23_ready = true;
 +	platform_set_drvdata(pdev, pcie);
 +
 +	pcie->num_clks = devm_clk_bulk_get_all(dev, &pcie->clks);

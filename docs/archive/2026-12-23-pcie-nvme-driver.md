@@ -1,7 +1,7 @@
-# PCIe host and M.2 slot: reads an NVMe drive (2026-12-23)
+# PCIe host and M.2 slot: works with an NVMe drive, also after sleep (2026-12-23)
 
-Status: **an NVMe drive is found and read on the board since 2026-12-28, see the end. Writing and
-sleep are untested, and the slot's voltage has not been measured.** Written on 2026-12-23 and
+Status: **an NVMe drive can be read and written on the board, also after s2idle, since 2026-12-28,
+see the end. The slot's voltage has not been measured.** Written on 2026-12-23 and
 compared with the shipped kernels in an emulator. Kernel branch `wip/a733-pcie`, on top of `76e47a7cdb77`; patches in
 `patches/wip/a733-pcie/`. The board default is unchanged.
 
@@ -153,3 +153,31 @@ system was mounted. The owner chose to go on without measuring the slot's voltag
 
 Kernel log `artifacts/logs/a733-kernel-nvme-first-20261228.txt` (SHA256 `9a757571aff902392106b0a6737868f74bac70c4e17c817cef2a0a2b88aae557`), console
 `artifacts/logs/uart/a733-nvme-first-20261228T151405Z.log`. Read test: `artifacts/es8389-pull/nvmeread.py`.
+
+## Writing and sleep (2026-12-28)
+
+The owner agreed to format the drive: one ext4 partition, label `a733-ssd`. 6 GiB were written with direct I/O at
+359 MB/s and read back at 674 MB/s without a wrong block.
+
+The first s2idle with the driver bound froze the board; with the driver unbound the same sleep worked. A debug kernel
+stopped after the PME_Turn_Off message, when `dw_pcie_suspend_noirq()` reads the LTSSM state through the DBI. The
+likely reason is that the register clock stops with the link; this is not proven. `skip_l23_ready` skips the read and waits
+10 ms instead. The option exists for chips with this problem (i.MX uses it).
+
+With it, kernel `7.4.0-a733-v74-00198-ge23e4f0ebd30` (Image SHA256
+`175f900723413a836fa43ac58150824a67dbacefecb2c176eb1a0044433f42fc`, same DTB, from RAM):
+
+| Check | Result |
+|---|---|
+| s2idle, 11 to 58 s, woken by the RTC | 4 of 4, once while the drive was being read |
+| Link after each sleep | Gen3 x1 |
+| 200 MB file written after each sleep, read again after the last | same SHA256 |
+| 6 GiB file from before the freeze | no wrong block, before and after the sleeps |
+| `fsck.ext4 -fn` | clean |
+| PCIe errors, NVMe errors or resets | none |
+
+Kernel log and test output `artifacts/logs/a733-kernel-nvme-sleep-20261228.txt` (SHA256 `761dedcf65105f28fe6f773f479e1c3dbb581c96b41489fb9fd29629b85ee52d`), freeze console
+`artifacts/logs/uart/a733-pcie-sleepdbg-20261228T153217Z.log.more`, test `artifacts/es8389-pull/nvmefinal.sh`.
+
+Seen on the way: after a freeze or a debug restart, U-Boot twice could not start the Ethernet PHY
+("Waiting for PHY auto negotiation to complete... TIMEOUT") until Linux had brought the interface up. Not analysed yet.

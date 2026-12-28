@@ -1,4 +1,4 @@
-From 1b2193a3d7d8f99ac7e850da7d8e416c8613404b Mon Sep 17 00:00:00 2001
+From 480012935cc0fbe7883b758217378b492c6f56fc Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 22:03:38 +0200
 Subject: [PATCH 5/6] arm64: dts: allwinner: a733: add PCIe and the Orange Pi 4

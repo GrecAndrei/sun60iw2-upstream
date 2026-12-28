@@ -1,4 +1,4 @@
-From 7567139b4260005e98ddf2bb3f56cb95096e1b65 Mon Sep 17 00:00:00 2001
+From e23e4f0ebd301ba1804cd4db474dd825f9889f6d Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Wed, 23 Dec 2026 22:03:38 +0200
 Subject: [PATCH 6/6] arm64: configs: sun60iw2: enable PCIe and NVMe

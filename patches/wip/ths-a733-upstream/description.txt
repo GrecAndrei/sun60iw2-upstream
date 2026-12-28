@@ -1,0 +1,16 @@
+Allwinner A733: Add support for the thermal sensors
+
+The A733 has one thermal controller with five sensors: both CPU clusters,
+DRAM, GPU and NPU. The register layout is that of the H6, the conversion
+formula and the layout of the calibration data are new.
+
+This goes on top of "Allwinner: A523: add support for A523 THS0/1
+controllers" v7 by Mikhail Kalashnikov, which touches the same places in the
+driver and the binding:
+
+https://patchwork.kernel.org/project/linux-pm/list/?series=1231874
+
+An AI coding assistant (Claude) wrote these patches. The numbers come from
+the vendor's driver and device tree. The calibration code was compared with
+the vendor's for 3 million made-up fuse contents and gives the same
+register values.

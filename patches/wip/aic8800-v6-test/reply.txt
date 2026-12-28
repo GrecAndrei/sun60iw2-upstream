@@ -1,0 +1,27 @@
+Hi,
+
+I gave v6 a go on an Orange Pi 4 Pro (Allwinner A733, AIC8800D80 on SDIO),
+built as a module for a 7.4 based kernel, with the firmware from
+linux-firmware 20261124. It works nicely.
+
+Loading, WPA2 on 5 GHz (VHT80), reconnecting, scanning, two rounds of s2idle
+and unloading/reloading the module were all fine, and nothing bad showed up in
+the log. After s2idle it was connected again about 4 seconds later.
+
+TCP over WiFi, to a laptop on the same AP, so both share the air:
+
+  to the board:    37 - 111 Mbit/s
+  from the board:  68 - 84 Mbit/s
+
+The SDIO bus runs at 50 MHz here, so I can't say anything about SDR104. My AP
+has neither HE nor WPA3, so those are untested too.
+
+Two small things I noticed in aicwf_sdiov3_func_init() and
+aicwf_sdio_resume(): "wakeup fail" is only printed and the probe carries on,
+and resume attaches the netdevs before the chip is awake. Neither caused any
+trouble here.
+
+Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
+
+Thanks,
+Alexander

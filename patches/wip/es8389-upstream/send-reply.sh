@@ -2,12 +2,13 @@
 # Send the answer to Zhang Yi about ES8389 patch 1. Run by the owner.
 # usage: send-reply.sh test   to your own address only
 #        send-reply.sh        to Zhang Yi, the maintainers and the lists
+#        send-reply.sh now    the same without asking, for a shell without a terminal
 #        send-reply.sh dry    show what would be sent; nothing is sent
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 me="alex092lap@gmail.com"
 mode=${1:-send}
-case $mode in send|test|dry) ;; *) echo "usage: send-reply.sh [test|dry]" >&2; exit 2 ;; esac
+case $mode in send|now|test|dry) ;; *) echo "usage: send-reply.sh [now|test|dry]" >&2; exit 2 ;; esac
 
 mail=$(mktemp -d)/reply.eml
 {
@@ -25,6 +26,7 @@ else
 	    --cc=linux-sound@vger.kernel.org --cc=linux-kernel@vger.kernel.org)
 fi
 extra=(--confirm=always)
+[ "$mode" = now ] && extra=(--confirm=never)
 [ "$mode" = dry ] && extra=(--dry-run --confirm=never)
 
 secrets=~/.config/secrets/gmail.env

@@ -1,7 +1,7 @@
-# PCIe host and M.2 slot: works with an empty slot, no drive tried yet (2026-12-23)
+# PCIe host and M.2 slot: reads an NVMe drive (2026-12-23)
 
-Status: **run on the board with an empty slot on 2026-12-28, see the end. Never run with a drive.
-The slot's voltage has not been measured.** Written on 2026-12-23 and
+Status: **an NVMe drive is found and read on the board since 2026-12-28, see the end. Writing and
+sleep are untested, and the slot's voltage has not been measured.** Written on 2026-12-23 and
 compared with the shipped kernels in an emulator. Kernel branch `wip/a733-pcie`, on top of `76e47a7cdb77`; patches in
 `patches/wip/a733-pcie/`. The board default is unchanged.
 
@@ -125,10 +125,31 @@ RAM, with its modules in a tmpfs; nothing was installed.
 Kernel log `artifacts/logs/a733-kernel-pcie-emptyslot-20261228.txt` (SHA256 `5a3e28cfb538ef967ad96eb34d733aa1564ab7d950cc07ee644f28662cff3faa`), console
 `artifacts/logs/uart/a733-pcie-emptyslot-20261228T145033Z.log`.
 
-Still open: the voltage at the slot, sleep, USB 3 at the same time, a drive. The inductor on the board is
+Still open after this run: the voltage at the slot, sleep, USB 3 at the same time, a drive. The inductor on the board is
 marked 4R7 (4.7 uH) where the schematic has 2.2 uH. `of_irq_parse_pci: failed with rc=-22` for the root port is
 expected, INTx is not supported. The registers of the PL and PM pins start at offset 0 of `0x07025000`, not 0x80.
 
 Others: D'Silva's posted driver (Patchwork 1226285, v2) ran a Micron NVMe drive on an Orange Pi 4 Pro at
 8 GT/s, 476 MB/s read, with the same PL3 switch. Škrabec wants the PHY to use mainline's Cadence Torrent
 driver, so neither that version nor ours should be sent.
+
+## First drive, read-only (2026-12-28)
+
+Same kernel and DTB as in the empty-slot run, again only in RAM. The initrd set the drive read-only before the root file
+system was mounted. The owner chose to go on without measuring the slot's voltage. Drive: used Lite-On CA3-8D256
+(`14a4:2300`), 256 GB, with an old Windows installation; no file on it was opened.
+
+| Check | Result |
+|---|---|
+| Link | `PCIe Gen.3 x1 link up` 0.14 s after the controller setup; the drive itself can do x4 |
+| Sequential read, 1 MiB direct, 1 reader | 515 MB/s at the start, 698 in the middle, 702 near the end of the drive |
+| Same, 4 readers | 788 MB/s |
+| The same 4 GiB read three times | same SHA256 each time |
+| Errors | none in the PCIe error registers, no NVMe error, timeout or reset in the kernel log |
+| Interrupts | MSI, all eight queues used |
+| Writes | 0 |
+| Drive | 53 to 55 C, 3 % used, no media errors |
+| PMIC | same values as with the empty slot |
+
+Kernel log `artifacts/logs/a733-kernel-nvme-first-20261228.txt` (SHA256 `9a757571aff902392106b0a6737868f74bac70c4e17c817cef2a0a2b88aae557`), console
+`artifacts/logs/uart/a733-nvme-first-20261228T151405Z.log`. Read test: `artifacts/es8389-pull/nvmeread.py`.

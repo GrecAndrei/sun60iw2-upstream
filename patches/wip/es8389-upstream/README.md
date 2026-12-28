@@ -104,3 +104,9 @@ passes `checkpatch.pl --strict` apart from the sign-off; the driver is unchanged
   (I2C errors); cache-only mode after the power-off would prevent it.
 
 Neither needs a v4 alone. Wait for Mark Brown; if a new version is wanted, add the second one.
+
+The second one is prepared on the kernel branch `wip/es8389-v4` (patch 2 is `ef38ecf9f290`, tip
+`e34e5bfd585a`): cache-only after the power-off, back to normal in `probe`, and one sentence more
+in the commit message. It builds with `W=1` without warnings, `checkpatch.pl --strict` reports only
+the missing sign-off. **Not run on the board**: before sending, load and unload the module
+repeatedly, check sound, and read the debugfs registers after removal.

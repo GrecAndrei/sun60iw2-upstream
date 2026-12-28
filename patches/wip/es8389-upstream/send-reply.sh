@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Send the answer to Zhang Yi about ES8389 patch 1. Run by the owner.
+# usage: send-reply.sh test   to your own address only
+#        send-reply.sh        to Zhang Yi, the maintainers and the lists
+#        send-reply.sh dry    show what would be sent; nothing is sent
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+me="alex092lap@gmail.com"
+mode=${1:-send}
+case $mode in send|test|dry) ;; *) echo "usage: send-reply.sh [test|dry]" >&2; exit 2 ;; esac
+
+mail=$(mktemp -d)/reply.eml
+{
+	echo "From: Alexander Grec <$me>"
+	echo "Subject: Re: [PATCH 1/3] ASoC: codecs: ES8389: keep the pin pulls on power-down"
+	echo
+	cat "$here/reply-zhangyi.txt"
+} > "$mail"
+
+if [ "$mode" = test ]; then
+	to=(--to="$me")
+else
+	to=(--to=zhangyi@everest-semi.com --to=broonie@kernel.org
+	    --cc=lgirdwood@gmail.com --cc=perex@perex.cz --cc=tiwai@suse.com
+	    --cc=linux-sound@vger.kernel.org --cc=linux-kernel@vger.kernel.org)
+fi
+extra=(--confirm=always)
+[ "$mode" = dry ] && extra=(--dry-run --confirm=never)
+
+secrets=~/.config/secrets/gmail.env
+if [ -z "${GMAIL_APP_PASSWORD:-}" ] && [ -r "$secrets" ]; then
+	. "$secrets"
+fi
+# git reads the password from the environment, so it never shows up in the process list
+auth=()
+if [ -n "${GMAIL_APP_PASSWORD:-}" ]; then
+	auth=(-c credential.helper=
+	      -c 'credential.helper=!f() { [ "$1" != get ] || echo "password=$GMAIL_APP_PASSWORD"; }; f')
+	export GMAIL_APP_PASSWORD
+fi
+
+git "${auth[@]}" send-email --smtp-server=smtp.gmail.com --smtp-server-port=587 \
+	--smtp-encryption=tls --smtp-user="$me" --from="Alexander Grec <$me>" \
+	--suppress-cc=all --no-thread --no-signed-off-by-cc \
+	--in-reply-to='03d601dd9678$8f217780$ad646680$@everest-semi.com' \
+	"${to[@]}" "${extra[@]}" "$mail"

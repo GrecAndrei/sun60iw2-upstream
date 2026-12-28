@@ -62,3 +62,15 @@ chip. The cover letter names this.
 **v2 was sent by the owner on 2026-12-27.** `sashiko-bot` on patch 3: also set `use_single_read`, like
 the other Everest drivers. Fair but without effect today: the driver has no bulk or raw reads. Add
 it if a v3 is needed for another reason; it is not worth a new version alone.
+
+2026-12-28, Zhang Yi (Everest Semiconductor), on patch 1 of v1: the address change has nothing to do
+with `ES8389_PULL_DOWN`; it comes from `ES8389_RESET` = `0x7E` in `es8389_init()`. Advice: keep ASDOUT
+low during resume, or let `es8389_init()` check the chip state first. Zhang Yi offers test code and
+will then send a patch.
+
+Our log of 2026-12-23 does not fit that fully: the codec moved to `0x12` right after `0xF2` = `0x00` in a
+sequence without a `0x7E` write, and `0xF2` = `0x7F` brought it back. But clearing `0xF2` on a running
+codec did not move it. ASDOUT may be the address pin, with the pull holding it low; that is a guess, and
+the reply asks. Patches 2 and 3 do not apply without patch 1, so a v3 is needed if it is dropped.
+
+Reply: `reply-zhangyi.txt`, sent by the owner with `send-reply.sh`. Not sent yet.

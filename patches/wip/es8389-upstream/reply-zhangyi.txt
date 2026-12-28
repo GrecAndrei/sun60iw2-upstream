@@ -1,0 +1,43 @@
+On Mon, 28 Dec 2026, zhangyi wrote:
+> Regarding the I2C address responses of 0x10 and 0x12, this has nothing to do
+> with ES8389_PULL_DOWN,
+> and we do not recommend modifying it in this way;
+> the cause of the address error is that ES8389_RESET is set to 0x7E in
+> es8389_init.
+
+Thanks for looking at this. You know the chip, so I am happy to drop
+patch 1 if your fix works here. Before that, here is what I measured, as
+the 0xF2 write does make a difference on this board.
+
+With the codec answering at 0x10, I repeated the writes of
+es8389_remove() by hand with i2cset and read the chip ID (0xFD) after
+each one:
+
+  0x01=0x28 0x69=0x00 0x60=0x00 0x00=0x00
+  0x10=0xCC 0x10=0x00 0x61=0x08 0xF3=0xC1   still at 0x10 after each
+  0xF2=0x00                                 no answer at 0x10,
+                                            answers at 0x12
+
+There was no write of 0x7E to ES8389_RESET in that sequence. Writing
+0xF2=0x7F at address 0x12 then brought the codec back to 0x10, without a
+reset or a power cut.
+
+0xF2=0x00 alone, with the codec running, did not move it. So the pull is
+probably not the whole story.
+
+Is ASDOUT also the address pin? If so, both could be true: 0xF2=0x00
+removes the pull that keeps ASDOUT low here, and the chip then sees it
+high.
+
+> I can provide you with the test code, and then I'll provide a patch to fix
+> this issue.
+
+Yes, please send it. I can test it on the Orange Pi 4 Pro with module
+unload and reload, a warm reboot and suspend-to-idle.
+
+Mark, please hold off on v2 until this is settled. Patches 2 and 3 do
+not apply without patch 1, so I will send a v3.
+
+The measurements and this mail were made with the help of Claude Code.
+
+Alexander

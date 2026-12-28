@@ -1,10 +1,10 @@
-From 482b5b2134b1bfb6f5f0bab5d972e630ce9ea4c7 Mon Sep 17 00:00:00 2001
+From ac70222332dc55af2105bb786650aa518f36eb61 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:58:07 +0200
+Date: Mon, 28 Dec 2026 02:18:03 +0200
 Subject: [PATCH 27/32] arm64: dts: add A733 Orange Pi 4 Pro board and OPP
  declarations
 
-boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
+boot part of integration 5b3faedb8bd64c019246b975e61b7a826acf68b6.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.
@@ -13,8 +13,8 @@ Preserve generated sources as committed; generated inputs live in the source pro
  .../dts/allwinner/sun60i-a733-cpu-opp.dtsi    |  308 ++++
  .../sun60i-a733-orangepi-4-pro-common.dtsi    |  702 ++++++++
  .../allwinner/sun60i-a733-orangepi-4-pro.dts  |   43 +
- .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1483 +++++++++++++++++
- 5 files changed, 2537 insertions(+)
+ .../arm64/boot/dts/allwinner/sun60i-a733.dtsi | 1484 +++++++++++++++++
+ 5 files changed, 2538 insertions(+)
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-cpu-opp.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro-common.dtsi
  create mode 100644 arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dts
@@ -1102,10 +1102,10 @@ index 0000000000000000000000000000000000000000..361718f408ebbd23fb2835c35d8722bd
 +};
 diff --git a/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
 new file mode 100644
-index 0000000000000000000000000000000000000000..9ebbefe9c3b7b4f7ca2fe84cd51be93e2d41192b
+index 0000000000000000000000000000000000000000..59ca6f8253e0fb7fa0593bc34aaf3031dab134ca
 --- /dev/null
 +++ b/arch/arm64/boot/dts/allwinner/sun60i-a733.dtsi
-@@ -0,0 +1,1483 @@
+@@ -0,0 +1,1484 @@
 +/dts-v1/;
 +
 +#include <dt-bindings/gpio/gpio.h>
@@ -1651,6 +1651,7 @@ index 0000000000000000000000000000000000000000..9ebbefe9c3b7b4f7ca2fe84cd51be93e
 +		ths: thermal-sensor@2522000 {
 +			compatible = "allwinner,sun60i-a733-ths";
 +			reg = <0x02522000 0x500>;
++			interrupts = <GIC_SPI 39 IRQ_TYPE_LEVEL_HIGH>;
 +			clocks = <&ccu CLK_BUS_THS0>, <&ccu CLK_GPADC0_24M>;
 +			clock-names = "bus", "mod";
 +			resets = <&ccu RST_BUS_THS0>;

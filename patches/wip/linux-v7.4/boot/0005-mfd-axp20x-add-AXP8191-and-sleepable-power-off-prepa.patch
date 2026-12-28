@@ -1,10 +1,10 @@
-From 1c5e05796be4b040a805212784b0ef3acf8ca806 Mon Sep 17 00:00:00 2001
+From bc027e312acc89eeb8904c189ea0bb4244ea9ff3 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:58:07 +0200
+Date: Mon, 28 Dec 2026 02:18:03 +0200
 Subject: [PATCH 05/32] mfd: axp20x: add AXP8191 and sleepable power-off
  preparation
 
-boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
+boot part of integration 5b3faedb8bd64c019246b975e61b7a826acf68b6.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

@@ -1,10 +1,10 @@
-From f09a8c6c5c6431d4308618aee2e9ccf60fe7ea6f Mon Sep 17 00:00:00 2001
+From ac00cec7b73557d6ca506d8a4b2060e3e45b3cf7 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:58:07 +0200
+Date: Mon, 28 Dec 2026 02:18:03 +0200
 Subject: [PATCH 20/32] drm/etnaviv: support cores with more than one reset
  line
 
-boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
+boot part of integration 5b3faedb8bd64c019246b975e61b7a826acf68b6.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

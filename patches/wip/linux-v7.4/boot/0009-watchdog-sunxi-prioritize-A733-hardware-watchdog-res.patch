@@ -1,10 +1,10 @@
-From e830898d20c5bb3bc378e5bd26068e30a8ddeffa Mon Sep 17 00:00:00 2001
+From ca9a574177813a6813bb0b8908d17ba4ac6e8a1f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
-Date: Mon, 28 Dec 2026 01:58:07 +0200
+Date: Mon, 28 Dec 2026 02:18:03 +0200
 Subject: [PATCH 09/32] watchdog: sunxi: prioritize A733 hardware watchdog
  restart over PSCI
 
-boot part of integration 507c8c8edb38b634ae9305abbd43f56486fb00ca.
+boot part of integration 5b3faedb8bd64c019246b975e61b7a826acf68b6.
 
 WIP integration export: not an upstream submission or hardware-validation claim.
 Preserve generated sources as committed; generated inputs live in the source project.

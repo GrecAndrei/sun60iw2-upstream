@@ -10,7 +10,7 @@ exact files that they name.
 
 | Path | Use | State |
 |---|---|---|
-| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `507c8c8edb38`, no uncommitted changes |
+| `kernels/a733-v7.4` | kernel the board runs | `feature/a733-v7.4` at `5b3faedb8bd6`, no uncommitted changes |
 | `kernels/a733-v7.2.9` | previous kernel | `feature/a733-next` at `dd4231ace31f`, no uncommitted changes |
 | `kernels/a733-v7.1.3` | fallback kernel | `debug/a733-v7.1.3` at `23388f2c90d5`, no uncommitted changes |
 | `references/orangepi-vendor-linux-6.6` | vendor kernel, for reference only | `orange-pi-6.6-sun60iw2` at `2ac08e8c7`, no uncommitted changes |
@@ -22,11 +22,12 @@ exact files that they name.
 
 ## Compared with `kernels/a733-v7.4`
 
-Identical: 52
+Identical: 51
 
-Different: 1
+Different: 2
 
 - `configs/sun60iw2_defconfig`
+- `drivers/thermal/sun8i_thermal.c`
 
 ## Kernel options
 

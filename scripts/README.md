@@ -47,8 +47,7 @@ before every command that uses `sudo`.
 - `emulate-a733-boot0.py` — run the vendor boot0 in an emulator and record its register accesses.
 - `emulate-a733-spl.py` — the same for our open SPL, optionally up to the start of BL31.
 - `emulate-a733-fel.py` — rehearse a USB boot of the SPL with the real `sunxi-fel`, up to the U-Boot prompt.
-- `emulate-a733-uboot.py` — run U-Boot proper with a copy of the SD card and the HDMI output, and save the picture. Unfinished:
-  no picture so far.
+- `emulate-a733-uboot.py` — run U-Boot proper with a copy of the SD card and the HDMI output, and save the picture.
 - `a733-fel-usb-shim.c` — stand-in for libusb that connects `sunxi-fel` to that emulator (built by it).
 - `compare-a733-dram-traces.py` — compare the RAM setup in two such recordings.
 - `capture-a733-dram-tuning.py` — turn the results of a memory training into the timing table of our SPL.

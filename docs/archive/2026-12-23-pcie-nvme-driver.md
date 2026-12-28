@@ -83,6 +83,12 @@ and that BLDO1 could have been switched off under TWI9. The second found that th
 still accessed after a failed resume. These are fixed. Verdict before that last fix: safe for a
 first boot with an empty slot, under the conditions below. The last fix was not reviewed again.
 
+**Added 2026-12-28, from the board schematic V1.3.2, page 14:** U90 is an SY8113B step-down
+converter that makes the slot's supply from 5 V, at most 3 A. PL3 (`PCIE_PWREN_H`) reaches its
+enable pin through 10 kOhm. The feedback resistors set 3.39 V, not 3.30 V. Measure across C90282
+or C90285 (47 uF, 0805, at the slot) or behind the inductor L30; the mounting hole H5 is ground.
+What the board really has there is not measured yet.
+
 ## Before and during the first run
 
 1. Old kernel, **slot empty**, nothing on the PE header pins. Read the PMIC: `0x2a` = `0x0d` in

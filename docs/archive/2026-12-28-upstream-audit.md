@@ -66,7 +66,7 @@ same thing.
 | GIC | Merged 7.5 | SoC file | tested | none |
 | ITS (MSI for PCIe) | Merged 7.5, disabled | SoC file | not described; PCIe uses its own MSI block | none |
 | Main CCU, R-CCU (PRCM) | Merged 7.5 | Junhui Liu v7 K1209180, `2a5ae6df088b` to `308e4087bbda`, pull `2944e385122f` | early copy with fixes | replace ours when moving to 7.5; carry our fixes over only if still needed |
-| AHB clock tree, MSI-Lite domains | Posted 20 Dec, v1 | D'Silva K1249690; binding acked by Conor Dooley, small remarks by Uwe Kleine-König | own clock references | test and report, see details |
+| AHB clock tree, MSI-Lite domains | Posted 20 Dec, v1 | D'Silva K1249690; binding acked by Conor Dooley, small remarks by Uwe Kleine-König | tested 28 Dec, DMA needs the domain | report ready, `patches/wip/msi-lite-tested-by/` |
 | NSI interconnect | Not found | discussion in K1223004 | one clock | none |
 | MBUS / DRAM / DSU frequency | Not found for A733 | A523 CPU clock series has the DSU clock only | none | none |
 | PCK-600 power domains | Merged 7.4 and 7.5 | `a46e905cd14a`, `b462a227d854`; init fix `1f72ce5236be` | `f5d731365654` is the same fix | drop ours |

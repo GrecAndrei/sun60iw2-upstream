@@ -1,0 +1,42 @@
+Hi Alastair,
+
+I tried the series on an Orange Pi 4 Pro (8 GB, Rev B). The domains and
+the clock tree work, but it's worth knowing that anything behind
+MSI-Lite0 has to reference the domain, otherwise it stops working.
+mbus-msi-lite0 is only turned on by the domain now, and it ends up gated
+after boot.
+
+With Jerome's DMA patch (dma0 node as posted, no power-domains) on top:
+
+  0x020025e0 = 0x40000000
+  dmatest: dma0chan0-copy0: summary 20 tests, 20 failures
+
+Same kernel, with only bit 29 of that register set by hand first:
+
+  dmatest: dma0chan0-copy0: summary 20 tests, 0 failures
+
+And with this in the dma0 node instead:
+
+  power-domains = <&msi_lite0>;
+
+the domain comes up on its own and it's again 20 tests, 0 failures. So
+the DMA node needs that line. I think the DMA binding also needs
+power-domains added for it.
+
+Ethernet is similar. With Jerome's v3 driver and a gmac0 node of my own,
+opening the interface fails with "Failed to reset the dma". With
+power-domains in that node it comes up and links at 1 Gbps. I don't get
+any received packets on this linux-next build, also with
+clk_ignore_unused, so that's something else that I haven't tracked down.
+
+This is next-20261218 plus posted A733 patches. I haven't run it without
+your series, but from the code mbus-msi-lite0 isn't critical there
+either. I only tried memcpy on one DMA channel, nothing with SPI or the
+crypto engine. SD card reads were fine.
+
+For the series:
+
+Tested-by: Alexander Grec <alex092lap@gmail.com> # Orange Pi 4 Pro
+
+Thanks,
+Alexander

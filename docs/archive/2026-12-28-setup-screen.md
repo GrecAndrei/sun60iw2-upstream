@@ -39,14 +39,25 @@ the power chip.
 - Linux 7.4 started over PXE from the menu, with the root on the SD card.
 - Flash, clock, ADC and the empty eMMC socket.
 
+- Linux started with changed settings, nothing saved: the CPU, memory, device
+  and debug options in four groups. The command line and the device tree had
+  what was chosen, and Linux was still answering after 45 s. The same with 48
+  options at once. In that run `systemd-sysctl` failed, probably because the
+  system sets IPv6 values while IPv6 is off.
+- The root file system on a USB partition that does not exist: Linux waits for
+  it, and the board restarts by itself after a minute
+  (`watchdog.open_timeout=60`). Before that limit it waited forever and needed
+  the reset key.
+
+Sending many keys at once over the serial port loses some, because the port
+keeps only 64 characters while the screen is drawn. This once selected the USB
+root by accident and looked like a hang.
+
 In the emulator: saving, a taken sector, a damaged copy, values out of range,
 profiles, and five boot orders and modes.
 
 ## Not good yet
 
-- **A start with about 40 options changed at once hung Linux after some 20
-  seconds:** the kernel still answered interrupts, but nothing read from the SD
-  card or Wi-Fi any more. Which option does it is being looked for.
 - The supplies of the Ethernet PHY (DC1SW1 and DC1SW2) were on because Linux had
   run before. After a cold start this is not known.
 - USB recovery through the RTC flag `0x5aa5a55a` was never tried.

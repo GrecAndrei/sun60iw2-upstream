@@ -181,6 +181,27 @@ class CommitTests(unittest.TestCase):
         self.assertNotEqual(self.run_commit().returncode, 0)
         self.guarded()
 
+    def use_fdrv(self):
+        """The trial has AICSemi's driver, a single module."""
+        module = self.modules / "aic8800_fdrv.ko"
+        module.write_bytes(b"fdrv")
+        (self.ota / "trial/manifest.txt").write_text(
+            f"trial_release={RELEASE}\ntrial_fdrv_sha256={digest(module)}\n")
+        for name in ("core", "sdio"):
+            (self.modules / f"aic8800_{name}.ko").unlink()
+        return module
+
+    def test_single_wifi_module_is_promoted(self):
+        self.use_fdrv()
+        result = self.run_commit()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.ota / "pending").exists())
+
+    def test_changed_single_wifi_module_keeps_guard(self):
+        self.use_fdrv().write_bytes(b"wrong-module")
+        self.assertNotEqual(self.run_commit().returncode, 0)
+        self.guarded()
+
     def test_wrong_root_device_keeps_guard(self):
         self.assertNotEqual(self.run_commit(TEST_ROOT_SOURCE="/dev/sda1").returncode, 0)
         self.guarded()
@@ -403,7 +424,8 @@ class RemoteTransactionTests(OfflineInstallerFixture, unittest.TestCase):
     """The part of deploy-a733-ota.sh that runs on the board, without SSH."""
 
     def run_remote(self, self_test=False, supplied_pair=False, missing_pair=False,
-                   expected_magic="7.1.3-rollback SMP aarch64", stale_image=False, **environment):
+                   expected_magic="7.1.3-rollback SMP aarch64", stale_image=False,
+                   trial_fdrv=False, rollback_fdrv=False, **environment):
         stage = self.base / "stage"
         stage.mkdir(exist_ok=True)
         for name, origin in {
@@ -425,6 +447,13 @@ class RemoteTransactionTests(OfflineInstallerFixture, unittest.TestCase):
             (stage / name).write_bytes(b"staged-script")
         rollback_dir = self.rootfs / "lib/modules/7.1.3-rollback/extra"
         rollback_dir.mkdir(parents=True, exist_ok=True)
+        if trial_fdrv:
+            for name in ("core", "sdio"):
+                (stage / f"aic8800_{name}.ko").unlink()
+            (stage / "aic8800_fdrv.ko").write_bytes(b"new-fdrv")
+        if rollback_fdrv:
+            (rollback_dir / "aic8800_fdrv.ko").write_bytes(b"old-fdrv")
+            missing_pair = True
         # the rollback pair is either supplied in the stage, or already on the card
         for name in ("core", "sdio"):
             origin = self.rollback / f"aic8800_{name}.ko"
@@ -468,6 +497,32 @@ exec /usr/bin/dd "$@"
         return subprocess.run(["sh", str(transaction), str(stage), RELEASE, "0",
                                "1" if self_test else "0"], env={**self.env, **environment},
                               capture_output=True, text=True, timeout=15)
+
+    def wifi_modules(self, release):
+        directory = self.rootfs / f"lib/modules/{release}/extra"
+        return sorted(path.name for path in directory.glob("aic8800_*.ko"))
+
+    def test_single_wifi_module_over_the_pair_and_back(self):
+        pair = ["aic8800_core.ko", "aic8800_sdio.ko"]
+        for trial_fdrv, rollback_fdrv in ((True, False), (True, True), (False, True)):
+            with self.subTest(trial_fdrv=trial_fdrv, rollback_fdrv=rollback_fdrv):
+                self.tearDown()
+                self.setUp()
+                (self.firmware / "aic/aic8800d80").mkdir(parents=True, exist_ok=True)
+                (self.firmware / "aic/aic8800d80/fmacfw_8800d80_u02.bin").write_bytes(b"firmware")
+                result = self.run_remote(trial_fdrv=trial_fdrv, rollback_fdrv=rollback_fdrv)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.wifi_modules(RELEASE), ["aic8800_fdrv.ko"] if trial_fdrv else pair)
+                self.assertEqual(self.wifi_modules("7.1.3-rollback"),
+                                 ["aic8800_fdrv.ko"] if rollback_fdrv else pair)
+                manifest = (self.boot / "a733-ota/trial/manifest.txt").read_text()
+                self.assertEqual("trial_fdrv_sha256=" in manifest, trial_fdrv)
+                self.assertEqual("trial_core_sha256=" in manifest, not trial_fdrv)
+
+    def test_single_wifi_module_needs_its_firmware(self):
+        result = self.run_remote(trial_fdrv=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("firmware", result.stderr)
 
     def installed_core(self, release):
         return (self.rootfs / f"lib/modules/{release}/extra/aic8800_core.ko").read_bytes()

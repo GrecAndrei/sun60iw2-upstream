@@ -37,7 +37,7 @@ Options:
   --port PORT       SSH port (default: A733_PORT or 22)
   --build           Build Image/DTBs and regenerate+build the AIC8800 modules
   --self-test        Trial-boot the current known-good Image/DTB
-  --rollback-modules DIR  Supply the AIC8800 pair matching /boot/Image
+  --rollback-modules DIR  Supply the AIC8800 modules matching /boot/Image
   --rollback-metadata DIR Supply original rollback module-index input files
   --reboot          Reboot after a successful install
   -h, --help        Show this help
@@ -121,8 +121,13 @@ fi
 
 IMAGE=$KERNEL_DIR/arch/arm64/boot/Image
 DTB=${A733_DTB:-$KERNEL_DIR/arch/arm64/boot/dts/allwinner/sun60i-a733-orangepi-4-pro.dtb}
-CORE=$KERNEL_DIR/drivers/net/wireless/aicsemi/aic8800/aic8800_core.ko
-SDIO=$KERNEL_DIR/drivers/net/wireless/aicsemi/aic8800/aic8800_sdio.ko
+# The Wi-Fi driver is AICSemi's aic8800_fdrv, or in older trees our own pair.
+if grep -qs '^CONFIG_AIC8800_WLAN_SUPPORT=m' "$KERNEL_DIR/.config"; then
+	WIFI_MODULES=("$KERNEL_DIR/drivers/net/wireless/aic/aic8800_fdrv/aic8800_fdrv.ko")
+else
+	WIFI_MODULES=("$KERNEL_DIR/drivers/net/wireless/aicsemi/aic8800/aic8800_core.ko"
+		"$KERNEL_DIR/drivers/net/wireless/aicsemi/aic8800/aic8800_sdio.ko")
+fi
 CLOCK_HELPER=$PROJECT_DIR/scripts/a733-sdio-clock.sh
 WIFI_BRINGUP=$PROJECT_DIR/scripts/aic8800-wifi-bringup.sh
 TRIAL_BOOT_CMD=$PROJECT_DIR/scripts/a733-ota-trial-boot.txt
@@ -130,7 +135,7 @@ TRIAL_COMMIT=$PROJECT_DIR/scripts/a733-ota-commit.sh
 TRIAL_SERVICE=$PROJECT_DIR/scripts/a733-ota-commit.service
 REL=$(<"$KERNEL_DIR/include/config/kernel.release")
 
-for artifact in "$IMAGE" "$DTB" "$CORE" "$SDIO" "$CLOCK_HELPER" "$WIFI_BRINGUP" \
+for artifact in "$IMAGE" "$DTB" "${WIFI_MODULES[@]}" "$CLOCK_HELPER" "$WIFI_BRINGUP" \
 	"$TRIAL_BOOT_CMD" "$TRIAL_COMMIT" "$TRIAL_SERVICE"; do
 	[[ -f $artifact ]] || {
 		echo "missing artifact: $artifact" >&2
@@ -145,7 +150,7 @@ command -v mkimage >/dev/null 2>&1 || {
 
 # A module must carry the Image's release string as its vermagic; the kernel
 # refuses a mismatched module at load time, so catch it before any upload.
-for module in "$CORE" "$SDIO"; do
+for module in "${WIFI_MODULES[@]}"; do
 	vermagic=$(modinfo -F vermagic "$module")
 	[[ $vermagic == "$REL "* ]] || {
 		echo "module/image release mismatch: ${module##*/}" >&2
@@ -237,7 +242,7 @@ esac
 mkimage -C none -A arm -T script -d "$LOCAL_STAGE/boot.cmd" "$LOCAL_STAGE/boot.scr" >/dev/null
 mkimage -C none -A arm -T script -d "$TRIAL_BOOT_CMD" "$LOCAL_STAGE/a733-ota-trial.scr" >/dev/null
 "${SSH[@]}" "$TARGET" "umask 077 && mkdir -p '$REMOTE_STAGE'"
-"${SCP[@]}" "$IMAGE" "$DTB" "$CORE" "$SDIO" "$CLOCK_HELPER" "$WIFI_BRINGUP" \
+"${SCP[@]}" "$IMAGE" "$DTB" "${WIFI_MODULES[@]}" "$CLOCK_HELPER" "$WIFI_BRINGUP" \
 	"$TRIAL_COMMIT" "$TRIAL_SERVICE" "$LOCAL_STAGE/boot.cmd" "$LOCAL_STAGE/boot.scr" \
 	"$LOCAL_STAGE/a733-ota-trial.scr" "$TARGET:$REMOTE_STAGE/"
 
@@ -257,8 +262,9 @@ verify_remote() {
 
 verify_remote "$IMAGE"
 verify_remote "$DTB"
-verify_remote "$CORE"
-verify_remote "$SDIO"
+for module in "${WIFI_MODULES[@]}"; do
+	verify_remote "$module"
+done
 verify_remote "$CLOCK_HELPER"
 verify_remote "$WIFI_BRINGUP"
 verify_remote "$TRIAL_COMMIT"
@@ -282,7 +288,9 @@ for metadata in modules.order modules.builtin modules.builtin.modinfo; do
 done
 
 if [[ -n $ROLLBACK_MODULE_DIR ]]; then
-	for module in aic8800_core.ko aic8800_sdio.ko; do
+	rollback_names=(aic8800_core.ko aic8800_sdio.ko)
+	[[ ! -f $ROLLBACK_MODULE_DIR/aic8800_fdrv.ko ]] || rollback_names=(aic8800_fdrv.ko)
+	for module in "${rollback_names[@]}"; do
 		[[ -f $ROLLBACK_MODULE_DIR/$module ]] || { echo "missing rollback $module" >&2; exit 1; }
 		cp "$ROLLBACK_MODULE_DIR/$module" "$LOCAL_STAGE/rollback-$module"
 		"${SCP[@]}" "$LOCAL_STAGE/rollback-$module" "$TARGET:$REMOTE_STAGE/"
@@ -366,38 +374,53 @@ if [ "$self_test" != 1 ] && [ "$rollback_release" = "$release" ]; then
 	echo "trial and rollback release strings are identical; use a unique build release" >&2
 	exit 1
 fi
-rollback_core=
-rollback_sdio=
-if [ -f "$stage/rollback-aic8800_core.ko" ]; then
-	rollback_core=$stage/rollback-aic8800_core.ko
-	rollback_sdio=$stage/rollback-aic8800_sdio.ko
-else
-	for directory in "/lib/modules/$rollback_release/extra" "/lib/modules/$rollback_release/kernel/drivers/net/wireless/aicsemi/aic8800" /root/aic8800; do
-		[ -f "$directory/aic8800_core.ko" ] && [ -f "$directory/aic8800_sdio.ko" ] || continue
-		core_magic=$(modinfo -F vermagic "$directory/aic8800_core.ko")
-		sdio_magic=$(modinfo -F vermagic "$directory/aic8800_sdio.ko")
-		[ "$core_magic" = "$expected_rollback_magic" ] &&
-			[ "$sdio_magic" = "$expected_rollback_magic" ] || continue
-		case "$core_magic" in "$rollback_release "*) ;;
-		*) continue ;; esac
-		rollback_core=$directory/aic8800_core.ko
-		rollback_sdio=$directory/aic8800_sdio.ko
-		break
+# True if the directory has all named modules, built for the retained Image.
+modules_match() {
+	match_dir=$1
+	match_prefix=$2
+	shift 2
+	for match_name in "$@"; do
+		match_file=$match_dir/${match_prefix}aic8800_$match_name.ko
+		[ -f "$match_file" ] || return 1
+		match_magic=$(modinfo -F vermagic "$match_file")
+		[ "$match_magic" = "$expected_rollback_magic" ] || return 1
+		case "$match_magic" in "$rollback_release "*) ;; *) return 1 ;; esac
 	done
-fi
-[ -n "$rollback_core" ] || { echo "no matching rollback modules; supply --rollback-modules" >&2; exit 1; }
-core_magic=$(modinfo -F vermagic "$rollback_core")
-sdio_magic=$(modinfo -F vermagic "$rollback_sdio")
-[ "$core_magic" = "$expected_rollback_magic" ] &&
-	[ "$sdio_magic" = "$expected_rollback_magic" ] || {
-	echo "rollback pair does not match retained Image's full vermagic" >&2; exit 1;
 }
-case "$core_magic" in "$rollback_release "*) ;;
-*) echo "rollback modules do not match /boot/Image" >&2; exit 1 ;; esac
+rollback_dir=
+rollback_prefix=
+rollback_names=
+if [ -f "$stage/rollback-aic8800_fdrv.ko" ] || [ -f "$stage/rollback-aic8800_core.ko" ]; then
+	rollback_prefix=rollback-
+	set -- "$stage"
+else
+	modules=/lib/modules/$rollback_release
+	set -- "$modules/extra" "$modules/kernel/drivers/net/wireless/aic/aic8800_fdrv" \
+		"$modules/kernel/drivers/net/wireless/aicsemi/aic8800" /root/aic8800
+fi
+for directory in "$@"; do
+	for names in fdrv "core sdio"; do
+		# shellcheck disable=SC2086 # the names are split on purpose
+		if [ -z "$rollback_dir" ] && modules_match "$directory" "$rollback_prefix" $names; then
+			rollback_dir=$directory
+			rollback_names=$names
+		fi
+	done
+done
+if [ -z "$rollback_dir" ] && [ -n "$rollback_prefix" ]; then
+	echo "supplied rollback modules do not match retained Image's full vermagic" >&2; exit 1
+fi
+[ -n "$rollback_dir" ] || {
+	echo "no matching rollback modules; supply --rollback-modules" >&2; exit 1;
+}
+trial_names="core sdio"
+[ ! -f "$stage/aic8800_fdrv.ko" ] || trial_names=fdrv
+[ "$self_test" != 1 ] || trial_names=$rollback_names
 firmware_found=0
 for firmware in fmacfw_8800d80_u02.bin fmacfw_8800d80_h_u02.bin fmacfw_8800d80.bin; do
-	[ -s "/lib/firmware/aic8800d80/$firmware" ] && firmware_found=1
+	[ "$trial_names" = fdrv ] || [ ! -s "/lib/firmware/aic8800d80/$firmware" ] || firmware_found=1
 done
+[ "$trial_names" != fdrv ] || [ ! -s /lib/firmware/aic/aic8800d80/fmacfw_8800d80_u02.bin ] || firmware_found=1
 [ "$firmware_found" = 1 ] && [ -s /lib/firmware/regulatory.db ] || {
 	echo "Wi-Fi firmware or regulatory.db is missing" >&2; exit 1;
 }
@@ -418,8 +441,9 @@ done
 
 # Snapshot selected rollback modules before replacing any installed pair.
 mkdir -p "$stage/rollback-modules"
-cp "$rollback_core" "$stage/rollback-modules/aic8800_core.ko"
-cp "$rollback_sdio" "$stage/rollback-modules/aic8800_sdio.ko"
+for name in $rollback_names; do
+	cp "$rollback_dir/${rollback_prefix}aic8800_$name.ko" "$stage/rollback-modules/aic8800_$name.ko"
+done
 install_atomic /boot/boot.cmd "$ota/rollback/boot.cmd"
 install_atomic /boot/boot.scr "$ota/rollback/boot.scr"
 install_atomic /boot/Image "$ota/rollback/Image"
@@ -437,16 +461,18 @@ else
 	install_atomic "$stage/$trial_dtb_src" "$ota/trial/$dtb"
 fi
 
-for module in aic8800_core.ko aic8800_sdio.ko; do
-	install_atomic "$stage/rollback-modules/$module" "/lib/modules/$rollback_release/extra/$module"
-	if [ "$self_test" != 1 ]; then
-		install_atomic "$stage/$module" "/lib/modules/$release/extra/$module"
-	fi
+for name in $rollback_names; do
+	install_atomic "$stage/rollback-modules/aic8800_$name.ko" "/lib/modules/$rollback_release/extra/aic8800_$name.ko"
 done
+if [ "$self_test" != 1 ]; then
+	for name in $trial_names; do
+		install_atomic "$stage/aic8800_$name.ko" "/lib/modules/$release/extra/aic8800_$name.ko"
+	done
+fi
 trial_release=$release
 [ "$self_test" != 1 ] || trial_release=$rollback_release
 printf 'rollback_release=%s\ntrial_release=%s\n' "$rollback_release" "$trial_release" > "$ota/trial/manifest.txt"
-for name in core sdio; do
+for name in $trial_names; do
 	hash=$(sha256sum "/lib/modules/$trial_release/extra/aic8800_${name}.ko" | awk '{ print $1 }')
 	printf 'trial_%s_sha256=%s\n' "$name" "$hash" >> "$ota/trial/manifest.txt"
 done

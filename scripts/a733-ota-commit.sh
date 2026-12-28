@@ -68,7 +68,9 @@ promote()
 {
 	# Never clear the rollback guard for an incomplete or corrupted trial.
 	[ "$(awk -F= '$1 == "trial_release" { print $2 }' "$OTA/trial/manifest.txt")" = "$(uname -r)" ] || return 1
-	for name in core sdio; do
+	names="core sdio"
+	! grep -q '^trial_fdrv_sha256=' "$OTA/trial/manifest.txt" || names=fdrv
+	for name in $names; do
 		module="/lib/modules/$(uname -r)/extra/aic8800_${name}.ko"
 		expected=$(awk -F= -v key="trial_${name}_sha256" '$1 == key { print $2 }' "$OTA/trial/manifest.txt")
 		actual=$(sha256sum "$module" | awk '{ print $1 }')

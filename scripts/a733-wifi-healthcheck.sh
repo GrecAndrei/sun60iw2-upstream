@@ -62,17 +62,20 @@ default_routes=$(ip route show default dev wlan0 | wc -l)
 ping -c 3 -W 2 "$ping_target" >/dev/null ||
 	fail "cannot reach $ping_target"
 
-[ -r "$stats" ] || fail "missing AIC8800 debug statistics"
-for key in rx_errors tx_errors tx_stall_events tx_recoveries tx_reinit_events \
-	key_add_failures control_port_failures; do
-	value=$(sed -n "s/^$key=//p" "$stats")
-	[ "$value" = 0 ] || fail "$key=$value"
-done
+# Only our old driver has these counters; AICSemi's aic8800_fdrv has none.
+if [ ! -d /sys/module/aic8800_fdrv ]; then
+	[ -r "$stats" ] || fail "missing AIC8800 debug statistics"
+	for key in rx_errors tx_errors tx_stall_events tx_recoveries tx_reinit_events \
+		key_add_failures control_port_failures; do
+		value=$(sed -n "s/^$key=//p" "$stats")
+		[ "$value" = 0 ] || fail "$key=$value"
+	done
+fi
 
 echo "A733 Wi-Fi health check: PASS"
 uname -r
 ip -br addr show wlan0
 ip route show default dev wlan0
 printf '%s\n' "$status" | grep -E '^(ssid|freq|wifi_generation|ieee80211ac|wpa_state)='
-grep -E '^(rx_malformed|rx_decap_failures|tx_q_full)=' "$stats"
+[ ! -r "$stats" ] || grep -E '^(rx_malformed|rx_decap_failures|tx_q_full)=' "$stats"
 REMOTE

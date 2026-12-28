@@ -1,0 +1,59 @@
+From 85bd332d6c0444598381fd6293ea600efe89a491 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 18:08:36 +0200
+Subject: [PATCH] net: phy: wake up a PHY that was left powered down
+
+Linux sets BMCR_PDOWN when it suspends a PHY or closes the interface, and
+the bit can survive a restart. genphy_config_aneg() only restarts the
+autonegotiation when the advertisement has changed, or when it was off or
+the PHY was isolated. A powered down PHY stays off, and the link times out:
+
+  Waiting for PHY auto negotiation to complete... TIMEOUT !
+
+Treat BMCR_PDOWN like BMCR_ISOLATE and clear it.
+
+Tested on an Orange Pi 4 Pro (YT8531) with the interface closed in Linux
+before the restart.
+
+Found and fixed with an AI coding assistant (Claude).
+---
+ drivers/net/phy/phy.c | 10 ++++++----
+ 1 file changed, 6 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/net/phy/phy.c b/drivers/net/phy/phy.c
+index cb4fba93..20e037f0 100644
+--- a/drivers/net/phy/phy.c
++++ b/drivers/net/phy/phy.c
+@@ -162,8 +162,8 @@ int genphy_restart_aneg(struct phy_device *phydev)
+ 
+ 	ctl |= (BMCR_ANENABLE | BMCR_ANRESTART);
+ 
+-	/* Don't isolate the PHY if we're negotiating */
+-	ctl &= ~(BMCR_ISOLATE);
++	/* Don't isolate or power down the PHY if we're negotiating */
++	ctl &= ~(BMCR_ISOLATE | BMCR_PDOWN);
+ 
+ 	ctl = phy_write(phydev, MDIO_DEVAD_NONE, MII_BMCR, ctl);
+ 
+@@ -193,14 +193,16 @@ int genphy_config_aneg(struct phy_device *phydev)
+ 	if (result == 0) {
+ 		/*
+ 		 * Advertisment hasn't changed, but maybe aneg was never on to
+-		 * begin with?  Or maybe phy was isolated?
++		 * begin with?  Or maybe phy was isolated, or the previous
++		 * system has left it powered down?
+ 		 */
+ 		int ctl = phy_read(phydev, MDIO_DEVAD_NONE, MII_BMCR);
+ 
+ 		if (ctl < 0)
+ 			return ctl;
+ 
+-		if (!(ctl & BMCR_ANENABLE) || (ctl & BMCR_ISOLATE))
++		if (!(ctl & BMCR_ANENABLE) ||
++		    (ctl & (BMCR_ISOLATE | BMCR_PDOWN)))
+ 			result = 1; /* do restart aneg */
+ 	}
+ 
+-- 
+2.56.1
+

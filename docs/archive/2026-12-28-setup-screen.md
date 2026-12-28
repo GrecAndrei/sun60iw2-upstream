@@ -38,6 +38,8 @@ the power chip.
 - 1 Gbit/s link, DHCP, ping, a 20 MiB download with the right checksum.
 - Linux 7.4 started over PXE from the menu, with the root on the SD card.
 - Flash, clock, ADC and the empty eMMC socket.
+- The whole SPI flash reads as empty, at 1.4 MB/s. The 5120 MiB of memory above
+  4 GiB pass the test in 16 s. One core writes 8064 MB/s and reads 2424 MB/s.
 
 - Linux started with changed settings, nothing saved: the CPU, memory, device
   and debug options in four groups. The command line and the device tree had
@@ -53,7 +55,11 @@ Sending many keys at once over the serial port loses some, because the port
 keeps only 64 characters while the screen is drawn. This once selected the USB
 root by accident and looked like a hang.
 
-In the emulator: saving, a taken sector, a damaged copy, values out of range,
+Power off and USB recovery ask for a second Enter within five seconds. A test
+script came one Enter away from USB recovery, because it relied on where the
+selection had been before. It now reads the selected line first.
+
+In the emulator: these questions, saving, a taken sector, a damaged copy, values out of range,
 profiles, and five boot orders and modes.
 
 ## Not good yet
@@ -61,5 +67,6 @@ profiles, and five boot orders and modes.
 - The supplies of the Ethernet PHY (DC1SW1 and DC1SW2) were on because Linux had
   run before. After a cold start this is not known.
 - USB recovery through the RTC flag `0x5aa5a55a` was never tried.
-- Never saved to the real card.
+- Never saved to the real card. Power off, the EFI entries, the start over the
+  serial port and the time from the internet were not tried on the board.
 - No Wi-Fi, no NVMe, and no USB in the blue socket.

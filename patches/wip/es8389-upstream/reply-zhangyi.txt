@@ -9,10 +9,10 @@ Hi,
 
 OK, I'll drop patch 1 if your fix works here.
 
-It's odd though. I did the writes from es8389_remove() by hand with
-i2cset, and the codec stayed at 0x10 until the last one, 0xF2=0x00. Then
-it was at 0x12. Writing 0xF2=0x7F at 0x12 brought it back. I never wrote
-0x7E to ES8389_RESET during that.
+It's odd though. Replaying the writes from es8389_remove() one by one
+with i2cset, the codec stays at 0x10 until the last one, 0xF2=0x00. Then
+it's at 0x12. Writing 0xF2=0x7F at 0x12 brings it back. There's no 0x7E
+write to ES8389_RESET in between.
 
 Only writing 0xF2=0x00 while the codec is running doesn't move it.
 
@@ -26,7 +26,5 @@ Yes please, I can test it on my board.
 
 Mark, please don't take v2 yet. Patches 2 and 3 don't apply without
 patch 1, so I'll send a v3 once this is sorted out.
-
-(I used Claude Code for the testing and for help with this mail.)
 
 Alexander

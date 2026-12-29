@@ -72,4 +72,33 @@ Build: `artifacts/builds/uboot-silva-our-power-spl/`, SHA-256 `6d7b2c05…`, com
 training program was only checked for the addresses it names (PHY and its own memory), not
 read line by line. No second reviewer has looked at the combination.
 
-The older builds `uboot-silva-safe-spl` and `uboot-silva-order-spl` are not to be used.
+### Independent review
+
+A second reviewer looked for reasons not to run that build. Verdict: run after fixes. It
+found no path to a wrong supply voltage. Its two required fixes are in patch 0006:
+
+- The posted code writes `07010310`, `07010314` and the same offsets at `0741xxxx` ("DMC
+  clock setup"). boot0 never does. On H616 and A523, PRCM offset 0x310 is the resistor
+  calibration. Removed.
+- boot0 writes `02000040` = `01155550` (pad voltage detection), the posted code does not.
+  Added. The older boot0 traces were recorded with another chip revision and hid this.
+
+Patch 0006 also takes the MBUS divider and the 10 ms isolation delay from boot0 and drops the
+writes to the bus clock gates `020025c0`, `020025e0` and `020025e4`. Outside the RAM block,
+the SPL now writes nothing that differs from boot0 except two registers for the serial
+port (`02000130`, `02002538`).
+
+Open points of the review:
+
+- `pmu/pmu_eye.c:652` divides a value that can be negative as unsigned. In the reviewer's
+  simulation this made the training fail. Left as posted; not confirmed on hardware.
+- `pmu/pmu_eye.c:3109` turns an argument of 1 into the address 0x20000, outside the 64 KiB
+  code memory. It only reads.
+- The training program was not read in full, and the electrical meaning of its settings was
+  only compared with boot0.
+- If the PMIC stops answering, the SPL cannot switch off; someone has to pull the plug.
+- That `0x55` bit 7 removes the voltages is still not confirmed on the board.
+
+**Build to use:** `artifacts/builds/uboot-silva-reviewed-spl/`, SHA-256 `953b3ef0…`, commit
+`89f511e41b11`. The reviewer has not seen patch 0006. **Not run on the board.** The builds
+`uboot-silva-safe-spl`, `-order-spl` and `-our-power-spl` are not to be used.

@@ -1,7 +1,7 @@
 From 95b2fa33204dbff513496195e6367272b9b9fb0f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 29 Dec 2026 12:44:27 +0200
-Subject: [PATCH 4/5] sunxi: a733: use the checked AXP8191 supply setup (local)
+Subject: [PATCH 4/6] sunxi: a733: use the checked AXP8191 supply setup (local)
 
 It has limits, reads every value back and switches off on a mismatch.
 

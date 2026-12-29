@@ -235,7 +235,7 @@ One boot with CPU speed control and the GPU driver on (`boot-full.py`): 16 of 16
 
 Log: `artifacts/captures/fel-20261229/full-speed-boot.log`, sha256 `6d924e8fbaaa01c05880da581882df6820a4cdaf66f1988023b93612d1da7f10`.
 
-## Card image for this chain, 2026-12-29 (built, not written to the card, not run on the board)
+## Card image for this chain, 2026-12-29 (written to the owner's card, first start worked)
 
 `artifacts/builds/uboot-open-card/card-from-sector-16.bin`, 805888 bytes, sha256 `b0f4aad16019712de582c3371a345d16f7b20e4a0a86dc8d6dbc71af5500a8e3`:
 
@@ -252,3 +252,9 @@ PMIC writes as the build used over USB. The emulator does not show how the board
 empty), refuses anything but the owner's card with those sectors as in the backup, and reads back. Rehearsed on a copy of
 the backup: after `restore` it is identical again. The vendor packages at sectors 24576 and 32800 stay but are no longer
 used. If the card does not boot: take it out (the boot ROM then offers USB) and run `restore`.
+
+Written with the owner's OK the same day, read back, partition table unchanged. **First start from the card worked**, one
+cold start: first stage (8192 MiB, RAM sample test ok, `Trying to boot from MMC1`), TF-A, U-Boot, `boot.scr`, Linux with the
+root on the SSD, login 32 s after the first line. No failed services, `hci0` present, RAM supplies at their values, 56 degrees C,
+no SError, call trace or ext4 error in `dmesg`. Not tested: restart from Linux, shutdown and start, sleep. Log:
+`artifacts/captures/fel-20261229/card-boot.log`, sha256 `56f26fc3df21364821bb69a8f42cdead513804b1cdea0ea481c4d7b67b43a86d`.

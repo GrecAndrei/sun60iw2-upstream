@@ -23,7 +23,8 @@ O=$WORK/first-stage
 	cd "$WORK/src/first-stage"
 	export ARCH=arm CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARC=arc-linux- PATH="$ARC_BIN:$PATH"
 	make O="$O" orangepi_4_pro_defconfig
-	./scripts/config --file "$O/.config" -e SPL_ATF -d SPL_FIT_IMAGE_TINY
+	# the same settings as the first stage that was tested on the board
+	./scripts/config --file "$O/.config" -e SPL_ATF -e A733_RAM_TEST -d SPL_FIT_IMAGE_TINY
 	make O="$O" olddefconfig
 	make O="$O" -j"$JOBS" BL31="$OUT/bl31.bin" spl/sunxi-spl.bin
 )

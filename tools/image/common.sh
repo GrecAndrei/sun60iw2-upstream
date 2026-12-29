@@ -1,5 +1,8 @@
 # Sourced by the build scripts.
-set -euo pipefail
+# what is built gets shared: do not put the builder's name into it
+export KBUILD_BUILD_USER=a733 KBUILD_BUILD_HOST=orangepi4pro
+set -Eeuo pipefail
+trap 'echo "error: ${BASH_SOURCE[0]##*/} line $LINENO: $BASH_COMMAND" >&2' ERR
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 WORK=$(realpath -m "${A733_WORK:-$REPO/build}")

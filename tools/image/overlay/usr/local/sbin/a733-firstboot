@@ -11,4 +11,7 @@ echo "Welcome. Choose a password for the user 'alarm'."
 until passwd alarm; do :; done
 echo "Now one for root."
 until passwd root; do :; done
+echo "Preparing the package manager's keys ..."
+pacman-key --init >/dev/null 2>&1 && pacman-key --populate archlinuxarm >/dev/null 2>&1 ||
+	echo "that failed, later run: pacman-key --init; pacman-key --populate archlinuxarm"
 systemctl disable a733-firstboot.service

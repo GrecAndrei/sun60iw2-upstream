@@ -5,6 +5,12 @@
 need meson ninja aarch64-linux-gnu-g++ pkg-config glslangValidator llvm-config wayland-scanner
 S=$(realpath "${1:?sysroot}")
 M=$WORK/mesa
+# a finished build of the same source and patch is used again
+STAMP="$MESA_URL $(sha256sum "$HERE/mesa-26.3.2-a733.patch" | cut -d' ' -f1)"
+if [ "$(cat "$OUT/mesa/.a733-stamp" 2>/dev/null)" = "$STAMP" ]; then
+	say "Mesa: already built"
+	exit 0
+fi
 fetch "$MESA_URL" "$WORK/dl/mesa.tar.xz"
 if [ ! -e "$M/.a733-done" ]; then
 	rm -rf "$M" && mkdir -p "$M/src"
@@ -53,3 +59,4 @@ meson setup "$M/arm" "$M/src" --cross-file "$M/cross.ini" --prefix=/opt/mesa-a73
 	-Dllvm=disabled -Dvideo-codecs= -Dvalgrind=disabled -Dbuild-tests=false -Dgallium-rusticl=false
 ninja -C "$M/arm" -j"$JOBS"
 DESTDIR="$OUT/mesa" meson install -C "$M/arm" --no-rebuild >/dev/null
+echo "$STAMP" >"$OUT/mesa/.a733-stamp"

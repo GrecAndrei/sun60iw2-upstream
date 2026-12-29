@@ -6,11 +6,12 @@
 # below is gone when this script ends, however it ends, and the rest of the
 # computer never sees it.
 if [ "${A733_PRIVATE:-}" != 1 ]; then
+	# looked at here: the fresh /proc below does not show it
+	[ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || die "install qemu-user-static and its binfmt rules"
 	exec unshare --mount --pid --fork --kill-child --mount-proc --propagation private \
 		env A733_PRIVATE=1 "$(realpath "$0")" "$@"
 fi
 need bsdtar gpg curl git arch-chroot aarch64-linux-gnu-gcc wayland-scanner
-[ -e /proc/sys/fs/binfmt_misc/qemu-aarch64 ] || die "install qemu-user-static and its binfmt rules"
 [ -s "$OUT/kernel/release" ] || die "run build-kernel.sh first"
 R=$WORK/rootfs
 T=$WORK/dl/rootfs.tar.gz
@@ -38,27 +39,36 @@ gpg --verify "$T.sig" "$T"
 # The downloads of the packages take long: a finished set is kept and used again.
 # Delete $WORK/rootfs-base to start from a fresh system.
 B=$WORK/rootfs-base
-if [ ! -e "$B/.a733-done" ]; then
+if [ ! -e "$B/.a733-base" ]; then
 	remove_tree "$B"
 	mkdir -p "$B"
 	bsdtar -xpf "$T" -C "$B"
 	# arch-chroot wants a mount point
 	mount --bind "$B" "$B"
 	trap 'umount -R "$B"' EXIT
-	say "packages"
 	arch-chroot "$B" pacman-key --init
 	arch-chroot "$B" pacman-key --populate archlinuxarm
 	# our kernel replaces the distribution's
 	arch-chroot "$B" pacman -Rdd --noconfirm linux-aarch64
 	sed -i 's/^#\?IgnorePkg.*/IgnorePkg = linux-aarch64/' "$B/etc/pacman.conf"
+	umount -R "$B"
+	trap - EXIT
+	touch "$B/.a733-base"
+fi
+# again whenever the package list has changed
+WANT=$(sha256sum <"$HERE/packages")
+if [ "$(cat "$B/.a733-done" 2>/dev/null)" != "$WANT" ]; then
+	say "packages"
+	mount --bind "$B" "$B"
+	trap 'umount -R "$B"' EXIT
 	arch-chroot "$B" pacman -Syu --disable-sandbox --noconfirm --needed $(cat "$HERE/packages")
 	umount -R "$B"
 	trap - EXIT
-	touch "$B/.a733-done"
+	echo "$WANT" >"$B/.a733-done"
 fi
 remove_tree "$R"
 cp -a "$B" "$R"
-rm "$R/.a733-done"
+rm "$R/.a733-base" "$R/.a733-done"
 mount --bind "$R" "$R"
 trap 'umount -R "$R"' EXIT
 in_root() { arch-chroot "$R" "$@"; }
@@ -120,7 +130,8 @@ say "screen sharing"
 mkdir -p "$WORK/screen" && chown "$BUILDER" "$WORK/screen"
 sudo -u "$BUILDER" env SYSROOT="$S" sh -c 'cd "$1" && for p in wlr-screencopy-unstable-v1 linux-dmabuf-v1; do
 	wayland-scanner client-header $p.xml "$2/$p.h"; wayland-scanner private-code $p.xml "$2/$p.c"; done
-	aarch64-linux-gnu-gcc --sysroot="$SYSROOT" -O2 -I"$2" -o "$2/a733-cast" a733-cast.c "$2"/*-v1.c -lwayland-client' \
+	aarch64-linux-gnu-gcc --sysroot="$SYSROOT" -isystem "$SYSROOT/usr/include" -B"$SYSROOT/usr/lib" \
+		-L"$SYSROOT/usr/lib" -O2 -I"$2" -o "$2/a733-cast" a733-cast.c "$2"/*-v1.c -lwayland-client' \
 	_ "$REPO/tools/screen" "$WORK/screen"
 install -m 755 "$WORK/screen/a733-cast" "$REPO/tools/screen/a733-screen" "$R/usr/local/bin/"
 
@@ -131,6 +142,8 @@ install -D -m 644 "$REPO/tools/a733-ctl/a733_ctl.py" "$R/usr/local/lib/a733/a733
 chown -R root:root "$R/etc" "$R/usr/local" "$R/opt"
 in_root chown -R alarm:alarm /home/alarm
 in_root usermod -aG video,audio,render,input,wheel alarm
+echo '%wheel ALL=(ALL:ALL) ALL' >"$R/etc/sudoers.d/10-wheel"
+chmod 440 "$R/etc/sudoers.d/10-wheel"
 # nothing is reachable over the network, and nobody can log in, until a password is chosen
 in_root passwd -l root
 in_root passwd -l alarm

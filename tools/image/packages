@@ -4,3 +4,4 @@ linux-firmware lm_sensors mesa-utils nano net-tools networkmanager openssh otf-f
 python rsync seatd spirv-tools sdl3 ffmpeg swaybg ttf-dejavu usbutils v4l-utils vulkan-icd-loader
 waybar wayland wayvnc wf-recorder which wireless-regdb wlr-randr zstd
 efitools sbsigntools openssl
+bluez uboot-tools sudo

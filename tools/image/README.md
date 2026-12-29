@@ -49,6 +49,12 @@ U-Boot. There is no TPM on the board.
 | `a733-screen` | share the screen over the network, see [`../screen/`](../screen/README.md) |
 | `a733-led`, `a733-riscv` | the LED, the small RISC-V core |
 
+## Not tested yet
+
+The image has not been booted on a board. Its first stage matches the one that was tested, and U-Boot, BL31 and
+the kernel come from the same sources. One thing waits: the setup screen's full RAM test needs the patch in
+[`bootloader/patches/first-stage/untested/`](../../bootloader/patches/first-stage/untested/), which is left out.
+
 ## Build it yourself
 
 On an x86-64 Arch Linux computer, about 30 GB free:

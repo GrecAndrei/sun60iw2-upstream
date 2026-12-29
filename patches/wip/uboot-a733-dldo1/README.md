@@ -143,8 +143,7 @@ Builds: `artifacts/builds/uboot-silva-ramtest-{sparse,full}/`, commit `dc44482dd
   inverted, 0 errors. After it `sunxi-fel` returned exit 2; the likely reason is its USB timeout
   during the long run, not checked.
 - Two starts froze before the first serial line, see below.
-- Not tested: heat, RAM with caches on, and U-Boot proper or Linux
-  on RAM trained this way.
+- RAM with caches on, and Linux on RAM trained this way: see the Linux section below. Heat is not tested.
 
 The watchdog (0x02050000, layout of the A523) restarts a frozen SPL back into USB mode.
 Log: `artifacts/captures/fel-20261229/ram-test.log`.
@@ -159,8 +158,29 @@ needs the core in WFI, and a pending interrupt (the boot ROM leaves USB interrup
 Patch 0009 clears ICC_IGRPEN1 before the switch. Test on the board with builds that wait before
 the switch and return to FEL before the PMIC is touched: without the fix 3 of 3 froze, with it
 5 of 5 started. The RAM-test build with the fix has the same PMIC writes in the emulator, and
-passed 10 of 10 watchdog restarts on the board (logs `fix1-*`). Power-ons with it are not tested. Builds: `artifacts/builds/uboot-start-{oldslow,newslow,ramfix}/`.
+passed 10 of 10 watchdog restarts on the board (logs `fix1-*`). Few power-ons were made with it. Builds: `artifacts/builds/uboot-start-{oldslow,newslow,ramfix}/`.
 Logs: `artifacts/captures/fel-20261229/{cold1,t1old,t1new}-*`.
 
 The second mail (RAM training result, size, freeze, settings) is in `mail-ram/`. The owner sent it on
 2026-12-29, Message-ID `20261229121515.1322604-1-alex092lap@gmail.com`.
+
+### Linux without vendor boot code, 2026-12-29
+
+The chain: boot ROM (USB) -> this SPL -> open TF-A -> mainline U-Boot -> Linux
+`7.4.0-a733-v74-00212-gbcc7cfb66ddb`, all loaded into RAM over USB. Image sha256
+`d3fac94d3dcf4d56065aa9d30cffc28c5c8feffda3c105744671ea8c7fc50011`, SPL sha256
+`897a44eb0201ed6435962df2fd046137077aa88dfde714190769851b41ceb799`. The device tree is
+the installed one with PMIC, PCIe, MMC, GPU, NPU and remote processors disabled.
+
+- Without patch 0010 Linux found 8 cores and 8 GB, then hung at 1.79 s, one run.
+- With patch 0010 it booted to a shell, one run. The patch starts the PLL of the Cortex-A76 cluster the way
+  boot0 does (936 MHz). Linux moves these cores to that PLL, but only sets bit 31, which gave
+  no lock when tried over USB. The runs also differ in `initcall_debug`, a compressed kernel and
+  an init that feeds the watchdog, so the PLL is the likely cause of the hang, not a proven one.
+- RAM test with caches on, 8 cores at once, 927 MiB each, 40 rounds in 102 s: 0 errors.
+  Sensors read 58 to 62 degrees C after it.
+- Not tested: PMIC control from Linux, SSD, SD card, USB, network and display on this chain,
+  higher CPU clocks, long uptime, and repeated starts.
+
+Log: `artifacts/captures/fel-20261229/linux-boot-ok.log`, sha256 `cf9d8f85eaeca50ab00908139bbf2351c47142a1cf5b504e7769104e9a41e9bd`.
+Build: `artifacts/builds/uboot-start-linux/`. Script: `artifacts/tmp/cleanup/linuxfel/boot-linux.py`.

@@ -86,3 +86,7 @@ Later that day the new page ran on the board from RAM. Added: "Keyboard over the
 UDP port 6666; without an address the board takes 10.77.33.2 and listens to 10.77.33.1). Tested on the board: keys sent
 from the laptop over the cable moved the cursor. The first try flooded the screen with "ipaddr not set": `env_set()` does
 not run the `ipaddr` callback, so the address is now set as a typed command.
+
+Then a pass on ease of use, nothing removed: named groups in the long lists, all choices of the selected setting with its
+default, "Enter" behind actions, a footer for the selected kind of line, and "not saved" kept in the tab bar. Checked
+page by page in the emulator; loaded on the board from RAM.

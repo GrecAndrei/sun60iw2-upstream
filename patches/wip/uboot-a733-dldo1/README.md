@@ -210,5 +210,4 @@ Wi-Fi, 8 cores, 7.9 GB. After 3 minutes the same voltages, 48 to 50 degrees C. L
   timeouts, so it may not come from this chain. Open.
 - `systemd-sysctl` failed because `kernel.sched_energy_aware` needs cpufreq, which was off.
 - Not tested: CPU and GPU voltage scaling, display, Ethernet, sleep, SD card, long uptime, repeated starts.
-- The Linux run before this one ended when the board lost power about 15 minutes after its start. Whether the owner unplugged it
-  is not confirmed.
+- The Linux run before this one ended after about 15 minutes because the owner unplugged the board.

@@ -162,4 +162,5 @@ the switch and return to FEL before the PMIC is touched: without the fix 3 of 3 
 passed 10 of 10 watchdog restarts on the board (logs `fix1-*`). Power-ons with it are not tested. Builds: `artifacts/builds/uboot-start-{oldslow,newslow,ramfix}/`.
 Logs: `artifacts/captures/fel-20261229/{cold1,t1old,t1new}-*`.
 
-The second mail (RAM training result, size, freeze, settings) is in `mail-ram/`; the owner sends it.
+The second mail (RAM training result, size, freeze, settings) is in `mail-ram/`. The owner sent it on
+2026-12-29, Message-ID `20261229121515.1322604-1-alex092lap@gmail.com`.

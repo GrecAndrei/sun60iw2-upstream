@@ -100,5 +100,33 @@ Open points of the review:
 - That `0x55` bit 7 removes the voltages is still not confirmed on the board.
 
 **Build to use:** `artifacts/builds/uboot-silva-reviewed-spl/`, SHA-256 `953b3ef0…`, commit
-`89f511e41b11`. The reviewer has not seen patch 0006. **Not run on the board.** The builds
+`89f511e41b11`. The reviewer has not seen patch 0006. The builds
 `uboot-silva-safe-spl`, `-order-spl` and `-our-power-spl` are not to be used.
+
+## 2026-12-29: first RAM training on the board
+
+The reviewed build ran once, over USB after a cold start:
+
+```
+PMIC: DCDC2 800 mV DCDC7 1080 mV ELDO1 1075 mV DCDC6 560 mV
+DRAM: 10240 MiB
+Trying to boot from FEL
+```
+
+The supply setup passed its own read-back, the training succeeded with two ranks (controllers
+in normal mode, `0a110014` and `0a510014` = 1), and the return to USB worked (`sunxi-fel`
+exit 0). Six random blocks of 256 KiB between 0x40000000 and 0xfff3ffff, written and read
+over USB, came back unchanged. That is a small sample: **RAM above 4 GiB, aliasing, long
+tests and repeated cold starts are not tested.**
+
+The size is wrong: the board has 8 GB. MR8, read six times with the same result:
+
+| | channel 0 | channel 1 |
+|---|---|---|
+| rank 0 | `5450` | `5450` |
+| rank 1 | `5050` | `5050` |
+
+Each byte is one x8 die. 0x50 is 8 Gbit, 0x54 is 12 Gbit; MR5 is 0x13 everywhere.
+`mctl_read_mr()` only looks at the upper byte, so it counts rank 0 as 3 GiB. The smaller of
+the two bytes gives 4 x 2 GiB = 8 GiB, which is what boot0 uses. Why one die reports 12 Gbit
+is not known. Log: `artifacts/captures/fel-20261229/first-training.log`.

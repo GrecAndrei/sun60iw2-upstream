@@ -262,3 +262,8 @@ no SError, call trace or ext4 error in `dmesg`. Not tested: restart from Linux, 
 **Restart from Linux** (`systemctl reboot`, once) worked too: same first-stage lines, login 32 s after the banner, no failed
 services, `hci0` present, RAM supplies unchanged, 62 degrees C. Not tested: shutdown and start, sleep. Log:
 `artifacts/captures/fel-20261229/card-restart.log`, sha256 `c2e9d0d57eac6470044e1a2b2cc8bceb40ff3ae250933066a065010898fd6968`.
+
+`0011` (same day, **not on the card, not run on the board**): a full RAM test once, when register 0x07090110 of the RTC
+holds `0x4d454d54`; the number of errors goes to 0x07090114 as `0xa733nnnn`. The setup screen sets the request and shows
+the result (`wip/a733-bios`). In the emulator the first stage clears the request, starts the full test and makes the same
+PMIC writes as before. All eight registers from 0x07090100 read zero on the running board.

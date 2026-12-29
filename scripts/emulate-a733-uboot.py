@@ -42,6 +42,7 @@ THS, THS_READINGS = 0x02522000, (2010, 2020, 2000, 1900, 1990)
 GPADC, GPADC_READINGS = 0x02521000, (4093, 1373, 1925, 3002, 3710, 2038, 1695, 1649)
 R_I2C2, RTC_TIME = 0x07085000, bytes.fromhex("00 00 45 30 12 28 01 12 26")  # 2026-12-28 12:30:45
 PSCI_AFFINITY_INFO = 0xC4000004
+FIRMWARE_VERSIONS = {0x84000000: 0x10001, 0x80000000: 0x10004}  # PSCI, SMCCC
 WRAP = HDMI + 0xE0000
 
 PNG_HEADER = b"\x89PNG\r\n\x1a\n"
@@ -321,9 +322,12 @@ class UbootBoard(Board):
     def firmware_call(self, uc, number, data):
         """BL31: only the first core is on"""
         function, core = uc.reg_read(arm64.UC_ARM64_REG_X0), uc.reg_read(arm64.UC_ARM64_REG_X1)
-        if function != PSCI_AFFINITY_INFO:
+        if function in FIRMWARE_VERSIONS:
+            uc.reg_write(arm64.UC_ARM64_REG_X0, FIRMWARE_VERSIONS[function])
+        elif function == PSCI_AFFINITY_INFO:
+            uc.reg_write(arm64.UC_ARM64_REG_X0, int(core != 0))
+        else:
             return self.stop(f"firmware call {function:#x} from pc={self.pc:#x}")
-        uc.reg_write(arm64.UC_ARM64_REG_X0, int(core != 0))
         uc.reg_write(arm64.UC_ARM64_REG_PC, uc.reg_read(arm64.UC_ARM64_REG_PC) + 4)
 
 

@@ -70,3 +70,14 @@ profiles, and five boot orders and modes.
 - Never saved to the real card. Power off, the EFI entries, the start over the
   serial port and the time from the internet were not tried on the board.
 - No Wi-Fi, no NVMe, and no USB in the blue socket.
+
+## 2026-12-29: after the open boot chain went on the card
+
+- New page "Firmware": the first stage, TF-A, U-Boot and its device tree read back from the SD card with their checksums
+  and versions; EL, PSCI and SMCCC versions; result of the last full RAM test.
+- "Restart and test all RAM": the first stage does it (`patches/wip/uboot-a733-dldo1/`, patch 0011), which has to be on
+  the card for it to work.
+- "USB recovery (FEL)" removed. It set a flag that the vendor boot0 looked at, and boot0 is no longer on the card. The
+  boot ROM still offers USB without a card.
+- Tested in the emulator only, including a card image with the installed boot chain. Not run on the board yet.
+

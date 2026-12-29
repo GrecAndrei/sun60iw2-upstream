@@ -211,3 +211,20 @@ Wi-Fi, 8 cores, 7.9 GB. After 3 minutes the same voltages, 48 to 50 degrees C. L
 - `systemd-sysctl` failed because `kernel.sched_energy_aware` needs cpufreq, which was off.
 - Not tested: CPU and GPU voltage scaling, display, Ethernet, sleep, SD card, long uptime, repeated starts.
 - The Linux run before this one ended after about 15 minutes because the owner unplugged the board.
+
+### Full speed on this chain, 2026-12-29
+
+One boot with CPU speed control and the GPU driver on (`boot-full.py`): 16 of 16 supplies right, login.
+
+- 8 cores under load for 60 s: up to 1.80 GHz (A55) and 1.99 GHz (A76), at most 1050 mV, RAM supplies unchanged at the start
+  of the test. The hottest sensor reached 92 degrees C, and the thermal control lowered the clocks.
+- Ethernet: 1 GB each way over SSH, same checksum, 900 Mbit/s to the board and 803 Mbit/s from it, no interface errors.
+- HDMI: 1080p60 H.264 with 1443 frames shown and none dropped, with sound; the owner saw and heard it.
+- GPU: the desktop runs on it and `vkgears` ran for 16 s. `es2gears_wayland` and `eglgears_wayland` crash; the first one also did on
+  2026-12-27 with boot0.
+- libvpx VP9 files: 275 of 303 have the right checksum. 26 of the 28 failures change the picture size within the file, the other two are
+  `size-18x66` and `svc_1280x720_3`. Not compared with a normal boot yet, cause open. Results: `artifacts/captures/fel-20261229/vp9-vectors.txt`.
+- Bluetooth came up by itself after one timeout.
+- Not tested: a second boot like this, sleep, SD card.
+
+Log: `artifacts/captures/fel-20261229/full-speed-boot.log`, sha256 `6d924e8fbaaa01c05880da581882df6820a4cdaf66f1988023b93612d1da7f10`.

@@ -1,0 +1,160 @@
+From 89f511e41b1152e23198834b634f70cd55ba1acb Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 12:59:27 +0200
+Subject: [PATCH 31/36] sunxi: a733: only touch the registers that boot0
+ touches (local)
+
+Drop writes to PRCM 0x310/0x314 and to the bus clock gates, which boot0
+does not make on this board. Set the pad voltage detection, the MBUS
+divider and the isolation delay as boot0 does.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/mach-sunxi/clock_sun50i_h6.c  | 19 +++-------
+ arch/arm/mach-sunxi/dram_sun60i_a733.c | 49 ++------------------------
+ 2 files changed, 7 insertions(+), 61 deletions(-)
+
+diff --git a/arch/arm/mach-sunxi/clock_sun50i_h6.c b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+index 21ba3491919..7f178a74248 100644
+--- a/arch/arm/mach-sunxi/clock_sun50i_h6.c
++++ b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+@@ -3,6 +3,7 @@
+ #include <asm/io.h>
+ #include <asm/arch/cpu.h>
+ #include <asm/arch/clock.h>
++#include <sunxi_gpio.h>
+ #include <asm/arch/prcm.h>
+ #include <linux/delay.h>
+ 
+@@ -12,13 +13,6 @@
+ 
+ #ifdef CONFIG_XPL_BUILD
+ #ifdef CONFIG_MACH_SUN60I_A733
+-#define SUNXI_CCU_MBUS_MAT_CLK_GATING		(SUNXI_CCM_BASE + 0x05c0UL)
+-#define SUNXI_CCU_MBUS_MAT_CLK_GATING_VAL	0x110103ffU
+-#define SUNXI_CCU_MBUS_MAT_CLK_ENABLE		(SUNXI_CCM_BASE + 0x05e0UL)
+-#define SUNXI_CCU_MBUS_MAT_CLK_ENABLE_VAL	0xf1055803U
+-#define SUNXI_CCU_MBUS_MASTER_GATE		(SUNXI_CCM_BASE + 0x05e4UL)
+-#define SUNXI_CCU_MBUS_MASTER_GATE_VAL		0x0007ffffU
+-
+ #define SUNXI_SYSCTRL_RESCAL_CTRL		(SUNXI_SRAMC_BASE + 0x0160UL)
+ #define SUNXI_SYSCTRL_RESCAL_CTRL_EN		BIT(8)
+ #define SUNXI_SYSCTRL_RESCAL_CAL		(SUNXI_SRAMC_BASE + 0x0168UL)
+@@ -28,17 +22,14 @@
+  * On A733, the BROM configures PLL_PERIPH0 and APB/AXI root dividers before
+  * SPL entry, while TF-A BL31 (sunxi_security_setup) configures TrustZone SPC,
+  * CCU/PRCM security switches, and IOMMU bypass before Non-Secure EL2 entry.
+- * SPL only needs to ungate the MBUS matrix clocks and enable SYSCTRL ZQ/pad
++ * SPL only needs to set the pad voltage detection and enable SYSCTRL ZQ/pad
+  * resistor calibration prior to LPDDR5 training.
+  */
+ static void sunxi_a733_bus_and_rescal_init(void)
+ {
+-	writel(SUNXI_CCU_MBUS_MAT_CLK_GATING_VAL,
+-	       (void __iomem *)SUNXI_CCU_MBUS_MAT_CLK_GATING);
+-	writel(SUNXI_CCU_MBUS_MAT_CLK_ENABLE_VAL,
+-	       (void __iomem *)SUNXI_CCU_MBUS_MAT_CLK_ENABLE);
+-	writel(SUNXI_CCU_MBUS_MASTER_GATE_VAL,
+-	       (void __iomem *)SUNXI_CCU_MBUS_MASTER_GATE);
++	/* let the pads detect their voltage, as boot0 does on this revision */
++	if ((readl(SUNXI_SRAMC_BASE + 0x24) & 7) == 1)
++		writel(0x01155550, SUNXI_PIO_BASE + 0x40);
+ 
+ 	setbits_le32((void __iomem *)SUNXI_SYSCTRL_RESCAL_CTRL,
+ 		     SUNXI_SYSCTRL_RESCAL_CTRL_EN);
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733.c b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+index e228c7fe1d8..df07bff0885 100644
+--- a/arch/arm/mach-sunxi/dram_sun60i_a733.c
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+@@ -88,11 +88,6 @@ unsigned long sunxi_dram_init(void)
+ #define SUNXI_UMCTL2_CH0_STAT		(UMCTL2_CH0_BASE + UMCTL2_STAT_OFFSET)
+ #define SUNXI_UMCTL2_CH1_STAT		(UMCTL2_CH1_BASE + UMCTL2_STAT_OFFSET)
+ 
+-#define SUNXI_PRCM_CH0_DMC_CLK_REG	0x07010310UL
+-#define SUNXI_PRCM_CH0_DMC_FEAT_REG	0x07010314UL
+-#define SUNXI_PRCM_CH1_DMC_CLK_REG	0x07410310UL
+-#define SUNXI_PRCM_CH1_DMC_FEAT_REG	0x07410314UL
+-
+ #define SUNXI_DRAM_PHY_APB_BASE		0x0a900000UL
+ #define SUNXI_DRAM_PHY_APB_END		0x0ab00000UL
+ #define PHY_SLICE_STRIDE		0x2000UL
+@@ -220,7 +215,7 @@ static int mctl_sync_hardware_state(uintptr_t addr, u32 val)
+ 
+ 	/* PRCM memory isolation release settle delay */
+ 	if (addr == PRCM_MEM_ISOLATION_REG) {
+-		mdelay(2);
++		mdelay(10);
+ 		return 0;
+ 	}
+ 
+@@ -826,7 +821,7 @@ static int mctl_ccu_init(void)
+ 	writel(0x89000000, (void __iomem *)CCU_DRAM_MUX_CLK_REG);
+ 	writel(0x00010000, (void __iomem *)CCU_MBUS_BGR_REG);
+ 	writel(0x00010001, (void __iomem *)CCU_MBUS_BGR_REG);
+-	writel(0xcb000000, (void __iomem *)CCU_MBUS_CLK_REG);
++	writel(0xcb000005, (void __iomem *)CCU_MBUS_CLK_REG);
+ 	writel(0x88000003, (void __iomem *)CCU_DRAM0_CLK_REG);
+ 
+ 	/* Enable dual-channel DRAMC and AXI host ports */
+@@ -1188,42 +1183,6 @@ static inline void a733_dump_and_test_dram(unsigned long dram_size __maybe_unuse
+ /* SECTION 4: DMC Clocks & Master DRAM Initialization                        */
+ /* ========================================================================= */
+ 
+-/**
+- * sun60i_a733_dmc_clock_setup() - Configure PRCM DMC channel clocks and resets
+- *
+- * Configures dual-channel mode, sets the PRCM DMC feature registers for
+- * LPDDR5 operation, and sequences reset deassertion and clock gating for
+- * DRAM Channels 0 and 1.
+- */
+-static void sun60i_a733_dmc_clock_setup(void)
+-{
+-	void __iomem *ch0_clk = (void __iomem *)SUNXI_PRCM_CH0_DMC_CLK_REG;
+-	void __iomem *ch1_clk = (void __iomem *)SUNXI_PRCM_CH1_DMC_CLK_REG;
+-	void __iomem *ch0_feat = (void __iomem *)SUNXI_PRCM_CH0_DMC_FEAT_REG;
+-	void __iomem *ch1_feat = (void __iomem *)SUNXI_PRCM_CH1_DMC_FEAT_REG;
+-
+-	/* Step 1: Configure dual-channel mode */
+-	clrsetbits_le32(ch0_clk, 0x3f3fU, 0x2728U);
+-	writel(readl(ch0_clk), ch1_clk);
+-
+-	/* Step 2: Configure DRAM memory type */
+-	clrsetbits_le32(ch0_feat, 0x03U, 0x03U);
+-	writel(readl(ch0_feat), ch1_feat);
+-
+-	/* Step 3: Pulse channel resets and enable clock */
+-	clrsetbits_le32(ch0_clk, 0x13U, 0x14U);
+-	writel(readl(ch0_clk), ch1_clk);
+-	udelay(1);
+-
+-	clrsetbits_le32(ch0_clk, 0x01U, 0x02U);
+-	writel(readl(ch0_clk), ch1_clk);
+-	udelay(1);
+-
+-	setbits_le32(ch0_clk, 0x03U);
+-	writel(readl(ch0_clk), ch1_clk);
+-	udelay(1);
+-}
+-
+ /**
+  * sunxi_dram_init - Top-level DRAM subsystem initialization and bringup
+  *
+@@ -1237,15 +1196,11 @@ unsigned long sunxi_dram_init(void)
+ 	/* Allow LPDDR5 VDD1/VDD2/VDDQ rails configured by SPL PMIC init to settle */
+ 	mdelay(10);
+ 
+-	/* PRCM DMC Channel Clock Setup */
+-	sun60i_a733_dmc_clock_setup();
+-
+ 	/* Try dual-rank training first, falling back to single-rank */
+ 	ret = mctl_phy_init(0x03, false);
+ 	if (ret) {
+ 		debug("DRAM: Dual-rank training failed (%d), retrying single-rank\n",
+ 		      ret);
+-		sun60i_a733_dmc_clock_setup();
+ 		ret = mctl_phy_init(0x01, true);
+ 	}
+ 	if (ret) {
+-- 
+2.56.1
+

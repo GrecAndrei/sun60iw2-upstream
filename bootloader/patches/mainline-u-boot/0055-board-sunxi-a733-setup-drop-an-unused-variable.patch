@@ -1,0 +1,26 @@
+From e5f7f8d192051fd442a43c8ca95383763750674f Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 18:01:12 +0200
+Subject: [PATCH 55/57] board: sunxi: a733: setup: drop an unused variable
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733_setup_board.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/board/sunxi/a733_setup_board.c b/board/sunxi/a733_setup_board.c
+index 33abbc39045..b79ff619428 100644
+--- a/board/sunxi/a733_setup_board.c
++++ b/board/sunxi/a733_setup_board.c
+@@ -264,7 +264,7 @@ void setup_draw_header(struct gfx *g, int column, int row)
+ void setup_draw_board(struct gfx *g, int row, const struct setup_status *st,
+ 		      int part)
+ {
+-	int y = setup_row(row + 2), i;
++	int y = setup_row(row + 2);
+ 
+ 	setup_section(g, MIDDLE - 24, row, COLUMNS, "BOARD");
+ 	draw_side(g, setup_column(MIDDLE - 21), y, false, part);
+-- 
+2.56.1
+

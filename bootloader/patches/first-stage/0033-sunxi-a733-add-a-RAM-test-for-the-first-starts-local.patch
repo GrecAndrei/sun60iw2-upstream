@@ -1,0 +1,194 @@
+From dc44482dd9e7902a3d8ac9934dc70a0f07608dce Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 13:14:52 +0200
+Subject: [PATCH 33/36] sunxi: a733: add a RAM test for the first starts
+ (local)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/include/asm/arch-sunxi/dram.h |   1 +
+ arch/arm/mach-sunxi/Kconfig            |  10 +++
+ arch/arm/mach-sunxi/Makefile           |   4 +
+ arch/arm/mach-sunxi/a733_ram_test.c    | 110 +++++++++++++++++++++++++
+ board/sunxi/board.c                    |   3 +
+ 5 files changed, 128 insertions(+)
+ create mode 100644 arch/arm/mach-sunxi/a733_ram_test.c
+
+diff --git a/arch/arm/include/asm/arch-sunxi/dram.h b/arch/arm/include/asm/arch-sunxi/dram.h
+index 58587a713eb..53025ffff59 100644
+--- a/arch/arm/include/asm/arch-sunxi/dram.h
++++ b/arch/arm/include/asm/arch-sunxi/dram.h
+@@ -44,6 +44,7 @@
+ #endif
+ 
+ unsigned long sunxi_dram_init(void);
++void a733_ram_test(u64 base, u64 size);
+ void mctl_await_completion(u32 *reg, u32 mask, u32 val);
+ bool mctl_mem_matches(u32 offset);
+ bool mctl_mem_matches_base(u32 offset, ulong base);
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index e38204125c1..987b921a1ce 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -68,6 +68,16 @@ config DRAM_SUN60I_A733
+ 	  Select this LPDDR5 DRAM controller and Synopsys DDR PHY driver for
+ 	  Allwinner A733/T736 SoCs.
+ 
++config A733_RAM_TEST
++	bool "Test the whole RAM in SPL"
++	depends on DRAM_SUN60I_A733
++	help
++	  Overwrites all of the RAM. For the first starts of a board only.
++
++config A733_RAM_TEST_FULL
++	bool "Test every byte, not only a sample"
++	depends on A733_RAM_TEST
++
+ config DRAM_SUN60I_A733_PIN_SWIZZLE
+ 	bool "Allwinner A733 LPDDR5 CA/DQ pin swizzle"
+ 	depends on DRAM_SUN60I_A733
+diff --git a/arch/arm/mach-sunxi/Makefile b/arch/arm/mach-sunxi/Makefile
+index 7c5db4e1fb4..141e119d222 100644
+--- a/arch/arm/mach-sunxi/Makefile
++++ b/arch/arm/mach-sunxi/Makefile
+@@ -87,3 +87,7 @@ CFLAGS_dram_sun60i_a733.o += -I$(obj)
+ $(obj)/dram_sun60i_a733.o: $(obj)/dram_sun60i_a733_pmu_fw.h
+ endif
+ endif
++
++ifdef CONFIG_XPL_BUILD
++obj-$(CONFIG_A733_RAM_TEST)	+= a733_ram_test.o
++endif
+diff --git a/arch/arm/mach-sunxi/a733_ram_test.c b/arch/arm/mach-sunxi/a733_ram_test.c
+new file mode 100644
+index 00000000000..96ae3f6499e
+--- /dev/null
++++ b/arch/arm/mach-sunxi/a733_ram_test.c
+@@ -0,0 +1,110 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * RAM test for the first starts of the A733 SPL. It writes the whole RAM, so
++ * run it only from USB, before anything is loaded.
++ */
++
++#include <linux/kernel.h>
++#include <stdio.h>
++#include <time.h>
++#include <asm/barriers.h>
++#include <asm/types.h>
++#include <linux/sizes.h>
++
++#define FACTOR		0x9e3779b97f4a7c15ULL	/* odd: each address has its own value */
++#define STEP		(8 * FACTOR)
++#define SPARSE_STEP	SZ_1M
++#define SPARSE_LEN	SZ_2K
++
++/* not in the BSS, which is in the RAM under test */
++static u32 errors __section(".data");
++static u64 bad_bits __section(".data");
++
++static void report(u64 addr, u64 want, u64 got)
++{
++	bad_bits |= want ^ got;
++	if (errors++ < 8)
++		printf("\n  RAM ERROR at %lx: wrote %lx, read %lx", (ulong)addr,
++		       (ulong)want, (ulong)got);
++}
++
++/* 64 bytes at a time; the caches are off here */
++static void fill(u64 start, u64 len, u64 seed)
++{
++	u64 *p = (u64 *)start, *end = (u64 *)(start + len);
++	u64 v = start * FACTOR;
++
++	for (; p < end; p += 8, v += 8 * STEP) {
++		asm volatile("stp %1, %2, [%0]\n stp %3, %4, [%0, #16]\n"
++			     "stp %5, %6, [%0, #32]\n stp %7, %8, [%0, #48]"
++			     : : "r" (p), "r" (v ^ seed),
++			     "r" ((v + STEP) ^ seed), "r" ((v + 2 * STEP) ^ seed),
++			     "r" ((v + 3 * STEP) ^ seed), "r" ((v + 4 * STEP) ^ seed),
++			     "r" ((v + 5 * STEP) ^ seed), "r" ((v + 6 * STEP) ^ seed),
++			     "r" ((v + 7 * STEP) ^ seed) : "memory");
++	}
++}
++
++static void check(u64 start, u64 len, u64 seed)
++{
++	u64 *p = (u64 *)start, *end = (u64 *)(start + len);
++	u64 v = start * FACTOR;
++	u64 r[8];
++	int i;
++
++	for (; p < end; p += 8, v += 8 * STEP) {
++		asm volatile("ldp %0, %1, [%8]\n ldp %2, %3, [%8, #16]\n"
++			     "ldp %4, %5, [%8, #32]\n ldp %6, %7, [%8, #48]"
++			     : "=&r" (r[0]), "=&r" (r[1]), "=&r" (r[2]),
++			       "=&r" (r[3]), "=&r" (r[4]), "=&r" (r[5]),
++			       "=&r" (r[6]), "=&r" (r[7])
++			     : "r" (p) : "memory");
++		for (i = 0; i < 8; i++)
++			if (r[i] != ((v + i * STEP) ^ seed))
++				report((u64)(p + i), (v + i * STEP) ^ seed, r[i]);
++	}
++}
++
++static void result(const char *name, ulong start)
++{
++	printf("RAM TEST %s: %s, %u errors, bits %lx, %lu ms\n", name,
++	       errors ? "FAILED" : "ok", errors, (ulong)bad_bits,
++	       get_timer(start));
++}
++
++void a733_ram_test(u64 base, u64 size)
++{
++	const u64 seeds[] = { 0, ~0ULL };
++	ulong start = get_timer(0);
++	u64 off;
++	int i;
++
++	printf("RAM TEST: %lx to %lx\n", (ulong)base,
++	       (ulong)(base + size - 1));
++
++	/* 2 KiB in every MiB, all written before the first check: finds aliases */
++	for (off = 0; off < size; off += SPARSE_STEP)
++		fill(base + off + (off >> 20) % 512 * SPARSE_LEN, SPARSE_LEN, 0);
++	dsb();
++	for (off = 0; off < size; off += SPARSE_STEP)
++		check(base + off + (off >> 20) % 512 * SPARSE_LEN, SPARSE_LEN, 0);
++	result("sparse", start);
++	if (errors || !IS_ENABLED(CONFIG_A733_RAM_TEST_FULL))
++		return;
++
++	for (i = 0; i < ARRAY_SIZE(seeds); i++) {
++		start = get_timer(0);
++		for (off = 0; off < size; off += SZ_1G) {
++			fill(base + off, min_t(u64, SZ_1G, size - off), seeds[i]);
++			printf("  wrote %lu GiB, %lu ms\n", (ulong)(off >> 30) + 1,
++			       get_timer(start));
++		}
++		dsb();
++		for (off = 0; off < size; off += SZ_1G) {
++			check(base + off, min_t(u64, SZ_1G, size - off), seeds[i]);
++			printf("  checked %lu GiB, %lu ms, %u errors\n",
++			       (ulong)(off >> 30) + 1, get_timer(start), errors);
++		}
++		result(i ? "full, inverted" : "full", start);
++	}
++}
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index cc2d8416ac3..872330951e4 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -703,6 +703,9 @@ void sunxi_board_init(void)
+ 	printf(" %d MiB\n", (int)(gd->ram_size >> 20));
+ 	if (!gd->ram_size)
+ 		hang();
++#ifdef CONFIG_A733_RAM_TEST
++	a733_ram_test(CFG_SYS_SDRAM_BASE, gd->ram_size);
++#endif
+ 
+ 	sunxi_spl_store_dram_size(gd->ram_size);
+ 
+-- 
+2.56.1
+

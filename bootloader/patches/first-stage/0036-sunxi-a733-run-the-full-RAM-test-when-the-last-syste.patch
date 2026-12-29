@@ -1,0 +1,85 @@
+From 70bb5a25b6a8fe8e535ab8bd18d268af676cd016 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 17:14:17 +0200
+Subject: [PATCH 36/36] sunxi: a733: run the full RAM test when the last system
+ asked for it (local)
+
+The request and the result are in two general purpose registers of the RTC.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ arch/arm/mach-sunxi/a733_ram_test.c | 23 ++++++++++++++++++++---
+ 1 file changed, 20 insertions(+), 3 deletions(-)
+
+diff --git a/arch/arm/mach-sunxi/a733_ram_test.c b/arch/arm/mach-sunxi/a733_ram_test.c
+index 96ae3f6499e..1d8fe21e977 100644
+--- a/arch/arm/mach-sunxi/a733_ram_test.c
++++ b/arch/arm/mach-sunxi/a733_ram_test.c
+@@ -1,13 +1,15 @@
+ // SPDX-License-Identifier: GPL-2.0+
+ /*
+- * RAM test for the first starts of the A733 SPL. It writes the whole RAM, so
+- * run it only from USB, before anything is loaded.
++ * RAM test of the A733 SPL. It writes the whole RAM, so it runs before
++ * anything is loaded. Every start samples it. A full test can be asked for by
++ * the previous run of the system, through a register of the RTC.
+  */
+ 
+ #include <linux/kernel.h>
+ #include <stdio.h>
+ #include <time.h>
+ #include <asm/barriers.h>
++#include <asm/io.h>
+ #include <asm/types.h>
+ #include <linux/sizes.h>
+ 
+@@ -16,6 +18,12 @@
+ #define SPARSE_STEP	SZ_1M
+ #define SPARSE_LEN	SZ_2K
+ 
++/* General purpose registers of the RTC: kept over a restart, not without power */
++#define RTC_REQUEST	0x07090110
++#define RTC_RESULT	0x07090114
++#define REQUEST_FULL	0x4d454d54		/* "MEMT" */
++#define RESULT_STAMP	0xa7330000		/* low half: number of errors */
++
+ /* not in the BSS, which is in the RAM under test */
+ static u32 errors __section(".data");
+ static u64 bad_bits __section(".data");
+@@ -75,10 +83,18 @@ static void result(const char *name, ulong start)
+ void a733_ram_test(u64 base, u64 size)
+ {
+ 	const u64 seeds[] = { 0, ~0ULL };
++	bool full = IS_ENABLED(CONFIG_A733_RAM_TEST_FULL);
+ 	ulong start = get_timer(0);
+ 	u64 off;
+ 	int i;
+ 
++	if (readl(RTC_REQUEST) == REQUEST_FULL) {
++		/* once: a restart during the test must not start it again */
++		writel(0, RTC_REQUEST);
++		full = true;
++		printf("RAM TEST: full test asked for\n");
++	}
++
+ 	printf("RAM TEST: %lx to %lx\n", (ulong)base,
+ 	       (ulong)(base + size - 1));
+ 
+@@ -89,7 +105,7 @@ void a733_ram_test(u64 base, u64 size)
+ 	for (off = 0; off < size; off += SPARSE_STEP)
+ 		check(base + off + (off >> 20) % 512 * SPARSE_LEN, SPARSE_LEN, 0);
+ 	result("sparse", start);
+-	if (errors || !IS_ENABLED(CONFIG_A733_RAM_TEST_FULL))
++	if (!full)
+ 		return;
+ 
+ 	for (i = 0; i < ARRAY_SIZE(seeds); i++) {
+@@ -107,4 +123,5 @@ void a733_ram_test(u64 base, u64 size)
+ 		}
+ 		result(i ? "full, inverted" : "full", start);
+ 	}
++	writel(RESULT_STAMP | min_t(u32, errors, 0xffff), RTC_RESULT);
+ }
+-- 
+2.56.1
+

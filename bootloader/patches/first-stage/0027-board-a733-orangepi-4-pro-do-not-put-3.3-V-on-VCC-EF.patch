@@ -1,0 +1,82 @@
+From 339d51284558b05f8f41f078fdd74289499f0746 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 11:44:31 +0200
+Subject: [PATCH 27/36] board: a733: orangepi 4 pro: do not put 3.3 V on
+ VCC-EFUSE (local)
+
+DLDO1 is the 1.8 V eFuse supply. Leave DLDO1, DCDC3 and DCDC5 as the PMIC
+has them, and give DCDC2 and DCDC5 their right names in the device tree.
+---
+ arch/arm/dts/sun60i-a733-orangepi-4-pro.dts | 18 +++++++++---------
+ configs/orangepi_4_pro_defconfig            |  6 +++---
+ 2 files changed, 12 insertions(+), 12 deletions(-)
+
+diff --git a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+index 819d3b1c4c3..12ddbb63164 100644
+--- a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+@@ -119,9 +119,9 @@
+ 			};
+ 
+ 			reg_dcdc2: dcdc2 {
+-				regulator-name = "vdd-cpul";
+-				regulator-min-microvolt = <500000>;
+-				regulator-max-microvolt = <1400000>;
++				regulator-name = "vdd-sys";
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <800000>;
+ 				regulator-always-on;
+ 			};
+ 
+@@ -140,9 +140,9 @@
+ 			};
+ 
+ 			reg_dcdc5: dcdc5 {
+-				regulator-name = "vdd-sys";
+-				regulator-min-microvolt = <900000>;
+-				regulator-max-microvolt = <1100000>;
++				regulator-name = "vdd-cpul";
++				regulator-min-microvolt = <800000>;
++				regulator-max-microvolt = <1000000>;
+ 				regulator-always-on;
+ 			};
+ 
+@@ -182,9 +182,9 @@
+ 			};
+ 
+ 			reg_dldo1: dldo1 {
+-				regulator-name = "vcc-sd";
+-				regulator-min-microvolt = <3300000>;
+-				regulator-max-microvolt = <3300000>;
++				regulator-name = "vcc-efuse";
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
+ 				regulator-always-on;
+ 			};
+ 
+diff --git a/configs/orangepi_4_pro_defconfig b/configs/orangepi_4_pro_defconfig
+index 5f620a533a0..9bcf6a65b92 100644
+--- a/configs/orangepi_4_pro_defconfig
++++ b/configs/orangepi_4_pro_defconfig
+@@ -22,15 +22,15 @@ CONFIG_PHY_SUN60I_COMBOPHY=y
+ CONFIG_REGULATOR_AXP=y
+ CONFIG_AXP_DCDC1_VOLT=3300
+ CONFIG_AXP_DCDC2_VOLT=800
+-CONFIG_AXP_DCDC3_VOLT=1050
++CONFIG_AXP_DCDC3_VOLT=-1
+ CONFIG_AXP_DCDC4_VOLT=800
+-CONFIG_AXP_DCDC5_VOLT=1000
++CONFIG_AXP_DCDC5_VOLT=-1
+ CONFIG_AXP_DCDC6_VOLT=560
+ CONFIG_AXP_DCDC7_VOLT=1080
+ CONFIG_AXP_BLDO1_VOLT=1800
+ CONFIG_AXP_BLDO2_VOLT=1800
+ CONFIG_AXP_BLDO4_VOLT=1800
+-CONFIG_AXP_DLDO1_VOLT=3300
++CONFIG_AXP_DLDO1_VOLT=-1
+ CONFIG_AXP_ELDO1_VOLT=1075
+ CONFIG_USB_EHCI_HCD=y
+ CONFIG_USB_OHCI_HCD=y
+-- 
+2.56.1
+

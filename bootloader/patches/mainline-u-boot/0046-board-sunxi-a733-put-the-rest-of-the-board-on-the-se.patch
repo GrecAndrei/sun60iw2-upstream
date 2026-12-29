@@ -1,7 +1,7 @@
 From 15f021ad0aa56a65bc0ebf7b0ed53d864c4328a3 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 13:48:05 +0200
-Subject: [PATCH 46/53] board: sunxi: a733: put the rest of the board on the
+Subject: [PATCH 46/57] board: sunxi: a733: put the rest of the board on the
  setup screen
 
 New pages: System with the clock, PLLs and clock gates, Storage, Network,

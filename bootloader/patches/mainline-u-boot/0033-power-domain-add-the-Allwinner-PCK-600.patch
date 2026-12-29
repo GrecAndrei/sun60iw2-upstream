@@ -1,7 +1,7 @@
 From 82b424e2adc13965116bb8061888ac906539ff3c Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:26:33 +0200
-Subject: [PATCH 33/53] power: domain: add the Allwinner PCK-600
+Subject: [PATCH 33/57] power: domain: add the Allwinner PCK-600
 
 The display of the A733 needs two of its domains.
 

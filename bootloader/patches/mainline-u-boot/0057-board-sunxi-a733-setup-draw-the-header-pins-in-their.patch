@@ -1,0 +1,207 @@
+From 87cb5d016c769fc5063068f21be1b17283c63b69 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 18:12:49 +0200
+Subject: [PATCH 57/57] board: sunxi: a733: setup: draw the header pins in
+ their colours
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733_setup.c         |  1 +
+ board/sunxi/a733_setup.h         |  3 +
+ board/sunxi/a733_setup_board.c   | 99 ++++++++++++++++++++++++++++++++
+ board/sunxi/a733_setup_options.c |  3 +
+ board/sunxi/a733_setup_view.c    | 14 ++++-
+ 5 files changed, 118 insertions(+), 2 deletions(-)
+
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index 73d56eb9c06..a4c87e3e7a1 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -119,6 +119,7 @@ static const struct item network_items[] = {
+ };
+ 
+ static const struct item gpio_items[] = {
++	{ OPTION, OPT_HEADER_VIEW, .group = "VIEW" },
+ 	{ OPTION, OPT_PIN + 0, .group = "PINS 3 TO 16" },
+ 	{ OPTION, OPT_PIN + 1 },
+ 	{ OPTION, OPT_PIN + 2 },
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index 079b03dc582..134bb1d365f 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -41,6 +41,7 @@ enum option_id {
+ 	OPT_WATCHDOG = OPT_GRAPH_INPUT + 8,
+ 	OPT_PIN,		/* the GPIO pins of the header, from pin 3 on */
+ 	OPT_SECURE = OPT_PIN + 28,
++	OPT_HEADER_VIEW,
+ 	OPT_COUNT
+ };
+ 
+@@ -304,6 +305,8 @@ struct setup_pin {
+ #define HEADER_PINS	40
+ extern const struct setup_pin setup_header[HEADER_PINS];
+ void setup_draw_header(struct gfx *g, int column, int row);
++/* The header as it looks, with pin @selected (1 to 40, 0 for none) marked */
++void setup_draw_header_picture(struct gfx *g, int column, int row, int selected);
+ /* The header pin that option OPT_PIN + @n is about, or NULL */
+ const struct setup_pin *setup_gpio_pin(int n, int *number);
+ void setup_read_pin(const struct setup_pin *pin, int *mode, int *level);
+diff --git a/board/sunxi/a733_setup_board.c b/board/sunxi/a733_setup_board.c
+index b79ff619428..0c975d6bfb7 100644
+--- a/board/sunxi/a733_setup_board.c
++++ b/board/sunxi/a733_setup_board.c
+@@ -261,6 +261,105 @@ void setup_draw_header(struct gfx *g, int column, int row)
+ 	}
+ }
+ 
++/* What a pin is for, by colour, as on the pinout charts */
++static gfx_color pin_color(const struct setup_pin *pin)
++{
++	if (!pin->port) {
++		if (pin->name[0] == '5')
++			return GFX_RGB(0xe0312f);	/* 5 V red */
++		if (pin->name[0] == '3')
++			return GFX_RGB(0xf08c1a);	/* 3.3 V orange */
++		return GFX_RGB(0x3a3f44);		/* ground */
++	}
++	if (!strncmp(pin->function, "TWI", 3))
++		return GFX_RGB(0x2f7de0);
++	if (!strncmp(pin->function, "SPI", 3))
++		return GFX_RGB(0x9b59d0);
++	if (!strncmp(pin->function, "UART", 4))
++		return GFX_RGB(0x1fa67a);
++	if (!strncmp(pin->function, "PWM", 3))
++		return GFX_RGB(0xd6559b);
++
++	return GFX_RGB(0xc9b23a);			/* plain GPIO */
++}
++
++/* What it does now, in a few letters */
++static void pin_state(const struct setup_pin *pin, char *text, int size)
++{
++	int mode, level;
++
++	setup_read_pin(pin, &mode, &level);
++	if (mode == 15)
++		snprintf(text, size, "off");
++	else if (mode == 0 || mode == 1)
++		snprintf(text, size, "%s %d", mode ? "out" : "in", level);
++	else
++		snprintf(text, size, "alt%d", mode);
++}
++
++void setup_draw_header_picture(struct gfx *g, int column, int row, int selected)
++{
++	static const struct {
++		const char *name;
++		u32 color;
++	} legend[] = {
++		{ "5 V", 0xe0312f }, { "3.3 V", 0xf08c1a }, { "GND", 0x3a3f44 },
++		{ "I2C", 0x2f7de0 }, { "SPI", 0x9b59d0 }, { "UART", 0x1fa67a },
++		{ "PWM", 0xd6559b }, { "GPIO", 0xc9b23a },
++	};
++	const int step = 25, size = 21;
++	int left = setup_column(column), top = setup_row(row) + 6;
++	int middle = left + 440;
++	int i, x, y;
++
++	/* the plastic the pins stand in */
++	gfx_box(g, middle - size - 14, top - 8, 2 * size + 28,
++		HEADER_PINS / 2 * step + 12, 8, GFX_RGB(0x16181a));
++	gfx_frame(g, middle - size - 14, top - 8, 2 * size + 28,
++		  HEADER_PINS / 2 * step + 12, 8, 1, LINE);
++
++	for (i = 0; i < HEADER_PINS; i++) {
++		const struct setup_pin *pin = &setup_header[i];
++		bool odd = !(i & 1), chosen = i + 1 == selected;
++		char state[8] = "", text[48];
++
++		x = odd ? middle - size - 4 : middle + 4;
++		y = top + i / 2 * step;
++		if (chosen)
++			gfx_box(g, x - 3, y - 3, size + 6, size + 6, 6, BRIGHT);
++		gfx_box(g, x, y, size, size, 5, pin_color(pin));
++		/* the metal of the pin; pin 1 is the square one */
++		if (!i)
++			gfx_fill(g, x + 6, y + 6, size - 12, size - 12,
++				 GFX_RGB(0xf0d27a));
++		else
++			gfx_disc(g, x + size / 2, y + size / 2, 5,
++				 GFX_RGB(0xf0d27a));
++
++		if (pin->port)
++			pin_state(pin, state, sizeof(state));
++		if (odd)
++			snprintf(text, sizeof(text), "%s  %s  %s  %2d",
++				 state, pin->function, pin->name, i + 1);
++		else
++			snprintf(text, sizeof(text), "%-2d  %s  %s  %s", i + 1,
++				 pin->name, pin->function, state);
++		gfx_text(g, &gfx_font_small,
++			 odd ? middle - size - 26 : middle + size + 26, y + 1,
++			 odd ? GFX_RIGHT : GFX_LEFT,
++			 chosen ? BRIGHT : pin->port ? TEXT : DIM, text);
++	}
++
++	x = left;
++	y = top + HEADER_PINS / 2 * step + 16;
++	for (i = 0; i < ARRAY_SIZE(legend); i++) {
++		gfx_box(g, x, y, 14, 14, 3, GFX_RGB(legend[i].color));
++		gfx_text(g, &gfx_font_small, x + 20, y - 2, GFX_LEFT, DIM,
++			 legend[i].name);
++		x += 40 + gfx_text_width(&gfx_font_small, legend[i].name);
++	}
++}
++
+ void setup_draw_board(struct gfx *g, int row, const struct setup_status *st,
+ 		      int part)
+ {
+diff --git a/board/sunxi/a733_setup_options.c b/board/sunxi/a733_setup_options.c
+index 8a8d3dd258f..6d5dd6d2e57 100644
+--- a/board/sunxi/a733_setup_options.c
++++ b/board/sunxi/a733_setup_options.c
+@@ -85,6 +85,9 @@ static const struct choice pin_choices[] = {
+ };
+ 
+ const struct option setup_options[OPT_COUNT] = {
++	[OPT_HEADER_VIEW] = { "Header view",
++		"Show the header as it looks, one colour for each kind of pin, or as a table of registers.",
++		(const struct choice[]) { { "picture" }, { "table", .number = 1 }, { } } },
+ 	[OPT_SECURE] = { "Secure Boot",
+ 		"On: only EFI programs signed with an enrolled key start, and no boot script, extlinux or PXE. It stops foreign or changed EFI files, not someone who can rewrite the card.",
+ 		(const struct choice[]) { { "off" }, { "on", .number = 1 }, { } } },
+diff --git a/board/sunxi/a733_setup_view.c b/board/sunxi/a733_setup_view.c
+index 738cd48c288..f41a1760a35 100644
+--- a/board/sunxi/a733_setup_view.c
++++ b/board/sunxi/a733_setup_view.c
+@@ -114,7 +114,7 @@ static void draw_frame(struct gfx *g, const struct setup_status *st, int tab,
+ 	setup_put(g, 36, LAST_ROW, DIM,
+ 	    "left/right page   F9 defaults   F10 save and start   F12 picture   esc Exit page");
+ 	if (setup_changed())
+-		setup_put(g, 128, 2, setup_marker(), "not saved, F10 saves");
++		setup_put(g, 140, 2, setup_marker(), "not saved");
+ 	if (message && message[0])
+ 		setup_put(g, COLUMNS - strlen(message), LAST_ROW, setup_marker(), "%s",
+ 		    message);
+@@ -339,7 +339,17 @@ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		break;
+ 	case TAB_GPIO:
+ 		setup_put(g, MIDDLE, row, TEXT, "40-PIN HEADER, as it is now");
+-		setup_draw_header(g, MIDDLE, row + 1);
++		if (setup_choice(&setup_edited, OPT_HEADER_VIEW)->number) {
++			setup_draw_header(g, MIDDLE, row + 1);
++		} else {
++			const struct item *item = &setup_tabs[tab].items[cursor];
++			int selected = 0;
++
++			if (item->type == OPTION && item->id >= OPT_PIN &&
++			    item->id < OPT_PIN + 28)
++				setup_gpio_pin(item->id - OPT_PIN, &selected);
++			setup_draw_header_picture(g, MIDDLE, row + 1, selected);
++		}
+ 		break;
+ 	case TAB_SECURITY:
+ 		draw_security(g, row);
+-- 
+2.56.1
+

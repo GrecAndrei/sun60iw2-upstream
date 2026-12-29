@@ -1,0 +1,81 @@
+From e1ed7416cc16c010fe842c1a15510c9edd416bb9 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 14:28:01 +0200
+Subject: [PATCH 35/36] sunxi: a733: start the PLL of the Cortex-A76 cluster
+ (local)
+
+The boot ROM leaves it off, boot0 starts it. Use the same N; Linux reports 520 MHz with it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/mach-sunxi/clock_sun50i_h6.c | 38 +++++++++++++++++++++++++--
+ 1 file changed, 36 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm/mach-sunxi/clock_sun50i_h6.c b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+index 7f178a74248..68bad44a94a 100644
+--- a/arch/arm/mach-sunxi/clock_sun50i_h6.c
++++ b/arch/arm/mach-sunxi/clock_sun50i_h6.c
+@@ -5,7 +5,9 @@
+ #include <asm/arch/clock.h>
+ #include <sunxi_gpio.h>
+ #include <asm/arch/prcm.h>
++#include <linux/bitops.h>
+ #include <linux/delay.h>
++#include <linux/iopoll.h>
+ 
+ #ifndef SUNXI_CPU_PLL_CFG_BASE
+ #define SUNXI_CPU_PLL_CFG_BASE 0
+@@ -235,6 +237,37 @@ static void clock_h6_set_cpu_pll(unsigned int n_factor)
+ 	writel(val, ccm + CCU_H6_CPU_AXI_CFG);
+ }
+ 
++#define A733_PLL_CPU_B			0x08872000UL
++#define A733_PLL_EN			GENMASK(31, 29)	/* PLL, LDO, lock detection */
++#define A733_PLL_LOCK			BIT(28)
++#define A733_PLL_OUTPUT			BIT(27)
++#define A733_PLL_UPDATE			BIT(26)
++#define A733_PLL_N_MASK			GENMASK(15, 8)
++#define A733_PLL_N(n)			((n) << 8)
++
++/*
++ * The boot ROM starts the PLLs of the Cortex-A55 cluster and of the DSU, but
++ * not the one of the Cortex-A76 cluster, which stays on the crystal. Linux
++ * only sets the enable bit and expects the rest to be there. Use the N of
++ * boot0; Linux reports 520 MHz with it, from the 26 MHz crystal.
++ */
++static void clock_a733_start_big_pll(void)
++{
++	void *const pll = (void *)A733_PLL_CPU_B;
++	u32 val;
++
++	clrsetbits_le32(pll, A733_PLL_OUTPUT | A733_PLL_N_MASK,
++			A733_PLL_EN | A733_PLL_N(39));
++	setbits_le32(pll, A733_PLL_UPDATE);
++	if (readl_poll_timeout(pll, val, (val & A733_PLL_LOCK) &&
++			       !(val & A733_PLL_UPDATE), 1000)) {
++		printf("A76 PLL does not lock: %x\n", val);
++		return;
++	}
++	udelay(20);
++	setbits_le32(pll, A733_PLL_OUTPUT);
++}
++
+ void clock_set_pll1(unsigned int clk)
+ {
+ 	/* Do not support clocks < 288MHz as they need factor P */
+@@ -243,9 +276,10 @@ void clock_set_pll1(unsigned int clk)
+ 
+ 	clk /= 24000000;
+ 
+-	/* BROM and TF-A configure cluster PLLs on A733 */
+-	if (IS_ENABLED(CONFIG_MACH_SUN60I_A733))
++	if (IS_ENABLED(CONFIG_MACH_SUN60I_A733)) {
++		clock_a733_start_big_pll();
+ 		return;
++	}
+ 
+ 	if (IS_ENABLED(CONFIG_MACH_SUN55I_A523))
+ 		clock_a523_set_cpu_plls(clk);
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
 From 1364b7fe7864647e171649d4cbdad755ef7be7e8 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:56:39 +0200
-Subject: [PATCH 40/53] board: sunxi: a733: draw the setup screen with gfx
+Subject: [PATCH 40/57] board: sunxi: a733: draw the setup screen with gfx
 
 HDMI now shows tiles, a temperature graph and the USB devices, which are also found when they are plugged in later. The serial console keeps its text version.
 

@@ -1,7 +1,7 @@
 From 80968073367b14587e4d9991dd8ece374d3a679f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:31:43 +0200
-Subject: [PATCH 36/53] autoboot: remember a menu key that came before the
+Subject: [PATCH 36/57] autoboot: remember a menu key that came before the
  countdown
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>

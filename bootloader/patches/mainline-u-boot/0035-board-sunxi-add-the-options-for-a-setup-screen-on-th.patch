@@ -1,7 +1,7 @@
 From 45fd578d6fedaa817ba9ecf0a670dc8fbd58e8ea Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:26:33 +0200
-Subject: [PATCH 35/53] board: sunxi: add the options for a setup screen on the
+Subject: [PATCH 35/57] board: sunxi: add the options for a setup screen on the
  A733
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>

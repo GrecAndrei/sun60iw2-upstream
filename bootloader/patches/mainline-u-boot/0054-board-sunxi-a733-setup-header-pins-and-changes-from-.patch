@@ -1,0 +1,563 @@
+From 89d511030e706cdca23ae056a64d57284c365751 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 17:59:28 +0200
+Subject: [PATCH 54/57] board: sunxi: a733: setup: header pins, and changes
+ from Linux
+
+A GPIO page sets each pin of the header, and a hog keeps Linux off the ones
+that were set. Linux can ask for other settings by writing them in U-Boot
+environment format to a free place on the card; the next start applies and
+saves them. The list of settings and their values is passed to Linux in
+/chosen.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733_setup.c         |  34 +++++
+ board/sunxi/a733_setup.h         |   9 +-
+ board/sunxi/a733_setup_board.c   |  15 +-
+ board/sunxi/a733_setup_hw.c      |  14 ++
+ board/sunxi/a733_setup_options.c | 238 +++++++++++++++++++++++++++++++
+ board/sunxi/a733_setup_view.c    |  28 ++--
+ 6 files changed, 319 insertions(+), 19 deletions(-)
+
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index e8a268a1eae..01bb8b953d1 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -118,6 +118,38 @@ static const struct item network_items[] = {
+ 	{ OPTION, OPT_NET_NAMES }, { OPTION, OPT_WIFI_COUNTRY }, { }
+ };
+ 
++static const struct item gpio_items[] = {
++	{ OPTION, OPT_PIN + 0, .group = "PINS 3 TO 16" },
++	{ OPTION, OPT_PIN + 1 },
++	{ OPTION, OPT_PIN + 2 },
++	{ OPTION, OPT_PIN + 3 },
++	{ OPTION, OPT_PIN + 4 },
++	{ OPTION, OPT_PIN + 5 },
++	{ OPTION, OPT_PIN + 6 },
++	{ OPTION, OPT_PIN + 7 },
++	{ OPTION, OPT_PIN + 8 },
++	{ OPTION, OPT_PIN + 9, .group = "PINS 18 TO 28" },
++	{ OPTION, OPT_PIN + 10 },
++	{ OPTION, OPT_PIN + 11 },
++	{ OPTION, OPT_PIN + 12 },
++	{ OPTION, OPT_PIN + 13 },
++	{ OPTION, OPT_PIN + 14 },
++	{ OPTION, OPT_PIN + 15 },
++	{ OPTION, OPT_PIN + 16 },
++	{ OPTION, OPT_PIN + 17 },
++	{ OPTION, OPT_PIN + 18 },
++	{ OPTION, OPT_PIN + 19, .group = "PINS 29 TO 40" },
++	{ OPTION, OPT_PIN + 20 },
++	{ OPTION, OPT_PIN + 21 },
++	{ OPTION, OPT_PIN + 22 },
++	{ OPTION, OPT_PIN + 23 },
++	{ OPTION, OPT_PIN + 24 },
++	{ OPTION, OPT_PIN + 25 },
++	{ OPTION, OPT_PIN + 26 },
++	{ OPTION, OPT_PIN + 27 },
++	{ }
++};
++
+ static const struct item monitor_items[] = {
+ 	{ OPTION, OPT_GRAPH_SOURCE, .group = "GRAPH" }, { OPTION, OPT_GRAPH_SPAN },
+ 	{ OPTION, OPT_GRAPH_RATE }, { OPTION, OPT_GRAPH_SCALE },
+@@ -217,6 +249,7 @@ const struct setup_tab setup_tabs[] = {
+ 	[TAB_STORAGE] = { "Storage", storage_items },
+ 	[TAB_NETWORK] = { "Network", network_items },
+ 	[TAB_MONITOR] = { "Monitor", monitor_items },
++	[TAB_GPIO] = { "GPIO", gpio_items },
+ 	[TAB_BOARD] = { "Board", board_items },
+ 	[TAB_DEBUG] = { "Debug", debug_items },
+ 	[TAB_TOOLS] = { "Tools", tool_items },
+@@ -933,6 +966,7 @@ static int do_setup(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[
+ 	if (argc == 2 && !strcmp(argv[1], "apply")) {
+ 		setup_defaults();
+ 		setup_load(0);
++		setup_take_request();
+ 		setup_apply();
+ 		puts("Press Esc for setup\n");
+ 		return 0;
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index f3fe78dc5c1..1f9676def4d 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -39,7 +39,8 @@ enum option_id {
+ 	OPT_GRAPH_LINE, OPT_GRAPH_GRID, OPT_GRAPH_SENSOR,
+ 	OPT_GRAPH_INPUT = OPT_GRAPH_SENSOR + 5,
+ 	OPT_WATCHDOG = OPT_GRAPH_INPUT + 8,
+-	OPT_COUNT
++	OPT_PIN,		/* the GPIO pins of the header, from pin 3 on */
++	OPT_COUNT = OPT_PIN + 28
+ };
+ 
+ #define OPTIONS_MAX	120
+@@ -88,6 +89,7 @@ void setup_defaults(void);
+ bool setup_load(int slot);
+ const char *setup_save(int slot);
+ void setup_apply(void);
++void setup_take_request(void);
+ /* The arguments and nodes of all settings, for the screen */
+ void setup_describe(const struct a733_settings *s, char *args, int args_size,
+ 		    char *nodes, int nodes_size);
+@@ -118,7 +120,7 @@ struct item {
+ };
+ 
+ enum { TAB_SYSTEM, TAB_FIRMWARE, TAB_BOOT, TAB_CPU, TAB_MEMORY, TAB_DEVICES, TAB_STORAGE,
+-       TAB_NETWORK, TAB_MONITOR, TAB_BOARD, TAB_DEBUG, TAB_TOOLS, TAB_EXIT,
++       TAB_NETWORK, TAB_MONITOR, TAB_GPIO, TAB_BOARD, TAB_DEBUG, TAB_TOOLS, TAB_EXIT,
+        TAB_COUNT };
+ 
+ struct setup_tab {
+@@ -295,6 +297,9 @@ struct setup_pin {
+ 
+ #define HEADER_PINS	40
+ extern const struct setup_pin setup_header[HEADER_PINS];
++void setup_draw_header(struct gfx *g, int column, int row);
++/* The header pin that option OPT_PIN + @n is about, or NULL */
++const struct setup_pin *setup_gpio_pin(int n, int *number);
+ void setup_read_pin(const struct setup_pin *pin, int *mode, int *level);
+ 
+ enum clock_field { CLOCK_YEAR, CLOCK_MONTH, CLOCK_DAY, CLOCK_HOUR,
+diff --git a/board/sunxi/a733_setup_board.c b/board/sunxi/a733_setup_board.c
+index dbd3680abd5..33abbc39045 100644
+--- a/board/sunxi/a733_setup_board.c
++++ b/board/sunxi/a733_setup_board.c
+@@ -249,14 +249,16 @@ static void draw_pin(struct gfx *g, int column, int row, int number)
+ 		  text, mode == 15 ? "-" : level ? "1" : "0", pin->function);
+ }
+ 
+-static void draw_header(struct gfx *g, int column, int row)
++void setup_draw_header(struct gfx *g, int column, int row)
+ {
+ 	int i;
+ 
+-	setup_put(g, column, row++, DIM, "pin      mode  signal");
+-	/* the odd ones above the even ones: there is no room for both sides */
+-	for (i = 0; i < HEADER_PINS / 2; i++)
++	setup_put(g, column, row, DIM, "pin      mode  signal");
++	setup_put(g, column + 30, row++, DIM, "pin      mode  signal");
++	for (i = 0; i < HEADER_PINS / 2; i++) {
+ 		draw_pin(g, column, row + i, i * 2 + 1);
++		draw_pin(g, column + 30, row + i, i * 2 + 2);
++	}
+ }
+ 
+ void setup_draw_board(struct gfx *g, int row, const struct setup_status *st,
+@@ -271,10 +273,7 @@ void setup_draw_board(struct gfx *g, int row, const struct setup_status *st,
+ 		return;
+ 	}
+ 
+-	draw_header(g, MIDDLE + 20, row + 1);
+-	setup_put(g, MIDDLE + 50, row + 1, DIM, "pin      mode  signal");
+-	for (i = 0; i < HEADER_PINS / 2; i++)
+-		draw_pin(g, MIDDLE + 50, row + 2 + i, i * 2 + 2);
++	setup_draw_header(g, MIDDLE + 20, row + 1);
+ 	setup_put(g, MIDDLE + 20, row + 24, DIM,
+ 		  "pin 1 is at the top left of the header in the picture");
+ }
+diff --git a/board/sunxi/a733_setup_hw.c b/board/sunxi/a733_setup_hw.c
+index 49e9f930df4..b976498e9e0 100644
+--- a/board/sunxi/a733_setup_hw.c
++++ b/board/sunxi/a733_setup_hw.c
+@@ -192,6 +192,20 @@ const struct setup_pin setup_header[HEADER_PINS] = {
+ 	SUPPLY("GND"), PIN(L, 13, ""),
+ };
+ 
++const struct setup_pin *setup_gpio_pin(int n, int *number)
++{
++	int i;
++
++	for (i = 0; i < HEADER_PINS; i++) {
++		if (setup_header[i].port && !n--) {
++			*number = i + 1;
++			return &setup_header[i];
++		}
++	}
++
++	return NULL;
++}
++
+ #define PIO		0x02000080	/* port A, 0x80 for each port */
+ #define R_PIO		0x07025000	/* port L */
+ 
+diff --git a/board/sunxi/a733_setup_options.c b/board/sunxi/a733_setup_options.c
+index afa278098dc..44b5d72a7da 100644
+--- a/board/sunxi/a733_setup_options.c
++++ b/board/sunxi/a733_setup_options.c
+@@ -17,6 +17,7 @@
+ #include <mmc.h>
+ #include <part.h>
+ #include <vsprintf.h>
++#include <asm/gpio.h>
+ #include <linux/bitops.h>
+ #include <linux/ctype.h>
+ #include <linux/string.h>
+@@ -27,6 +28,9 @@
+ #define SETUP_SECTOR	0x4000
+ #define SETUP_COPIES	2
+ #define SETUP_COPY_STEP	16
++/* Changes asked for by the running system, in U-Boot environment format */
++#define REQUEST_SECTOR	0x4040
++#define REQUEST_SECTORS	8
+ 
+ struct a733_settings setup_edited, setup_active;
+ static struct a733_settings saved;
+@@ -39,6 +43,8 @@ static struct a733_settings saved;
+ 	{ "off" }, { "on", .args = on_args }, { }			\
+ }
+ 
++enum { PIN_AS_IS, PIN_OFF, PIN_UP, PIN_DOWN, PIN_LOW, PIN_HIGH };
++
+ enum { DEV_SD, DEV_USB, DEV_NET, DEV_EMMC, DEV_NONE };
+ enum { MODE_BOTH, MODE_EFI, MODE_LEGACY };
+ enum { NET_BOTH, NET_PXE, NET_SCRIPT };
+@@ -62,6 +68,22 @@ enum { NET_BOTH, NET_PXE, NET_SCRIPT };
+ 	  (const struct choice[]) { { "shown" }, { "hidden", .number = 1 }, \
+ 				    { } } }
+ 
++/* One per GPIO pin of the header; the numbers are the gpiod flags for Linux */
++#define PIN_OPTION(n, port)						\
++	{ "Pin " #n " (" port ")",					\
++	  "What pin " #n " of the header does. \"as the system likes\" leaves it alone. Anything else takes the pin over, and a driver that wants it will fail. Outputs drive 3.3 V: check what is connected first.", \
++	  pin_choices }
++
++static const struct choice pin_choices[] = {
++	{ "as the system likes" },
++	{ "off", .number = PIN_OFF },
++	{ "input, pull up", .number = PIN_UP },
++	{ "input, pull down", .number = PIN_DOWN },
++	{ "output low", .number = PIN_LOW },
++	{ "output high", .number = PIN_HIGH },
++	{ }
++};
++
+ const struct option setup_options[OPT_COUNT] = {
+ 	/* boot */
+ 	[OPT_DEVICE] = { "Boot option #1", BOOT_HELP,
+@@ -429,6 +451,34 @@ const struct option setup_options[OPT_COUNT] = {
+ 	[OPT_GRAPH_INPUT + 5] = LINE_SWITCH("Input 5"),
+ 	[OPT_GRAPH_INPUT + 6] = LINE_SWITCH("Input 6"),
+ 	[OPT_GRAPH_INPUT + 7] = LINE_SWITCH("Input 7"),
++	[OPT_PIN + 0] = PIN_OPTION(3, "PB3"),
++	[OPT_PIN + 1] = PIN_OPTION(5, "PB2"),
++	[OPT_PIN + 2] = PIN_OPTION(7, "PL4"),
++	[OPT_PIN + 3] = PIN_OPTION(8, "PL6"),
++	[OPT_PIN + 4] = PIN_OPTION(10, "PL7"),
++	[OPT_PIN + 5] = PIN_OPTION(11, "PL9"),
++	[OPT_PIN + 6] = PIN_OPTION(12, "PL8"),
++	[OPT_PIN + 7] = PIN_OPTION(13, "PL12"),
++	[OPT_PIN + 8] = PIN_OPTION(15, "PK9"),
++	[OPT_PIN + 9] = PIN_OPTION(16, "PL5"),
++	[OPT_PIN + 10] = PIN_OPTION(18, "PL2"),
++	[OPT_PIN + 11] = PIN_OPTION(19, "PE2"),
++	[OPT_PIN + 12] = PIN_OPTION(21, "PE3"),
++	[OPT_PIN + 13] = PIN_OPTION(22, "PD23"),
++	[OPT_PIN + 14] = PIN_OPTION(23, "PE1"),
++	[OPT_PIN + 15] = PIN_OPTION(24, "PE12"),
++	[OPT_PIN + 16] = PIN_OPTION(26, "PE4"),
++	[OPT_PIN + 17] = PIN_OPTION(27, "PB5"),
++	[OPT_PIN + 18] = PIN_OPTION(28, "PB4"),
++	[OPT_PIN + 19] = PIN_OPTION(29, "PD0"),
++	[OPT_PIN + 20] = PIN_OPTION(31, "PD1"),
++	[OPT_PIN + 21] = PIN_OPTION(32, "PD5"),
++	[OPT_PIN + 22] = PIN_OPTION(33, "PD2"),
++	[OPT_PIN + 23] = PIN_OPTION(35, "PD3"),
++	[OPT_PIN + 24] = PIN_OPTION(36, "PD6"),
++	[OPT_PIN + 25] = PIN_OPTION(37, "PD4"),
++	[OPT_PIN + 26] = PIN_OPTION(38, "PD7"),
++	[OPT_PIN + 27] = PIN_OPTION(40, "PL13"),
+ };
+ 
+ /* Values */
+@@ -573,8 +623,193 @@ const char *setup_save(int slot)
+ 	return NULL;
+ }
+ 
++/*
++ * Changes from the running system
++ *
++ * Linux writes "name=choice" pairs behind a CRC, the format of fw_setenv, to
++ * a free place on the card. The next start applies them, saves and clears
++ * the place. The names are the labels of this screen in lower case, with "_"
++ * for everything else: "Boot option #1" is "boot_option_1".
++ */
++
++static void option_key(const char *label, char *key, int size)
++{
++	int n = 0;
++
++	for (; *label && n < size - 1; label++) {
++		if (isalnum(*label))
++			key[n++] = tolower(*label);
++		else if (n && key[n - 1] != '_')
++			key[n++] = '_';
++	}
++	while (n && key[n - 1] == '_')
++		n--;
++	key[n] = '\0';
++}
++
++static bool request_one(const char *name, const char *value)
++{
++	char key[40];
++	int i, j;
++
++	for (i = 0; i < OPT_COUNT; i++) {
++		option_key(setup_options[i].label, key, sizeof(key));
++		if (strcmp(key, name))
++			continue;
++		for (j = 0; setup_options[i].choices[j].text; j++) {
++			if (!strcasecmp(setup_options[i].choices[j].text, value)) {
++				setup_edited.value[i] = j;
++				return true;
++			}
++		}
++		return false;
++	}
++
++	return false;
++}
++
++void setup_take_request(void)
++{
++	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, REQUEST_SECTORS * 512);
++	struct blk_desc *card = settings_card();
++	char *p, *end = (char *)buf + REQUEST_SECTORS * 512, *next, *value;
++	const char *problem;
++	u32 sum;
++
++	if (!card || card->blksz != 512 ||
++	    blk_dread(card, REQUEST_SECTOR, REQUEST_SECTORS, buf) != REQUEST_SECTORS)
++		return;
++	memcpy(&sum, buf, sizeof(sum));
++	if (!buf[4] || sum != crc32(0, buf + 4, REQUEST_SECTORS * 512 - 4))
++		return;
++	end[-1] = '\0';
++
++	for (p = (char *)buf + 4; p < end && *p; p = next) {
++		next = p + strlen(p) + 1;
++		value = strchr(p, '=');
++		if (!value)
++			continue;
++		*value++ = '\0';
++		if (!strcmp(p, "defaults"))
++			setup_defaults();
++		else if (!request_one(p, value))
++			printf("Setup: cannot set %s to \"%s\"\n", p, value);
++		else
++			printf("Setup: %s set to \"%s\" by the last system\n",
++			       p, value);
++	}
++
++	problem = setup_save(0);
++	if (problem) {
++		/* still in use for this start, and asked again at the next */
++		printf("Setup: %s\n", problem);
++		return;
++	}
++	memset(buf, 0, REQUEST_SECTORS * 512);
++	if (blk_dwrite(card, REQUEST_SECTOR, REQUEST_SECTORS, buf) != REQUEST_SECTORS)
++		printf("Setup: the request could not be cleared\n");
++}
++
++/* For Linux: one line per setting with its value now and all it can be */
++static void publish_settings(void *blob)
++{
++	static char list[12 * 1024];
++	int chosen, i, j, n = 0;
++	char key[40];
++
++	for (i = 0; i < OPT_COUNT; i++) {
++		option_key(setup_options[i].label, key, sizeof(key));
++		n += scnprintf(list + n, sizeof(list) - n, "%s\t%s\t", key,
++			       setup_choice(&setup_active, i)->text);
++		for (j = 0; setup_options[i].choices[j].text; j++)
++			n += scnprintf(list + n, sizeof(list) - n, "%s%s",
++				       j ? "|" : "",
++				       setup_options[i].choices[j].text);
++		n += scnprintf(list + n, sizeof(list) - n, "\n");
++	}
++
++	chosen = fdt_path_offset(blob, "/chosen");
++	if (chosen >= 0 && fdt_setprop_string(blob, chosen, "u-boot,a733-setup", list))
++		printf("Setup: no room in the device tree for the settings list\n");
++}
++
+ /* What they do */
+ 
++/*
++ * The header pins are set here, and held for Linux with a GPIO hog, so that
++ * no driver there changes them.
++ */
++static void apply_pins(void)
++{
++	static const ulong flags[] = {
++		[PIN_OFF] = GPIOD_IS_IN,
++		[PIN_UP] = GPIOD_IS_IN | GPIOD_PULL_UP,
++		[PIN_DOWN] = GPIOD_IS_IN | GPIOD_PULL_DOWN,
++		[PIN_LOW] = GPIOD_IS_OUT,
++		[PIN_HIGH] = GPIOD_IS_OUT | GPIOD_IS_OUT_ACTIVE,
++	};
++	static struct gpio_desc held[28];
++	const struct setup_pin *pin;
++	char name[8];
++	int i, what, number;
++
++	for (i = 0; (pin = setup_gpio_pin(i, &number)); i++) {
++		what = setup_choice(&setup_active, OPT_PIN + i)->number;
++		if (!what)
++			continue;
++		snprintf(name, sizeof(name), "P%c%d", pin->port, pin->number);
++		if (!dm_gpio_is_valid(&held[i]) &&
++		    (dm_gpio_lookup_name(name, &held[i]) ||
++		     dm_gpio_request(&held[i], "header"))) {
++			printf("Setup: cannot set %s\n", name);
++			continue;
++		}
++		dm_gpio_clrset_flags(&held[i], GPIOD_MASK_DIR | GPIOD_MASK_PULL,
++				     flags[what]);
++	}
++}
++
++static int hog_pins(void *blob)
++{
++	/* dt-bindings/gpio/gpio.h: pull up 16, pull down 32, no pull 64 */
++	static const u32 flags[] = {
++		[PIN_OFF] = 64, [PIN_UP] = 16, [PIN_DOWN] = 32,
++	};
++	const struct setup_pin *pin;
++	int i, what, number, chip, node, ret;
++	char name[24];
++	fdt32_t gpios[3];
++
++	for (i = 0; (pin = setup_gpio_pin(i, &number)); i++) {
++		what = setup_choice(&setup_active, OPT_PIN + i)->number;
++		if (!what)
++			continue;
++		/* port L is the first one of the second controller */
++		chip = fdt_path_offset(blob, pin->port == 'L' ?
++				       "/soc/pinctrl@7025000" :
++				       "/soc/pinctrl@2000000");
++		if (chip < 0)
++			return chip;
++		snprintf(name, sizeof(name), "header-pin-%d-hog", number);
++		node = fdt_add_subnode(blob, chip, name);
++		if (node < 0)
++			return node;
++		gpios[0] = cpu_to_fdt32(pin->port == 'L' ? 0 : pin->port - 'A');
++		gpios[1] = cpu_to_fdt32(pin->number);
++		gpios[2] = cpu_to_fdt32(what < ARRAY_SIZE(flags) ? flags[what] : 0);
++		snprintf(name, sizeof(name), "header-pin-%d", number);
++		ret = fdt_setprop_empty(blob, node, "gpio-hog") ?:
++		      fdt_setprop(blob, node, "gpios", gpios, sizeof(gpios)) ?:
++		      fdt_setprop_string(blob, node, "line-name", name) ?:
++		      fdt_setprop_empty(blob, node, what == PIN_LOW ? "output-low" :
++					what == PIN_HIGH ? "output-high" : "input");
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
+ /* The names that distro_bootcmd knows, in the chosen order */
+ static void set_boot_targets(int mode)
+ {
+@@ -615,6 +850,7 @@ void setup_apply(void)
+ 	int mode;
+ 
+ 	setup_active = setup_edited;
++	apply_pins();
+ 	mode = setup_choice(&setup_active, OPT_BOOT_MODE)->number;
+ 	env_set_ulong("bootdelay", setup_choice(&setup_active, OPT_DELAY)->number);
+ 	set_boot_targets(mode);
+@@ -788,6 +1024,8 @@ void a733_setup_ft_fixup(void *blob)
+ 	char *list = nodes, *path;
+ 	int node;
+ 
++	publish_settings(blob);
++	complain("header pins", hog_pins(blob));
+ 	setup_describe(s, args, sizeof(args), nodes, sizeof(nodes));
+ 	if (args[0])
+ 		complain("arguments", fix_args(blob, args));
+diff --git a/board/sunxi/a733_setup_view.c b/board/sunxi/a733_setup_view.c
+index 3d238f66393..8e6bb9a9923 100644
+--- a/board/sunxi/a733_setup_view.c
++++ b/board/sunxi/a733_setup_view.c
+@@ -121,17 +121,17 @@ static void draw_frame(struct gfx *g, const struct setup_status *st, int tab,
+ }
+ 
+ /* What an option can be, the one it is now standing out. Returns the rows. */
+-static int draw_choices(struct gfx *g, int row, int end, int option)
++static int draw_choices(struct gfx *g, int left, int row, int end, int option)
+ {
+ 	const struct choice *now = setup_choice(&setup_edited, option);
+ 	const struct choice *c = setup_options[option].choices;
+-	int column = 1, rows = 1;
++	int column = left, rows = 1;
+ 
+ 	for (; c->text; c++) {
+ 		int width = strlen(c->text) + 2;
+ 
+-		if (column > 1 && column + width > end) {
+-			column = 1;
++		if (column > left && column + width > end) {
++			column = left;
+ 			rows++;
+ 			row++;
+ 		}
+@@ -141,7 +141,7 @@ static int draw_choices(struct gfx *g, int row, int end, int option)
+ 			  c->text);
+ 		column += width + 1;
+ 	}
+-	setup_put(g, 1, row + 1, DIM, "default: %s",
++	setup_put(g, left, row + 1, DIM, "default: %s",
+ 		  setup_options[option].choices->text);
+ 
+ 	return rows + 2;
+@@ -153,7 +153,7 @@ static int draw_items(struct gfx *g, const struct setup_status *st, int row,
+ {
+ 	const struct item *items = setup_tabs[tab].items;
+ 	char text[COLUMNS + 1], value[32];
+-	int i;
++	int i, left = 1;
+ 
+ 	for (i = 0; items[i].type != END; i++, row++) {
+ 		bool set = items[i].type == OPTION &&
+@@ -188,11 +188,17 @@ static int draw_items(struct gfx *g, const struct setup_status *st, int row,
+ 				  DIM, "%s", items[i].group);
+ 	}
+ 	row++;
+-	row += gfx_text_box(g, FONT, setup_column(1), setup_row(row),
+-			    setup_column(end) - setup_column(1), DIM,
++	/* the pins fill the whole height: explain them next to the list */
++	if (tab == TAB_GPIO) {
++		row = 28;
++		left = MIDDLE;
++		end = COLUMNS;
++	}
++	row += gfx_text_box(g, FONT, setup_column(left), setup_row(row),
++			    setup_column(end) - setup_column(left), DIM,
+ 			    setup_help(st, &items[cursor])) / ROW + 1;
+ 	if (items[cursor].type == OPTION)
+-		row += draw_choices(g, row, end, items[cursor].id);
++		row += draw_choices(g, left, row, end, items[cursor].id);
+ 
+ 	return row + 1;
+ }
+@@ -309,6 +315,10 @@ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		setup_draw_network(g, row, st);
+ 		draw_results(g, 22, st);
+ 		break;
++	case TAB_GPIO:
++		setup_put(g, MIDDLE, row, TEXT, "40-PIN HEADER, as it is now");
++		setup_draw_header(g, MIDDLE, row + 1);
++		break;
+ 	case TAB_MONITOR:
+ 		setup_draw_graph(g, 45, row, 23, st);
+ 		setup_draw_sensors(g, 47, 26, 102, st);
+-- 
+2.56.1
+

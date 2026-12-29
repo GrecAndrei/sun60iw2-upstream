@@ -1,7 +1,7 @@
 From 59f564b2ff873047ff79d2909f2706030d60c6c4 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 13:34:35 +0200
-Subject: [PATCH 45/53] arm: dts: sun60i: a733: add Ethernet, SPI flash, clock
+Subject: [PATCH 45/57] arm: dts: sun60i: a733: add Ethernet, SPI flash, clock
  chip, eMMC and ADC
 
 All of them are read on an Orange Pi 4 Pro; the eMMC socket is empty.

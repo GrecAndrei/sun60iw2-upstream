@@ -1,7 +1,7 @@
 From 876966d8d45cccc8586d61ce5a7b76ba76d8c91a Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:26:33 +0200
-Subject: [PATCH 32/53] clk: sunxi: a733: add the display and USB clocks
+Subject: [PATCH 32/57] clk: sunxi: a733: add the display and USB clocks
 
 The number of gates no longer fits into 8 bits.
 

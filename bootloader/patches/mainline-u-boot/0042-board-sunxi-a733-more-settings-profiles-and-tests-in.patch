@@ -1,7 +1,7 @@
 From 5e4a2ead3efb57fd64b414f2e070725259f0f026 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 13:10:32 +0200
-Subject: [PATCH 42/53] board: sunxi: a733: more settings, profiles and tests
+Subject: [PATCH 42/57] board: sunxi: a733: more settings, profiles and tests
  in the setup screen
 
 44 options that change the command line or the device tree of the OS, four profiles, a memory test, a card speed test, and register values instead of tiles. The saved format changed; nobody has saved the old one.

@@ -1,0 +1,466 @@
+From 7364275f04d2d1b46230ffb66212bf8f65ad8f16 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 18:10:09 +0200
+Subject: [PATCH 56/57] board: sunxi: a733: setup: add UEFI Secure Boot
+
+A Security page enrolls PK, KEK, db and dbx from /boot/keys and keeps a copy
+outside the file system, as U-Boot does not restore the keys from its
+variable file. With the setting on, only signed EFI programs start. This is
+no chain of trust: the boot ROM checks nothing.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/Makefile             |   1 +
+ board/sunxi/a733-setup.config    |   2 +
+ board/sunxi/a733_setup.c         |  30 ++++
+ board/sunxi/a733_setup.h         |  12 +-
+ board/sunxi/a733_setup_options.c |   7 +
+ board/sunxi/a733_setup_secure.c  | 246 +++++++++++++++++++++++++++++++
+ board/sunxi/a733_setup_view.c    |  25 ++++
+ 7 files changed, 320 insertions(+), 3 deletions(-)
+ create mode 100644 board/sunxi/a733_setup_secure.c
+
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index 8c22971dee3..0c258161798 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -13,6 +13,7 @@ CFLAGS_a733_setup_status.o	:= -O2
+ CFLAGS_a733_setup_view.o	:= -O2
+ obj-$(CONFIG_A733_SETUP)	+= a733_setup.o a733_setup_options.o a733_setup_status.o a733_setup_view.o
+ obj-$(CONFIG_A733_SETUP)	+= a733_setup_hw.o a733_setup_board.o a733_setup_pages.o a733_setup_firmware.o
++obj-$(CONFIG_A733_SETUP)	+= a733_setup_secure.o
+ endif
+ obj-$(CONFIG_SUN7I_GMAC)	+= gmac.o
+ obj-$(CONFIG_MACH_SUN4I)	+= dram_sun4i_auto.o
+diff --git a/board/sunxi/a733-setup.config b/board/sunxi/a733-setup.config
+index 494141d4d07..265deaff95b 100644
+--- a/board/sunxi/a733-setup.config
++++ b/board/sunxi/a733-setup.config
+@@ -51,3 +51,5 @@ CONFIG_CMD_LOADB=y
+ CONFIG_CMD_POWEROFF=y
+ CONFIG_CMD_EFICONFIG=y
+ CONFIG_CMD_TFTPPUT=y
++CONFIG_FIT_SIGNATURE=y
++CONFIG_EFI_SECURE_BOOT=y
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index 01bb8b953d1..73d56eb9c06 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -150,6 +150,17 @@ static const struct item gpio_items[] = {
+ 	{ }
+ };
+ 
++static const struct item security_items[] = {
++	{ OPTION, OPT_SECURE, .group = "SECURE BOOT" },
++	{ GAP },
++	{ ACTION, KEYS_ENROLL, "Enroll keys from the card",
++	  "Take PK.auth, KEK.auth and db.auth from /boot/keys and keep a copy outside the file system. \"a733-secureboot\" makes them in Linux.",
++	  .group = "KEYS" },
++	{ ACTION, KEYS_DELETE, "Delete the enrolled keys",
++	  "Forget the copy. Secure Boot then checks nothing." },
++	{ }
++};
++
+ static const struct item monitor_items[] = {
+ 	{ OPTION, OPT_GRAPH_SOURCE, .group = "GRAPH" }, { OPTION, OPT_GRAPH_SPAN },
+ 	{ OPTION, OPT_GRAPH_RATE }, { OPTION, OPT_GRAPH_SCALE },
+@@ -250,6 +261,7 @@ const struct setup_tab setup_tabs[] = {
+ 	[TAB_NETWORK] = { "Network", network_items },
+ 	[TAB_MONITOR] = { "Monitor", monitor_items },
+ 	[TAB_GPIO] = { "GPIO", gpio_items },
++	[TAB_SECURITY] = { "Security", security_items },
+ 	[TAB_BOARD] = { "Board", board_items },
+ 	[TAB_DEBUG] = { "Debug", debug_items },
+ 	[TAB_TOOLS] = { "Tools", tool_items },
+@@ -753,6 +765,24 @@ static bool do_action(struct screen *s, int action)
+ 		return true;
+ 	case TEST_ALL_RAM:
+ 		return ask(s, action, "Enter again to restart and test, 13 minutes");
++	case START_PREVIOUS:
++	case START_SERIAL:
++	case START_PXE:
++		if (setup_choice(&setup_edited, OPT_SECURE)->number) {
++			say(s, "Secure Boot is on: only signed EFI programs start");
++			return true;
++		}
++		return false;
++	case KEYS_ENROLL:
++		problem = setup_keys_enroll();
++		say(s, problem ?: "Keys enrolled, used from the next start");
++		return true;
++	case KEYS_DELETE:
++		if (ask(s, action, "Enter again to delete the enrolled keys"))
++			return true;
++		problem = setup_keys_delete();
++		say(s, problem ?: "Keys deleted");
++		return true;
+ 	case POWER_OFF:
+ 		return ask(s, action, "Enter again to switch the board off");
+ 	case DEFAULTS:
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index 1f9676def4d..079b03dc582 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -40,7 +40,8 @@ enum option_id {
+ 	OPT_GRAPH_INPUT = OPT_GRAPH_SENSOR + 5,
+ 	OPT_WATCHDOG = OPT_GRAPH_INPUT + 8,
+ 	OPT_PIN,		/* the GPIO pins of the header, from pin 3 on */
+-	OPT_COUNT = OPT_PIN + 28
++	OPT_SECURE = OPT_PIN + 28,
++	OPT_COUNT
+ };
+ 
+ #define OPTIONS_MAX	120
+@@ -90,6 +91,11 @@ bool setup_load(int slot);
+ const char *setup_save(int slot);
+ void setup_apply(void);
+ void setup_take_request(void);
++/* UEFI Secure Boot, see a733_setup_secure.c */
++bool setup_keys_present(void);
++const char *setup_keys_enroll(void);
++const char *setup_keys_delete(void);
++void setup_secure_apply(void);
+ /* The arguments and nodes of all settings, for the screen */
+ void setup_describe(const struct a733_settings *s, char *args, int args_size,
+ 		    char *nodes, int nodes_size);
+@@ -107,7 +113,7 @@ enum action { SAVE_START, START, DEFAULTS, RESTART, PROMPT, START_CARD,
+ 	      START_SERIAL, START_EFI, EFI_MENU, POWER_OFF,
+ 	      RESCAN, CHECK_FIRMWARE, TEST_ALL_RAM, TEST_RAM, TEST_SPEED, TEST_CARD, TEST_FLASH, FIND_EMMC,
+ 	      NET_LINK, NET_ADDRESS, NET_PING, NET_TIME, NET_KEYBOARD,
+-	      RESET_GRAPH,
++	      RESET_GRAPH, KEYS_ENROLL, KEYS_DELETE,
+ 	      LOAD_PROFILE, SAVE_PROFILE = LOAD_PROFILE + PROFILES,
+ 	      LAST_ACTION = SAVE_PROFILE + PROFILES };
+ 
+@@ -120,7 +126,7 @@ struct item {
+ };
+ 
+ enum { TAB_SYSTEM, TAB_FIRMWARE, TAB_BOOT, TAB_CPU, TAB_MEMORY, TAB_DEVICES, TAB_STORAGE,
+-       TAB_NETWORK, TAB_MONITOR, TAB_GPIO, TAB_BOARD, TAB_DEBUG, TAB_TOOLS, TAB_EXIT,
++       TAB_NETWORK, TAB_MONITOR, TAB_GPIO, TAB_SECURITY, TAB_BOARD, TAB_DEBUG, TAB_TOOLS, TAB_EXIT,
+        TAB_COUNT };
+ 
+ struct setup_tab {
+diff --git a/board/sunxi/a733_setup_options.c b/board/sunxi/a733_setup_options.c
+index 44b5d72a7da..8a8d3dd258f 100644
+--- a/board/sunxi/a733_setup_options.c
++++ b/board/sunxi/a733_setup_options.c
+@@ -85,6 +85,9 @@ static const struct choice pin_choices[] = {
+ };
+ 
+ const struct option setup_options[OPT_COUNT] = {
++	[OPT_SECURE] = { "Secure Boot",
++		"On: only EFI programs signed with an enrolled key start, and no boot script, extlinux or PXE. It stops foreign or changed EFI files, not someone who can rewrite the card.",
++		(const struct choice[]) { { "off" }, { "on", .number = 1 }, { } } },
+ 	/* boot */
+ 	[OPT_DEVICE] = { "Boot option #1", BOOT_HELP,
+ 		(const struct choice[]) { BOOT_SD, BOOT_USB, BOOT_NET,
+@@ -852,6 +855,10 @@ void setup_apply(void)
+ 	setup_active = setup_edited;
+ 	apply_pins();
+ 	mode = setup_choice(&setup_active, OPT_BOOT_MODE)->number;
++	if (setup_choice(&setup_active, OPT_SECURE)->number) {
++		mode = MODE_EFI;
++		setup_secure_apply();
++	}
+ 	env_set_ulong("bootdelay", setup_choice(&setup_active, OPT_DELAY)->number);
+ 	set_boot_targets(mode);
+ 
+diff --git a/board/sunxi/a733_setup_secure.c b/board/sunxi/a733_setup_secure.c
+new file mode 100644
+index 00000000000..de8a2ebfa32
+--- /dev/null
++++ b/board/sunxi/a733_setup_secure.c
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * UEFI Secure Boot
++ *
++ * U-Boot does not take the keys back from its variable file, so the enrolled
++ * ones are kept in a free place on the card and set again at every start.
++ *
++ * This protects against starting a changed or foreign EFI program. It is not a
++ * chain of trust: the boot ROM checks nothing, and whoever can write the card
++ * can also replace U-Boot.
++ */
++
++#include <blk.h>
++#include <cpu_func.h>
++#include <asm/cache.h>
++#include <efi_loader.h>
++#include <efi_variable.h>
++#include <env.h>
++#include <fs.h>
++#include <image.h>
++#include <malloc.h>
++#include <mapmem.h>
++#include <mmc.h>
++#include <part.h>
++#include <linux/string.h>
++#include <u-boot/crc.h>
++#include "a733_setup.h"
++
++#define KEYS_MAGIC	0x3159454b	/* "KEY1" */
++#define KEYS_SECTOR	0x4050
++#define KEYS_SECTORS	128
++#define KEYS_BYTES	(KEYS_SECTORS * 512)
++#define KEY_FILES	4
++
++/* In the order they have to be set: the platform key locks the others */
++static const char *const key_files[KEY_FILES] = { "db", "dbx", "KEK", "PK" };
++
++struct key_store {
++	u32 magic;
++	u32 size[KEY_FILES];
++	u32 crc;			/* of what follows */
++	u8 data[];
++};
++
++static struct blk_desc *keys_card(void)
++{
++	struct mmc *mmc = find_mmc_device(0);
++
++	if (!mmc || mmc_init(mmc))
++		return NULL;
++
++	return mmc_get_blk_desc(mmc);
++}
++
++/* The keys on the card, or NULL. To be freed by the caller. */
++static struct key_store *read_store(void)
++{
++	struct key_store *store = memalign(ARCH_DMA_MINALIGN, KEYS_BYTES);
++	struct blk_desc *card = keys_card();
++	u32 total = 0;
++	int i;
++
++	if (store && card && card->blksz == 512 &&
++	    blk_dread(card, KEYS_SECTOR, KEYS_SECTORS, store) == KEYS_SECTORS &&
++	    store->magic == KEYS_MAGIC) {
++		for (i = 0; i < KEY_FILES; i++) {
++			if (store->size[i] > KEYS_BYTES)
++				break;
++			total += store->size[i];
++		}
++		if (i == KEY_FILES && total <= KEYS_BYTES - sizeof(*store) &&
++		    store->crc == crc32(0, store->data, total))
++			return store;
++	}
++	free(store);
++
++	return NULL;
++}
++
++bool setup_keys_present(void)
++{
++	struct key_store *store = read_store();
++
++	free(store);
++
++	return store;
++}
++
++/* The free space in front of the first partition, empty or holding keys */
++static const char *check_place(struct blk_desc *card, const struct key_store *old)
++{
++	struct disk_partition part;
++	u8 *buf = (u8 *)old;
++	int i;
++
++	if (card->blksz != 512 || part_get_info(card, 1, &part) ||
++	    part.start < KEYS_SECTOR + KEYS_SECTORS)
++		return "The card has no room for keys";
++	if (blk_dread(card, KEYS_SECTOR, KEYS_SECTORS, buf) != KEYS_SECTORS)
++		return "The card cannot be read";
++	if (old->magic == KEYS_MAGIC)
++		return NULL;
++	for (i = 0; i < KEYS_BYTES; i++)
++		if (buf[i])
++			return "Something else is stored there";
++
++	return NULL;
++}
++
++/* Take PK.auth, KEK.auth, db.auth and dbx.auth from /boot/keys on the card */
++const char *setup_keys_enroll(void)
++{
++	struct key_store *store = memalign(ARCH_DMA_MINALIGN, KEYS_BYTES);
++	struct blk_desc *card = keys_card();
++	const char *problem = "There is no SD card";
++	u32 at = 0;
++	char path[32];
++	loff_t size;
++	int i;
++
++	if (!store || !card)
++		goto out;
++	problem = check_place(card, store);
++	if (problem)
++		goto out;
++	memset(store, 0, KEYS_BYTES);
++
++	for (i = 0; i < KEY_FILES; i++) {
++		snprintf(path, sizeof(path), "/boot/keys/%s.auth", key_files[i]);
++		if (fs_set_blk_dev("mmc", "0:1", FS_TYPE_ANY)) {
++			problem = "The card has no file system";
++			goto out;
++		}
++		if (fs_size(path, &size)) {
++			/* a list of revoked signatures is optional */
++			if (!strcmp(key_files[i], "dbx"))
++				continue;
++			problem = "PK.auth, KEK.auth and db.auth must be in /boot/keys";
++			goto out;
++		}
++		if (size <= 0 || size > KEYS_BYTES - sizeof(*store) - at) {
++			problem = "The key files are too big";
++			goto out;
++		}
++		/* files are not read into U-Boot's own memory */
++		if (fs_set_blk_dev("mmc", "0:1", FS_TYPE_ANY) ||
++		    fs_read(path, image_load_addr, 0, size, &size)) {
++			problem = "A key file cannot be read";
++			goto out;
++		}
++		memcpy(store->data + at, map_sysmem(image_load_addr, size), size);
++		store->size[i] = size;
++		at += size;
++	}
++
++	store->magic = KEYS_MAGIC;
++	store->crc = crc32(0, store->data, at);
++	problem = blk_dwrite(card, KEYS_SECTOR, KEYS_SECTORS, store) == KEYS_SECTORS ?
++		  NULL : "The card cannot be written";
++out:
++	free(store);
++
++	return problem;
++}
++
++const char *setup_keys_delete(void)
++{
++	struct key_store *store = read_store();
++	struct blk_desc *card = keys_card();
++	const char *problem = "No keys are enrolled";
++
++	if (store && card) {
++		memset(store, 0, KEYS_BYTES);
++		problem = blk_dwrite(card, KEYS_SECTOR, KEYS_SECTORS, store) ==
++			  KEYS_SECTORS ? NULL : "The card cannot be written";
++	}
++	free(store);
++
++	return problem;
++}
++
++/* Give the keys to UEFI. Without them there is no Secure Boot. */
++static bool set_keys(const struct key_store *store)
++{
++	const efi_guid_t *guid;
++	u16 name[4];
++	u32 at = 0;
++	int i, j;
++
++	if (efi_init_obj_list() != EFI_SUCCESS)
++		return false;
++
++	for (i = 0; i < KEY_FILES; i++) {
++		if (!store->size[i])
++			continue;
++		for (j = 0; j < 4; j++) {
++			name[j] = key_files[i][j];
++			if (!name[j])
++				break;
++		}
++		name[3] = 0;
++		guid = key_files[i][0] == 'd' ? &efi_guid_image_security_database :
++			&efi_global_variable_guid;
++		if (efi_set_variable_int(name, guid,
++					 EFI_VARIABLE_NON_VOLATILE |
++					 EFI_VARIABLE_BOOTSERVICE_ACCESS |
++					 EFI_VARIABLE_RUNTIME_ACCESS |
++					 EFI_VARIABLE_TIME_BASED_AUTHENTICATED_WRITE_ACCESS,
++					 store->size[i], store->data + at,
++					 false) != EFI_SUCCESS) {
++			printf("Secure Boot: %s was not accepted\n", key_files[i]);
++			return false;
++		}
++		at += store->size[i];
++	}
++
++	return true;
++}
++
++/*
++ * With Secure Boot on, the kernel is an EFI program and gets this command
++ * line, as no boot script runs.
++ */
++void setup_secure_apply(void)
++{
++	static bool done;
++	struct disk_partition part;
++	struct blk_desc *card = keys_card();
++	struct key_store *store;
++	char args[160];
++
++	if (!done) {
++		store = read_store();
++		if (!store || !set_keys(store))
++			printf("Secure Boot is on, but no usable keys are enrolled: nothing is checked\n");
++		else
++			done = true;
++		free(store);
++	}
++	if (card && !part_get_info(card, 1, &part)) {
++		snprintf(args, sizeof(args),
++			 "root=PARTUUID=%s rootwait rootfstype=ext4 rw console=ttyS0,115200 console=tty1 panic=10",
++			 part.uuid);
++		env_set("bootargs", args);
++	}
++}
+diff --git a/board/sunxi/a733_setup_view.c b/board/sunxi/a733_setup_view.c
+index 8e6bb9a9923..738cd48c288 100644
+--- a/board/sunxi/a733_setup_view.c
++++ b/board/sunxi/a733_setup_view.c
+@@ -203,6 +203,28 @@ static int draw_items(struct gfx *g, const struct setup_status *st, int row,
+ 	return row + 1;
+ }
+ 
++/* What Secure Boot has to work with */
++static void draw_security(struct gfx *g, int row)
++{
++	/* the card is read once, not for every picture */
++	static int keys = -1;
++	static ulong when;
++
++	if (keys < 0 || get_timer(when) > 2000) {
++		keys = setup_keys_present();
++		when = get_timer(0);
++	}
++	setup_section(g, MIDDLE, row++, COLUMNS, "STATE");
++	setup_put(g, MIDDLE, row++, TEXT, "keys on the card   %s",
++		  keys ? "enrolled" : "none");
++	setup_put(g, MIDDLE, row++, TEXT, "Secure Boot        %s",
++		  !setup_choice(&setup_edited, OPT_SECURE)->number ? "off" :
++		  keys ? "on" : "on, but without keys nothing is checked");
++	row++;
++	setup_section(g, MIDDLE, row++, COLUMNS, "TPM");
++	setup_put(g, MIDDLE, row++, DIM, "none: the board has no TPM chip");
++}
++
+ /* What the settings do, word for word */
+ static void draw_effect(struct gfx *g, int column, int row, int end)
+ {
+@@ -319,6 +341,9 @@ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		setup_put(g, MIDDLE, row, TEXT, "40-PIN HEADER, as it is now");
+ 		setup_draw_header(g, MIDDLE, row + 1);
+ 		break;
++	case TAB_SECURITY:
++		draw_security(g, row);
++		break;
+ 	case TAB_MONITOR:
+ 		setup_draw_graph(g, 45, row, 23, st);
+ 		setup_draw_sensors(g, 47, 26, 102, st);
+-- 
+2.56.1
+

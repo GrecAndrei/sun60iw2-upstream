@@ -1,0 +1,110 @@
+From 290327a06d188aea41d9794405e8796bb4e5169c Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 14:06:49 +0200
+Subject: [PATCH 34/36] sunxi: a733: mask interrupts before the switch to
+ AArch64 (local)
+
+The RMR reset only happens once the core is in WFI. In FEL mode the boot
+ROM leaves the USB interrupt enabled, and a pending one keeps the core out
+of WFI, so the SPL hangs before its first output. Clear ICC_IGRPEN1 after
+it was saved; return_to_fel() restores it.
+
+Also add test options that return to FEL before the PMIC is touched.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/include/asm/arch-sunxi/boot0.h | 17 ++++++++++++++++-
+ arch/arm/mach-sunxi/Kconfig             | 12 ++++++++++++
+ arch/arm/mach-sunxi/board.c             |  5 +++++
+ arch/arm/mach-sunxi/rmr_switch.S        |  4 ++++
+ 4 files changed, 37 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm/include/asm/arch-sunxi/boot0.h b/arch/arm/include/asm/arch-sunxi/boot0.h
+index 7010030a42f..3e5ccf3e616 100644
+--- a/arch/arm/include/asm/arch-sunxi/boot0.h
++++ b/arch/arm/include/asm/arch-sunxi/boot0.h
+@@ -35,11 +35,26 @@
+ #if defined(CONFIG_MACH_SUN55I_A523) || defined(CONFIG_MACH_SUN60I_A733)
+ 	.word	0xee1cefbc	// mrc     15, 0, lr, cr12, cr12, {5}
+ 	.word	0xe31e0001	// tst     lr, #1
+-	.word	0x0a000003	// beq     cc <start32+0x48>
++#ifdef CONFIG_A733_START_KEEP_IRQ
++	.word	0x0a000003	// beq     1f
++#else
++	.word	0x0a000006	// beq     1f
++#endif
+ 	.word	0xee14ef16	// mrc     15, 0, lr, cr4, cr6, {0}
+ 	.word	0xe580e018	// str     lr, [r0, #24]
+ 	.word	0xee1ceffc	// mrc     15, 0, lr, cr12, cr12, {7}
+ 	.word	0xe580e01c	// str     lr, [r0, #28]
++#ifndef CONFIG_A733_START_KEEP_IRQ
++	/* a pending interrupt would keep the core out of the WFI below */
++	.word	0xe3a0e000	// mov     lr, #0
++	.word	0xee0ceffc	// mcr     15, 0, lr, cr12, cr12, {7}
++	.word	0xf57ff06f	// isb     sy
++#endif
++#endif
++#ifdef CONFIG_A733_START_SLOW
++	.word	0xe3a02601	// mov     r2, #0x100000
++	.word	0xe2522001	// subs    r2, r2, #1
++	.word	0x1afffffd	// bne     .-4
+ #endif
+ #if defined(CONFIG_MACH_SUN60I_A733)
+ 	.word	0xe59f1040	// ldr     r1, [pc, #64] ; CPU_DA_DDR_CTRL_REG
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index 987b921a1ce..e9ac69b4dd6 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -78,6 +78,18 @@ config A733_RAM_TEST_FULL
+ 	bool "Test every byte, not only a sample"
+ 	depends on A733_RAM_TEST
+ 
++config A733_START_TEST
++	bool "Return to FEL before the PMIC and the RAM are touched"
++	depends on MACH_SUN60I_A733
++
++config A733_START_SLOW
++	bool "Wait before the switch to AArch64"
++	depends on A733_START_TEST
++
++config A733_START_KEEP_IRQ
++	bool "Leave interrupts on during the switch to AArch64"
++	depends on A733_START_TEST
++
+ config DRAM_SUN60I_A733_PIN_SWIZZLE
+ 	bool "Allwinner A733 LPDDR5 CA/DQ pin swizzle"
+ 	depends on DRAM_SUN60I_A733
+diff --git a/arch/arm/mach-sunxi/board.c b/arch/arm/mach-sunxi/board.c
+index c6dd3f317c3..ea191d67a29 100644
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -493,6 +493,11 @@ void board_init_f(ulong dummy)
+ 	spl_init();
+ 	preloader_console_init();
+ 
++#ifdef CONFIG_A733_START_TEST
++	printf("START TEST: ok\n");
++	return_to_fel(fel_stash.sp, fel_stash.lr);
++#endif
++
+ #if CONFIG_IS_ENABLED(I2C) && CONFIG_IS_ENABLED(SYS_I2C_LEGACY)
+ 	/* Needed early by sunxi_board_init if PMU is enabled */
+ 	i2c_init_board();
+diff --git a/arch/arm/mach-sunxi/rmr_switch.S b/arch/arm/mach-sunxi/rmr_switch.S
+index 2d3ca275037..3325ec71523 100644
+--- a/arch/arm/mach-sunxi/rmr_switch.S
++++ b/arch/arm/mach-sunxi/rmr_switch.S
+@@ -63,6 +63,10 @@ start32:
+ 	str	lr, [r0, #24]
+ 	mrc	p15, 0, lr, c12, c12, 7		// ICC_IGRPEN1
+ 	str	lr, [r0, #28]
++	/* a pending interrupt would keep the core out of the WFI below */
++	mov	lr, #0
++	mcr	p15, 0, lr, c12, c12, 7
++	isb	sy
+ 1:
+ #endif
+ #if defined(CONFIG_MACH_SUN60I_A733)
+-- 
+2.56.1
+

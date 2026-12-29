@@ -1,7 +1,7 @@
 From 8a86c2c5597f6402097c11b55acbbb5d4be7df8a Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:31:44 +0200
-Subject: [PATCH 37/53] board: sunxi: add a setup screen for the A733
+Subject: [PATCH 37/57] board: sunxi: add a setup screen for the A733
 
 It runs on the serial port and on HDMI, keeps its settings in raw sectors before the first partition and can limit the CPU speed of the OS. Only run in an emulator so far.
 

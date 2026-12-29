@@ -1,7 +1,7 @@
 From 052ef54f5055ea3ba0e046f0d7959259365c845d Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 29 Dec 2026 17:24:13 +0200
-Subject: [PATCH 52/53] board: sunxi: a733: setup: take keys over the network
+Subject: [PATCH 52/57] board: sunxi: a733: setup: take keys over the network
 
 U-Boot's netconsole as one more input, listening to one computer. It is off
 while another network command runs and when the screen is left.

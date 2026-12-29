@@ -1,7 +1,7 @@
 From d3ff14a6b1c1688d5dcf5f26a6ea24512df775af Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 29 Dec 2026 17:14:17 +0200
-Subject: [PATCH 51/53] board: sunxi: a733: setup: add a firmware page and a
+Subject: [PATCH 51/57] board: sunxi: a733: setup: add a firmware page and a
  full RAM test at restart
 
 The page reads the first stage, TF-A and U-Boot back from the SD card and

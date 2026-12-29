@@ -1,0 +1,79 @@
+From 0136263efd6ba90f5bcd8fedf8bed5433e7e57c2 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 13:14:51 +0200
+Subject: [PATCH 32/36] sunxi: a733: use the smaller die of a rank for the RAM
+ size (local)
+
+With x8 dies, each byte of the mode register value comes from another
+die. On the 8 GB Orange Pi 4 Pro they differ, and the size came out as
+10 GiB.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/mach-sunxi/dram_sun60i_a733.c | 18 +++++++++++-------
+ 1 file changed, 11 insertions(+), 7 deletions(-)
+
+diff --git a/arch/arm/mach-sunxi/dram_sun60i_a733.c b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+index df07bff0885..68b5fb689f9 100644
+--- a/arch/arm/mach-sunxi/dram_sun60i_a733.c
++++ b/arch/arm/mach-sunxi/dram_sun60i_a733.c
+@@ -941,15 +941,15 @@ static int mctl_phy_init(u8 rank_mask, bool log_err)
+  * @ch: Controller channel index (0 or 1)
+  * @rank: Rank index within @ch (0 or 1)
+  * @mr_addr: Mode Register number (e.g. 5 for Manufacturer ID, 8 for Density/IO)
+- * @val: Pointer to store 8-bit Mode Register value
++ * @val: Pointer to store the values, one byte per half of the channel
+  *
+  * Issues a Mode Register Read (MRR) command via the channel's uMCTL2 MRCTRL0
+  * and MRCTRL1 registers, waits for the MR transaction bit (bit 31) to clear,
+- * and extracts the 8-bit MR response from the DRAMC MR data register.
++ * and returns the MR data register: with x8 dies, each byte comes from another die.
+  *
+  * Return: 0 on success, or -ETIMEDOUT on poll timeout.
+  */
+-static int mctl_read_mr(unsigned int ch, unsigned int rank, u8 mr_addr, u8 *val)
++static int mctl_read_mr(unsigned int ch, unsigned int rank, u8 mr_addr, u16 *val)
+ {
+ 	uintptr_t base = (ch == 0) ? UMCTL2_CH0_BASE : UMCTL2_CH1_BASE;
+ 	uintptr_t mr_data_reg = (ch == 0) ? DRAMC_MR_DATA_CH0_REG :
+@@ -970,7 +970,7 @@ static int mctl_read_mr(unsigned int ch, unsigned int rank, u8 mr_addr, u8 *val)
+ 
+ 	udelay(10);
+ 
+-	*val = (u8)((readl((void __iomem *)mr_data_reg) >> 8) & 0xffU);
++	*val = readl((void __iomem *)mr_data_reg);
+ 	return 0;
+ }
+ 
+@@ -1040,7 +1040,8 @@ static unsigned long sun60i_a733_get_dram_size(void)
+ 				continue;
+ 
+ 			for (rank = 0; rank < 2; rank++) {
+-				u8 mr8;
++				unsigned long low, high;
++				u16 mr8;
+ 
+ 				if (!(rank_mask & BIT(rank)))
+ 					continue;
+@@ -1048,13 +1049,16 @@ static unsigned long sun60i_a733_get_dram_size(void)
+ 				if (mctl_read_mr(ch, rank, 8, &mr8) < 0)
+ 					continue;
+ 
+-				total_mb += mctl_mr8_rank_size_mb(mr8);
++				/* a rank is only as large as its smaller die allows */
++				low = mctl_mr8_rank_size_mb(mr8 & 0xff);
++				high = mctl_mr8_rank_size_mb(mr8 >> 8);
++				total_mb += min(low, high);
+ 			}
+ 		}
+ 
+ #ifdef DEBUG
+ 		{
+-			u8 mr5 = 0, mr8_r0 = 0;
++			u16 mr5 = 0, mr8_r0 = 0;
+ 
+ 			mctl_read_mr(0, 0, 5, &mr5);
+ 			mctl_read_mr(0, 0, 8, &mr8_r0);
+-- 
+2.56.1
+

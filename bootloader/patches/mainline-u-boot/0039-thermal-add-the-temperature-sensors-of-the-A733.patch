@@ -1,7 +1,7 @@
 From a57a1e20cd927c317ed7074f2ea4f145c228c0f1 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:56:39 +0200
-Subject: [PATCH 39/53] thermal: add the temperature sensors of the A733
+Subject: [PATCH 39/57] thermal: add the temperature sensors of the A733
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---

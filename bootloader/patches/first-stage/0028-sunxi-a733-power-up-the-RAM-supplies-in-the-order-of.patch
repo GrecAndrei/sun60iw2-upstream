@@ -1,0 +1,68 @@
+From 0a360527cbdc426c39655ff80e7b143076ff3c17 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 12:37:02 +0200
+Subject: [PATCH 28/36] sunxi: a733: power up the RAM supplies in the order of
+ boot0 (local)
+
+VDDQ came on before VDD2. Leave the supplies alone that boot0 does not set.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/board.c              | 8 +++++---
+ configs/orangepi_4_pro_defconfig | 8 ++++----
+ 2 files changed, 9 insertions(+), 7 deletions(-)
+
+diff --git a/board/sunxi/board.c b/board/sunxi/board.c
+index 6b4140ace7d..a8c57ba4a8e 100644
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -635,9 +635,6 @@ void sunxi_board_init(void)
+ #ifdef CONFIG_AXP_DCDC5_VOLT
+ 	power_failed |= axp_set_dcdc5(CONFIG_AXP_DCDC5_VOLT);
+ #endif
+-#ifdef CONFIG_AXP_DCDC6_VOLT
+-	power_failed |= axp_set_dcdc6(CONFIG_AXP_DCDC6_VOLT);
+-#endif
+ #ifdef CONFIG_AXP_DCDC7_VOLT
+ 	power_failed |= axp_set_dcdc7(CONFIG_AXP_DCDC7_VOLT);
+ #endif
+@@ -682,6 +679,11 @@ void sunxi_board_init(void)
+ 	power_failed |= axp_set_eldo(3, CONFIG_AXP_ELDO3_VOLT);
+ #endif
+ 
++/* DCDC6 is VDDQ of the RAM: on after VDD2 (DCDC7, ELDO1), as in boot0 */
++#ifdef CONFIG_AXP_DCDC6_VOLT
++	power_failed |= axp_set_dcdc6(CONFIG_AXP_DCDC6_VOLT);
++#endif
++
+ #ifdef CONFIG_AXP_FLDO1_VOLT
+ 	power_failed |= axp_set_fldo(1, CONFIG_AXP_FLDO1_VOLT);
+ 	power_failed |= axp_set_fldo(2, CONFIG_AXP_FLDO2_VOLT);
+diff --git a/configs/orangepi_4_pro_defconfig b/configs/orangepi_4_pro_defconfig
+index 9bcf6a65b92..c1202ec0db3 100644
+--- a/configs/orangepi_4_pro_defconfig
++++ b/configs/orangepi_4_pro_defconfig
+@@ -20,16 +20,16 @@ CONFIG_NVME_PCI=y
+ CONFIG_PCIE_DW_SUNXI=y
+ CONFIG_PHY_SUN60I_COMBOPHY=y
+ CONFIG_REGULATOR_AXP=y
+-CONFIG_AXP_DCDC1_VOLT=3300
++CONFIG_AXP_DCDC1_VOLT=-1
+ CONFIG_AXP_DCDC2_VOLT=800
+ CONFIG_AXP_DCDC3_VOLT=-1
+ CONFIG_AXP_DCDC4_VOLT=800
+ CONFIG_AXP_DCDC5_VOLT=-1
+ CONFIG_AXP_DCDC6_VOLT=560
+ CONFIG_AXP_DCDC7_VOLT=1080
+-CONFIG_AXP_BLDO1_VOLT=1800
+-CONFIG_AXP_BLDO2_VOLT=1800
+-CONFIG_AXP_BLDO4_VOLT=1800
++CONFIG_AXP_BLDO1_VOLT=-1
++CONFIG_AXP_BLDO2_VOLT=-1
++CONFIG_AXP_BLDO4_VOLT=-1
+ CONFIG_AXP_DLDO1_VOLT=-1
+ CONFIG_AXP_ELDO1_VOLT=1075
+ CONFIG_USB_EHCI_HCD=y
+-- 
+2.56.1
+

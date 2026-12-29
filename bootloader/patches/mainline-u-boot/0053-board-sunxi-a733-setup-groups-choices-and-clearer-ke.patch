@@ -1,7 +1,7 @@
 From a352a352dc9be511cf685b00c1a4d01e01806352 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 29 Dec 2026 17:32:25 +0200
-Subject: [PATCH 53/53] board: sunxi: a733: setup: groups, choices and clearer
+Subject: [PATCH 53/57] board: sunxi: a733: setup: groups, choices and clearer
  keys
 
 Lists are split into named groups, a setting shows all it can be and its

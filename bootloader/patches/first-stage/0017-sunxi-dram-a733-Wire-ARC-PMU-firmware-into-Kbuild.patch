@@ -1,0 +1,79 @@
+From 82db74b431237526e4948a0eb2db2c427c43c962 Mon Sep 17 00:00:00 2001
+From: Alastair D'Silva <alastair@d-silva.org>
+Date: Sun, 13 Dec 2026 09:24:51 +1100
+Subject: [PATCH 17/36] sunxi: dram: a733: Wire ARC PMU firmware into Kbuild
+
+Add CONFIG_DRAM_SUN60I_A733_PMU and SPL Kbuild rules to compile the ARC EM4 PMU firmware into dram_sun60i_a733_pmu_fw.h.
+
+Assisted-by: LLM
+Signed-off-by: Alastair D'Silva <alastair@d-silva.org>
+---
+ arch/arm/mach-sunxi/Kconfig  |  9 +++++++++
+ arch/arm/mach-sunxi/Makefile | 33 +++++++++++++++++++++++++++++++++
+ 2 files changed, 42 insertions(+)
+
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index b7ee14c6678..94360881996 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -755,6 +755,15 @@ config DRAM_MBUS_CLK
+ 
+ endif
+ 
++config DRAM_SUN60I_A733_PMU
++	bool "Allwinner A733 LPDDR5 ARC PMU firmware"
++	depends on ARCH_SUNXI
++	default y if DRAM_SUN60I_A733
++	help
++	  Build the freestanding ARC EM4 LPDDR5 PHY Management Unit (PMU)
++	  training firmware header (dram_sun60i_a733_pmu_fw.h) during SPL
++	  builds.
++
+ config DRAM_ZQ
+ 	int "sunxi dram zq value"
+ 	depends on !MACH_SUN50I_H616
+diff --git a/arch/arm/mach-sunxi/Makefile b/arch/arm/mach-sunxi/Makefile
+index ff475d8fff5..54f7246cc5c 100644
+--- a/arch/arm/mach-sunxi/Makefile
++++ b/arch/arm/mach-sunxi/Makefile
+@@ -50,4 +50,37 @@ obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_sun50i_a133.o
+ obj-$(CONFIG_DRAM_SUN50I_A133)	+= dram_timings/
+ obj-$(CONFIG_MACH_SUN55I_A523)	+= dram_sun55i_a523.o dram_dw_helpers.o
+ obj-$(CONFIG_DRAM_SUN55I_A523)	+= dram_timings/
++
++ifdef CONFIG_DRAM_SUN60I_A733_PMU
++PMU_FW_DIR := $(srctree)/arch/arm/mach-sunxi/pmu
++PMU_FW_SRCS := \
++	$(PMU_FW_DIR)/pmu_primitives.c \
++	$(PMU_FW_DIR)/pmu_clock.c \
++	$(PMU_FW_DIR)/pmu_telemetry.c \
++	$(PMU_FW_DIR)/pmu_cbt.c \
++	$(PMU_FW_DIR)/pmu_deskew.c \
++	$(PMU_FW_DIR)/pmu_eye.c \
++	$(PMU_FW_DIR)/pmu_train.c
++PMU_FW_HDRS := \
++	$(PMU_FW_DIR)/sunxi_pmu_abi.h \
++	$(PMU_FW_DIR)/dwc_ddrphy_pmu_regs.h \
++	$(PMU_FW_DIR)/pmu_fw.h \
++	$(PMU_FW_DIR)/pmu.ld
++
++quiet_cmd_pmu_fw = PMUFW   $@
++      cmd_pmu_fw = $(PYTHON3) -B $(PMU_FW_DIR)/build_pmu_fw.py \
++		   $(if $(ARC_CROSS_COMPILE),--cross-compile $(ARC_CROSS_COMPILE)) \
++		   $(if $(PMU_FW),--pmu-fw $(PMU_FW)) \
++		   $(if $(filter 1 y,$(BINMAN_ALLOW_MISSING) $(ALLOW_MISSING)),--allow-missing) \
++		   --src-dir $(PMU_FW_DIR) \
++		   --ld-script $(PMU_FW_DIR)/pmu.ld \
++		   --out $@ $(PMU_FW_SRCS)
++
++$(obj)/dram_sun60i_a733_pmu_fw.h: $(PMU_FW_DIR)/build_pmu_fw.py $(PMU_FW_SRCS) $(PMU_FW_HDRS) $(PMU_FW) FORCE
++	$(call if_changed,pmu_fw)
++
++always-y += dram_sun60i_a733_pmu_fw.h
++targets += dram_sun60i_a733_pmu_fw.h
++clean-files += dram_sun60i_a733_pmu_fw.h
++endif
+ endif
+-- 
+2.56.1
+

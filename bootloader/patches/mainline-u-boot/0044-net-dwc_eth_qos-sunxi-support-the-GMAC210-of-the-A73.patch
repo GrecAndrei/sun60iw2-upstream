@@ -1,7 +1,7 @@
 From 0f4827a4963fa2c6cadf99a87efa3a9dcc7e2cc5 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 13:34:35 +0200
-Subject: [PATCH 44/53] net: dwc_eth_qos: sunxi: support the GMAC210 of the
+Subject: [PATCH 44/57] net: dwc_eth_qos: sunxi: support the GMAC210 of the
  A733
 
 The delays and the interface mode are in a register of the MAC instead of

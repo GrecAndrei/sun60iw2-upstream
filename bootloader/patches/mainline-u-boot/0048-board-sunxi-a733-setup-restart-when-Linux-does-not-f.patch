@@ -1,7 +1,7 @@
 From 073ffba2fc0f828c5b675754e294571ae9733a9f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 14:12:02 +0200
-Subject: [PATCH 48/53] board: sunxi: a733: setup: restart when Linux does not
+Subject: [PATCH 48/57] board: sunxi: a733: setup: restart when Linux does not
  find its root
 
 With the root file system on a stick that is not there, Linux waits forever

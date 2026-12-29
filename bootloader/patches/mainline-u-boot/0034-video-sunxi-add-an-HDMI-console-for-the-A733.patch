@@ -1,7 +1,7 @@
 From 19c02a026b3a7e8a6ca17499a14d068c3199b99f Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:26:33 +0200
-Subject: [PATCH 34/53] video: sunxi: add an HDMI console for the A733
+Subject: [PATCH 34/57] video: sunxi: add an HDMI console for the A733
 
 One fixed mode, 1920x1080 at 60 Hz, as DVI. The output is switched off again before the OS starts. Also enable the USB port with the hub, for a keyboard. Only run in an emulator so far.
 

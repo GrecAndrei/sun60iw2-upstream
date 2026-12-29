@@ -1,7 +1,7 @@
 From 85bd332d6c0444598381fd6293ea600efe89a491 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 18:08:36 +0200
-Subject: [PATCH 50/53] net: phy: wake up a PHY that was left powered down
+Subject: [PATCH 50/57] net: phy: wake up a PHY that was left powered down
 
 Linux sets BMCR_PDOWN when it suspends a PHY or closes the interface, and
 the bit can survive a restart. genphy_config_aneg() only restarts the

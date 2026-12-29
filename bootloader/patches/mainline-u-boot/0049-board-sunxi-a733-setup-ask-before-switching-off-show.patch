@@ -1,7 +1,7 @@
 From 76e8eed87e4ca9dcf228a3a33a429d91179a71e5 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 14:36:27 +0200
-Subject: [PATCH 49/53] board: sunxi: a733: setup: ask before switching off,
+Subject: [PATCH 49/57] board: sunxi: a733: setup: ask before switching off,
  show memory results
 
 Power off and USB recovery now need a second Enter within five seconds, and

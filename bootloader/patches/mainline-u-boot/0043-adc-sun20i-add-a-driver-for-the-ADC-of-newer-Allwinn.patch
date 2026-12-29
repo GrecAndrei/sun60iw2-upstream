@@ -1,7 +1,7 @@
 From 4cf65e23ce9c1fda7c6ebd5af0368558c2798d52 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 13:34:34 +0200
-Subject: [PATCH 43/53] adc: sun20i: add a driver for the ADC of newer
+Subject: [PATCH 43/57] adc: sun20i: add a driver for the ADC of newer
  Allwinner SoCs
 
 Eight channels with 12 bits up to 1.8 V. Boards use it to read their

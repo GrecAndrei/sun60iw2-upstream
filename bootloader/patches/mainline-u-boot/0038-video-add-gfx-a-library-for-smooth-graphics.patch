@@ -1,7 +1,7 @@
 From ad69dcf9b534661dd5d339b75219d492001dd322 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 12:56:39 +0200
-Subject: [PATCH 38/53] video: add gfx, a library for smooth graphics
+Subject: [PATCH 38/57] video: add gfx, a library for smooth graphics
 
 Boxes with round corners, lines, rings, graphs and text in four sizes, drawn in memory without floating point. The letters are made from a TrueType font at build time.
 

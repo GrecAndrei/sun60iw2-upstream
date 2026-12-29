@@ -158,6 +158,8 @@ needs the core in WFI, and a pending interrupt (the boot ROM leaves USB interrup
 
 Patch 0009 clears ICC_IGRPEN1 before the switch. Test on the board with builds that wait before
 the switch and return to FEL before the PMIC is touched: without the fix 3 of 3 froze, with it
-5 of 5 started. The RAM-test build with the fix has the same PMIC writes in the emulator and has
-not run on the board yet. Builds: `artifacts/builds/uboot-start-{oldslow,newslow,ramfix}/`.
+5 of 5 started. The RAM-test build with the fix has the same PMIC writes in the emulator, and
+passed 10 of 10 watchdog restarts on the board (logs `fix1-*`). Power-ons with it are not tested. Builds: `artifacts/builds/uboot-start-{oldslow,newslow,ramfix}/`.
 Logs: `artifacts/captures/fel-20261229/{cold1,t1old,t1new}-*`.
+
+The second mail (RAM training result, size, freeze, settings) is in `mail-ram/`; the owner sends it.

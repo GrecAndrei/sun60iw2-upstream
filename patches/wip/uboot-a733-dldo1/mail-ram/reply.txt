@@ -1,0 +1,45 @@
+Hi Alastair,
+
+Good news first: your RAM training works on my 8 GB Orange Pi 4 Pro. I
+booted the SPL over FEL, with a few local changes, and all 8 GB passed a
+full write/read test with no errors.
+
+I ran into a few things on the way:
+
+- The size comes out as 10 GB. My board has x8 dies, so MR8 has one byte
+  per die: I get 0x5450 on rank 0 and 0x5050 on rank 1. mctl_read_mr()
+  only uses the upper byte. Taking the smaller of the two gives the
+  right 8 GB.
+
+- Sometimes the SPL hangs before it prints anything. The boot ROM leaves
+  interrupts on, and if USB has one pending, the core never gets into
+  WFI and the RMR reset doesn't happen. With a short delay before the
+  switch it hung 3 out of 3 times. After clearing ICC_IGRPEN1 right
+  after it's stashed in boot0.h, 5 out of 5 were fine. The A523 uses the
+  same code, so it might have this too, but I can't test that.
+
+- Some of the RAM settings look like they're for another board. boot0
+  uses these on mine:
+
+    0a13001c = 1f1f0808, 0a130004 = 3f18 (one more row bit)
+    MR11 = 1b, MR14/15 = 1d, MR17 = 86/ae
+    byte 0x1c of the message block = 0f
+    ca_vref_rank0/1 = 33/37
+
+  and a few timings are one clock longer. I used the boot0 values and
+  didn't try yours, but with one row bit less I'd expect half of the RAM
+  to be an alias.
+
+- boot0 turns on VDDQ (DCDC6) last, after DCDC7 and ELDO1. The SPL does
+  it first, and it carries on with the RAM if the PMIC setup fails.
+
+- sun60i_a733_dmc_clock_setup() writes PRCM 0x310/0x314. boot0 doesn't
+  touch those, and training works fine without it.
+
+What size and which RAM chips does your board have? If it's x16 dies,
+the settings probably need to depend on that.
+
+I can send patches for any of these if that helps.
+
+Thanks,
+Alexander

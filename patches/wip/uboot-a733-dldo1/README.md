@@ -174,7 +174,7 @@ the installed one with PMIC, PCIe, MMC, GPU, NPU and remote processors disabled.
 
 - Without patch 0010 Linux found 8 cores and 8 GB, then hung at 1.79 s, one run.
 - With patch 0010 it booted to a shell, one run. The patch starts the PLL of the Cortex-A76 cluster the way
-  boot0 does (936 MHz). Linux moves these cores to that PLL, but only sets bit 31, which gave
+  boot0 does (same N; Linux reports 520 MHz). Linux moves these cores to that PLL, but only sets bit 31, which gave
   no lock when tried over USB. The runs also differ in `initcall_debug`, a compressed kernel and
   an init that feeds the watchdog, so the PLL is the likely cause of the hang, not a proven one.
 - RAM test with caches on, 8 cores at once, 927 MiB each, 40 rounds in 102 s: 0 errors.

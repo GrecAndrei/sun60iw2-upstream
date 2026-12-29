@@ -1,9 +1,9 @@
-From 5e62fa1eba821d79483ecb70513b73d78653e7f9 Mon Sep 17 00:00:00 2001
+From e1ed7416cc16c010fe842c1a15510c9edd416bb9 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 29 Dec 2026 14:28:01 +0200
 Subject: [PATCH] sunxi: a733: start the PLL of the Cortex-A76 cluster (local)
 
-The boot ROM leaves it off, boot0 starts it. Use the same 936 MHz.
+The boot ROM leaves it off, boot0 starts it. Use the same N; Linux reports 520 MHz with it.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
@@ -11,7 +11,7 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
  1 file changed, 36 insertions(+), 2 deletions(-)
 
 diff --git a/arch/arm/mach-sunxi/clock_sun50i_h6.c b/arch/arm/mach-sunxi/clock_sun50i_h6.c
-index 7f178a74248..29337e5551b 100644
+index 7f178a74248..68bad44a94a 100644
 --- a/arch/arm/mach-sunxi/clock_sun50i_h6.c
 +++ b/arch/arm/mach-sunxi/clock_sun50i_h6.c
 @@ -5,7 +5,9 @@
@@ -38,9 +38,9 @@ index 7f178a74248..29337e5551b 100644
 +
 +/*
 + * The boot ROM starts the PLLs of the Cortex-A55 cluster and of the DSU, but
-+ * not the one of the Cortex-A76 cluster, which stays on the 24 MHz crystal.
-+ * Linux only sets the enable bit and expects the rest to be there. Use the
-+ * 936 MHz of boot0, which the default supply voltage allows.
++ * not the one of the Cortex-A76 cluster, which stays on the crystal. Linux
++ * only sets the enable bit and expects the rest to be there. Use the N of
++ * boot0; Linux reports 520 MHz with it, from the 26 MHz crystal.
 + */
 +static void clock_a733_start_big_pll(void)
 +{

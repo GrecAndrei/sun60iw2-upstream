@@ -134,5 +134,21 @@ is not known. Log: `artifacts/captures/fel-20261229/first-training.log`.
 Patch 0007 uses the smaller byte. Patch 0008 adds a RAM test over all 8 GB (a sample, or
 every byte twice). In the emulator it reports 8192 MiB, passes with good RAM, and finds a
 stuck word and address lines 30 and 32 without effect; the full variant was only built.
-Builds: `artifacts/builds/uboot-silva-ramtest-{sparse,full}/`, commit `dc44482dd9e7`. Not run
-on the board yet.
+Builds: `artifacts/builds/uboot-silva-ramtest-{sparse,full}/`, commit `dc44482dd9e7`.
+
+### RAM test on the board, 2026-12-29
+
+- Sample test: 14 starts out of 16 passed, each with 8192 MiB and 0 errors (about 0.73 s).
+- Full test, one run, about 13 minutes: every byte of the 8 GB written and read back, then again
+  inverted, 0 errors. After it `sunxi-fel` returned exit 2; the likely reason is its USB timeout
+  during the long run, not checked.
+- **Two starts froze before the first serial line**, so before any PMIC or RAM code. Both
+  came after power had been plugged in. The same file then passed after power-on with the watchdog
+  running and the stack area filled, and in 12 of 12 watchdog restarts without a power cycle, with
+  or without filling memory first. The full build started at its first try, also without a power
+  cycle. The cause is not known; a cold-start problem is only a guess.
+- Not tested: a series of cold starts, heat, RAM with caches on, and U-Boot proper or Linux
+  on RAM trained this way.
+
+The watchdog (0x02050000, layout of the A523) restarts a frozen SPL back into USB mode.
+Log: `artifacts/captures/fel-20261229/ram-test.log`.

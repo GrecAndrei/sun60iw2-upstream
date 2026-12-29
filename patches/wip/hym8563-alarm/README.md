@@ -14,5 +14,8 @@ The driver also left its clock output registered on removal. Guangshuo Li posted
 
 Sent by the owner on 2026-12-28. `sashiko-bot` (kernel.org's AI reviewer) raised one medium point: the handler
 writes `AF` = 0 even when it read `AF` as 0, so an alarm that latches between the read and the write is lost. It
-suggests returning `IRQ_NONE` early, as `rtc-pcf8563.c` does. The write is older than this patch, so it can be a
-second patch or part of a v2. Waiting for the maintainer.
+suggests returning `IRQ_NONE` early, as `rtc-pcf8563.c` does. The write is older than this patch.
+
+v2 (2026-12-29) returns `IRQ_NONE` when `AF` is not set. It is built as `artifacts/builds/hymtest/v2/hym_v2.ko` for the
+installed kernel, **not tested on the board yet**; the commit message has no test line until then. Do not send it before that.
+`v2-0001-*.patch` is the export. `send.sh` still sends without a version and has no list of changes; adapt it first.

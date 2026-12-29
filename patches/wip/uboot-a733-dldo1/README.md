@@ -184,3 +184,20 @@ the installed one with PMIC, PCIe, MMC, GPU, NPU and remote processors disabled.
 
 Log: `artifacts/captures/fel-20261229/linux-boot-ok.log`, sha256 `cf9d8f85eaeca50ab00908139bbf2351c47142a1cf5b504e7769104e9a41e9bd`.
 Build: `artifacts/builds/uboot-start-linux/`. Script: `artifacts/tmp/cleanup/linuxfel/boot-linux.py`.
+
+### Prepared: the installed system on this chain
+
+Not run yet. `artifacts/tmp/cleanup/linuxfel/boot-ssd.py` uses the same SPL with the unchanged installed device tree (PMIC and
+PCIe on) and continues with the system on the SSD. No SD card is needed.
+
+State of the PMIC when the first stage is done, in the emulator, start values as read from the board after a cold start:
+
+- Cold: boot0 and this SPL end with the same values in all registers, except bit 7 of 0x19 and 0x1a (voltage ramp of DCDC8
+  and DCDC9), which only boot0 sets. The device tree has neither supply, so Linux does not change them.
+- After Linux ran with the CPU supplies at 1050 mV and the GPU at 960 mV, with the GPU supply on or off: same end state.
+- With a CPU supply at 1190 mV, above the CPU table, this SPL refuses and switches the board off, as intended.
+
+So Linux starts from the state it has at every normal boot. From the device tree and the driver it should then only switch on
+BLDO4 (1.8 V, audio) and DC1SW1 (3.3 V, Ethernet PHY); the other listed supplies are on with the right value. The first run has
+`cpufreq.off=1` and no GPU driver, so CPU and GPU voltages stay at 800 mV. The start program compares the supplies that Linux
+lists with the expected values before it mounts the SSD.

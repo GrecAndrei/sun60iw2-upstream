@@ -1,0 +1,177 @@
+From 4cf65e23ce9c1fda7c6ebd5af0368558c2798d52 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 13:34:34 +0200
+Subject: [PATCH 43/53] adc: sun20i: add a driver for the ADC of newer
+ Allwinner SoCs
+
+Eight channels with 12 bits up to 1.8 V. Boards use it to read their
+hardware options. Written after the Linux driver, polling instead of using
+the interrupt. Tested on an Orange Pi 4 Pro (A733).
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/adc/Kconfig        |   8 +++
+ drivers/adc/Makefile       |   1 +
+ drivers/adc/sun20i-gpadc.c | 125 +++++++++++++++++++++++++++++++++++++
+ 3 files changed, 134 insertions(+)
+ create mode 100644 drivers/adc/sun20i-gpadc.c
+
+diff --git a/drivers/adc/Kconfig b/drivers/adc/Kconfig
+index d5ef0795401..6e3f384a9ca 100644
+--- a/drivers/adc/Kconfig
++++ b/drivers/adc/Kconfig
+@@ -81,3 +81,11 @@ config ADC_IMX93
+ 	  It provides:
+ 	  - 4 analog input channels
+ 	  - 12-bit resolution
++
++config ADC_SUN20I
++	bool "Enable the ADC of newer Allwinner SoCs"
++	depends on ADC && ARCH_SUNXI
++	help
++	  This enables the general purpose ADC of the A523 and the A733. It
++	  has 8 channels with 12 bits, for voltages up to 1.8 V. Boards often
++	  use it to read which hardware options they have.
+diff --git a/drivers/adc/Makefile b/drivers/adc/Makefile
+index 665a7965412..e8c455f6658 100644
+--- a/drivers/adc/Makefile
++++ b/drivers/adc/Makefile
+@@ -11,3 +11,4 @@ obj-$(CONFIG_SARADC_ROCKCHIP) += rockchip-saradc.o
+ obj-$(CONFIG_SARADC_MESON) += meson-saradc.o
+ obj-$(CONFIG_STM32_ADC) += stm32-adc.o stm32-adc-core.o
+ obj-$(CONFIG_ADC_IMX93) += imx93-adc.o
++obj-$(CONFIG_ADC_SUN20I) += sun20i-gpadc.o
+diff --git a/drivers/adc/sun20i-gpadc.c b/drivers/adc/sun20i-gpadc.c
+new file mode 100644
+index 00000000000..e958de926bc
+--- /dev/null
++++ b/drivers/adc/sun20i-gpadc.c
+@@ -0,0 +1,125 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * General purpose ADC of the Allwinner D1 and later: 12 bits, 0 to 1.8 V
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ *
++ * After the Linux driver sun20i-gpadc-iio.c.
++ */
++
++#include <adc.h>
++#include <clk.h>
++#include <dm.h>
++#include <reset.h>
++#include <asm/io.h>
++#include <linux/bitops.h>
++#include <linux/err.h>
++
++#define GPADC_CTRL		0x04
++#define  GPADC_CTRL_AUTOCALI		BIT(23)
++#define  GPADC_CTRL_ENABLE		BIT(16)
++#define GPADC_CS_EN		0x08
++#define GPADC_DATA_INTC		0x28
++#define GPADC_DATA_INTS		0x38
++#define GPADC_CH_DATA(n)	(0x80 + (n) * 4)
++
++#define GPADC_MICROVOLTS	1800000
++
++struct sun20i_gpadc {
++	void __iomem *base;
++};
++
++static int sun20i_gpadc_start_channel(struct udevice *dev, int channel)
++{
++	struct sun20i_gpadc *adc = dev_get_priv(dev);
++
++	writel(BIT(channel), adc->base + GPADC_CS_EN);
++	writel(BIT(channel), adc->base + GPADC_DATA_INTC);
++	writel(~0, adc->base + GPADC_DATA_INTS);
++	setbits_le32(adc->base + GPADC_CTRL, GPADC_CTRL_ENABLE);
++
++	return 0;
++}
++
++static int sun20i_gpadc_channel_data(struct udevice *dev, int channel,
++				     unsigned int *data)
++{
++	struct sun20i_gpadc *adc = dev_get_priv(dev);
++
++	if (!(readl(adc->base + GPADC_DATA_INTS) & BIT(channel)))
++		return -EBUSY;
++
++	*data = readl(adc->base + GPADC_CH_DATA(channel)) & 0xfff;
++
++	return 0;
++}
++
++static int sun20i_gpadc_stop(struct udevice *dev)
++{
++	struct sun20i_gpadc *adc = dev_get_priv(dev);
++
++	writel(0, adc->base + GPADC_CS_EN);
++
++	return 0;
++}
++
++static int sun20i_gpadc_probe(struct udevice *dev)
++{
++	struct sun20i_gpadc *adc = dev_get_priv(dev);
++	struct reset_ctl_bulk resets;
++	struct clk_bulk clocks;
++	int ret;
++
++	adc->base = dev_read_addr_ptr(dev);
++	if (!adc->base)
++		return -EINVAL;
++
++	ret = clk_get_bulk(dev, &clocks);
++	if (!ret)
++		ret = clk_enable_bulk(&clocks);
++	if (ret)
++		return ret;
++	ret = reset_get_bulk(dev, &resets);
++	if (!ret)
++		ret = reset_deassert_bulk(&resets);
++	if (ret)
++		return ret;
++
++	writel(GPADC_CTRL_AUTOCALI, adc->base + GPADC_CTRL);
++
++	return 0;
++}
++
++static int sun20i_gpadc_of_to_plat(struct udevice *dev)
++{
++	struct adc_uclass_plat *plat = dev_get_uclass_plat(dev);
++
++	plat->data_mask = 0xfff;
++	plat->data_format = ADC_DATA_FORMAT_BIN;
++	plat->data_timeout_us = 10000;
++	plat->channel_mask = GENMASK(7, 0);
++	plat->vdd_microvolts = GPADC_MICROVOLTS;
++
++	return 0;
++}
++
++static const struct adc_ops sun20i_gpadc_ops = {
++	.start_channel = sun20i_gpadc_start_channel,
++	.channel_data = sun20i_gpadc_channel_data,
++	.stop = sun20i_gpadc_stop,
++};
++
++static const struct udevice_id sun20i_gpadc_ids[] = {
++	{ .compatible = "allwinner,sun55i-a523-gpadc" },
++	{ }
++};
++
++U_BOOT_DRIVER(sun20i_gpadc) = {
++	.name = "sun20i_gpadc",
++	.id = UCLASS_ADC,
++	.of_match = sun20i_gpadc_ids,
++	.of_to_plat = sun20i_gpadc_of_to_plat,
++	.probe = sun20i_gpadc_probe,
++	.ops = &sun20i_gpadc_ops,
++	.priv_auto = sizeof(struct sun20i_gpadc),
++};
+-- 
+2.56.1
+

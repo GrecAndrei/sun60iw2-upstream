@@ -1,0 +1,65 @@
+From 073ffba2fc0f828c5b675754e294571ae9733a9f Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 14:12:02 +0200
+Subject: [PATCH 48/53] board: sunxi: a733: setup: restart when Linux does not
+ find its root
+
+With the root file system on a stick that is not there, Linux waits forever
+and the kernel keeps feeding the watchdog that U-Boot started. Limit that to
+a minute. Tested on an Orange Pi 4 Pro.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733_setup_options.c | 20 ++++++++++++++------
+ 1 file changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/board/sunxi/a733_setup_options.c b/board/sunxi/a733_setup_options.c
+index e4682bcf5d6..afa278098dc 100644
+--- a/board/sunxi/a733_setup_options.c
++++ b/board/sunxi/a733_setup_options.c
+@@ -51,6 +51,12 @@ enum { NET_BOTH, NET_PXE, NET_SCRIPT };
+ #define BOOT_HELP							\
+ 	"Where to look for a system, one after the other. Without the SD card in the list, the board may end at the U-Boot prompt."
+ 
++/*
++ * The kernel feeds the watchdog that U-Boot started until systemd takes over.
++ * With this, it stops after a minute.
++ */
++#define START_LIMIT	"watchdog.open_timeout=60"
++
+ #define LINE_SWITCH(name)						\
+ 	{ name, "Show this line in the graph.",				\
+ 	  (const struct choice[]) { { "shown" }, { "hidden", .number = 1 }, \
+@@ -81,12 +87,12 @@ const struct option setup_options[OPT_COUNT] = {
+ 			{ "PXE", .number = NET_PXE },
+ 			{ "script or EFI", .number = NET_SCRIPT }, { } } },
+ 	[OPT_ROOT] = { "Root file system",
+-		"Where Linux finds its files. Without a system on the stick, the start fails and the board restarts.",
++		"Where Linux finds its files. If there is no system in that place, Linux waits for it, and the board restarts after a minute.",
+ 		(const struct choice[]) { { "SD card" },
+-			{ "USB, partition 1", .args = "!root root=/dev/sda1" },
+-			{ "USB, partition 2", .args = "!root root=/dev/sda2" },
++			{ "USB, partition 1", .args = "!root root=/dev/sda1 " START_LIMIT },
++			{ "USB, partition 2", .args = "!root root=/dev/sda2 " START_LIMIT },
+ 			{ "eMMC, partition 1",
+-			  .args = "!root root=/dev/mmcblk1p1" }, { } } },
++			  .args = "!root root=/dev/mmcblk1p1 " START_LIMIT }, { } } },
+ 	[OPT_ROOT_RO] = { "Root read-only",
+ 		"Start without writing to the root file system. systemd may still change that because of /etc/fstab.",
+ 		(const struct choice[]) { { "off" },
+@@ -359,8 +365,10 @@ const struct option setup_options[OPT_COUNT] = {
+ 		"Print pointers as they are instead of a hash. Helps to debug and helps attackers.",
+ 		SWITCH("no_hash_pointers") },
+ 	[OPT_WATCHDOG] = { "Restart when hanging",
+-		"systemd has to answer the hardware watchdog. When it does not for 15 s, the board restarts.",
+-		SWITCH("systemd.watchdog_sec=15") },
++		"Restart when Linux does not get to systemd within a minute, or when systemd stops answering for 15 s. It does not notice a system that hangs in other ways.",
++		(const struct choice[]) { { "as configured" },
++			{ "on", .args = START_LIMIT " systemd.watchdog_sec=15" },
++			{ "off", .args = "systemd.watchdog_sec=0" }, { } } },
+ 	[OPT_SYSRQ] = { "SysRq keys", "All of them, also over the serial port.",
+ 		SWITCH("sysrq_always_enabled") },
+ 
+-- 
+2.56.1
+

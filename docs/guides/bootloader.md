@@ -79,17 +79,17 @@ time out with one concise diagnostic, not hang indefinitely or dump register
 pages. A Linux boot remains a separate kernel/DTB test: record the exact
 Image, DTB, boot arguments, and UART output before claiming it successful.
 
-## Mainline U-Boot
+## Mainline U-Boot and the open boot chain
 
-The board runs mainline U-Boot and an open BL31 since 2026-12-22. The first package is
-at sector 32800; the vendor package is kept at sector 24576. boot0 and SCP are still the
-vendor's. Records: [U-Boot](../archive/2026-12-22-mainline-u-boot-installed.md),
-[BL31 and KVM](../archive/2026-12-22-open-bl31-kvm.md) with the current hashes and the
-way back. The build and flash commands above are for the vendor U-Boot.
+Since 2026-12-29 the board starts from its card with an open first stage, open TF-A and mainline U-Boot; no vendor
+boot code runs from the card. The first stage, the card image, its checks and the way back are described in
+[`patches/wip/uboot-a733-dldo1/README.md`](../../patches/wip/uboot-a733-dldo1/README.md). The build and flash
+commands above are for the old vendor U-Boot and do not apply to this card.
 
-The last patches add an SPL that is meant to replace boot0. It has only run in an emulator;
-do not write it to a card. See the
-[boot0 record](../archive/2026-12-23-boot0-replacement-survey.md#our-spl).
+The mainline U-Boot patches apply on `901903cd` with `git am`. Patches from 0032 on add the display, network,
+temperature and ADC drivers and the setup screen. Patches 0020 to 0031 are an earlier attempt at a first stage of
+our own that only ran in an emulator; **do not write that SPL to a card**
+([record](../archive/2026-12-23-boot0-replacement-survey.md#our-spl)). The first stage in use is the other one.
 
 | Part | Base | Patches |
 |---|---|---|
@@ -102,5 +102,6 @@ make PLAT=sun60i_a733 DEBUG=0 CROSS_COMPILE=aarch64-linux-gnu- bl31   # in the T
   --u-boot u-boot.bin --bl31 build/sun60i_a733/release/bl31.bin --output boot_package.fex
 ```
 
-The base package supplies SCP and the item table. Test a new BL31 from the card, not only
+This builds the package for a card that still starts with the vendor's boot0. The base package supplies SCP and
+the item table. Test a new BL31 from the card, not only
 from RAM: a RAM start inherits what the previous BL31 had already unlocked.

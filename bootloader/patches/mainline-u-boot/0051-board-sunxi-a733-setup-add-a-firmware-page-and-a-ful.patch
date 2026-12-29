@@ -1,0 +1,563 @@
+From d3ff14a6b1c1688d5dcf5f26a6ea24512df775af Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 17:14:17 +0200
+Subject: [PATCH 51/53] board: sunxi: a733: setup: add a firmware page and a
+ full RAM test at restart
+
+The page reads the first stage, TF-A and U-Boot back from the SD card and
+checks them. The full test is done by the first stage.
+
+"USB recovery" is gone: it was a flag that only the vendor boot0 looked at.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/Makefile              |   2 +-
+ board/sunxi/a733_setup.c          |  23 ++-
+ board/sunxi/a733_setup.h          |  30 +++-
+ board/sunxi/a733_setup_firmware.c | 278 ++++++++++++++++++++++++++++++
+ board/sunxi/a733_setup_hw.c       |  12 --
+ board/sunxi/a733_setup_pages.c    |   2 +-
+ board/sunxi/a733_setup_status.c   |   5 +-
+ board/sunxi/a733_setup_view.c     |   4 +
+ board/sunxi/a733_setup_view.h     |   2 +
+ 9 files changed, 332 insertions(+), 26 deletions(-)
+ create mode 100644 board/sunxi/a733_setup_firmware.c
+
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index 55937a38e7f..8c22971dee3 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -12,7 +12,7 @@ obj-$(CONFIG_MACH_SUN60I_A733)	+= sun60i.o
+ CFLAGS_a733_setup_status.o	:= -O2
+ CFLAGS_a733_setup_view.o	:= -O2
+ obj-$(CONFIG_A733_SETUP)	+= a733_setup.o a733_setup_options.o a733_setup_status.o a733_setup_view.o
+-obj-$(CONFIG_A733_SETUP)	+= a733_setup_hw.o a733_setup_board.o a733_setup_pages.o
++obj-$(CONFIG_A733_SETUP)	+= a733_setup_hw.o a733_setup_board.o a733_setup_pages.o a733_setup_firmware.o
+ endif
+ obj-$(CONFIG_SUN7I_GMAC)	+= gmac.o
+ obj-$(CONFIG_MACH_SUN4I)	+= dram_sun4i_auto.o
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index 39b3a7443c6..3397de36e90 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -45,6 +45,14 @@ static const struct item boot_items[] = {
+ 	{ OPTION, OPT_WATCHDOG }, { }
+ };
+ 
++static const struct item firmware_items[] = {
++	{ ACTION, CHECK_FIRMWARE, "Check the boot chain",
++	  "Read the first stage, TF-A and U-Boot from the SD card again and compare their checksums. Nothing is written." },
++	{ ACTION, TEST_ALL_RAM, "Restart and test all RAM",
++	  "The first stage writes and checks every byte, twice, then starts as usual. It takes about 13 minutes, with nothing on the screen. Press Enter twice." },
++	{ }
++};
++
+ static const struct item cpu_items[] = {
+ 	{ OPTION, OPT_SMALL_LIMIT }, { OPTION, OPT_BIG_LIMIT },
+ 	{ OPTION, OPT_CORES }, { OPTION, OPT_GOVERNOR }, { OPTION, OPT_TRIP },
+@@ -189,13 +197,12 @@ static const struct item exit_items[] = {
+ 	  "Add, change and order the EFI boot entries." },
+ 	{ ACTION, PROMPT, "U-Boot prompt",
+ 	  "Leave this screen for the command line. \"setup\" comes back here." },
+-	{ ACTION, START_RECOVERY, "USB recovery (FEL)",
+-	  "Wait for a computer on the blue USB socket, like with the BOOT key. Not tried on a board yet. To get out, disconnect the power. Press Enter twice." },
+ 	{ }
+ };
+ 
+ const struct setup_tab setup_tabs[] = {
+ 	[TAB_SYSTEM] = { "System", system_items },
++	[TAB_FIRMWARE] = { "Firmware", firmware_items },
+ 	[TAB_BOOT] = { "Boot", boot_items },
+ 	[TAB_CPU] = { "CPU", cpu_items },
+ 	[TAB_MEMORY] = { "Memory", memory_items },
+@@ -596,6 +603,10 @@ static bool run_action(struct screen *s, int action)
+ 		setup_usb_scan(&s->status);
+ 		say(s, "");
+ 		return true;
++	case CHECK_FIRMWARE:
++		setup_read_firmware(&s->status);
++		say(s, "Boot chain read again");
++		return true;
+ 	case TEST_RAM:
+ 		setup_test_ram(&s->status, show_progress, s);
+ 		say(s, s->status.ram_test);
+@@ -641,8 +652,8 @@ static bool run_action(struct screen *s, int action)
+ 		setup_reset_graph(&s->status);
+ 		say(s, "");
+ 		return true;
+-	case START_RECOVERY:
+-		return ask(s, action, "Enter again to leave for USB recovery");
++	case TEST_ALL_RAM:
++		return ask(s, action, "Enter again to restart and test, 13 minutes");
+ 	case POWER_OFF:
+ 		return ask(s, action, "Enter again to switch the board off");
+ 	case DEFAULTS:
+@@ -819,8 +830,8 @@ static int run_setup(void)
+ 		return run_command("bootefi bootmgr", 0);
+ 	case EFI_MENU:
+ 		return run_command("eficonfig", 0);
+-	case START_RECOVERY:
+-		setup_request_recovery();
++	case TEST_ALL_RAM:
++		setup_request_ram_test();
+ 		return run_command("reset", 0);
+ 	case POWER_OFF:
+ 		return run_command("poweroff", 0);
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index 91e95127296..2ff6037e9ec 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -7,6 +7,7 @@
+  * a733_setup_view.c and a733_setup_pages.c the picture on HDMI,
+  * a733_setup_status.c what is measured or found, and the tests,
+  * a733_setup_hw.c the same for flash, network, clock, analog inputs and pins,
++ * a733_setup_firmware.c the boot chain on the card,
+  * a733_setup_board.c the parts on the board.
+  */
+ 
+@@ -101,8 +102,8 @@ enum item_type { END, OPTION, ACTION, GAP, FIELD, INFO };
+ 
+ enum action { SAVE_START, START, DEFAULTS, RESTART, PROMPT, START_CARD,
+ 	      START_PREVIOUS, START_USB, START_EMMC, START_PXE, START_DHCP,
+-	      START_SERIAL, START_EFI, EFI_MENU, START_RECOVERY, POWER_OFF,
+-	      RESCAN, TEST_RAM, TEST_SPEED, TEST_CARD, TEST_FLASH, FIND_EMMC,
++	      START_SERIAL, START_EFI, EFI_MENU, POWER_OFF,
++	      RESCAN, CHECK_FIRMWARE, TEST_ALL_RAM, TEST_RAM, TEST_SPEED, TEST_CARD, TEST_FLASH, FIND_EMMC,
+ 	      NET_LINK, NET_ADDRESS, NET_PING, NET_TIME, RESET_GRAPH,
+ 	      LOAD_PROFILE, SAVE_PROFILE = LOAD_PROFILE + PROFILES,
+ 	      LAST_ACTION = SAVE_PROFILE + PROFILES };
+@@ -114,7 +115,7 @@ struct item {
+ 	const char *help;
+ };
+ 
+-enum { TAB_SYSTEM, TAB_BOOT, TAB_CPU, TAB_MEMORY, TAB_DEVICES, TAB_STORAGE,
++enum { TAB_SYSTEM, TAB_FIRMWARE, TAB_BOOT, TAB_CPU, TAB_MEMORY, TAB_DEVICES, TAB_STORAGE,
+        TAB_NETWORK, TAB_MONITOR, TAB_BOARD, TAB_DEBUG, TAB_TOOLS, TAB_EXIT,
+        TAB_COUNT };
+ 
+@@ -208,7 +209,27 @@ struct setup_usb_device {
+ 	int depth, address, port, vendor, product, class, ma;
+ };
+ 
++#define IMAGES		4
++
++enum image_state { IMAGE_UNCHECKED, IMAGE_GOOD, IMAGE_BAD };
++
++struct setup_image {
++	char name[13];
++	u32 sector, bytes, load;
++	enum image_state state;
++	char version[96];
++};
++
++struct setup_firmware {
++	int count;
++	struct setup_image image[IMAGES];
++	int el;
++	u32 psci, smccc;
++	int ram_errors;			/* of the last full test, -1: none */
++};
++
+ struct setup_status {
++	struct setup_firmware fw;
+ 	char board[40], firmware[48], card[8];
+ 	int card_mb;
+ 	u32 cid[4];
+@@ -288,7 +309,6 @@ void setup_net_time(struct setup_status *st);
+ bool setup_net_send(struct setup_status *st, ulong addr, int size, int number);
+ void setup_clock_change(struct setup_status *st, enum clock_field field, int step);
+ void setup_clock_local(const struct setup_status *st, struct rtc_time *local);
+-void setup_request_recovery(void);
+ /* Between these two, what drivers print does not destroy the picture */
+ void setup_quiet(void);
+ void setup_loud(void);
+@@ -317,6 +337,8 @@ void setup_status_open(struct setup_status *st);
+ void setup_status_update(struct setup_status *st);
+ /* Was something plugged in or pulled out since the last scan? */
+ bool setup_usb_changed(void);
++void setup_read_firmware(struct setup_status *st);
++void setup_request_ram_test(void);
+ void setup_usb_scan(struct setup_status *st);
+ 
+ /* Both leave a result. @progress gets a text to show and may stop the test. */
+diff --git a/board/sunxi/a733_setup_firmware.c b/board/sunxi/a733_setup_firmware.c
+new file mode 100644
+index 00000000000..cb20580eab3
+--- /dev/null
++++ b/board/sunxi/a733_setup_firmware.c
+@@ -0,0 +1,278 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * The boot chain on the SD card, read back and checked
++ *
++ * The boot ROM loads an eGON image from sector 16. The open first stage in it
++ * loads a FIT with TF-A and U-Boot, which follows it on the card.
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ */
++
++#include <blk.h>
++#include <malloc.h>
++#include <memalign.h>
++#include <mmc.h>
++#include <vsprintf.h>
++#include <asm/arch/cpu.h>
++#include <asm/io.h>
++#include <asm/system.h>
++#include <linux/arm-smccc.h>
++#include <linux/ctype.h>
++#include <linux/kernel.h>
++#include <linux/libfdt.h>
++#include <linux/psci.h>
++#include <linux/sizes.h>
++#include <linux/string.h>
++#include <u-boot/crc.h>
++#include "a733_setup_view.h"
++
++#define SMCCC_VERSION		0x80000000
++/* What the first stage looks at and leaves, see its a733_ram_test.c */
++#define RTC_REQUEST		(SUNXI_RTC_BASE + 0x110)
++#define RTC_RESULT		(SUNXI_RTC_BASE + 0x114)
++#define REQUEST_FULL		0x4d454d54
++#define RESULT_STAMP		0xa7330000
++
++#define EGON_SECTOR		16
++#define EGON_STAMP		0x5f0a6c39
++#define SPL_MIN_SECTORS		0x40	/* as the first stage is built */
++#define SPL_DATA_OFFSET		0x10
++#define IMAGE_MAX		SZ_4M
++
++/* @size bytes from @start bytes into the card, or NULL. Free @buf afterwards. */
++static const u8 *read_bytes(struct blk_desc *card, u64 start, u32 size,
++			    void **buf)
++{
++	u32 skew = start % 512;
++	lbaint_t count = DIV_ROUND_UP(skew + size, 512);
++
++	*buf = memalign(ARCH_DMA_MINALIGN, count * 512);
++	if (!*buf)
++		return NULL;
++	if (blk_dread(card, start / 512, count, *buf) != count)
++		return NULL;
++
++	return *buf + skew;
++}
++
++/* The first word in @data that begins with @start and has a digit after it */
++static void find_version(const u8 *data, u32 size, const char *start,
++			 char *text, int len)
++{
++	u32 n = strlen(start), i;
++	int j;
++
++	for (i = 0; i + n + 1 < size; i++) {
++		if (memcmp(data + i, start, n) || !isdigit(data[i + n]))
++			continue;
++		for (j = 0; j < len - 1 && i + j < size; j++) {
++			if (data[i + j] < ' ' || data[i + j] > '~')
++				break;
++			text[j] = data[i + j];
++		}
++		text[j] = '\0';
++		return;
++	}
++}
++
++/* Returns the number of sectors from EGON_SECTOR, or 0 */
++static u32 check_first_stage(struct blk_desc *card, struct setup_image *image)
++{
++	ALLOC_CACHE_ALIGN_BUFFER(u32, head, 128);
++	const u32 *word;
++	u32 size, sum = 0, i;
++	void *buf = NULL;
++
++	strcpy(image->name, "first stage");
++	image->sector = EGON_SECTOR;
++	if (blk_dread(card, EGON_SECTOR, 1, head) != 1 ||
++	    memcmp(&head[1], "eGON.BT0", 8))
++		return 0;
++
++	size = head[4];
++	if (size < 512 || size > SZ_1M || size % 512)
++		return 0;
++	image->bytes = size;
++
++	word = (const u32 *)read_bytes(card, EGON_SECTOR * 512ULL, size, &buf);
++	if (word) {
++		for (i = 0; i < size / 4; i++)
++			sum += i == 3 ? EGON_STAMP : word[i];
++		image->state = sum == word[3] ? IMAGE_GOOD : IMAGE_BAD;
++		find_version((const u8 *)word, size, "U-Boot SPL ",
++			     image->version, sizeof(image->version));
++	}
++	free(buf);
++
++	return size / 512;
++}
++
++/* The images of the FIT at @sector, as far as @max */
++static int check_package(struct blk_desc *card, u32 sector,
++			 struct setup_image *image, int max)
++{
++	ALLOC_CACHE_ALIGN_BUFFER(u8, head, 512);
++	u64 base = sector * 512ULL, data_start;
++	int node, images, count = 0;
++	u32 total;
++	void *fit_buf = NULL;
++	const void *fit;
++
++	if (blk_dread(card, sector, 1, head) != 1 || fdt_magic(head) != FDT_MAGIC)
++		return 0;
++	total = fdt_totalsize(head);
++	if (total > SZ_64K)
++		return 0;
++	fit = read_bytes(card, base, total, &fit_buf);
++	if (!fit || fdt_check_header(fit))
++		goto out;
++	data_start = base + ALIGN(total, 4);
++
++	images = fdt_path_offset(fit, "/images");
++	fdt_for_each_subnode(node, fit, images) {
++		struct setup_image *to = &image[count];
++		const fdt32_t *offset, *size, *load, *crc = NULL;
++		const char *name, *algo;
++		const u8 *data;
++		void *buf = NULL;
++		int hash;
++
++		if (count == max)
++			break;
++		name = fdt_get_name(fit, node, NULL);
++		offset = fdt_getprop(fit, node, "data-offset", NULL);
++		size = fdt_getprop(fit, node, "data-size", NULL);
++		load = fdt_getprop(fit, node, "load", NULL);
++		if (!name || !offset || !size || fdt32_to_cpu(*size) > IMAGE_MAX)
++			continue;
++
++		snprintf(to->name, sizeof(to->name), "%s",
++			 !strcmp(name, "atf") ? "TF-A" :
++			 !strcmp(name, "uboot") ? "U-Boot" :
++			 !strcmp(name, "fdt") ? "device tree" : name);
++		to->bytes = fdt32_to_cpu(*size);
++		to->load = load ? fdt32_to_cpu(*load) : 0;
++		to->sector = (data_start + fdt32_to_cpu(*offset)) / 512;
++
++		data = read_bytes(card, data_start + fdt32_to_cpu(*offset),
++				  to->bytes, &buf);
++		if (data) {
++			hash = fdt_subnode_offset(fit, node, "hash");
++			if (hash >= 0) {
++				algo = fdt_getprop(fit, hash, "algo", NULL);
++				if (algo && !strcmp(algo, "crc32"))
++					crc = fdt_getprop(fit, hash, "value",
++							  NULL);
++			}
++			if (crc)
++				to->state = crc32(0, data, to->bytes) ==
++					    fdt32_to_cpu(*crc) ?
++					    IMAGE_GOOD : IMAGE_BAD;
++			if (!strcmp(name, "atf"))
++				find_version(data, to->bytes, "v", to->version,
++					     sizeof(to->version));
++			else if (!strcmp(name, "uboot"))
++				find_version(data, to->bytes, "U-Boot ",
++					     to->version, sizeof(to->version));
++		}
++		free(buf);
++		count++;
++	}
++out:
++	free(fit_buf);
++
++	return count;
++}
++
++static u32 firmware_call(u32 function)
++{
++	struct arm_smccc_res res;
++
++	arm_smccc_smc(function, 0, 0, 0, 0, 0, 0, 0, &res);
++
++	return res.a0;
++}
++
++void setup_request_ram_test(void)
++{
++	writel(REQUEST_FULL, (void *)(ulong)RTC_REQUEST);
++}
++
++void setup_read_firmware(struct setup_status *st)
++{
++	struct mmc *mmc = find_mmc_device(0);
++	struct setup_firmware *fw = &st->fw;
++	struct blk_desc *card;
++	u32 sectors, value;
++
++	memset(fw, 0, sizeof(*fw));
++	value = readl((void *)(ulong)RTC_RESULT);
++	fw->ram_errors = (value & 0xffff0000) == RESULT_STAMP ?
++			 value & 0xffff : -1;
++	fw->el = current_el();
++	fw->psci = firmware_call(PSCI_0_2_FN_PSCI_VERSION);
++	fw->smccc = firmware_call(SMCCC_VERSION);
++
++	if (!mmc || mmc_init(mmc))
++		return;
++	card = mmc_get_blk_desc(mmc);
++	if (card->blksz != 512)
++		return;
++
++	sectors = check_first_stage(card, &fw->image[0]);
++	fw->count = 1;
++	if (sectors)
++		fw->count += check_package(card,
++					   max_t(u32, sectors, SPL_MIN_SECTORS) +
++					   SPL_DATA_OFFSET,
++					   &fw->image[1], IMAGES - 1);
++}
++
++void setup_draw_firmware(struct gfx *g, int row, const struct setup_status *st)
++{
++	static const char *const states[] = {
++		[IMAGE_UNCHECKED] = "-",
++		[IMAGE_GOOD] = "ok",
++		[IMAGE_BAD] = "BAD",
++	};
++	const struct setup_firmware *fw = &st->fw;
++	int i;
++
++	setup_section(g, 0, row++, COLUMNS, "BOOT CHAIN ON THE SD CARD");
++	setup_put(g, 0, row++, DIM, "%-13s%8s%10s  %-10s%-6s%s", "stage",
++		  "sector", "bytes", "load", "sum", "version");
++	for (i = 0; i < fw->count; i++, row++) {
++		const struct setup_image *image = &fw->image[i];
++		char load[12] = "-";
++
++		if (image->load)
++			snprintf(load, sizeof(load), "%08x", image->load);
++		setup_put(g, 0, row,
++			  image->state == IMAGE_BAD ? ALARM : TEXT,
++			  "%-13s%8u%10u  %-10s%-6s%.90s", image->name,
++			  image->sector, image->bytes, load,
++			  states[image->state], image->version);
++	}
++	if (!fw->count)
++		setup_put(g, 0, row++, DIM, "no card");
++	else if (fw->count == 1)
++		setup_put(g, 0, row++, ALARM,
++			  "no package with TF-A and U-Boot behind it");
++	row++;
++
++	setup_section(g, 0, row++, COLUMNS, "RUNNING NOW");
++	setup_put(g, 0, row, DIM, "this screen");
++	setup_put(g, 13, row++, TEXT, "%s at EL%d", st->firmware, fw->el);
++	setup_put(g, 0, row, DIM, "PSCI");
++	setup_put(g, 13, row++, TEXT, "%u.%u", fw->psci >> 16,
++		  fw->psci & 0xffff);
++	setup_put(g, 0, row, DIM, "SMCCC");
++	setup_put(g, 13, row++, TEXT, "%u.%u", fw->smccc >> 16,
++		  fw->smccc & 0xffff);
++	setup_put(g, 0, row, DIM, "full test");
++	if (fw->ram_errors < 0)
++		setup_put(g, 13, row, DIM, "none since the power came on");
++	else
++		setup_put(g, 13, row, fw->ram_errors ? ALARM : TEXT,
++			  "all of the RAM, %d errors", fw->ram_errors);
++}
+diff --git a/board/sunxi/a733_setup_hw.c b/board/sunxi/a733_setup_hw.c
+index 933cc9e188e..49e9f930df4 100644
+--- a/board/sunxi/a733_setup_hw.c
++++ b/board/sunxi/a733_setup_hw.c
+@@ -526,18 +526,6 @@ void setup_clock_change(struct setup_status *st, enum clock_field field, int ste
+ 	read_clock(st);
+ }
+ 
+-/*
+- * boot0 looks at this register and stays in the USB recovery mode of the
+- * boot ROM for this value. It is gone when the power is.
+- */
+-#define RTC_BOOT_FLAG		(SUNXI_RTC_BASE + 0x108)
+-#define BOOT_FLAG_RECOVERY	0x5aa5a55a
+-
+-void setup_request_recovery(void)
+-{
+-	writel(BOOT_FLAG_RECOVERY, (void *)(ulong)RTC_BOOT_FLAG);
+-}
+-
+ void setup_hw_update(struct setup_status *st)
+ {
+ 	read_inputs(st);
+diff --git a/board/sunxi/a733_setup_pages.c b/board/sunxi/a733_setup_pages.c
+index 2132cadc86f..6be7581ee1f 100644
+--- a/board/sunxi/a733_setup_pages.c
++++ b/board/sunxi/a733_setup_pages.c
+@@ -432,7 +432,7 @@ void setup_draw_places(struct gfx *g, int row, const struct setup_status *st)
+ 	PLACE(net->up, "network, script", "no", "yes", "boot.scr.uimg over TFTP");
+ 	PLACE(false, "NVMe drive", "no", "no", "PCIe driver never ran yet");
+ 	PLACE(true, "serial port", "no", "yes", "YMODEM, see Exit");
+-	PLACE(true, "USB recovery", "yes", "-", "blue socket, BOOT key or Exit");
++	PLACE(true, "USB recovery", "yes", "-", "blue socket, BOOT key or no card");
+ #undef PLACE
+ }
+ 
+diff --git a/board/sunxi/a733_setup_status.c b/board/sunxi/a733_setup_status.c
+index e1effa9716e..750faa0f9b3 100644
+--- a/board/sunxi/a733_setup_status.c
++++ b/board/sunxi/a733_setup_status.c
+@@ -136,8 +136,8 @@ static void read_areas(struct setup_status *st, struct blk_desc *card)
+ 		const char *name;
+ 		u32 sector;
+ 	} areas[AREAS] = {
+-		{ "boot0", 0x10 }, { "setup", 0x4000 },
+-		{ "u-boot (fallback)", 0x6000 }, { "u-boot", 0x8020 },
++		{ "first stage", 0x10 }, { "setup", 0x4000 },
++		{ "vendor, unused", 0x6000 }, { "vendor, unused", 0x8020 },
+ 		{ "ota marker", 0xfff0 },
+ 	};
+ 	ALLOC_CACHE_ALIGN_BUFFER(u32, buf, 128);
+@@ -607,6 +607,7 @@ void setup_status_open(struct setup_status *st)
+ 	st->cpu_khz = measure_cpu();
+ 	read_plls(st, CRYSTAL_KHZ);
+ 	read_card(st);
++	setup_read_firmware(st);
+ 	read_usb(st);
+ 	ports_scanned = usb_ports();
+ 	ports_before = ports_scanned;
+diff --git a/board/sunxi/a733_setup_view.c b/board/sunxi/a733_setup_view.c
+index dfa1a468e78..000d64af5b6 100644
+--- a/board/sunxi/a733_setup_view.c
++++ b/board/sunxi/a733_setup_view.c
+@@ -199,6 +199,7 @@ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		     int tab, int cursor, const char *message)
+ {
+ 	static const char *const titles[TAB_COUNT] = {
++		[TAB_FIRMWARE] = "ACTIONS",
+ 		[TAB_STORAGE] = "ACTIONS", [TAB_TOOLS] = "ACTIONS",
+ 		[TAB_EXIT] = "ACTIONS", [TAB_BOARD] = "PARTS",
+ 	};
+@@ -224,6 +225,9 @@ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		setup_draw_gates(g, 22);
+ 		setup_draw_system(g, 22, st);
+ 		break;
++	case TAB_FIRMWARE:
++		setup_draw_firmware(g, max(next, 10), st);
++		break;
+ 	case TAB_BOOT:
+ 		setup_draw_places(g, row, st);
+ 		draw_effect(g, 0, max(next, 24), end);
+diff --git a/board/sunxi/a733_setup_view.h b/board/sunxi/a733_setup_view.h
+index ce4087b7f3b..5d0fa1fed2e 100644
+--- a/board/sunxi/a733_setup_view.h
++++ b/board/sunxi/a733_setup_view.h
+@@ -51,6 +51,8 @@ void setup_draw_network(struct gfx *g, int row, const struct setup_status *st);
+ void setup_draw_memory(struct gfx *g, int row, const struct setup_status *st);
+ void setup_draw_usb(struct gfx *g, int row, int end_row,
+ 		    const struct setup_status *st);
++/* a733_setup_firmware.c */
++void setup_draw_firmware(struct gfx *g, int row, const struct setup_status *st);
+ /* a733_setup_board.c */
+ void setup_draw_board(struct gfx *g, int row, const struct setup_status *st,
+ 		      int part);
+-- 
+2.56.1
+

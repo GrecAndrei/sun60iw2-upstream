@@ -1,0 +1,364 @@
+From eaf591831cb36cf82aba76282ecd78325b3f65de Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 13:10:32 +0200
+Subject: [PATCH 41/53] video: gfx: use a monospaced font, copy only lines that
+ changed
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/video/gfx/Makefile |  8 ++--
+ drivers/video/gfx/gfx.c    | 98 +++++++++++++++++---------------------
+ drivers/video/gfx/mkfont.c | 40 ++++++----------
+ include/gfx.h              | 16 ++++---
+ 4 files changed, 75 insertions(+), 87 deletions(-)
+
+diff --git a/drivers/video/gfx/Makefile b/drivers/video/gfx/Makefile
+index 5330ebaa583..63164385e27 100644
+--- a/drivers/video/gfx/Makefile
++++ b/drivers/video/gfx/Makefile
+@@ -2,14 +2,16 @@
+ 
+ obj-y += gfx.o fonts.o
+ 
++# Drawing a whole screen is slow without this
++CFLAGS_gfx.o := -O2
++
+ hostprogs := mkfont
+ HOSTLDLIBS_mkfont := -lm
+ 
+ quiet_cmd_mkfont = MKFONT  $@
+-      cmd_mkfont = $(obj)/mkfont $< gfx_font_small 25 all gfx_font_text 31 all \
+-		   gfx_font_title 46 all gfx_font_huge 88 "0123456789.,-C% " > $@
++      cmd_mkfont = $(obj)/mkfont $< gfx_font_small 18 gfx_font_text 22 > $@
+ 
+ targets += fonts.c
+-$(obj)/fonts.c: $(srctree)/drivers/video/fonts/nimbus_sans_l_regular.ttf \
++$(obj)/fonts.c: $(srctree)/drivers/video/fonts/dejavu_mono.ttf \
+ 		$(obj)/mkfont FORCE
+ 	$(call if_changed,mkfont)
+diff --git a/drivers/video/gfx/gfx.c b/drivers/video/gfx/gfx.c
+index 65b2d99a183..c48cd91d3e9 100644
+--- a/drivers/video/gfx/gfx.c
++++ b/drivers/video/gfx/gfx.c
+@@ -112,6 +112,14 @@ void gfx_clip(struct gfx *g, int x, int y, int w, int h)
+ 	g->clip.y1 = clamp(y + h, 0, g->height);
+ }
+ 
++void gfx_close(struct gfx *g)
++{
++	free(g->pixels);
++	free(g->shown);
++	g->pixels = NULL;
++	g->shown = NULL;
++}
++
+ int gfx_open(struct gfx *g, struct udevice *video)
+ {
+ 	struct video_priv *screen = dev_get_uclass_priv(video);
+@@ -122,9 +130,13 @@ int gfx_open(struct gfx *g, struct udevice *video)
+ 
+ 	memset(g, 0, sizeof(*g));
+ 	g->pixels = calloc(screen->xsize * screen->ysize, sizeof(u32));
+-	if (!g->pixels)
++	g->shown = malloc(screen->xsize * screen->ysize * sizeof(u32));
++	if (!g->pixels || !g->shown) {
++		gfx_close(g);
+ 		return -ENOMEM;
++	}
+ 
++	g->all = true;
+ 	g->video = video;
+ 	g->width = screen->xsize;
+ 	g->height = screen->ysize;
+@@ -134,27 +146,29 @@ int gfx_open(struct gfx *g, struct udevice *video)
+ 	return 0;
+ }
+ 
+-void gfx_close(struct gfx *g)
+-{
+-	free(g->pixels);
+-	g->pixels = NULL;
+-}
+-
+ void gfx_show(struct gfx *g)
+ {
+ 	struct video_priv *screen = dev_get_uclass_priv(g->video);
+-	struct gfx_area *a = &g->changed;
+-	int y, width = a->x1 - a->x0;
++	int size = g->width * sizeof(u32), y, start = -1;
+ 
+-	if (width <= 0)
+-		return;
+-
+-	for (y = a->y0; y < a->y1; y++)
+-		memcpy(screen->fb + y * screen->line_length + a->x0 * sizeof(u32),
+-		       &g->pixels[y * g->width + a->x0], width * sizeof(u32));
+-
+-	video_damage(g->video, a->x0, a->y0, width, a->y1 - a->y0);
+-	video_sync(g->video, true);
++	/* one line more, to end the last group of changed lines */
++	for (y = g->changed.y0; y <= g->changed.y1; y++) {
++		u32 *line = &g->pixels[y * g->width];
++		u32 *shown = &g->shown[y * g->width];
++
++		if (y < g->changed.y1 &&
++		    (g->all || memcmp(line, shown, size))) {
++			memcpy(shown, line, size);
++			memcpy(screen->fb + y * screen->line_length, line, size);
++			if (start < 0)
++				start = y;
++		} else if (start >= 0) {
++			video_damage(g->video, 0, start, g->width, y - start);
++			video_sync(g->video, true);
++			start = -1;
++		}
++	}
++	g->all = false;
+ 	nothing_changed(g);
+ }
+ 
+@@ -171,9 +185,12 @@ void gfx_fill(struct gfx *g, int x, int y, int w, int h, gfx_color color)
+ 	for (y = a.y0; y < a.y1; y++) {
+ 		u32 *line = &g->pixels[y * g->width];
+ 
+-		for (x = a.x0; x < a.x1; x++)
+-			line[x] = alpha == 255 ? color & 0xffffff :
+-						 mix(line[x], color, alpha);
++		if (alpha == 255)
++			for (x = a.x0; x < a.x1; x++)
++				line[x] = color & 0xffffff;
++		else
++			for (x = a.x0; x < a.x1; x++)
++				line[x] = mix(line[x], color, alpha);
+ 	}
+ }
+ 
+@@ -489,7 +506,8 @@ static void draw_glyph(struct gfx *g, const struct gfx_font *font,
+ 			u8 two = data[(y - top) * pitch + column / 2];
+ 			int ink = column & 1 ? two & 15 : two >> 4;
+ 
+-			blend(g, x, y, color, ink * ONE / 15);
++			if (ink)
++				blend(g, x, y, color, ink * ONE / 15);
+ 		}
+ 	}
+ }
+@@ -601,39 +619,14 @@ void gfx_signal(struct gfx *g, int x, int y, int w, int h, int on, int bars,
+ }
+ 
+ void gfx_graph(struct gfx *g, int x, int y, int w, int h, const int *values,
+-	       int count, int slots, int min, int max, gfx_color color)
++	       int count, int slots, int min, int max, int thickness,
++	       gfx_color color)
+ {
+-	struct gfx_area a = { x, y, x + w, y + h };
+-	int i, column, row, last_x = 0, last_y = 0;
++	int i, last_x = x - 1, last_y = 0;
+ 
+-	if (count < 1 || slots < 2 || max <= min || !visible(g, &a))
++	if (count < 1 || slots < 2 || max <= min || w < 1 || h < 1)
+ 		return;
+ 
+-	for (i = 0; i < count; i++) {
+-		int px = x + w - 1 - (s64)(count - 1 - i) * (w - 1) / (slots - 1);
+-		int value = clamp(values[i], min, max);
+-		int py = y + h - 1 - (s64)(value - min) * (h - 1) / (max - min);
+-
+-		if (px < x)
+-			continue;
+-		if (i && last_x >= x && px > last_x) {
+-			/* the area fades out towards the bottom */
+-			for (column = max(last_x, a.x0); column < min(px, a.x1);
+-			     column++) {
+-				int top = last_y + (py - last_y) *
+-					  (column - last_x) / (px - last_x);
+-
+-				for (row = max(top, a.y0); row < a.y1; row++)
+-					blend(g, column, row, color,
+-					      (y + h - row) * 24 / h);
+-			}
+-		}
+-		last_x = px;
+-		last_y = py;
+-	}
+-
+-	/* the line on top of the whole area */
+-	last_x = x - 1;
+ 	for (i = 0; i < count; i++) {
+ 		int px = x + w - 1 - (s64)(count - 1 - i) * (w - 1) / (slots - 1);
+ 		int value = clamp(values[i], min, max);
+@@ -642,9 +635,8 @@ void gfx_graph(struct gfx *g, int x, int y, int w, int h, const int *values,
+ 		if (px < x)
+ 			continue;
+ 		if (last_x >= x)
+-			gfx_line(g, last_x, last_y, px, py, 3, color);
++			gfx_line(g, last_x, last_y, px, py, thickness, color);
+ 		last_x = px;
+ 		last_y = py;
+ 	}
+-	gfx_disc(g, last_x - 4, last_y, 6, color);
+ }
+diff --git a/drivers/video/gfx/mkfont.c b/drivers/video/gfx/mkfont.c
+index 2c5f097b8da..6c785e1322a 100644
+--- a/drivers/video/gfx/mkfont.c
++++ b/drivers/video/gfx/mkfont.c
+@@ -3,8 +3,7 @@
+  * Turns a TrueType font into the letters for the gfx library, at build time.
+  * U-Boot itself is built without floating point on most boards.
+  *
+- * usage: mkfont FONT.ttf NAME HEIGHT [LETTERS] ...
+- *	LETTERS is "all", or the only ones that are wanted
++ * usage: mkfont FONT.ttf NAME HEIGHT ...
+  *
+  * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
+  */
+@@ -17,13 +16,14 @@
+ #define STB_TRUETYPE_IMPLEMENTATION
+ #include "../stb_truetype.h"
+ 
+-/* What is there besides ASCII */
++/* Besides ASCII, if the font has them */
+ static const int extra[] = {
+ 	0xb0,	/* degree */
+ 	0xb7,	/* middle dot */
+ 	0xd7,	/* times */
+ 	0x2013,	/* dash */
+ 	0x2022,	/* bullet */
++	0
+ };
+ 
+ struct glyph {
+@@ -40,9 +40,11 @@ static unsigned char *read_file(const char *name)
+ {
+ 	unsigned char *data;
+ 	FILE *f = fopen(name, "rb");
+-	long size;
++	long size = -1;
+ 
+-	if (!f || fseek(f, 0, SEEK_END) || (size = ftell(f)) <= 0)
++	if (f && !fseek(f, 0, SEEK_END))
++		size = ftell(f);
++	if (size <= 0)
+ 		die("cannot read the font");
+ 	rewind(f);
+ 	data = malloc(size);
+@@ -53,16 +55,7 @@ static unsigned char *read_file(const char *name)
+ 	return data;
+ }
+ 
+-static int wanted(int code, const char *letters)
+-{
+-	if (!strcmp(letters, "all"))
+-		return 1;
+-
+-	return code == 0xb0 || (code < 0x7f && strchr(letters, code));
+-}
+-
+-static void convert(const stbtt_fontinfo *font, const char *name, int height,
+-		    const char *letters)
++static void convert(const stbtt_fontinfo *font, const char *name, int height)
+ {
+ 	float scale = stbtt_ScaleForPixelHeight(font, height);
+ 	int ascent, descent, gap, codes[256], count = 0, bytes = 0, i, x, y;
+@@ -70,10 +63,9 @@ static void convert(const stbtt_fontinfo *font, const char *name, int height,
+ 
+ 	stbtt_GetFontVMetrics(font, &ascent, &descent, &gap);
+ 	for (i = 0x20; i < 0x7f; i++)
+-		if (wanted(i, letters))
+-			codes[count++] = i;
+-	for (i = 0; i < (int)(sizeof(extra) / sizeof(extra[0])); i++)
+-		if (wanted(extra[i], letters))
++		codes[count++] = i;
++	for (i = 0; extra[i]; i++)
++		if (stbtt_FindGlyphIndex(font, extra[i]))
+ 			codes[count++] = extra[i];
+ 
+ 	printf("static const u8 %s_data[] = {", name);
+@@ -82,8 +74,6 @@ static void convert(const stbtt_fontinfo *font, const char *name, int height,
+ 		unsigned char *picture;
+ 		int advance, bearing;
+ 
+-		if (!stbtt_FindGlyphIndex(font, codes[i]))
+-			die("the font lacks a letter");
+ 		stbtt_GetCodepointHMetrics(font, codes[i], &advance, &bearing);
+ 		*g = (struct glyph){ .code = codes[i], .start = bytes };
+ 		g->advance = lroundf(advance * scale * 64);
+@@ -124,14 +114,14 @@ int main(int argc, char **argv)
+ 	stbtt_fontinfo font;
+ 	int i;
+ 
+-	if (argc < 5 || (argc - 2) % 3)
+-		die("usage: mkfont FONT.ttf NAME HEIGHT LETTERS ...");
++	if (argc < 4 || argc % 2)
++		die("usage: mkfont FONT.ttf NAME HEIGHT ...");
+ 	if (!stbtt_InitFont(&font, read_file(argv[1]), 0))
+ 		die("this is not a TrueType font");
+ 
+ 	printf("/* Made by mkfont, do not edit */\n\n#include <gfx.h>\n\n");
+-	for (i = 2; i < argc; i += 3)
+-		convert(&font, argv[i], atoi(argv[i + 1]), argv[i + 2]);
++	for (i = 2; i < argc; i += 2)
++		convert(&font, argv[i], atoi(argv[i + 1]));
+ 
+ 	return 0;
+ }
+diff --git a/include/gfx.h b/include/gfx.h
+index 9f43efa4937..bdecb7b5ae1 100644
+--- a/include/gfx.h
++++ b/include/gfx.h
+@@ -38,16 +38,19 @@ struct gfx_area {
+  * struct gfx - a picture to draw into
+  *
+  * @pixels: the picture, XRGB8888
++ * @shown: what the screen shows, to copy only the lines that differ
+  * @width: width in pixels, also the distance between two lines
+  * @height: height in pixels
+  * @clip: nothing is drawn outside of this, see gfx_clip()
+  * @changed: what gfx_show() has to copy
++ * @all: the screen shows something else, copy everything
+  * @video: the screen
+  */
+ struct gfx {
+-	u32 *pixels;
++	u32 *pixels, *shown;
+ 	int width, height;
+ 	struct gfx_area clip, changed;
++	bool all;
+ 	struct udevice *video;
+ };
+ 
+@@ -84,9 +87,8 @@ struct gfx_font {
+ 	const u8 *data;
+ };
+ 
+-/* The big one only has digits and a few signs, see fonts in the Makefile */
+-extern const struct gfx_font gfx_font_small, gfx_font_text, gfx_font_title,
+-			     gfx_font_huge;
++/* Monospaced, for lines of 18 and 22 pixels */
++extern const struct gfx_font gfx_font_small, gfx_font_text;
+ 
+ enum gfx_align { GFX_LEFT, GFX_CENTER, GFX_RIGHT };
+ 
+@@ -174,15 +176,17 @@ void gfx_signal(struct gfx *g, int x, int y, int w, int h, int on, int bars,
+ 		gfx_color color, gfx_color back);
+ 
+ /**
+- * gfx_graph() - values over time, as a line with a coloured area below
++ * gfx_graph() - values over time, as a line
+  *
+  * @values: @count values, the newest last. A graph that is not full yet
+  *	starts at the right edge.
+  * @slots: how many values the full width stands for
+  * @min: value at the bottom
+  * @max: value at the top
++ * @thickness: of the line
+  */
+ void gfx_graph(struct gfx *g, int x, int y, int w, int h, const int *values,
+-	       int count, int slots, int min, int max, gfx_color color);
++	       int count, int slots, int min, int max, int thickness,
++	       gfx_color color);
+ 
+ #endif
+-- 
+2.56.1
+

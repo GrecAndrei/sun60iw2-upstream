@@ -1,0 +1,30 @@
+From 80968073367b14587e4d9991dd8ece374d3a679f Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 12:31:43 +0200
+Subject: [PATCH 36/53] autoboot: remember a menu key that came before the
+ countdown
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ common/autoboot.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/common/autoboot.c b/common/autoboot.c
+index 4b80ddb5b28..c828e79fd6c 100644
+--- a/common/autoboot.c
++++ b/common/autoboot.c
+@@ -384,7 +384,10 @@ static int abortboot_single_key(int bootdelay)
+ 	 * Check if key already pressed
+ 	 */
+ 	if (tstc()) {	/* we got a key press	*/
+-		getchar();	/* consume input	*/
++		int key = getchar();	/* consume input	*/
++
++		if (IS_ENABLED(CONFIG_AUTOBOOT_USE_MENUKEY))
++			menukey = key;
+ 		print_boot_delay(0);
+ 		abort = 1;	/* don't auto boot	*/
+ 	}
+-- 
+2.56.1
+

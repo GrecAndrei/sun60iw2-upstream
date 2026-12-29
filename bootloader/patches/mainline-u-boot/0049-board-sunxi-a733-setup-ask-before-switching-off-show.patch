@@ -1,0 +1,91 @@
+From 76e8eed87e4ca9dcf228a3a33a429d91179a71e5 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 14:36:27 +0200
+Subject: [PATCH 49/53] board: sunxi: a733: setup: ask before switching off,
+ show memory results
+
+Power off and USB recovery now need a second Enter within five seconds, and
+the Memory page shows what its two tests found.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733_setup.c      | 29 +++++++++++++++++++++--------
+ board/sunxi/a733_setup_view.c |  1 +
+ 2 files changed, 22 insertions(+), 8 deletions(-)
+
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index 4ce65aa9354..39b3a7443c6 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -500,7 +500,8 @@ struct screen {
+ 	struct output serial;
+ 	struct setup_view view;
+ 	int tab, cursor;
+-	bool sure;		/* asked once already */
++	int asked;		/* the action that needs a second Enter */
++	ulong asked_at;
+ 	char message[80];
+ };
+ 
+@@ -568,6 +569,21 @@ static enum key wait_key(struct screen *s)
+ 	return read_key();
+ }
+ 
++#define ASK_TIME	5000	/* ms */
++
++/* Returns true until Enter came twice for the same action, in a short time */
++static bool ask(struct screen *s, int action, const char *question)
++{
++	if (s->asked == action && get_timer(s->asked_at) < ASK_TIME)
++		return false;
++
++	s->asked = action;
++	s->asked_at = get_timer(0);
++	say(s, question);
++
++	return true;
++}
++
+ /* What stays on the screen. Returns false for the actions that leave it. */
+ static bool run_action(struct screen *s, int action)
+ {
+@@ -626,12 +642,9 @@ static bool run_action(struct screen *s, int action)
+ 		say(s, "");
+ 		return true;
+ 	case START_RECOVERY:
+-		if (!s->sure) {
+-			s->sure = true;
+-			say(s, "Enter again to leave for USB recovery");
+-			return true;
+-		}
+-		return false;
++		return ask(s, action, "Enter again to leave for USB recovery");
++	case POWER_OFF:
++		return ask(s, action, "Enter again to switch the board off");
+ 	case DEFAULTS:
+ 		setup_defaults();
+ 		say(s, "Defaults loaded, not saved");
+@@ -692,7 +705,7 @@ static int run_screen(struct screen *s)
+ 		item = &setup_tabs[s->tab].items[s->cursor];
+ 		s->message[0] = '\0';
+ 		if (key != KEY_ENTER)
+-			s->sure = false;
++			s->asked = 0;
+ 
+ 		switch (key) {
+ 		case KEY_UP:
+diff --git a/board/sunxi/a733_setup_view.c b/board/sunxi/a733_setup_view.c
+index c9e9fd392d8..dfa1a468e78 100644
+--- a/board/sunxi/a733_setup_view.c
++++ b/board/sunxi/a733_setup_view.c
+@@ -235,6 +235,7 @@ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		break;
+ 	case TAB_MEMORY:
+ 		setup_draw_memory(g, row, st);
++		draw_results(g, 22, st);
+ 		draw_effect(g, MIDDLE, 21, COLUMNS);
+ 		break;
+ 	case TAB_DEVICES:
+-- 
+2.56.1
+

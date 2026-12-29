@@ -1,0 +1,58 @@
+From 88bf5a3f84463878680b0c7cabb09a9bcdb24255 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 13:55:10 +0200
+Subject: [PATCH 47/53] board: sunxi: a733: setup: add a watchdog against
+ hanging systems
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733_setup.c         | 3 ++-
+ board/sunxi/a733_setup.h         | 3 ++-
+ board/sunxi/a733_setup_options.c | 3 +++
+ 3 files changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index d65bff14e9a..4ce65aa9354 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -41,7 +41,8 @@ static const struct item boot_items[] = {
+ 	{ OPTION, OPT_NETBOOT }, { OPTION, OPT_DELAY }, { GAP },
+ 	{ OPTION, OPT_TARGET }, { OPTION, OPT_ROOT }, { OPTION, OPT_ROOT_RO },
+ 	{ OPTION, OPT_FSCK }, { OPTION, OPT_LOG }, { OPTION, OPT_CONSOLE },
+-	{ OPTION, OPT_STATUS }, { OPTION, OPT_PANIC }, { }
++	{ OPTION, OPT_STATUS }, { OPTION, OPT_PANIC },
++	{ OPTION, OPT_WATCHDOG }, { }
+ };
+ 
+ static const struct item cpu_items[] = {
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index 87b68882aff..91e95127296 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -37,7 +37,8 @@ enum option_id {
+ 	OPT_GRAPH_SOURCE, OPT_GRAPH_SPAN, OPT_GRAPH_RATE, OPT_GRAPH_SCALE,
+ 	OPT_GRAPH_LINE, OPT_GRAPH_GRID, OPT_GRAPH_SENSOR,
+ 	OPT_GRAPH_INPUT = OPT_GRAPH_SENSOR + 5,
+-	OPT_COUNT = OPT_GRAPH_INPUT + 8
++	OPT_WATCHDOG = OPT_GRAPH_INPUT + 8,
++	OPT_COUNT
+ };
+ 
+ #define OPTIONS_MAX	120
+diff --git a/board/sunxi/a733_setup_options.c b/board/sunxi/a733_setup_options.c
+index 8ead1e6acd2..e4682bcf5d6 100644
+--- a/board/sunxi/a733_setup_options.c
++++ b/board/sunxi/a733_setup_options.c
+@@ -358,6 +358,9 @@ const struct option setup_options[OPT_COUNT] = {
+ 	[OPT_POINTERS] = { "Real addresses in logs",
+ 		"Print pointers as they are instead of a hash. Helps to debug and helps attackers.",
+ 		SWITCH("no_hash_pointers") },
++	[OPT_WATCHDOG] = { "Restart when hanging",
++		"systemd has to answer the hardware watchdog. When it does not for 15 s, the board restarts.",
++		SWITCH("systemd.watchdog_sec=15") },
+ 	[OPT_SYSRQ] = { "SysRq keys", "All of them, also over the serial port.",
+ 		SWITCH("sysrq_always_enabled") },
+ 
+-- 
+2.56.1
+

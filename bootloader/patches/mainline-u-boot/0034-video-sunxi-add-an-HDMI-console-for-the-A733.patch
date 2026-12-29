@@ -1,0 +1,708 @@
+From 19c02a026b3a7e8a6ca17499a14d068c3199b99f Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 12:26:33 +0200
+Subject: [PATCH 34/53] video: sunxi: add an HDMI console for the A733
+
+One fixed mode, 1920x1080 at 60 Hz, as DVI. The output is switched off again before the OS starts. Also enable the USB port with the hub, for a keyboard. Only run in an emulator so far.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/dts/sun60i-a733-orangepi-4-pro.dts |  21 +
+ arch/arm/dts/sun60i-a733.dtsi               |  45 ++
+ arch/arm/mach-sunxi/Kconfig                 |  11 +
+ drivers/video/sunxi/Makefile                |   1 +
+ drivers/video/sunxi/sun60i_a733_hdmi.c      | 556 ++++++++++++++++++++
+ 5 files changed, 634 insertions(+)
+ create mode 100644 drivers/video/sunxi/sun60i_a733_hdmi.c
+
+diff --git a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+index 68651ff55da..64524dc5575 100644
+--- a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+@@ -46,6 +46,27 @@
+ 	};
+ };
+ 
++&boot_display {
++	status = "okay";
++};
++
++/*
++ * USB1 goes to the hub behind the two USB 2 sockets, whose 5 V is always on.
++ * USB0, the blue socket, stays off: it is the one for recovery over USB.
++ */
++&ehci1 {
++	clocks = <&ccu CLK_BUS_OHCI1>,
++		 <&ccu CLK_BUS_EHCI1>,
++		 <&ccu CLK_USB_OHCI1>,
++		 <&ccu CLK_AHB_USB_SYS>,
++		 <&ccu CLK_MBUS_MSI_LITE2>;
++	status = "okay";
++};
++
++&usbphy {
++	status = "okay";
++};
++
+ &mmc0 {
+ 	vmmc-supply = <&reg_vcc3v3_sd>;
+ 	/* The card detect pin PF6 does not work reliably */
+diff --git a/arch/arm/dts/sun60i-a733.dtsi b/arch/arm/dts/sun60i-a733.dtsi
+index 4b19789266d..fb47e88fc94 100644
+--- a/arch/arm/dts/sun60i-a733.dtsi
++++ b/arch/arm/dts/sun60i-a733.dtsi
+@@ -9,6 +9,7 @@
+ #include <dt-bindings/clock/allwinner,sun60i-a733-r-ccu.h>
+ #include <dt-bindings/interrupt-controller/arm-gic.h>
+ #include <dt-bindings/phy/phy.h>
++#include <dt-bindings/power/allwinner,sun60i-a733-pck-600.h>
+ #include <dt-bindings/reset/allwinner,sun60i-a733-ccu.h>
+ #include <dt-bindings/reset/allwinner,sun60i-a733-r-ccu.h>
+ 
+@@ -698,6 +699,50 @@
+ 			status = "disabled";
+ 		};
+ 
++		/* Not a binding: the display as U-Boot uses it, in one piece */
++		boot_display: display@5000000 {
++			compatible = "allwinner,sun60i-a733-boot-display";
++			reg = <0x05000000 0x400000>,
++			      <0x05510000 0x1000>,
++			      <0x05520000 0x100000>,
++			      <0x05730000 0x1000>,
++			      <0x02002000 0x2000>,
++			      <0x03000000 0x1000>;
++			reg-names = "de", "tcon-top", "hdmi", "tcon-tv0",
++				    "ccu", "syscon";
++			/* the frame buffer is reserved before relocation */
++			bootph-some-ram;
++			clocks = <&ccu CLK_AHB_VID_COUT1>,
++				 <&ccu CLK_BUS_DPSS_TOP1>,
++				 <&ccu CLK_BUS_HDMI_TV>,
++				 <&ccu CLK_HDMI_TV>,
++				 <&ccu CLK_HDMI_SFR>,
++				 <&ccu CLK_HDMI_CEC>,
++				 <&ccu CLK_HDCP_ESM>,
++				 <&ccu CLK_BUS_TCON_TV0>,
++				 <&ccu CLK_AHB_DE>,
++				 <&ccu CLK_MBUS_DESYS>,
++				 <&ccu CLK_BUS_DE0>,
++				 <&ccu CLK_DE0>;
++			resets = <&ccu RST_BUS_VIDEO_OUT1>,
++				 <&ccu RST_BUS_DPSS_TOP1>,
++				 <&ccu RST_BUS_HDMI_MAIN>,
++				 <&ccu RST_BUS_HDMI_SUB>,
++				 <&ccu RST_BUS_HDMI_HDCP>,
++				 <&ccu RST_BUS_TCON_TV0>,
++				 <&ccu RST_BUS_DE_SYS>,
++				 <&ccu RST_BUS_DE0>;
++			power-domains = <&pck600 PD_VO1>, <&pck600 PD_DE_SYS>;
++			status = "disabled";
++		};
++
++		pck600: power-controller@7060000 {
++			compatible = "allwinner,sun60i-a733-pck-600";
++			reg = <0x07060000 0xb000>;
++			clocks = <&r_ccu CLK_BUS_R_PPU>;
++			#power-domain-cells = <1>;
++		};
++
+ 		r_ccu: clock-controller@7010000 {
+ 			compatible = "allwinner,sun60i-a733-r-ccu";
+ 			reg = <0x07010000 0x250>;
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index 1b074c0ef8f..89570bec114 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -1222,6 +1222,17 @@ config VIDEO_DE2
+ 	  Say y here if you want to build DE2 video driver which is present on
+ 	  newer SoCs. Currently only HDMI output is supported.
+ 
++config VIDEO_A733_HDMI
++	bool "HDMI console on the A733"
++	depends on MACH_SUN60I_A733
++	select VIDEO
++	select POWER_DOMAIN
++	select SUNXI_PCK600
++	help
++	  Say y here to show the U-Boot console on the HDMI output of the
++	  Allwinner A733, always with 1920x1080 at 60 Hz. The output is
++	  switched off again before the OS starts.
++
+ 
+ choice
+ 	prompt "LCD panel support"
+diff --git a/drivers/video/sunxi/Makefile b/drivers/video/sunxi/Makefile
+index 4321673312b..5f4bb8bbc1f 100644
+--- a/drivers/video/sunxi/Makefile
++++ b/drivers/video/sunxi/Makefile
+@@ -5,3 +5,4 @@
+ 
+ obj-$(CONFIG_VIDEO_SUNXI) += sunxi_display.o simplefb_common.o lcdc.o tve_common.o ../videomodes.o
+ obj-$(CONFIG_VIDEO_DE2) += sunxi_de2.o sunxi_dw_hdmi.o simplefb_common.o lcdc.o sunxi_lcd.o
++obj-$(CONFIG_VIDEO_A733_HDMI) += sun60i_a733_hdmi.o
+diff --git a/drivers/video/sunxi/sun60i_a733_hdmi.c b/drivers/video/sunxi/sun60i_a733_hdmi.c
+new file mode 100644
+index 00000000000..1dabee31091
+--- /dev/null
++++ b/drivers/video/sunxi/sun60i_a733_hdmi.c
+@@ -0,0 +1,556 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Allwinner A733: one 1920x1080 picture at 60 Hz on the HDMI output
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ *
++ * This is all that a boot screen needs: a fixed mode, one XRGB8888 layer, no
++ * sound, no EDID. The signal is plain DVI, which HDMI sinks accept too.
++ *
++ * The picture goes from the display engine (DE) through the timing controller
++ * TCON-TV0 to the HDMI controller. The pixel clock comes from a PLL next to
++ * the HDMI PHY, so no PLL of the clock controller is touched.
++ */
++
++#include <clk.h>
++#include <dm.h>
++#include <reset.h>
++#include <video.h>
++#include <asm/io.h>
++#include <dm/device_compat.h>
++#include <linux/bitops.h>
++#include <linux/delay.h>
++#include <linux/iopoll.h>
++#include <linux/sizes.h>
++
++#define HACTIVE		1920
++#define HFRONT		88
++#define HSYNC		44
++#define HBACK		148
++#define HBLANK		(HFRONT + HSYNC + HBACK)
++
++#define VACTIVE		1080
++#define VFRONT		4
++#define VSYNC		5
++#define VBACK		36
++#define VBLANK		(VFRONT + VSYNC + VBACK)
++
++#define PICTURE_SIZE	((VACTIVE - 1) << 16 | (HACTIVE - 1))
++
++/* Clock controller */
++#define CCU_DE0				0xa00
++#define  CCU_DE0_PERIPH0_480M		(2 << 24)
++#define CCU_HDMI_TV			0x1684
++#define  CCU_HDMI_TV_PERIPH0_150M	(3 << 24 | 7)
++#define  CCU_RATE_MASK			(GENMASK(26, 24) | GENMASK(12, 8) | \
++					 GENMASK(4, 0))
++
++/* System controller: the resistor for the HDMI PHY. USB uses other bits. */
++#define SYS_RES_CTRL			0x160
++#define  SYS_RES_EXTERNAL		BIT(12)
++#define SYS_RES_TRIM			0x164
++#define  SYS_RES_TRIM_HDMI		GENMASK(31, 24)
++
++/* TCON top. With the HDMI gate closed, an access to HDMI hangs the bus. */
++#define TOP_SETUP			0x00
++#define  TOP_TV0_CLOCK_FROM_CCU		BIT(3)
++#define TOP_GATE			0x20
++#define  TOP_GATE_TV0			BIT(20)
++#define  TOP_GATE_HDMI			BIT(28)
++
++/* TCON-TV0 */
++#define TCON_GCTL			0x00
++#define  TCON_GCTL_EN			BIT(31)
++#define TCON_INT			0x04
++#define TCON_SOURCE			0x40
++#define  TCON_SOURCE_DE			0
++#define TCON_IO_POL			0x88
++#define  TCON_IO_POL_HIGH		(BIT(24) | BIT(25) | BIT(26))
++#define TCON_IO_TRI			0x8c
++#define TCON_CTL			0x90
++#define  TCON_CTL_EN			BIT(31)
++#define  TCON_CTL_DELAY(x)		((x) << 4)
++#define TCON_VTOTAL2			0x98
++#define TCON_ACTIVE			0x9c
++#define TCON_HTIMING			0xa0
++#define TCON_VTIMING			0xa4
++#define TCON_SYNC			0xa8
++#define TCON_CEU			0x100
++#define TCON_FIFO			0x300
++#define TCON_FILL			0x330
++
++/* HDMI controller, byte registers of the DesignWare design */
++#define HDMI_IH_I2CMPHY			0x0108
++#define  HDMI_IH_I2CMPHY_ERROR		BIT(0)
++#define  HDMI_IH_I2CMPHY_DONE		BIT(1)
++#define HDMI_TX_INVID0			0x0200
++#define HDMI_TX_INSTUFFING		0x0201
++#define HDMI_VP_PR_CD			0x0801
++#define HDMI_VP_STUFF			0x0802
++#define HDMI_VP_REMAP			0x0803
++#define HDMI_VP_CONF			0x0804
++#define HDMI_FC_INVIDCONF		0x1000
++#define  HDMI_FC_INVIDCONF_1080P	0x70	/* positive syncs, DVI */
++#define HDMI_FC_INHACTV0		0x1001
++#define HDMI_FC_INHBLANK0		0x1003
++#define HDMI_FC_INVACTV0		0x1005
++#define HDMI_FC_INVBLANK		0x1007
++#define HDMI_FC_HSYNCINDELAY0		0x1008
++#define HDMI_FC_HSYNCINWIDTH0		0x100a
++#define HDMI_FC_VSYNCINDELAY		0x100c
++#define HDMI_FC_VSYNCINWIDTH		0x100d
++#define HDMI_FC_CTRLDUR			0x1011
++#define HDMI_FC_EXCTRLDUR		0x1012
++#define HDMI_FC_EXCTRLSPAC		0x1013
++#define HDMI_FC_CH0PREAM		0x1014
++#define HDMI_FC_PACKET_TX_EN		0x10b7
++#define HDMI_FC_DBGFORCE		0x1200
++#define HDMI_PHY_CONF0			0x3000
++#define  HDMI_PHY_CONF0_PDDQ		BIT(4)
++#define  HDMI_PHY_CONF0_TXPWRON		BIT(3)
++#define  HDMI_PHY_CONF0_SVSRET		BIT(5)
++#define  HDMI_PHY_CONF0_ENHPDRXSENSE	BIT(2)
++#define  HDMI_PHY_CONF0_SELDATAENPOL	BIT(1)
++#define  HDMI_PHY_CONF0_SELDIPIF	BIT(0)
++#define HDMI_PHY_STAT0			0x3004
++#define  HDMI_PHY_STAT0_LOCK		BIT(0)
++#define  HDMI_PHY_STAT0_HPD		BIT(1)
++#define HDMI_PHY_I2CM_SLAVE		0x3020
++#define HDMI_PHY_I2CM_ADDRESS		0x3021
++#define HDMI_PHY_I2CM_DATAO_1		0x3022
++#define HDMI_PHY_I2CM_DATAO_0		0x3023
++#define HDMI_PHY_I2CM_OPERATION		0x3026
++#define HDMI_PHY_I2CM_INT		0x3027
++#define HDMI_PHY_I2CM_CTLINT		0x3028
++#define HDMI_PHY_CKSYMTXCTRL		0x3034
++#define HDMI_MC_CLKDIS			0x4001
++#define HDMI_MC_SWRSTZ			0x4002
++#define HDMI_MC_FLOWCTRL		0x4004
++#define HDMI_MC_PHYRSTZ			0x4005
++#define HDMI_A_HDCPCFG0			0x5000
++#define HDMI_A_HDCPCFG1			0x5001
++
++/* Allwinner's registers around the controller */
++#define WRAP				0xe0000
++#define WRAP_CTRL			(WRAP + 0x00)
++#define  WRAP_CTRL_PHY_ON		(BIT(0) | BIT(1) | BIT(2) | BIT(4))
++#define WRAP_PLL			(WRAP + 0x20)
++#define  WRAP_PLL_EN			BIT(31)
++#define  WRAP_PLL_LDO			BIT(30)
++#define  WRAP_PLL_LOCK_EN		BIT(29)
++#define  WRAP_PLL_OUTPUT		BIT(27)
++#define  WRAP_PLL_P(x)			(((x) - 1) << 16)
++#define  WRAP_PLL_N(x)			(((x) - 1) << 8)
++#define WRAP_PLL_CTL			(WRAP + 0x24)
++#define  WRAP_PLL_CTL_FROM_CCU		BIT(8)
++#define  WRAP_PLL_CTL_FROM_PHY		BIT(7)
++#define WRAP_PLL_PAT0			(WRAP + 0x28)
++#define WRAP_PLL_PAT1			(WRAP + 0x2c)
++#define WRAP_PLL_BIAS			(WRAP + 0x30)
++#define WRAP_PLL_STATUS			(WRAP + 0x40)
++#define  WRAP_PLL_LOCKED		BIT(0)
++
++/* Display engine: top, first UI channel, blender of display 0 */
++#define DE_RESET			0x8000
++#define DE_CLOCK			0x8004
++#define DE_MBUS				0x8008
++#define DE_ROUTE			0x8010
++#define  DE_ROUTE_0_TO_TV0		0xfff4
++#define DE_VIDEO_TO_DISPLAY		0x8028
++#define DE_UI_TO_DISPLAY		0x802c
++#define DE_PORTS			0x8030
++#define  DE_PORTS_V0_U0_U1_U2		0xa980
++#define DE_FIFO_DEPTH			0x8050
++#define DE_URGENCY			0x8080
++#define DE_GLB_CTL			0x8100
++#define DE_GLB_SIZE			0x8108
++#define DE_GLB_LOAD			0x810c
++
++#define DE_UI0				(0x100000 + 6 * 0x20000)
++#define DE_UI0_ATTR			(DE_UI0 + 0x1000)
++#define  DE_ATTR_XRGB8888		(0xffU << 24 | 4 << 8 | BIT(1) | BIT(0))
++#define DE_UI0_SIZE			(DE_UI0 + 0x1004)
++#define DE_UI0_COORD			(DE_UI0 + 0x1008)
++#define DE_UI0_PITCH			(DE_UI0 + 0x100c)
++#define DE_UI0_ADDR			(DE_UI0 + 0x1010)
++#define DE_UI0_ADDR_HIGH		(DE_UI0 + 0x1080)
++#define DE_UI0_WINDOW			(DE_UI0 + 0x1088)
++#define DE_UI0_SCALER			(DE_UI0 + 0x4000)
++
++#define DE_BLEND			0x281000
++#define DE_BLEND_PIPES			(DE_BLEND + 0x00)
++#define DE_BLEND_COLOR(n)		(DE_BLEND + 0x04 + (n) * 0x10)
++#define DE_BLEND_SIZE(n)		(DE_BLEND + 0x08 + (n) * 0x10)
++#define DE_BLEND_COORD(n)		(DE_BLEND + 0x0c + (n) * 0x10)
++#define DE_BLEND_ROUTE			(DE_BLEND + 0x80)
++#define DE_BLEND_PREMUL			(DE_BLEND + 0x84)
++#define DE_BLEND_BACKGROUND		(DE_BLEND + 0x88)
++#define DE_BLEND_OUTSIZE		(DE_BLEND + 0x8c)
++#define DE_BLEND_MODE			(DE_BLEND + 0x90)
++#define DE_BLEND_OUTCTL			(DE_BLEND + 0xfc)
++
++struct a733_hdmi_priv {
++	void __iomem *de, *top, *tcon, *hdmi, *ccu, *sys;
++	struct clk_bulk clocks;
++	struct reset_ctl_bulk resets;
++};
++
++static void hdmi_modb(struct a733_hdmi_priv *priv, u32 reg, u8 clear, u8 set)
++{
++	clrsetbits_8(priv->hdmi + reg, clear, set);
++}
++
++/* The PLL runs from the 26 MHz crystal: 26 * 80 / 14 = 148.57 MHz */
++static int a733_hdmi_pll(struct a733_hdmi_priv *priv)
++{
++	void __iomem *hdmi = priv->hdmi;
++	u32 val;
++	int ret;
++
++	clrbits_le32(hdmi + WRAP_PLL, WRAP_PLL_OUTPUT);
++	clrbits_le32(hdmi + WRAP_PLL_CTL, WRAP_PLL_CTL_FROM_CCU);
++	writel(WRAP_PLL_LDO | WRAP_PLL_P(14) | WRAP_PLL_N(80), hdmi + WRAP_PLL);
++	writel(0x35000, hdmi + WRAP_PLL_PAT0);
++	writel(0, hdmi + WRAP_PLL_PAT1);
++	writel(0x30000000, hdmi + WRAP_PLL_BIAS);
++	setbits_le32(hdmi + WRAP_PLL, WRAP_PLL_EN);
++	setbits_le32(hdmi + WRAP_PLL_CTL, WRAP_PLL_CTL_FROM_PHY);
++	setbits_le32(hdmi + WRAP_PLL, WRAP_PLL_LOCK_EN);
++
++	ret = readl_poll_timeout(hdmi + WRAP_PLL_STATUS, val,
++				 val & WRAP_PLL_LOCKED, 20000);
++	if (ret)
++		return ret;
++
++	udelay(20);
++	setbits_le32(hdmi + WRAP_PLL, WRAP_PLL_OUTPUT);
++
++	return 0;
++}
++
++static void a733_tcon_start(struct a733_hdmi_priv *priv)
++{
++	void __iomem *tcon = priv->tcon;
++	int i;
++
++	writel(0, tcon + TCON_CTL);
++	writel(0, tcon + TCON_GCTL);
++	writel(0, tcon + TCON_INT);
++	writel(TCON_GCTL_EN, tcon + TCON_GCTL);
++	for (i = 0; i < 5; i++)
++		writel(0, tcon + TCON_FILL + i * 4);
++
++	writel((VACTIVE + VBLANK) * 2, tcon + TCON_VTOTAL2);
++	writel((HACTIVE - 1) << 16 | (VACTIVE - 1), tcon + TCON_ACTIVE);
++	writel((HACTIVE + HBLANK - 1) << 16 | (HSYNC + HBACK - 1),
++	       tcon + TCON_HTIMING);
++	writel((VACTIVE + VBLANK) * 2 << 16 | (VSYNC + VBACK - 1),
++	       tcon + TCON_VTIMING);
++	writel((HSYNC - 1) << 16 | (VSYNC - 1), tcon + TCON_SYNC);
++	writel(TCON_IO_POL_HIGH, tcon + TCON_IO_POL);
++	writel(0x0fffffff, tcon + TCON_IO_TRI);
++	writel(0, tcon + TCON_FIFO);
++	writel(0, tcon + TCON_CEU);
++	writel(TCON_SOURCE_DE, tcon + TCON_SOURCE);
++	writel(TCON_CTL_DELAY(31), tcon + TCON_CTL);
++	writel(TCON_CTL_DELAY(31) | TCON_CTL_EN, tcon + TCON_CTL);
++}
++
++static void a733_hdmi_controller(struct a733_hdmi_priv *priv)
++{
++	static const struct {
++		u16 reg;
++		u8 val;
++	} setup[] = {
++		{ HDMI_FC_INVIDCONF, HDMI_FC_INVIDCONF_1080P },
++		{ HDMI_FC_INHACTV0, HACTIVE & 0xff },
++		{ HDMI_FC_INHACTV0 + 1, HACTIVE >> 8 },
++		{ HDMI_FC_INHBLANK0, HBLANK & 0xff },
++		{ HDMI_FC_INHBLANK0 + 1, HBLANK >> 8 },
++		{ HDMI_FC_INVACTV0, VACTIVE & 0xff },
++		{ HDMI_FC_INVACTV0 + 1, VACTIVE >> 8 },
++		{ HDMI_FC_INVBLANK, VBLANK },
++		{ HDMI_FC_HSYNCINDELAY0, HFRONT },
++		{ HDMI_FC_HSYNCINDELAY0 + 1, 0 },
++		{ HDMI_FC_HSYNCINWIDTH0, HSYNC },
++		{ HDMI_FC_HSYNCINWIDTH0 + 1, 0 },
++		{ HDMI_FC_VSYNCINDELAY, VFRONT },
++		{ HDMI_FC_VSYNCINWIDTH, VSYNC },
++		/* control periods and preambles: the usual values */
++		{ HDMI_FC_CTRLDUR, 12 },
++		{ HDMI_FC_EXCTRLDUR, 32 },
++		{ HDMI_FC_EXCTRLSPAC, 1 },
++		{ HDMI_FC_CH0PREAM, 0x0b },
++		{ HDMI_FC_CH0PREAM + 1, 0x16 },
++		{ HDMI_FC_CH0PREAM + 2, 0x21 },
++		/* RGB with 8 bits per colour, packetizer bypassed */
++		{ HDMI_TX_INVID0, 0x01 },
++		{ HDMI_TX_INSTUFFING, 0x07 },
++		{ HDMI_VP_PR_CD, 0x40 },
++		{ HDMI_VP_STUFF, 0x27 },
++		{ HDMI_VP_REMAP, 0 },
++		{ HDMI_VP_CONF, 0x47 },
++	};
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(setup); i++)
++		writeb(setup[i].val, priv->hdmi + setup[i].reg);
++
++	hdmi_modb(priv, HDMI_FC_PACKET_TX_EN, BIT(2), 0);
++	/* no HDCP */
++	hdmi_modb(priv, HDMI_A_HDCPCFG0, 0, BIT(5));
++	hdmi_modb(priv, HDMI_A_HDCPCFG1, BIT(0), BIT(1));
++	/* pixel clock first, then the TMDS clock */
++	writeb(0x7e, priv->hdmi + HDMI_MC_CLKDIS);
++	writeb(0x7c, priv->hdmi + HDMI_MC_CLKDIS);
++	writeb(0, priv->hdmi + HDMI_MC_FLOWCTRL);
++	writeb(0, priv->hdmi + HDMI_FC_DBGFORCE);
++}
++
++static int a733_hdmi_phy_write(struct a733_hdmi_priv *priv, u8 reg, u16 data)
++{
++	void __iomem *hdmi = priv->hdmi;
++	u8 val;
++	int ret;
++
++	writeb(0xff, hdmi + HDMI_IH_I2CMPHY);
++	writeb(reg, hdmi + HDMI_PHY_I2CM_ADDRESS);
++	writeb(data >> 8, hdmi + HDMI_PHY_I2CM_DATAO_1);
++	writeb(data, hdmi + HDMI_PHY_I2CM_DATAO_0);
++	writeb(BIT(4), hdmi + HDMI_PHY_I2CM_OPERATION);
++	ret = readb_poll_timeout(hdmi + HDMI_IH_I2CMPHY, val,
++				 val & (HDMI_IH_I2CMPHY_DONE |
++					HDMI_IH_I2CMPHY_ERROR), 5000);
++	if (ret)
++		return ret;
++
++	return val & HDMI_IH_I2CMPHY_ERROR ? -EIO : 0;
++}
++
++static int a733_hdmi_phy(struct a733_hdmi_priv *priv)
++{
++	static const u16 setup[][2] = {
++		{ 0x06, 0x0001 }, { 0x10, 0x2080 }, { 0x11, 0x020a },
++		{ 0x19, 0x0007 }, { 0x0e, 0x8160 }, { 0x09, 0x8188 },
++	};
++	void __iomem *hdmi = priv->hdmi;
++	int i, ret;
++	u8 val;
++
++	writeb(1, hdmi + HDMI_MC_PHYRSTZ);
++	hdmi_modb(priv, HDMI_PHY_CONF0, HDMI_PHY_CONF0_TXPWRON,
++		  HDMI_PHY_CONF0_PDDQ);
++	hdmi_modb(priv, HDMI_PHY_CONF0, HDMI_PHY_CONF0_SVSRET, 0);
++	udelay(5);
++	/* Without SVSRET the PHY never locks */
++	hdmi_modb(priv, HDMI_PHY_CONF0, HDMI_PHY_CONF0_SELDIPIF,
++		  HDMI_PHY_CONF0_SVSRET | HDMI_PHY_CONF0_ENHPDRXSENSE |
++		  HDMI_PHY_CONF0_SELDATAENPOL);
++	writeb(0, hdmi + HDMI_MC_PHYRSTZ);
++	udelay(1500);
++
++	writeb(0x10, hdmi + HDMI_PHY_CKSYMTXCTRL);
++	writeb(0x69, hdmi + HDMI_PHY_I2CM_SLAVE);
++	writeb(0x08, hdmi + HDMI_PHY_I2CM_INT);
++	writeb(0x88, hdmi + HDMI_PHY_I2CM_CTLINT);
++	for (i = 0; i < ARRAY_SIZE(setup); i++) {
++		ret = a733_hdmi_phy_write(priv, setup[i][0], setup[i][1]);
++		if (ret)
++			return ret;
++	}
++
++	hdmi_modb(priv, HDMI_PHY_CONF0, HDMI_PHY_CONF0_PDDQ, 0);
++	hdmi_modb(priv, HDMI_PHY_CONF0, 0, HDMI_PHY_CONF0_TXPWRON);
++
++	return readb_poll_timeout(hdmi + HDMI_PHY_STAT0, val,
++				  val & HDMI_PHY_STAT0_LOCK, 20000);
++}
++
++static void a733_de_start(struct a733_hdmi_priv *priv, u32 fb)
++{
++	void __iomem *de = priv->de;
++
++	/* display 0 and its bus to the memory */
++	setbits_le32(de + DE_CLOCK, BIT(16) | BIT(0));
++	setbits_le32(de + DE_RESET, BIT(16) | BIT(0));
++	setbits_le32(de + DE_MBUS, BIT(4) | BIT(0));
++
++	writel(0x2000, de + DE_FIFO_DEPTH);
++	clrsetbits_le32(de + DE_URGENCY, GENMASK(31, 16), 2048 << 16);
++	writel(0, de + DE_VIDEO_TO_DISPLAY);
++	writel(0, de + DE_UI_TO_DISPLAY);
++	writel(DE_PORTS_V0_U0_U1_U2, de + DE_PORTS);
++	writel(DE_ROUTE_0_TO_TV0, de + DE_ROUTE);
++	writel(1, de + DE_GLB_CTL);
++	writel(PICTURE_SIZE, de + DE_GLB_SIZE);
++	writel(1, de + DE_GLB_LOAD);
++
++	writel(0, de + DE_UI0_SCALER);
++	writel(PICTURE_SIZE, de + DE_UI0_SIZE);
++	writel(0, de + DE_UI0_COORD);
++	writel(HACTIVE * 4, de + DE_UI0_PITCH);
++	writel(fb, de + DE_UI0_ADDR);
++	writel(0, de + DE_UI0_ADDR_HIGH);
++	writel(PICTURE_SIZE, de + DE_UI0_WINDOW);
++	writel(DE_ATTR_XRGB8888, de + DE_UI0_ATTR);
++
++	/* blender: pipe 0 shows port 1, which is the first UI channel */
++	writel(0xff000000, de + DE_BLEND_COLOR(0));
++	writel(PICTURE_SIZE, de + DE_BLEND_SIZE(0));
++	writel(0, de + DE_BLEND_COORD(0));
++	writel(1, de + DE_BLEND_ROUTE);
++	writel(0, de + DE_BLEND_PREMUL);
++	writel(0xff000000, de + DE_BLEND_BACKGROUND);
++	writel(PICTURE_SIZE, de + DE_BLEND_OUTSIZE);
++	writel(0x03010301, de + DE_BLEND_MODE);
++	writel(0, de + DE_BLEND_OUTCTL);
++	writel(BIT(8) | BIT(0), de + DE_BLEND_PIPES);
++
++	writel(1, de + DE_GLB_LOAD);
++}
++
++static void a733_hdmi_off(struct a733_hdmi_priv *priv)
++{
++	hdmi_modb(priv, HDMI_PHY_CONF0, HDMI_PHY_CONF0_TXPWRON,
++		  HDMI_PHY_CONF0_PDDQ);
++	writel(0, priv->de + DE_GLB_CTL);
++	writel(0, priv->tcon + TCON_CTL);
++	/* long enough for the display engine to finish its frame */
++	mdelay(20);
++	clrbits_le32(priv->hdmi + WRAP_PLL, WRAP_PLL_OUTPUT | WRAP_PLL_EN);
++	clrbits_le32(priv->top + TOP_GATE, TOP_GATE_TV0 | TOP_GATE_HDMI);
++}
++
++static int a733_hdmi_start(struct udevice *dev, u32 fb)
++{
++	struct a733_hdmi_priv *priv = dev_get_priv(dev);
++	int ret;
++
++	clrsetbits_le32(priv->ccu + CCU_DE0, CCU_RATE_MASK,
++			CCU_DE0_PERIPH0_480M);
++	clrsetbits_le32(priv->ccu + CCU_HDMI_TV, CCU_RATE_MASK,
++			CCU_HDMI_TV_PERIPH0_150M);
++	ret = reset_deassert_bulk(&priv->resets);
++	if (ret)
++		return ret;
++	ret = clk_enable_bulk(&priv->clocks);
++	if (ret)
++		goto assert;
++	udelay(10);
++
++	setbits_le32(priv->top + TOP_GATE, TOP_GATE_TV0 | TOP_GATE_HDMI);
++	clrbits_le32(priv->top + TOP_SETUP, TOP_TV0_CLOCK_FROM_CCU);
++	setbits_le32(priv->hdmi + WRAP_CTRL, WRAP_CTRL_PHY_ON);
++
++	setbits_le32(priv->sys + SYS_RES_CTRL, SYS_RES_EXTERNAL);
++	clrbits_le32(priv->sys + SYS_RES_TRIM, SYS_RES_TRIM_HDMI);
++
++	ret = a733_hdmi_pll(priv);
++	if (ret) {
++		dev_err(dev, "the PLL does not lock\n");
++		goto off;
++	}
++	a733_tcon_start(priv);
++	a733_hdmi_controller(priv);
++	ret = a733_hdmi_phy(priv);
++	if (ret) {
++		dev_err(dev, "the PHY does not start: %d\n", ret);
++		goto off;
++	}
++	/* restart the TMDS side; it needs a write to the frame composer after */
++	writeb((u8)~BIT(1), priv->hdmi + HDMI_MC_SWRSTZ);
++	writeb(HDMI_FC_INVIDCONF_1080P, priv->hdmi + HDMI_FC_INVIDCONF);
++
++	a733_de_start(priv, fb);
++
++	return 0;
++
++off:
++	a733_hdmi_off(priv);
++	clk_disable_bulk(&priv->clocks);
++assert:
++	reset_assert_bulk(&priv->resets);
++	return ret;
++}
++
++static int a733_hdmi_probe(struct udevice *dev)
++{
++	struct video_uc_plat *plat = dev_get_uclass_plat(dev);
++	struct video_priv *uc_priv = dev_get_uclass_priv(dev);
++	struct a733_hdmi_priv *priv = dev_get_priv(dev);
++	int ret;
++
++	/* U-Boot keeps itself and its frame buffer below 4 GiB */
++	if (upper_32_bits(plat->base))
++		return -EFBIG;
++
++	priv->de = dev_read_addr_name_ptr(dev, "de");
++	priv->top = dev_read_addr_name_ptr(dev, "tcon-top");
++	priv->tcon = dev_read_addr_name_ptr(dev, "tcon-tv0");
++	priv->hdmi = dev_read_addr_name_ptr(dev, "hdmi");
++	priv->ccu = dev_read_addr_name_ptr(dev, "ccu");
++	priv->sys = dev_read_addr_name_ptr(dev, "syscon");
++	if (!priv->de || !priv->top || !priv->tcon || !priv->hdmi ||
++	    !priv->ccu || !priv->sys)
++		return -EINVAL;
++
++	ret = clk_get_bulk(dev, &priv->clocks);
++	if (ret)
++		return ret;
++	ret = reset_get_bulk(dev, &priv->resets);
++	if (ret)
++		return ret;
++
++	/* Black, before the display engine shows what was in this memory */
++	memset((void *)plat->base, 0, plat->size);
++	flush_dcache_range(plat->base, plat->base + plat->size);
++
++	ret = a733_hdmi_start(dev, plat->base);
++	if (ret)
++		return ret;
++
++	uc_priv->xsize = HACTIVE;
++	uc_priv->ysize = VACTIVE;
++	uc_priv->bpix = VIDEO_BPP32;
++	video_set_flush_dcache(dev, true);
++
++	return 0;
++}
++
++/* The OS has its own driver and expects the hardware switched off */
++static int a733_hdmi_remove(struct udevice *dev)
++{
++	struct a733_hdmi_priv *priv = dev_get_priv(dev);
++
++	a733_hdmi_off(priv);
++	clk_disable_bulk(&priv->clocks);
++	reset_assert_bulk(&priv->resets);
++
++	return 0;
++}
++
++static int a733_hdmi_bind(struct udevice *dev)
++{
++	struct video_uc_plat *plat = dev_get_uclass_plat(dev);
++
++	plat->size = ALIGN(HACTIVE * VACTIVE * 4, SZ_4K);
++	plat->align = SZ_1M;
++
++	return 0;
++}
++
++static const struct udevice_id a733_hdmi_ids[] = {
++	{ .compatible = "allwinner,sun60i-a733-boot-display" },
++	{ }
++};
++
++U_BOOT_DRIVER(a733_hdmi) = {
++	.name		= "a733_hdmi",
++	.id		= UCLASS_VIDEO,
++	.of_match	= a733_hdmi_ids,
++	.bind		= a733_hdmi_bind,
++	.probe		= a733_hdmi_probe,
++	.remove		= a733_hdmi_remove,
++	.priv_auto	= sizeof(struct a733_hdmi_priv),
++	.flags		= DM_FLAG_OS_PREPARE,
++};
+-- 
+2.56.1
+

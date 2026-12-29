@@ -1,0 +1,885 @@
+From 8a86c2c5597f6402097c11b55acbbb5d4be7df8a Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 12:31:44 +0200
+Subject: [PATCH 37/53] board: sunxi: add a setup screen for the A733
+
+It runs on the serial port and on HDMI, keeps its settings in raw sectors before the first partition and can limit the CPU speed of the OS. Only run in an emulator so far.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/mach-sunxi/Kconfig    |   9 +
+ board/sunxi/Makefile           |   1 +
+ board/sunxi/a733-setup.config  |   4 +
+ board/sunxi/a733_setup.c       | 744 +++++++++++++++++++++++++++++++++
+ board/sunxi/a733_setup.h       |   8 +
+ board/sunxi/orangepi_4_pro.env |  24 ++
+ board/sunxi/sun60i.c           |   3 +
+ 7 files changed, 793 insertions(+)
+ create mode 100644 board/sunxi/a733_setup.c
+ create mode 100644 board/sunxi/a733_setup.h
+
+diff --git a/arch/arm/mach-sunxi/Kconfig b/arch/arm/mach-sunxi/Kconfig
+index 89570bec114..295a566c2ea 100644
+--- a/arch/arm/mach-sunxi/Kconfig
++++ b/arch/arm/mach-sunxi/Kconfig
+@@ -1222,6 +1222,15 @@ config VIDEO_DE2
+ 	  Say y here if you want to build DE2 video driver which is present on
+ 	  newer SoCs. Currently only HDMI output is supported.
+ 
++config A733_SETUP
++	bool "Setup screen for A733 boards"
++	depends on MACH_SUN60I_A733 && MMC && CMDLINE
++	select CHARSET
++	help
++	  Say y here for the "setup" command: a screen on the serial console
++	  and on HDMI to choose what to start and to limit the CPU speed. The
++	  settings are kept in raw sectors of the SD card.
++
+ config VIDEO_A733_HDMI
+ 	bool "HDMI console on the A733"
+ 	depends on MACH_SUN60I_A733
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index f9686dc67c8..35c5aefa76b 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -9,6 +9,7 @@
+ obj-y	+= board.o
+ ifndef CONFIG_XPL_BUILD
+ obj-$(CONFIG_MACH_SUN60I_A733)	+= sun60i.o
++obj-$(CONFIG_A733_SETUP)	+= a733_setup.o
+ endif
+ obj-$(CONFIG_SUN7I_GMAC)	+= gmac.o
+ obj-$(CONFIG_MACH_SUN4I)	+= dram_sun4i_auto.o
+diff --git a/board/sunxi/a733-setup.config b/board/sunxi/a733-setup.config
+index 1a08aa00ca5..1fe6ca54070 100644
+--- a/board/sunxi/a733-setup.config
++++ b/board/sunxi/a733-setup.config
+@@ -14,4 +14,8 @@ CONFIG_PHY_SUN4I_USB=y
+ CONFIG_USB_KEYBOARD=y
+ CONFIG_USB_KEYBOARD_FN_KEYS=y
+ CONFIG_USE_PREBOOT=y
++CONFIG_A733_SETUP=y
++CONFIG_AUTOBOOT_USE_MENUKEY=y
++CONFIG_AUTOBOOT_MENUKEY=27
++CONFIG_USB_STORAGE=y
+ CONFIG_BOOTDELAY=2
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+new file mode 100644
+index 00000000000..2cb268bd62a
+--- /dev/null
++++ b/board/sunxi/a733_setup.c
+@@ -0,0 +1,744 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Setup screen for A733 boards, on the serial console and on HDMI
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ *
++ * The settings live in two raw sectors of the SD card, in the gap before the
++ * first partition. Nothing here can raise a clock or change a voltage: the
++ * speed limit only takes operating points away from the OS.
++ */
++
++#include <blk.h>
++#include <command.h>
++#include <console.h>
++#include <dm.h>
++#include <env.h>
++#include <fdt_support.h>
++#include <memalign.h>
++#include <mmc.h>
++#include <part.h>
++#include <serial.h>
++#include <time.h>
++#include <version_string.h>
++#include <video.h>
++#include <video_console.h>
++#include <vsprintf.h>
++#include <asm/global_data.h>
++#include <linux/delay.h>
++#include <linux/sizes.h>
++#include <u-boot/crc.h>
++#include "a733_setup.h"
++
++DECLARE_GLOBAL_DATA_PTR;
++
++#define SETUP_MAGIC		0x31424f53	/* "SOB1" */
++#define SETUP_SECTOR		0x4000
++#define SETUP_COPIES		2
++#define SETUP_COPY_STEP		16
++
++/* The indexes into the tables below. The order must not change. */
++struct a733_settings {
++	u32 magic;
++	u8 device;
++	u8 delay;
++	u8 small_cores;
++	u8 big_cores;
++	u8 reserved[20];
++	u32 crc;
++};
++
++struct choice {
++	const char *text;
++	int value;
++};
++
++static const struct choice devices[] = {
++	{ "SD card", 0 }, { "USB stick, then SD card", 1 }, { }
++};
++
++static const struct choice delays[] = {
++	{ "2 seconds", 2 }, { "1 second", 1 }, { "5 seconds", 5 },
++	{ "10 seconds", 10 }, { }
++};
++
++/* MHz, 0 for no limit */
++static const struct choice small_limits[] = {
++	{ "No limit (1800 MHz)", 0 }, { "1608 MHz", 1608 },
++	{ "1392 MHz", 1392 }, { "1200 MHz", 1200 }, { "1008 MHz", 1008 }, { }
++};
++
++static const struct choice big_limits[] = {
++	{ "No limit (1992 MHz)", 0 }, { "1800 MHz", 1800 },
++	{ "1512 MHz", 1512 }, { "1200 MHz", 1200 }, { "1008 MHz", 1008 }, { }
++};
++
++static struct a733_settings saved, edited;
++
++/* Settings on the card */
++
++static int choice_count(const struct choice *c)
++{
++	int n = 0;
++
++	while (c[n].text)
++		n++;
++
++	return n;
++}
++
++static bool settings_valid(const struct a733_settings *s)
++{
++	return s->magic == SETUP_MAGIC &&
++	       s->crc == crc32(0, (const u8 *)s, offsetof(typeof(*s), crc)) &&
++	       s->device < choice_count(devices) &&
++	       s->delay < choice_count(delays) &&
++	       s->small_cores < choice_count(small_limits) &&
++	       s->big_cores < choice_count(big_limits);
++}
++
++static bool settings_changed(void)
++{
++	return edited.device != saved.device || edited.delay != saved.delay ||
++	       edited.small_cores != saved.small_cores ||
++	       edited.big_cores != saved.big_cores;
++}
++
++static struct blk_desc *settings_card(void)
++{
++	struct mmc *mmc = find_mmc_device(0);
++
++	if (!mmc || mmc_init(mmc))
++		return NULL;
++
++	return mmc_get_blk_desc(mmc);
++}
++
++static lbaint_t settings_sector(int copy)
++{
++	return SETUP_SECTOR + copy * SETUP_COPY_STEP;
++}
++
++static void settings_load(void)
++{
++	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, 512);
++	struct a733_settings *s = (void *)buf;
++	struct blk_desc *card = settings_card();
++	int i;
++
++	memset(&saved, 0, sizeof(saved));
++	for (i = 0; card && card->blksz == 512 && i < SETUP_COPIES; i++) {
++		if (blk_dread(card, settings_sector(i), 1, buf) == 1 &&
++		    settings_valid(s)) {
++			saved = *s;
++			break;
++		}
++	}
++}
++
++/* Write only into the gap, and only over nothing or over older settings */
++static const char *settings_check_place(struct blk_desc *card, u8 *buf)
++{
++	struct a733_settings *s = (void *)buf;
++	struct disk_partition part;
++	int i, j;
++
++	if (card->blksz != 512 || part_get_info(card, 1, &part) ||
++	    part.start <= settings_sector(SETUP_COPIES))
++		return "The card has no room for settings";
++
++	for (i = 0; i < SETUP_COPIES; i++) {
++		if (blk_dread(card, settings_sector(i), 1, buf) != 1)
++			return "The card cannot be read";
++		if (s->magic == SETUP_MAGIC)
++			continue;
++		for (j = 0; j < 512; j++)
++			if (buf[j])
++				return "Something else is stored there";
++	}
++
++	return NULL;
++}
++
++/* Returns what went wrong, or NULL */
++static const char *settings_save(void)
++{
++	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, 512);
++	struct blk_desc *card = settings_card();
++	const char *problem;
++	int i;
++
++	if (!card)
++		return "There is no SD card";
++	problem = settings_check_place(card, buf);
++	if (problem)
++		return problem;
++
++	edited.magic = SETUP_MAGIC;
++	edited.crc = crc32(0, (const u8 *)&edited, offsetof(typeof(edited), crc));
++
++	for (i = 0; i < SETUP_COPIES; i++) {
++		memset(buf, 0, 512);
++		memcpy(buf, &edited, sizeof(edited));
++		if (blk_dwrite(card, settings_sector(i), 1, buf) != 1)
++			return "The card cannot be written";
++		memset(buf, 0, 512);
++		if (blk_dread(card, settings_sector(i), 1, buf) != 1 ||
++		    memcmp(buf, &edited, sizeof(edited)))
++			return "The card did not keep the settings";
++	}
++	saved = edited;
++
++	return NULL;
++}
++
++static void settings_apply(const struct a733_settings *s)
++{
++	env_set_ulong("bootdelay", delays[s->delay].value);
++	env_set("bootcmd", s->device ? "run bootcmd_usb0; run distro_bootcmd" :
++				       "run distro_bootcmd");
++	env_set_ulong("limit_small_mhz", small_limits[s->small_cores].value);
++	env_set_ulong("limit_big_mhz", big_limits[s->big_cores].value);
++}
++
++/* Speed limit */
++
++static void limit_table(void *blob, const char *path, ulong mhz)
++{
++	int table = fdt_path_offset(blob, path);
++	const fdt64_t *hz;
++	int opp, len;
++
++	if (!mhz || table < 0)
++		return;
++
++	/* The length of the property may move the nodes: start over each time */
++again:
++	fdt_for_each_subnode(opp, blob, table) {
++		hz = fdt_getprop(blob, opp, "opp-hz", &len);
++		if (!hz || len != sizeof(*hz) || !fdtdec_get_is_enabled(blob, opp) ||
++		    fdt64_to_cpu(*hz) <= (u64)mhz * 1000000)
++			continue;
++		if (fdt_setprop_string(blob, opp, "status", "disabled")) {
++			printf("No room to limit the CPU speed\n");
++			return;
++		}
++		goto again;
++	}
++}
++
++void a733_setup_ft_fixup(void *blob)
++{
++	limit_table(blob, "/opp-table-cluster0",
++		    env_get_ulong("limit_small_mhz", 10, 0));
++	limit_table(blob, "/opp-table-cluster1",
++		    env_get_ulong("limit_big_mhz", 10, 0));
++}
++
++/* What the screen shows */
++
++enum item_type { END, INFO, CHOICE, ACTION, GAP };
++
++enum action { SAVE_START, START, DEFAULTS, RESTART, PROMPT, START_CARD,
++	      START_PREVIOUS, START_USB };
++
++enum info { BOARD, CHIP, MEMORY, CARD, VERSION };
++
++struct item {
++	enum item_type type;
++	const char *label;
++	const char *help;
++	const struct choice *choices;
++	int id;		/* offset of the setting, action or info */
++};
++
++#define SETTING(field)	offsetof(struct a733_settings, field)
++
++static const struct item main_items[] = {
++	{ INFO, "Board", .id = BOARD },
++	{ INFO, "Processor", .id = CHIP },
++	{ INFO, "Memory", .id = MEMORY },
++	{ INFO, "SD card", .id = CARD },
++	{ INFO, "Firmware", .id = VERSION },
++	{ GAP },
++	{ CHOICE, "Start from",
++	  "Where to look for a system first. A stick needs a boot script or an EFI program.",
++	  devices, SETTING(device) },
++	{ CHOICE, "Wait before start",
++	  "How long to wait for a key before the system starts. Esc opens this screen.",
++	  delays, SETTING(delay) },
++	{ }
++};
++
++static const struct item cpu_items[] = {
++	{ CHOICE, "Small cores (0 to 5)",
++	  "Highest speed that Linux may use on the six Cortex-A55 cores. A lower limit keeps the board cooler.",
++	  small_limits, SETTING(small_cores) },
++	{ CHOICE, "Big cores (6 and 7)",
++	  "Highest speed that Linux may use on the two Cortex-A76 cores. These make most of the heat.",
++	  big_limits, SETTING(big_cores) },
++	{ }
++};
++
++static const struct item start_items[] = {
++	{ ACTION, "Linux on the SD card",
++	  "Start the installed system now. The settings are used but not saved.",
++	  .id = START_CARD },
++	{ ACTION, "Previous Linux kernel",
++	  "Start the kernel that was installed before the present one, this time only. The next start is normal again.",
++	  .id = START_PREVIOUS },
++	{ ACTION, "USB stick",
++	  "Start from a stick in one of the two USB 2 sockets, this time only.",
++	  .id = START_USB },
++	{ ACTION, "U-Boot prompt",
++	  "Leave this screen for the command line. \"setup\" comes back here.",
++	  .id = PROMPT },
++	{ }
++};
++
++static const struct item exit_items[] = {
++	{ ACTION, "Save and start", "Save the settings on the SD card and start.",
++	  .id = SAVE_START },
++	{ ACTION, "Start without saving", "Forget the changes and start.",
++	  .id = START },
++	{ ACTION, "Load defaults", "Set everything back. Save to keep it.",
++	  .id = DEFAULTS },
++	{ ACTION, "Restart", "Restart the board without saving.",
++	  .id = RESTART },
++	{ }
++};
++
++static const struct {
++	const char *name;
++	const struct item *items;
++} tabs[] = {
++	{ "Main", main_items }, { "Processor", cpu_items },
++	{ "Start now", start_items }, { "Exit", exit_items },
++};
++
++static u8 *setting(const struct item *item)
++{
++	return (u8 *)&edited + item->id;
++}
++
++static void info_text(enum info id, char *buf, int size)
++{
++	struct blk_desc *card;
++	const char *s;
++
++	switch (id) {
++	case BOARD:
++		s = fdt_getprop(gd->fdt_blob, 0, "model", NULL);
++		snprintf(buf, size, "%s", s ?: "unknown");
++		break;
++	case CHIP:
++		snprintf(buf, size, "Allwinner A733");
++		break;
++	case MEMORY:
++		snprintf(buf, size, "%llu MiB", (u64)gd->ram_size / SZ_1M);
++		break;
++	case CARD:
++		card = settings_card();
++		if (card)
++			snprintf(buf, size, "%llu MB",
++				 (u64)card->lba * card->blksz / 1000000);
++		else
++			snprintf(buf, size, "none");
++		break;
++	case VERSION:
++		snprintf(buf, size, "%s", version_string);
++		/* without the date */
++		s = strstr(buf, " (");
++		if (s)
++			buf[s - buf] = '\0';
++		break;
++	}
++}
++
++/* Drawing: every output has its own size and gets only the lines that change */
++
++#define NORMAL		"\e[0;34;47m"
++#define TITLE		"\e[0;1;37;44m"
++#define SELECTED	"\e[0;1;37;44m"
++#define DIM		"\e[0;30;47m"
++#define PLAIN		"\e[0m"
++
++#define MAX_ROWS	40
++#define MAX_LINE	700
++
++struct output {
++	struct udevice *video;		/* NULL for the serial port */
++	int cols, rows;
++	u32 drawn[MAX_ROWS];
++	char line[MAX_LINE];
++	int len;
++};
++
++static void add(struct output *out, const char *fmt, ...)
++{
++	va_list args;
++
++	va_start(args, fmt);
++	out->len += vscnprintf(out->line + out->len, MAX_LINE - out->len, fmt,
++			       args);
++	va_end(args);
++}
++
++static void add_repeated(struct output *out, const char *s, int count)
++{
++	while (count-- > 0)
++		add(out, "%s", s);
++}
++
++static void output_puts(struct output *out, const char *s)
++{
++	if (out->video)
++		vidconsole_put_string(out->video, s);
++	else
++		serial_puts(s);
++}
++
++/* Send the line that was put together, unless it is there already */
++static void end_line(struct output *out, int row)
++{
++	u32 sum = crc32(0, (u8 *)out->line, out->len);
++	char where[16];
++
++	if (row < MAX_ROWS && out->drawn[row] != sum) {
++		snprintf(where, sizeof(where), "\e[%d;1H", row + 1);
++		output_puts(out, where);
++		output_puts(out, out->line);
++		out->drawn[row] = sum;
++	}
++	out->len = 0;
++	out->line[0] = '\0';
++}
++
++/* The next piece of a text that fits into a width, broken at spaces */
++static const char *wrap(const char *text, int width, char *piece)
++{
++	int len = strlen(text);
++
++	if (len > width) {
++		for (len = width; len && text[len] != ' '; len--)
++			;
++		if (!len)
++			len = width;
++	}
++	memcpy(piece, text, len);
++	piece[len] = '\0';
++
++	return text + len + (text[len] == ' ');
++}
++
++static void draw_item(struct output *out, const struct item *item, bool selected,
++		      int width)
++{
++	int label = min(24, width / 2);
++	char value[80] = "";
++
++	if (item->type == INFO)
++		info_text(item->id, value, sizeof(value));
++	else if (item->type == CHOICE)
++		snprintf(value, sizeof(value), "[%s]",
++			 item->choices[*setting(item)].text);
++
++	add(out, item->type == INFO ? DIM : selected ? SELECTED : NORMAL);
++	if (item->type == ACTION)
++		add(out, " %-*.*s", width - 1, width - 1, item->label);
++	else
++		add(out, " %-*.*s%-*.*s", label, label, item->label,
++		    width - label - 1, width - label - 1, value);
++	add(out, NORMAL);
++}
++
++static void draw(struct output *out, int tab, int cursor, const char *message)
++{
++	/* columns: frame, left part, frame, help, frame */
++	int help_width = out->cols / 3 - 4, left = out->cols - help_width - 5;
++	int body = out->rows - 6, row = 0, i, n;
++	const struct item *items = tabs[tab].items;
++	const char *help = items[cursor].help ?: "";
++	bool items_left = true;
++	char piece[80];
++
++	n = strlen("Orange Pi 4 Pro Setup");
++	add(out, TITLE "%*s%-*s", (out->cols - n) / 2, "",
++	    out->cols - (out->cols - n) / 2, "Orange Pi 4 Pro Setup");
++	end_line(out, row++);
++
++	add(out, TITLE " ");
++	for (i = 0, n = 1; i < ARRAY_SIZE(tabs); i++) {
++		add(out, "%s %s " TITLE, i == tab ? NORMAL : "", tabs[i].name);
++		n += strlen(tabs[i].name) + 2;
++	}
++	add(out, "%*s", out->cols - n, "");
++	end_line(out, row++);
++
++	add(out, NORMAL "┌");
++	add_repeated(out, "─", left);
++	add(out, "┬");
++	add_repeated(out, "─", help_width + 2);
++	add(out, "┐");
++	end_line(out, row++);
++
++	for (i = 0; i < body; i++) {
++		add(out, NORMAL "│");
++		/* one empty line on top */
++		if (i && items_left && items[i - 1].type == END)
++			items_left = false;
++		if (i && items_left && items[i - 1].type != GAP)
++			draw_item(out, &items[i - 1], i - 1 == cursor, left);
++		else
++			add(out, "%*s", left, "");
++		piece[0] = '\0';
++		if (i)
++			help = wrap(help, help_width, piece);
++		add(out, "│ " DIM "%-*s" NORMAL " │", help_width, piece);
++		end_line(out, row++);
++	}
++
++	add(out, NORMAL "└");
++	add_repeated(out, "─", left);
++	add(out, "┴");
++	add_repeated(out, "─", help_width + 2);
++	add(out, "┘");
++	end_line(out, row++);
++
++	add(out, NORMAL " %-*.*s", out->cols - 1, out->cols - 1, message);
++	end_line(out, row++);
++
++	/* The last column stays free, or a terminal could scroll */
++	add(out, TITLE " %-*.*s" PLAIN, out->cols - 2, out->cols - 2,
++	    "Arrows: move  Enter, +, -: change  F10: save and start  Esc: leave");
++	end_line(out, row++);
++}
++
++/* Keys */
++
++enum key { KEY_NONE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_PLUS,
++	   KEY_MINUS, KEY_ESC, KEY_SAVE };
++
++/* The next character of an escape sequence; those come close together */
++static int next_char(void)
++{
++	ulong start = get_timer(0);
++
++	while (get_timer(start) < 30) {
++		if (tstc())
++			return getchar();
++		udelay(200);
++	}
++
++	return -1;
++}
++
++static enum key read_key(void)
++{
++	int c = getchar(), number = 0;
++
++	switch (c) {
++	case '\r':
++	case '\n':
++		return KEY_ENTER;
++	case '+':
++	case ' ':
++		return KEY_PLUS;
++	case '-':
++		return KEY_MINUS;
++	case '\e':
++		break;
++	default:
++		return KEY_NONE;
++	}
++
++	c = next_char();
++	if (c < 0)
++		return KEY_ESC;
++	if (c != '[' && c != 'O')
++		return KEY_NONE;
++	for (c = next_char(); c >= '0' && c <= '9'; c = next_char())
++		number = number * 10 + c - '0';
++
++	switch (c) {
++	case 'A':
++		return KEY_UP;
++	case 'B':
++		return KEY_DOWN;
++	case 'C':
++		return KEY_RIGHT;
++	case 'D':
++		return KEY_LEFT;
++	case '~':
++		return number == 21 ? KEY_SAVE : KEY_NONE;
++	}
++
++	return KEY_NONE;
++}
++
++/* The screen */
++
++static int next_item(const struct item *items, int from, int step)
++{
++	int i = from + step;
++
++	while (i >= 0 && items[i].type != END) {
++		if (items[i].type == CHOICE || items[i].type == ACTION)
++			return i;
++		i += step;
++	}
++
++	return from;
++}
++
++static void change(const struct item *item, int step)
++{
++	int count = choice_count(item->choices);
++
++	*setting(item) = (*setting(item) + count + step) % count;
++}
++
++static int screen(struct output *outs, int count, const char *message)
++{
++	int tab = 0, cursor, i;
++
++	cursor = next_item(tabs[tab].items, -1, 1);
++	for (;;) {
++		const struct item *item = &tabs[tab].items[cursor];
++
++		for (i = 0; i < count; i++) {
++			draw(&outs[i], tab, cursor, message);
++			if (outs[i].video)
++				video_sync(outs[i].video->parent, true);
++		}
++
++		switch (read_key()) {
++		case KEY_UP:
++			cursor = next_item(tabs[tab].items, cursor, -1);
++			break;
++		case KEY_DOWN:
++			cursor = next_item(tabs[tab].items, cursor, 1);
++			break;
++		case KEY_LEFT:
++			tab = (tab + ARRAY_SIZE(tabs) - 1) % ARRAY_SIZE(tabs);
++			cursor = next_item(tabs[tab].items, -1, 1);
++			break;
++		case KEY_RIGHT:
++			tab = (tab + 1) % ARRAY_SIZE(tabs);
++			cursor = next_item(tabs[tab].items, -1, 1);
++			break;
++		case KEY_ENTER:
++			if (item->type == ACTION)
++				return item->id;
++			fallthrough;
++		case KEY_PLUS:
++			if (item->type == CHOICE)
++				change(item, 1);
++			break;
++		case KEY_MINUS:
++			if (item->type == CHOICE)
++				change(item, -1);
++			break;
++		case KEY_ESC:
++			tab = ARRAY_SIZE(tabs) - 1;
++			cursor = next_item(tabs[tab].items, -1, 1);
++			break;
++		case KEY_SAVE:
++			return SAVE_START;
++		default:
++			break;
++		}
++		message = settings_changed() ? "Changed, not saved" : "";
++	}
++}
++
++static int find_outputs(struct output *outs)
++{
++	struct vidconsole_priv *text;
++	struct udevice *dev;
++
++	memset(outs, 0, 2 * sizeof(*outs));
++	outs[0].cols = 80;
++	outs[0].rows = 24;
++	if (!IS_ENABLED(CONFIG_VIDEO) ||
++	    uclass_first_device_err(UCLASS_VIDEO_CONSOLE, &dev))
++		return 1;
++
++	text = dev_get_uclass_priv(dev);
++	outs[1].video = dev;
++	outs[1].cols = text->cols;
++	outs[1].rows = min_t(int, text->rows, MAX_ROWS);
++
++	return 2;
++}
++
++static int run_setup(void)
++{
++	static struct output outs[2];
++	const char *message = "";
++	int count, i, action;
++
++	/* what is left of the key that opened the screen */
++	while (next_char() >= 0)
++		;
++
++	settings_load();
++	edited = saved;
++again:
++	count = find_outputs(outs);
++	for (i = 0; i < count; i++)
++		output_puts(&outs[i], NORMAL "\e[2J\e[?25l");
++
++	action = screen(outs, count, message);
++	if (action == DEFAULTS) {
++		memset(&edited, 0, sizeof(edited));
++		message = "Defaults loaded, not saved";
++		goto again;
++	}
++	if (action == SAVE_START) {
++		message = settings_save();
++		if (message)
++			goto again;
++	}
++	if (action == START)
++		edited = saved;
++
++	for (i = 0; i < count; i++)
++		output_puts(&outs[i], PLAIN "\e[2J\e[1;1H\e[?25h");
++
++	settings_apply(&edited);
++	switch (action) {
++	case RESTART:
++		return run_command("reset", 0);
++	case START_CARD:
++		return run_command("run distro_bootcmd", 0);
++	case START_PREVIOUS:
++		return run_command("run boot_previous", 0);
++	case START_USB:
++		return run_command("run bootcmd_usb0", 0);
++	case PROMPT:
++		return 0;
++	default:
++		return run_command("run bootcmd", 0);
++	}
++}
++
++static int do_setup(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
++{
++	if (argc == 2 && !strcmp(argv[1], "apply")) {
++		settings_load();
++		settings_apply(&saved);
++		puts("Press Esc for setup\n");
++		return 0;
++	}
++	if (argc != 1)
++		return CMD_RET_USAGE;
++
++	return run_setup() ? CMD_RET_FAILURE : 0;
++}
++
++U_BOOT_CMD(setup, 2, 0, do_setup,
++	   "setup screen",
++	   "       - open the setup screen\n"
++	   "setup apply - use the saved settings for this start"
++);
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+new file mode 100644
+index 00000000000..86463ec363e
+--- /dev/null
++++ b/board/sunxi/a733_setup.h
+@@ -0,0 +1,8 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++#ifndef A733_SETUP_H
++#define A733_SETUP_H
++
++/* Take the operating points above the chosen speed out of the DT of the OS */
++void a733_setup_ft_fixup(void *blob);
++
++#endif
+diff --git a/board/sunxi/orangepi_4_pro.env b/board/sunxi/orangepi_4_pro.env
+index 316b4778e4d..aa8c63b0f9f 100644
+--- a/board/sunxi/orangepi_4_pro.env
++++ b/board/sunxi/orangepi_4_pro.env
+@@ -13,3 +13,27 @@ fallback_uboot=
+ 	else
+ 		echo no fallback boot package;
+ 	fi
++
++#ifdef CONFIG_A733_SETUP
++preboot=usb start; setup apply
++menucmd=setup
++/*
++ * The kernel that the last update replaced, for one start. Without
++ * a733.ota_rollback=1: with that, Linux would install it again for good.
++ */
++boot_previous=
++	if load mmc 0:1 ${kernel_addr_r} /boot/a733-ota/rollback/Image &&
++	   load mmc 0:1 ${fdt_addr_r}
++		/boot/a733-ota/rollback/sun60i-a733-orangepi-4-pro.dtb; then
++		setenv bootargs "root=/dev/mmcblk0p1 rootwait rootfstype=ext4
++			console=ttyS0,115200
++			earlycon=uart8250,mmio32,0x02500000 consoleblank=0
++			loglevel=8 no_console_suspend ignore_loglevel
++			random.trust_cpu=on random.trust_bootloader=on rw
++			panic=10";
++		fdt addr ${fdt_addr_r};
++		fdt resize 65536;
++		booti ${kernel_addr_r} - ${fdt_addr_r};
++	fi;
++	echo no previous kernel
++#endif
+diff --git a/board/sunxi/sun60i.c b/board/sunxi/sun60i.c
+index 3b1e4cb02ea..623fa0dd387 100644
+--- a/board/sunxi/sun60i.c
++++ b/board/sunxi/sun60i.c
+@@ -19,6 +19,7 @@
+ #include <linux/errno.h>
+ #include <linux/libfdt.h>
+ #include <linux/sizes.h>
++#include "a733_setup.h"
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+@@ -112,6 +113,8 @@ int sun60i_ft_fixup(void *blob)
+ 	int parent, node, ret;
+ 
+ 	sun60i_release_npu_sram();
++	if (IS_ENABLED(CONFIG_A733_SETUP))
++		a733_setup_ft_fixup(blob);
+ 
+ 	parent = fdt_path_offset(fdt, "/reserved-memory");
+ 	if (parent < 0)
+-- 
+2.56.1
+

@@ -18,7 +18,7 @@ repository license, GPL-2.0-or-later (see [`LICENSE`](LICENSE)).
 ## Branches
 
 The GitHub default branch is **`wip/a733-powervr-offline`** — the active
-development branch. `main` is an older integration line and is not where day
+development branch. Start with the [README](README.md) for the current state. `main` is an older integration line and is not where day
 to day work lands. Fork, branch off the default branch, and target your pull
 request at it:
 

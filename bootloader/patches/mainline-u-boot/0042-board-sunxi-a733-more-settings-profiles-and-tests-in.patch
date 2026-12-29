@@ -1,0 +1,3001 @@
+From 5e4a2ead3efb57fd64b414f2e070725259f0f026 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 13:10:32 +0200
+Subject: [PATCH 42/53] board: sunxi: a733: more settings, profiles and tests
+ in the setup screen
+
+44 options that change the command line or the device tree of the OS, four profiles, a memory test, a card speed test, and register values instead of tiles. The saved format changed; nobody has saved the old one.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/Makefile             |   3 +-
+ board/sunxi/a733_setup.c         | 627 ++++++++++-----------------
+ board/sunxi/a733_setup.h         | 170 ++++++--
+ board/sunxi/a733_setup_options.c | 570 +++++++++++++++++++++++++
+ board/sunxi/a733_setup_status.c  | 395 ++++++++++++++---
+ board/sunxi/a733_setup_view.c    | 707 +++++++++++++++----------------
+ 6 files changed, 1603 insertions(+), 869 deletions(-)
+ create mode 100644 board/sunxi/a733_setup_options.c
+
+diff --git a/board/sunxi/Makefile b/board/sunxi/Makefile
+index a67cdddfe98..765394a04ac 100644
+--- a/board/sunxi/Makefile
++++ b/board/sunxi/Makefile
+@@ -9,7 +9,8 @@
+ obj-y	+= board.o
+ ifndef CONFIG_XPL_BUILD
+ obj-$(CONFIG_MACH_SUN60I_A733)	+= sun60i.o
+-obj-$(CONFIG_A733_SETUP)	+= a733_setup.o a733_setup_status.o a733_setup_view.o
++CFLAGS_a733_setup_status.o	:= -O2
++obj-$(CONFIG_A733_SETUP)	+= a733_setup.o a733_setup_options.o a733_setup_status.o a733_setup_view.o
+ endif
+ obj-$(CONFIG_SUN7I_GMAC)	+= gmac.o
+ obj-$(CONFIG_MACH_SUN4I)	+= dram_sun4i_auto.o
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index e21cb6d5695..6ca0cb9e0d7 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -1,349 +1,122 @@
+ // SPDX-License-Identifier: GPL-2.0+
+ /*
+- * Setup screen for A733 boards, on the serial console and on HDMI
++ * Setup screen for A733 boards: menus, keys and the serial console
+  *
+  * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
+- *
+- * The settings live in two raw sectors of the SD card, in the gap before the
+- * first partition. Nothing here can raise a clock or change a voltage: the
+- * speed limit only takes operating points away from the OS.
+  */
+ 
+-#include <blk.h>
+ #include <command.h>
+ #include <console.h>
+-#include <dm.h>
+ #include <env.h>
+-#include <fdt_support.h>
+-#include <memalign.h>
+-#include <mmc.h>
+-#include <part.h>
+ #include <serial.h>
+ #include <time.h>
+ #include <vsprintf.h>
+ #include <watchdog.h>
+-#include <asm/global_data.h>
+ #include <linux/delay.h>
+ #include <linux/sizes.h>
++#include <asm/global_data.h>
+ #include <u-boot/crc.h>
+ #include "a733_setup.h"
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+-#define SETUP_MAGIC		0x31424f53	/* "SOB1" */
+-#define SETUP_SECTOR		0x4000
+-#define SETUP_COPIES		2
+-#define SETUP_COPY_STEP		16
+-
+-static const struct choice devices[] = {
+-	{ "SD card", 0 }, { "USB stick, then SD card", 1 }, { }
+-};
++/* Menus */
+ 
+-static const struct choice delays[] = {
+-	{ "2 seconds", 2 }, { "1 second", 1 }, { "5 seconds", 5 },
+-	{ "10 seconds", 10 }, { }
++static const struct item boot_items[] = {
++	{ OPTION, OPT_DEVICE }, { OPTION, OPT_DELAY }, { OPTION, OPT_TARGET },
++	{ OPTION, OPT_LOG }, { OPTION, OPT_CONSOLE }, { OPTION, OPT_FSCK },
++	{ OPTION, OPT_PANIC }, { }
+ };
+ 
+-/* MHz, 0 for no limit */
+-static const struct choice small_limits[] = {
+-	{ "No limit (1800 MHz)", 0 }, { "1608 MHz", 1608 },
+-	{ "1392 MHz", 1392 }, { "1200 MHz", 1200 }, { "1008 MHz", 1008 }, { }
++static const struct item cpu_items[] = {
++	{ OPTION, OPT_SMALL_LIMIT }, { OPTION, OPT_BIG_LIMIT },
++	{ OPTION, OPT_CORES }, { OPTION, OPT_GOVERNOR }, { OPTION, OPT_TRIP },
++	{ OPTION, OPT_ISOLATE }, { OPTION, OPT_THREADIRQS },
++	{ OPTION, OPT_MITIGATIONS }, { OPTION, OPT_KVM }, { }
+ };
+ 
+-static const struct choice big_limits[] = {
+-	{ "No limit (1992 MHz)", 0 }, { "1800 MHz", 1800 },
+-	{ "1512 MHz", 1512 }, { "1200 MHz", 1200 }, { "1008 MHz", 1008 }, { }
++static const struct item memory_items[] = {
++	{ OPTION, OPT_MEM }, { OPTION, OPT_CMA }, { OPTION, OPT_HUGE },
++	{ OPTION, OPT_INIT_ALLOC }, { OPTION, OPT_INIT_FREE }, { }
+ };
+ 
+-static struct a733_settings saved, edited;
+-
+-/* Settings on the card */
+-
+-static int choice_count(const struct choice *c)
+-{
+-	int n = 0;
+-
+-	while (c[n].text)
+-		n++;
+-
+-	return n;
+-}
+-
+-static bool settings_valid(const struct a733_settings *s)
+-{
+-	return s->magic == SETUP_MAGIC &&
+-	       s->crc == crc32(0, (const u8 *)s, offsetof(typeof(*s), crc)) &&
+-	       s->device < choice_count(devices) &&
+-	       s->delay < choice_count(delays) &&
+-	       s->small_cores < choice_count(small_limits) &&
+-	       s->big_cores < choice_count(big_limits);
+-}
+-
+-static bool settings_changed(void)
+-{
+-	return edited.device != saved.device || edited.delay != saved.delay ||
+-	       edited.small_cores != saved.small_cores ||
+-	       edited.big_cores != saved.big_cores;
+-}
+-
+-static struct blk_desc *settings_card(void)
+-{
+-	struct mmc *mmc = find_mmc_device(0);
+-
+-	if (!mmc || mmc_init(mmc))
+-		return NULL;
+-
+-	return mmc_get_blk_desc(mmc);
+-}
+-
+-static lbaint_t settings_sector(int copy)
+-{
+-	return SETUP_SECTOR + copy * SETUP_COPY_STEP;
+-}
+-
+-static void settings_load(void)
+-{
+-	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, 512);
+-	struct a733_settings *s = (void *)buf;
+-	struct blk_desc *card = settings_card();
+-	int i;
+-
+-	memset(&saved, 0, sizeof(saved));
+-	for (i = 0; card && card->blksz == 512 && i < SETUP_COPIES; i++) {
+-		if (blk_dread(card, settings_sector(i), 1, buf) == 1 &&
+-		    settings_valid(s)) {
+-			saved = *s;
+-			break;
+-		}
+-	}
+-}
+-
+-/* Write only into the gap, and only over nothing or over older settings */
+-static const char *settings_check_place(struct blk_desc *card, u8 *buf)
+-{
+-	struct a733_settings *s = (void *)buf;
+-	struct disk_partition part;
+-	int i, j;
+-
+-	if (card->blksz != 512 || part_get_info(card, 1, &part) ||
+-	    part.start <= settings_sector(SETUP_COPIES))
+-		return "The card has no room for settings";
+-
+-	for (i = 0; i < SETUP_COPIES; i++) {
+-		if (blk_dread(card, settings_sector(i), 1, buf) != 1)
+-			return "The card cannot be read";
+-		if (s->magic == SETUP_MAGIC)
+-			continue;
+-		for (j = 0; j < 512; j++)
+-			if (buf[j])
+-				return "Something else is stored there";
+-	}
+-
+-	return NULL;
+-}
+-
+-/* Returns what went wrong, or NULL */
+-static const char *settings_save(void)
+-{
+-	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, 512);
+-	struct blk_desc *card = settings_card();
+-	const char *problem;
+-	int i;
+-
+-	if (!card)
+-		return "There is no SD card";
+-	problem = settings_check_place(card, buf);
+-	if (problem)
+-		return problem;
+-
+-	edited.magic = SETUP_MAGIC;
+-	edited.crc = crc32(0, (const u8 *)&edited, offsetof(typeof(edited), crc));
+-
+-	for (i = 0; i < SETUP_COPIES; i++) {
+-		memset(buf, 0, 512);
+-		memcpy(buf, &edited, sizeof(edited));
+-		if (blk_dwrite(card, settings_sector(i), 1, buf) != 1)
+-			return "The card cannot be written";
+-		memset(buf, 0, 512);
+-		if (blk_dread(card, settings_sector(i), 1, buf) != 1 ||
+-		    memcmp(buf, &edited, sizeof(edited)))
+-			return "The card did not keep the settings";
+-	}
+-	saved = edited;
+-
+-	return NULL;
+-}
+-
+-static void settings_apply(const struct a733_settings *s)
+-{
+-	env_set_ulong("bootdelay", delays[s->delay].value);
+-	env_set("bootcmd", s->device ? "run bootcmd_usb0; run distro_bootcmd" :
+-				       "run distro_bootcmd");
+-	env_set_ulong("limit_small_mhz", small_limits[s->small_cores].value);
+-	env_set_ulong("limit_big_mhz", big_limits[s->big_cores].value);
+-}
+-
+-/* Speed limit */
+-
+-static void limit_table(void *blob, const char *path, ulong mhz)
+-{
+-	int table = fdt_path_offset(blob, path);
+-	const fdt64_t *hz;
+-	int opp, len;
+-
+-	if (!mhz || table < 0)
+-		return;
+-
+-	/* The length of the property may move the nodes: start over each time */
+-again:
+-	fdt_for_each_subnode(opp, blob, table) {
+-		hz = fdt_getprop(blob, opp, "opp-hz", &len);
+-		if (!hz || len != sizeof(*hz) || !fdtdec_get_is_enabled(blob, opp) ||
+-		    fdt64_to_cpu(*hz) <= (u64)mhz * 1000000)
+-			continue;
+-		if (fdt_setprop_string(blob, opp, "status", "disabled")) {
+-			printf("No room to limit the CPU speed\n");
+-			return;
+-		}
+-		goto again;
+-	}
+-}
+-
+-void a733_setup_ft_fixup(void *blob)
+-{
+-	limit_table(blob, "/opp-table-cluster0",
+-		    env_get_ulong("limit_small_mhz", 10, 0));
+-	limit_table(blob, "/opp-table-cluster1",
+-		    env_get_ulong("limit_big_mhz", 10, 0));
+-}
+-
+-/* What the screen shows */
+-
+-#define SETTING(field)	offsetof(struct a733_settings, field)
+-
+-static const struct item main_items[] = {
+-	{ INFO, "Board", .id = BOARD },
+-	{ INFO, "Processor", .id = CHIP },
+-	{ INFO, "Temperature", .id = TEMPERATURE },
+-	{ INFO, "Memory", .id = MEMORY },
+-	{ INFO, "SD card", .id = CARD },
+-	{ INFO, "Firmware", .id = VERSION },
+-	{ GAP },
+-	{ CHOICE, "Start from",
+-	  "Where to look for a system first. A stick needs a boot script or an EFI program.",
+-	  devices, SETTING(device) },
+-	{ CHOICE, "Wait before start",
+-	  "How long to wait for a key before the system starts. Esc opens this screen.",
+-	  delays, SETTING(delay) },
+-	{ }
++static const struct item device_items[] = {
++	{ OPTION, OPT_WIFI }, { OPTION, OPT_BT }, { OPTION, OPT_ETHERNET },
++	{ OPTION, OPT_HDMI }, { OPTION, OPT_HDMI_SOUND }, { OPTION, OPT_CODEC },
++	{ OPTION, OPT_GPU }, { OPTION, OPT_NPU }, { OPTION, OPT_VIDEO },
++	{ OPTION, OPT_CRYPTO }, { OPTION, OPT_USB3 }, { OPTION, OPT_USB_BLUE },
++	{ OPTION, OPT_USB_WHITE }, { OPTION, OPT_USB_SUSPEND },
++	{ OPTION, OPT_SPI_FLASH }, { OPTION, OPT_COPROCESSOR },
++	{ OPTION, OPT_LED }, { }
+ };
+ 
+-static const struct item cpu_items[] = {
+-	{ CHOICE, "Small cores (0 to 5)",
+-	  "Highest speed that Linux may use on the six Cortex-A55 cores. A lower limit keeps the board cooler.",
+-	  small_limits, SETTING(small_cores) },
+-	{ CHOICE, "Big cores (6 and 7)",
+-	  "Highest speed that Linux may use on the two Cortex-A76 cores. These make most of the heat.",
+-	  big_limits, SETTING(big_cores) },
++static const struct item debug_items[] = {
++	{ OPTION, OPT_KASLR }, { OPTION, OPT_CLOCKS }, { OPTION, OPT_DOMAINS },
++	{ OPTION, OPT_INITCALL }, { OPTION, OPT_OOPS }, { OPTION, OPT_SYSRQ },
+ 	{ }
+ };
+ 
+-static const struct item device_items[] = {
+-	{ INFO, "SD card", .id = CARD },
+-	{ INFO, "USB device 1", .id = USB_DEVICE },
+-	{ INFO, "USB device 2", .id = USB_DEVICE + 1 },
+-	{ INFO, "USB device 3", .id = USB_DEVICE + 2 },
+-	{ INFO, "USB device 4", .id = USB_DEVICE + 3 },
++#define PROFILE(n)							\
++	{ ACTION, LOAD_PROFILE + (n) - 1, "Load profile " #n,		\
++	  "Put the settings of this profile on the screen. F10 makes them the ones that the board starts with." }, \
++	{ ACTION, SAVE_PROFILE + (n) - 1, "Save profile " #n,		\
++	  "Keep the settings on the screen in this profile, on the SD card." }
++
++static const struct item tool_items[] = {
++	{ ACTION, TEST_RAM, "Test the memory",
++	  "Write and check everything above 4 GiB, twice. U-Boot itself is below that. Any key stops it." },
++	{ ACTION, TEST_CARD, "Measure the SD card",
++	  "Read 64 MiB. Nothing is written. Any key stops it." },
++	{ ACTION, RESCAN, "Look for USB devices",
++	  "New devices are found by themselves in the white sockets that are not below the blue one. The blue socket and the one below it do not work here yet." },
+ 	{ GAP },
+-	{ ACTION, "Look for USB devices again",
+-	  "New devices are found by themselves in the white sockets that are not below the blue one. The blue socket and the one below it do not work here yet.",
+-	  .id = RESCAN },
++	PROFILE(1), PROFILE(2), PROFILE(3), PROFILE(4),
+ 	{ }
+ };
+ 
+ static const struct item start_items[] = {
+-	{ ACTION, "Linux on the SD card",
+-	  "Start the installed system now. The settings are used but not saved.",
+-	  .id = START_CARD },
+-	{ ACTION, "Previous Linux kernel",
+-	  "Start the kernel that was installed before the present one, this time only. The next start is normal again.",
+-	  .id = START_PREVIOUS },
+-	{ ACTION, "USB stick",
+-	  "Start from a stick in a white USB socket, this time only.",
+-	  .id = START_USB },
+-	{ ACTION, "U-Boot prompt",
+-	  "Leave this screen for the command line. \"setup\" comes back here.",
+-	  .id = PROMPT },
++	{ ACTION, START_CARD, "Linux on the SD card",
++	  "Start the installed system now. The settings are used but not saved." },
++	{ ACTION, START_PREVIOUS, "Previous Linux kernel",
++	  "Start the kernel that was installed before the present one, this time only. The next start is normal again." },
++	{ ACTION, START_USB, "USB stick",
++	  "Start from a stick in a white USB socket, this time only." },
++	{ ACTION, PROMPT, "U-Boot prompt",
++	  "Leave this screen for the command line. \"setup\" comes back here." },
+ 	{ }
+ };
+ 
+ static const struct item exit_items[] = {
+-	{ ACTION, "Save and start", "Save the settings on the SD card and start.",
+-	  .id = SAVE_START },
+-	{ ACTION, "Start without saving", "Forget the changes and start.",
+-	  .id = START },
+-	{ ACTION, "Load defaults", "Set everything back. Save to keep it.",
+-	  .id = DEFAULTS },
+-	{ ACTION, "Restart", "Restart the board without saving.",
+-	  .id = RESTART },
++	{ ACTION, SAVE_START, "Save and start",
++	  "Save the settings on the SD card and start." },
++	{ ACTION, START, "Start without saving",
++	  "Forget the changes and start." },
++	{ ACTION, DEFAULTS, "Load defaults",
++	  "Set everything back. Save to keep it." },
++	{ ACTION, RESTART, "Restart", "Restart the board without saving." },
+ 	{ }
+ };
+ 
+ const struct setup_tab setup_tabs[] = {
+-	[TAB_MAIN] = { "Main", main_items },
+-	[TAB_CPU] = { "Processor", cpu_items },
++	[TAB_BOOT] = { "Boot", boot_items },
++	[TAB_CPU] = { "CPU", cpu_items },
++	[TAB_MEMORY] = { "Memory", memory_items },
+ 	[TAB_DEVICES] = { "Devices", device_items },
+-	[TAB_START] = { "Start now", start_items },
++	[TAB_DEBUG] = { "Debug", debug_items },
++	[TAB_TOOLS] = { "Tools", tool_items },
++	[TAB_START] = { "Start", start_items },
+ 	[TAB_EXIT] = { "Exit", exit_items },
+ };
+ 
+-static u8 *setting(const struct item *item)
++const char *setup_label(const struct item *item)
+ {
+-	return (u8 *)&edited + item->id;
++	return item->type == OPTION ? setup_options[item->id].label :
++				      item->label;
+ }
+ 
+-const char *setup_choice(const struct item *item)
++const char *setup_help(const struct item *item)
+ {
+-	return item->choices[*setting(item)].text;
+-}
+-
+-static void info_text(const struct setup_status *st, int id, char *buf,
+-		      int size)
+-{
+-	int device = id - USB_DEVICE;
+-
+-	switch (id) {
+-	case BOARD:
+-		snprintf(buf, size, "%s", st->board);
+-		break;
+-	case CHIP:
+-		snprintf(buf, size, "Allwinner A733");
+-		break;
+-	case MEMORY:
+-		snprintf(buf, size, "%llu MiB", (u64)gd->ram_size / SZ_1M);
+-		break;
+-	case CARD:
+-		if (st->card_mb)
+-			snprintf(buf, size, "%s, %d MB", st->card, st->card_mb);
+-		else
+-			snprintf(buf, size, "none");
+-		break;
+-	case VERSION:
+-		snprintf(buf, size, "%s", st->firmware);
+-		break;
+-	case TEMPERATURE:
+-		if (st->hottest)
+-			snprintf(buf, size, "%d C", st->hottest);
+-		else
+-			snprintf(buf, size, "not known");
+-		break;
+-	default:
+-		if (device >= 0 && device < st->usb_count)
+-			snprintf(buf, size, "%s", st->usb[device].name);
+-		else
+-			snprintf(buf, size, "-");
+-		break;
+-	}
++	return item->type == OPTION ? setup_options[item->id].help : item->help;
+ }
+ 
+ /* The serial console: a terminal of 80 x 24, only the lines that change */
+@@ -413,24 +186,18 @@ static const char *wrap(const char *text, int width, char *piece)
+ 	return text + len + (text[len] == ' ');
+ }
+ 
+-static void draw_item(struct output *out, const struct setup_status *st,
+-		      const struct item *item, bool selected, int width)
++static void draw_item(struct output *out, const struct item *item, bool selected,
++		      int width)
+ {
+-	int label = min(24, width / 2);
+-	char value[80] = "";
+-
+-	if (item->type == INFO)
+-		info_text(st, item->id, value, sizeof(value));
+-	else if (item->type == CHOICE)
+-		snprintf(value, sizeof(value), "[%s]",
+-			 setup_choice(item));
+-
+-	add(out, item->type == INFO ? DIM : selected ? SELECTED : NORMAL);
+-	if (item->type == ACTION)
+-		add(out, " %-*.*s", width - 1, width - 1, item->label);
++	int label = 26;
++
++	add(out, selected ? SELECTED : NORMAL);
++	if (item->type == OPTION)
++		add(out, " %-*.*s%-*.*s", label, label, setup_label(item),
++		    width - label - 1, width - label - 1,
++		    setup_choice(&setup_edited, item->id)->text);
+ 	else
+-		add(out, " %-*.*s%-*.*s", label, label, item->label,
+-		    width - label - 1, width - label - 1, value);
++		add(out, " %-*.*s", width - 1, width - 1, setup_label(item));
+ 	add(out, NORMAL);
+ }
+ 
+@@ -439,20 +206,22 @@ static void draw_serial(struct output *out, const struct setup_status *st,
+ {
+ 	/* columns: frame, left part, frame, help, frame */
+ 	int help_width = COLUMNS / 3 - 4, left = COLUMNS - help_width - 5;
+-	int body = ROWS - 6, row = 0, i, n;
++	int body = ROWS - 6, row = 0, i, n, first = max(cursor - body + 1, 0);
+ 	const struct item *items = setup_tabs[tab].items;
+-	const char *help = items[cursor].help ?: "";
++	const char *help = setup_help(&items[cursor]);
++	char piece[80], title[80];
+ 	bool items_left = true;
+-	char piece[80];
+ 
+-	n = strlen("Orange Pi 4 Pro Setup");
+-	add(out, TITLE "%*s%-*s", (COLUMNS - n) / 2, "",
+-	    COLUMNS - (COLUMNS - n) / 2, "Orange Pi 4 Pro Setup");
++	snprintf(title, sizeof(title), " %s  %d MHz  %d MiB  %d C",
++		 st->board, st->cpu_khz / 1000,
++		 (int)(gd->ram_size / SZ_1M), st->hottest);
++	add(out, TITLE "%-*s", COLUMNS, title);
+ 	end_line(out, row++);
+ 
+ 	add(out, TITLE " ");
+ 	for (i = 0, n = 1; i < TAB_COUNT; i++) {
+-		add(out, "%s %s " TITLE, i == tab ? NORMAL : "", setup_tabs[i].name);
++		add(out, "%s %s " TITLE, i == tab ? NORMAL : "",
++		    setup_tabs[i].name);
+ 		n += strlen(setup_tabs[i].name) + 2;
+ 	}
+ 	add(out, "%*s", COLUMNS - n, "");
+@@ -466,18 +235,16 @@ static void draw_serial(struct output *out, const struct setup_status *st,
+ 	end_line(out, row++);
+ 
+ 	for (i = 0; i < body; i++) {
++		const struct item *item = &items[first + i];
++
+ 		add(out, NORMAL "│");
+-		/* one empty line on top */
+-		if (i && items_left && items[i - 1].type == END)
++		if (items_left && item->type == END)
+ 			items_left = false;
+-		if (i && items_left && items[i - 1].type != GAP)
+-			draw_item(out, st, &items[i - 1], i - 1 == cursor,
+-				  left);
++		if (items_left && item->type != GAP)
++			draw_item(out, item, first + i == cursor, left);
+ 		else
+ 			add(out, "%*s", left, "");
+-		piece[0] = '\0';
+-		if (i)
+-			help = wrap(help, help_width, piece);
++		help = wrap(help, help_width, piece);
+ 		add(out, "│ " DIM "%-*s" NORMAL " │", help_width, piece);
+ 		end_line(out, row++);
+ 	}
+@@ -562,12 +329,43 @@ static enum key read_key(void)
+ 
+ /* The screen */
+ 
++struct screen {
++	struct setup_status status;
++	struct output serial;
++	struct setup_view view;
++	int tab, cursor;
++	char message[80];
++};
++
++static void draw(struct screen *s)
++{
++	draw_serial(&s->serial, &s->status, s->tab, s->cursor, s->message);
++	setup_view_draw(&s->view, &s->status, s->tab, s->cursor, s->message);
++}
++
++static void say(struct screen *s, const char *message)
++{
++	snprintf(s->message, sizeof(s->message), "%s", message);
++	draw(s);
++}
++
++/* Whatever takes long says how far it is, and stops at any key */
++static bool show_progress(void *context, const char *text)
++{
++	say(context, text);
++	if (!tstc())
++		return true;
++	getchar();
++
++	return false;
++}
++
+ static int next_item(const struct item *items, int from, int step)
+ {
+ 	int i = from + step;
+ 
+ 	while (i >= 0 && items[i].type != END) {
+-		if (items[i].type == CHOICE || items[i].type == ACTION)
++		if (items[i].type != GAP)
+ 			return i;
+ 		i += step;
+ 	}
+@@ -575,132 +373,166 @@ static int next_item(const struct item *items, int from, int step)
+ 	return from;
+ }
+ 
+-static void change(const struct item *item, int step)
++static void go_to_tab(struct screen *s, int tab)
+ {
+-	int count = choice_count(item->choices);
+-
+-	*setting(item) = (*setting(item) + count + step) % count;
++	s->tab = (tab + TAB_COUNT) % TAB_COUNT;
++	s->cursor = next_item(setup_tabs[s->tab].items, -1, 1);
+ }
+ 
+ /* Wait for a key; meanwhile, keep the numbers on the screen up to date */
+-static enum key wait_key(struct output *serial, struct setup_view *view,
+-			 struct setup_status *st, int tab, int cursor,
+-			 const char *message)
++static enum key wait_key(struct screen *s)
+ {
+ 	while (!tstc()) {
+ 		schedule();
+ 		udelay(500);
+-		if (get_timer(st->updated) < 1000)
++		if (get_timer(s->status.updated) < 1000)
+ 			continue;
+-		st->updated = get_timer(0);
++		s->status.updated = get_timer(0);
+ 		if (setup_usb_changed()) {
+-			setup_view_draw(view, st, tab, cursor,
+-					"Looking for USB devices");
+-			setup_usb_scan(st);
++			say(s, "Looking for USB devices");
++			setup_usb_scan(&s->status);
++			s->message[0] = '\0';
+ 		}
+-		setup_status_update(st);
+-		draw_serial(serial, st, tab, cursor, message);
+-		setup_view_draw(view, st, tab, cursor, message);
++		setup_status_update(&s->status);
++		draw(s);
+ 	}
+ 
+ 	return read_key();
+ }
+ 
+-static int screen(struct output *serial, struct setup_view *view,
+-		  struct setup_status *st, const char *message)
++/* What stays on the screen. Returns false for the actions that leave it. */
++static bool run_action(struct screen *s, int action)
+ {
+-	int tab = 0, cursor;
++	const char *problem;
++	int slot;
+ 
+-	cursor = next_item(setup_tabs[tab].items, -1, 1);
+-	for (;;) {
+-		const struct item *item = &setup_tabs[tab].items[cursor];
++	switch (action) {
++	case RESCAN:
++		say(s, "Looking for USB devices");
++		setup_usb_scan(&s->status);
++		say(s, "");
++		return true;
++	case TEST_RAM:
++		setup_test_ram(&s->status, show_progress, s);
++		say(s, s->status.ram_test);
++		return true;
++	case TEST_CARD:
++		setup_test_card(&s->status, show_progress, s);
++		say(s, s->status.card_test);
++		return true;
++	case DEFAULTS:
++		setup_defaults();
++		say(s, "Defaults loaded, not saved");
++		return true;
++	case SAVE_START:
++		problem = setup_save(0);
++		if (problem)
++			say(s, problem);
++		return problem;
++	}
++
++	if (action >= LOAD_PROFILE && action < LOAD_PROFILE + PROFILES) {
++		slot = action - LOAD_PROFILE + 1;
++		say(s, setup_load(slot) ? "Profile loaded, not saved" :
++					  "This profile is empty");
++		return true;
++	}
++	if (action >= SAVE_PROFILE && action < SAVE_PROFILE + PROFILES) {
++		slot = action - SAVE_PROFILE + 1;
++		problem = setup_save(slot);
++		say(s, problem ?: "Profile saved");
++		return true;
++	}
+ 
+-		draw_serial(serial, st, tab, cursor, message);
+-		setup_view_draw(view, st, tab, cursor, message);
++	return false;
++}
+ 
+-		switch (wait_key(serial, view, st, tab, cursor, message)) {
++/* Returns the action that ends the screen */
++static int run_screen(struct screen *s)
++{
++	for (;;) {
++		const struct item *item;
++		int change = 0;
++		enum key key;
++
++		/* when keys come faster than this can draw, only draw the end */
++		if (!tstc())
++			draw(s);
++		key = wait_key(s);
++		item = &setup_tabs[s->tab].items[s->cursor];
++		s->message[0] = '\0';
++
++		switch (key) {
+ 		case KEY_UP:
+-			cursor = next_item(setup_tabs[tab].items, cursor, -1);
+-			break;
+ 		case KEY_DOWN:
+-			cursor = next_item(setup_tabs[tab].items, cursor, 1);
++			s->cursor = next_item(setup_tabs[s->tab].items, s->cursor,
++					      key == KEY_UP ? -1 : 1);
+ 			break;
+ 		case KEY_LEFT:
+-			tab = (tab + TAB_COUNT - 1) % TAB_COUNT;
+-			cursor = next_item(setup_tabs[tab].items, -1, 1);
++			go_to_tab(s, s->tab - 1);
+ 			break;
+ 		case KEY_RIGHT:
+-			tab = (tab + 1) % TAB_COUNT;
+-			cursor = next_item(setup_tabs[tab].items, -1, 1);
++			go_to_tab(s, s->tab + 1);
+ 			break;
+ 		case KEY_ENTER:
+-			if (item->type == ACTION && item->id == RESCAN) {
+-				setup_view_draw(view, st, tab, cursor,
+-						"Looking for USB devices");
+-				setup_usb_scan(st);
+-			} else if (item->type == ACTION) {
+-				return item->id;
++			if (item->type == ACTION) {
++				if (!run_action(s, item->id))
++					return item->id;
++				continue;
+ 			}
+-			fallthrough;
++			change = 1;
++			break;
+ 		case KEY_PLUS:
+-			if (item->type == CHOICE)
+-				change(item, 1);
++			change = 1;
+ 			break;
+ 		case KEY_MINUS:
+-			if (item->type == CHOICE)
+-				change(item, -1);
++			change = -1;
+ 			break;
+ 		case KEY_ESC:
+-			tab = TAB_EXIT;
+-			cursor = next_item(setup_tabs[tab].items, -1, 1);
++			go_to_tab(s, TAB_EXIT);
+ 			break;
+ 		case KEY_SAVE:
+-			return SAVE_START;
++			if (!run_action(s, SAVE_START))
++				return SAVE_START;
++			continue;
+ 		default:
+ 			break;
+ 		}
+-		message = settings_changed() ? "Changed, not saved" : "";
++		if (change && item->type == OPTION)
++			setup_change(item->id, change);
++		if (setup_changed())
++			snprintf(s->message, sizeof(s->message),
++				 "Changed, not saved");
+ 	}
+ }
+ 
+ static int run_setup(void)
+ {
+-	static struct setup_status status;
+-	static struct output serial;
+-	static struct setup_view view;
+-	const char *message = "";
++	static struct screen s;
+ 	int action;
+ 
+ 	/* what is left of the key that opened the screen */
+ 	while (next_char() >= 0)
+ 		;
+ 
+-	settings_load();
+-	edited = saved;
+-	setup_status_open(&status);
+-	setup_view_open(&view);
+-	memset(&serial, 0, sizeof(serial));
++	setup_defaults();
++	setup_load(0);
++	memset(&s, 0, sizeof(s));
++	setup_status_open(&s.status);
++	setup_view_open(&s.view);
++	go_to_tab(&s, TAB_BOOT);
+ 	serial_puts(NORMAL "\e[2J\e[?25l");
+ 
+-again:
+-	action = screen(&serial, &view, &status, message);
+-	if (action == DEFAULTS) {
+-		memset(&edited, 0, sizeof(edited));
+-		message = "Defaults loaded, not saved";
+-		goto again;
+-	}
+-	if (action == SAVE_START) {
+-		message = settings_save();
+-		if (message)
+-			goto again;
++	action = run_screen(&s);
++	if (action == START) {
++		setup_defaults();
++		setup_load(0);
+ 	}
+-	if (action == START)
+-		edited = saved;
+ 
+-	setup_view_close(&view);
++	setup_view_close(&s.view);
+ 	serial_puts(PLAIN "\e[2J\e[1;1H\e[?25h");
+ 
+-	settings_apply(&edited);
++	setup_apply();
+ 	switch (action) {
+ 	case RESTART:
+ 		return run_command("reset", 0);
+@@ -720,8 +552,9 @@ again:
+ static int do_setup(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
+ {
+ 	if (argc == 2 && !strcmp(argv[1], "apply")) {
+-		settings_load();
+-		settings_apply(&saved);
++		setup_defaults();
++		setup_load(0);
++		setup_apply();
+ 		puts("Press Esc for setup\n");
+ 		return 0;
+ 	}
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index f942d857479..07ec7e47817 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -2,8 +2,10 @@
+ /*
+  * Setup screen for A733 boards
+  *
+- * a733_setup.c has the settings, the menus and the serial console,
+- * a733_setup_view.c the picture on HDMI, a733_setup_status.c what is measured.
++ * a733_setup_options.c has the settings and what they do to the OS,
++ * a733_setup.c the menus, the keys and the serial console,
++ * a733_setup_view.c the picture on HDMI,
++ * a733_setup_status.c what is measured or found, and the tests.
+  */
+ 
+ #ifndef A733_SETUP_H
+@@ -12,42 +14,91 @@
+ #include <gfx.h>
+ #include <linux/types.h>
+ 
+-/* Take the operating points above the chosen speed out of the DT of the OS */
+-void a733_setup_ft_fixup(void *blob);
++/* Settings */
++
++/* These numbers are on the card. Add new ones at the end only. */
++enum option_id {
++	OPT_DEVICE, OPT_DELAY, OPT_LOG, OPT_CONSOLE, OPT_TARGET, OPT_FSCK,
++	OPT_PANIC, OPT_SMALL_LIMIT, OPT_BIG_LIMIT, OPT_CORES, OPT_GOVERNOR,
++	OPT_TRIP, OPT_ISOLATE, OPT_THREADIRQS, OPT_MITIGATIONS, OPT_KVM,
++	OPT_MEM, OPT_CMA, OPT_HUGE, OPT_INIT_ALLOC, OPT_INIT_FREE, OPT_WIFI,
++	OPT_BT, OPT_ETHERNET, OPT_HDMI, OPT_HDMI_SOUND, OPT_CODEC, OPT_GPU,
++	OPT_NPU, OPT_VIDEO, OPT_CRYPTO, OPT_USB3, OPT_USB_BLUE, OPT_USB_WHITE,
++	OPT_SPI_FLASH, OPT_COPROCESSOR, OPT_LED, OPT_USB_SUSPEND, OPT_KASLR,
++	OPT_CLOCKS, OPT_DOMAINS, OPT_INITCALL, OPT_OOPS, OPT_SYSRQ,
++	OPT_COUNT
++};
++
++#define OPTIONS_MAX	120
++
++/**
++ * struct choice - one value of an option. The first one is the default and
++ *	changes nothing.
++ *
++ * @text: what the screen shows
++ * @args: added to the command line of the kernel. "!name" takes an argument
++ *	away instead.
++ * @nodes: device tree nodes to disable, between spaces
++ * @number: for the options that need code of their own
++ */
++struct choice {
++	const char *text;
++	const char *args;
++	const char *nodes;
++	int number;
++};
++
++struct option {
++	const char *label;
++	const char *help;
++	const struct choice *choices;
++};
++
++extern const struct option setup_options[OPT_COUNT];
+ 
+-/* The indexes into the tables of choices. The order must not change. */
+ struct a733_settings {
+ 	u32 magic;
+-	u8 device;
+-	u8 delay;
+-	u8 small_cores;
+-	u8 big_cores;
+-	u8 reserved[20];
++	u8 value[OPTIONS_MAX];
+ 	u32 crc;
+ };
+ 
+-struct choice {
+-	const char *text;
+-	int value;
+-};
++#define PROFILES	4
++
++/* The ones on the screen, and those that the OS gets */
++extern struct a733_settings setup_edited, setup_active;
++
++const struct choice *setup_choice(const struct a733_settings *s, int option);
++void setup_change(int option, int step);
++bool setup_changed(void);
++void setup_defaults(void);
++/* Slot 0 is what the board starts with, 1 to PROFILES are kept aside */
++bool setup_load(int slot);
++const char *setup_save(int slot);
++void setup_apply(void);
++/* The arguments and nodes of all settings, for the screen */
++void setup_describe(const struct a733_settings *s, char *args, int args_size,
++		    char *nodes, int nodes_size);
++/* Change the device tree of the OS */
++void a733_setup_ft_fixup(void *blob);
+ 
+-enum item_type { END, INFO, CHOICE, ACTION, GAP };
++/* Menus */
+ 
+-enum action { SAVE_START, START, DEFAULTS, RESTART, PROMPT, START_CARD,
+-	      START_PREVIOUS, START_USB, RESCAN };
++enum item_type { END, OPTION, ACTION, GAP };
+ 
+-/* USB_DEVICE is the first of several */
+-enum info { BOARD, CHIP, TEMPERATURE, MEMORY, CARD, VERSION, USB_DEVICE };
++enum action { SAVE_START, START, DEFAULTS, RESTART, PROMPT, START_CARD,
++	      START_PREVIOUS, START_USB, RESCAN, TEST_RAM, TEST_CARD,
++	      LOAD_PROFILE, SAVE_PROFILE = LOAD_PROFILE + PROFILES,
++	      LAST_ACTION = SAVE_PROFILE + PROFILES };
+ 
+ struct item {
+ 	enum item_type type;
+-	const char *label;
++	int id;			/* option or action */
++	const char *label;	/* of an action */
+ 	const char *help;
+-	const struct choice *choices;
+-	int id;		/* offset of the setting, action or info */
+ };
+ 
+-enum { TAB_MAIN, TAB_CPU, TAB_DEVICES, TAB_START, TAB_EXIT, TAB_COUNT };
++enum { TAB_BOOT, TAB_CPU, TAB_MEMORY, TAB_DEVICES, TAB_DEBUG, TAB_TOOLS,
++       TAB_START, TAB_EXIT, TAB_COUNT };
+ 
+ struct setup_tab {
+ 	const char *name;
+@@ -56,32 +107,68 @@ struct setup_tab {
+ 
+ extern const struct setup_tab setup_tabs[];
+ 
+-/* The text of what is chosen */
+-const char *setup_choice(const struct item *item);
++const char *setup_label(const struct item *item);
++const char *setup_help(const struct item *item);
+ 
+ /* What is measured or found */
+ 
+ #define SENSORS		5
+-#define USB_DEVICES	6
++#define USB_DEVICES	8
+ #define PARTITIONS	4
+ #define HISTORY		120
++#define PLLS		14
++#define AREAS		5
++
++struct setup_sensor {
++	int raw, calibration;		/* registers */
++	int temp, lowest, highest;	/* 1/10 degree, 0 for not known */
++	int history[HISTORY];		/* one value per second */
++};
++
++struct setup_pll {
++	const char *name;
++	u32 reg, value;			/* address and content */
++	int n, m, p;
++	int khz;			/* 0 when off or not locked */
++};
++
++struct setup_partition {
++	u64 start, sectors;		/* 0 sectors for none */
++	char uuid[40];
++};
++
++/* What is known to be stored outside of the partitions */
++struct setup_area {
++	const char *name;
++	u32 sector;
++	char content[40];
++};
++
++struct setup_usb_device {
++	char name[64], serial[32];
++	const char *speed;
++	int depth, address, port, vendor, product, class, ma;
++};
+ 
+ struct setup_status {
+-	char board[40], firmware[40], card[40], card_mode[40];
++	char board[40], firmware[48], card[8];
+ 	int card_mb;
+-	int partition_mb[PARTITIONS];	/* 0 for none */
+-	int cpu_mhz;			/* of the core that runs U-Boot */
+-	int temp[SENSORS];		/* degrees, 0 for not known */
+-	int hottest;
+-	int history[HISTORY];		/* one hottest value per second */
++	u32 cid[4];
++	const char *card_mode;
++	int card_mhz, card_bits;
++	struct setup_partition partition[PARTITIONS];
++	struct setup_area area[AREAS];
++	u32 chip_id[4];
++	u64 midr;
++	int cpu_khz;			/* of the core that runs U-Boot */
++	struct setup_pll pll[PLLS];
++	struct setup_sensor sensor[SENSORS];
+ 	int history_count;
++	int hottest;			/* degrees */
+ 	ulong updated;			/* when the last value was measured */
+ 	int usb_count;
+-	struct {
+-		char name[64];
+-		const char *speed;
+-		int class;
+-	} usb[USB_DEVICES];
++	struct setup_usb_device usb[USB_DEVICES];
++	char ram_test[80], card_test[80];	/* results */
+ };
+ 
+ extern const char *const setup_sensor_names[SENSORS];
+@@ -92,11 +179,18 @@ void setup_status_update(struct setup_status *st);
+ bool setup_usb_changed(void);
+ void setup_usb_scan(struct setup_status *st);
+ 
++/* Both leave a result. @progress gets a text to show and may stop the test. */
++typedef bool (*setup_progress)(void *context, const char *text);
++void setup_test_ram(struct setup_status *st, setup_progress progress,
++		    void *context);
++void setup_test_card(struct setup_status *st, setup_progress progress,
++		     void *context);
++
+ /* The picture; without a screen, these do nothing */
+ 
+ struct setup_view {
+ 	struct gfx gfx;
+-	u32 *background;
++	int frame_us;		/* how long the last picture took */
+ 	bool ready;
+ };
+ 
+diff --git a/board/sunxi/a733_setup_options.c b/board/sunxi/a733_setup_options.c
+new file mode 100644
+index 00000000000..1d39ee8b279
+--- /dev/null
++++ b/board/sunxi/a733_setup_options.c
+@@ -0,0 +1,570 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * The settings of A733 boards, and what they do to the OS
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ *
++ * They live in raw sectors of the SD card, in the gap before the first
++ * partition. Nothing here can raise a clock, a voltage or a temperature
++ * limit: the speed limit only takes operating points away from the OS.
++ */
++
++#include <blk.h>
++#include <env.h>
++#include <fdt_support.h>
++#include <fdtdec.h>
++#include <memalign.h>
++#include <mmc.h>
++#include <part.h>
++#include <vsprintf.h>
++#include <linux/ctype.h>
++#include <u-boot/crc.h>
++#include "a733_setup.h"
++
++#define SETUP_MAGIC	0x32424f53	/* "SOB2" */
++#define SETUP_SECTOR	0x4000
++#define SETUP_COPIES	2
++#define SETUP_COPY_STEP	16
++
++struct a733_settings setup_edited, setup_active;
++static struct a733_settings saved;
++
++#define ON_OFF(path)	(const struct choice[]) {			\
++	{ "on" }, { "off", .nodes = path }, { }				\
++}
++
++#define SWITCH(on_args)	(const struct choice[]) {			\
++	{ "off" }, { "on", .args = on_args }, { }			\
++}
++
++const struct option setup_options[OPT_COUNT] = {
++	/* boot */
++	[OPT_DEVICE] = { "Boot order",
++		"Where to look for a system first. A stick needs a boot script or an EFI program.",
++		(const struct choice[]) { { "SD card" },
++			{ "USB stick, SD card", .number = 1 }, { } } },
++	[OPT_DELAY] = { "Setup prompt timeout",
++		"How long to wait for Esc before the system starts.",
++		(const struct choice[]) {
++			{ "2 s", .number = 2 }, { "1 s", .number = 1 },
++			{ "5 s", .number = 5 }, { "10 s", .number = 10 },
++			{ "30 s", .number = 30 }, { } } },
++	[OPT_LOG] = { "Kernel log",
++		"How much the kernel prints while it starts. Everything is in dmesg in any case. Less text also starts faster over the serial port.",
++		(const struct choice[]) { { "everything" },
++			{ "warnings", .args = "!ignore_loglevel loglevel=5" },
++			{ "errors only",
++			  .args = "!ignore_loglevel loglevel=4 quiet" },
++			{ } } },
++	[OPT_CONSOLE] = { "Boot messages on",
++		"The serial console keeps the login in both cases.",
++		(const struct choice[]) { { "serial" },
++			{ "HDMI and serial",
++			  .args = "console=tty0 console=ttyS0,115200" },
++			{ } } },
++	[OPT_TARGET] = { "System start",
++		"Text leaves out the desktop. Rescue starts almost nothing: use it to repair a system that does not come up. It has no network.",
++		(const struct choice[]) { { "normal" },
++			{ "text", .args = "systemd.unit=multi-user.target" },
++			{ "rescue", .args = "systemd.unit=rescue.target" },
++			{ "emergency shell",
++			  .args = "systemd.unit=emergency.target" }, { } } },
++	[OPT_FSCK] = { "File system check",
++		"Forced checks the whole card at every start until this is set back.",
++		(const struct choice[]) { { "when needed" },
++			{ "forced", .args = "fsck.mode=force" },
++			{ "never", .args = "fsck.mode=skip" }, { } } },
++	[OPT_PANIC] = { "After a kernel panic",
++		"Stay leaves the last messages on the screen, but the watchdog may still restart the board.",
++		(const struct choice[]) { { "restart in 10 s" },
++			{ "restart in 60 s", .args = "panic=60" },
++			{ "stay", .args = "panic=0" }, { } } },
++
++	/* processor */
++	[OPT_SMALL_LIMIT] = { "Cortex-A55 max clock",
++		"Highest operating point that the OS may use on cores 0 to 5.",
++		(const struct choice[]) { { "1800 MHz" },
++			{ "1704 MHz", .number = 1704 },
++			{ "1608 MHz", .number = 1608 },
++			{ "1512 MHz", .number = 1512 },
++			{ "1392 MHz", .number = 1392 },
++			{ "1200 MHz", .number = 1200 },
++			{ "1008 MHz", .number = 1008 },
++			{ "792 MHz", .number = 792 }, { } } },
++	[OPT_BIG_LIMIT] = { "Cortex-A76 max clock",
++		"Highest operating point that the OS may use on cores 6 and 7. These make most of the heat.",
++		(const struct choice[]) { { "1992 MHz" },
++			{ "1896 MHz", .number = 1896 },
++			{ "1800 MHz", .number = 1800 },
++			{ "1704 MHz", .number = 1704 },
++			{ "1608 MHz", .number = 1608 },
++			{ "1512 MHz", .number = 1512 },
++			{ "1392 MHz", .number = 1392 },
++			{ "1200 MHz", .number = 1200 },
++			{ "1008 MHz", .number = 1008 }, { } } },
++	[OPT_CORES] = { "Active cores",
++		"The OS starts with these cores. The others stay off, but it can switch them on later.",
++		(const struct choice[]) { { "6 x A55 + 2 x A76" },
++			{ "6 x A55", .args = "maxcpus=6" },
++			{ "4 x A55", .args = "maxcpus=4" },
++			{ "2 x A55", .args = "maxcpus=2" },
++			{ "1 x A55", .args = "maxcpus=1" }, { } } },
++	[OPT_GOVERNOR] = { "Clock governor",
++		"How the OS picks a clock. Performance always uses the highest one, powersave the lowest one. The system may choose again later.",
++		(const struct choice[]) { { "schedutil" },
++			{ "performance",
++			  .args = "cpufreq.default_governor=performance" },
++			{ "ondemand",
++			  .args = "cpufreq.default_governor=ondemand" },
++			{ "conservative",
++			  .args = "cpufreq.default_governor=conservative" },
++			{ "powersave",
++			  .args = "cpufreq.default_governor=powersave" },
++			{ } } },
++	[OPT_TRIP] = { "Thermal throttling from",
++		"The cores slow down above this temperature. It can only be lower than what the board was tuned for.",
++		(const struct choice[]) { { "70 °C" },
++			{ "65 °C", .number = 5000 },
++			{ "60 °C", .number = 10000 },
++			{ "55 °C", .number = 15000 }, { } } },
++	[OPT_ISOLATE] = { "Reserve cores",
++		"Reserved cores only run what is put on them with taskset.",
++		(const struct choice[]) { { "none" },
++			{ "7", .args = "isolcpus=7" },
++			{ "6, 7", .args = "isolcpus=6,7" }, { } } },
++	[OPT_THREADIRQS] = { "Threaded interrupts",
++		"Run interrupt handlers as threads with a priority. For audio and other work that must not wait.",
++		SWITCH("threadirqs") },
++	[OPT_MITIGATIONS] = { "CPU bug mitigations",
++		"Protection against Spectre and the like. Off is a little faster and less safe.",
++		(const struct choice[]) { { "on" },
++			{ "off", .args = "mitigations=off" }, { } } },
++	[OPT_KVM] = { "Virtualization (KVM)",
++		"Let the OS run virtual machines.",
++		(const struct choice[]) { { "on" },
++			{ "off", .args = "kvm-arm.mode=none" }, { } } },
++
++	/* memory */
++	[OPT_MEM] = { "Memory for the OS",
++		"Leave a part of the memory unused, to try out how the system does with less.",
++		(const struct choice[]) { { "8 GiB" },
++			{ "6 GiB", .args = "mem=6G" },
++			{ "4 GiB", .args = "mem=4G" },
++			{ "2 GiB", .args = "mem=2G" }, { } } },
++	[OPT_CMA] = { "Video memory (CMA)",
++		"Kept for the display and the video decoder. 4K video needs 512 MiB.",
++		(const struct choice[]) { { "512 MiB" },
++			{ "256 MiB", .args = "cma=256M" },
++			{ "128 MiB", .args = "cma=128M" },
++			{ "1024 MiB", .args = "cma=1G" }, { } } },
++	[OPT_HUGE] = { "Huge pages",
++		"Always can speed up programs that use a lot of memory, and uses more of it.",
++		(const struct choice[]) { { "on request" },
++			{ "always", .args = "transparent_hugepage=always" },
++			{ "never", .args = "transparent_hugepage=never" },
++			{ } } },
++	[OPT_INIT_ALLOC] = { "Clear memory on alloc",
++		"Fill memory with zeros before the kernel uses it. Safer and slower.",
++		SWITCH("init_on_alloc=1") },
++	[OPT_INIT_FREE] = { "Clear memory on free",
++		"Fill memory with zeros when it is no longer used, so nothing stays behind. Safer and slower.",
++		SWITCH("init_on_free=1") },
++
++	/* devices */
++	[OPT_WIFI] = { "Wi-Fi", "AIC8800 on mmc@4021000.",
++		ON_OFF("/soc/mmc@4021000") },
++	[OPT_BT] = { "Bluetooth", "AIC8800 on serial@2501000.",
++		ON_OFF("/soc/serial@2501000/bluetooth") },
++	[OPT_ETHERNET] = { "Ethernet", "GMAC at 4500000, PHY on MDIO address 1.",
++		ON_OFF("/soc/ethernet@4500000") },
++	[OPT_HDMI] = { "HDMI output",
++		"The display engine under the OS. This screen keeps working.",
++		ON_OFF("/display-engine /sound-hdmi") },
++	[OPT_HDMI_SOUND] = { "HDMI sound", "I2S at 2536000.",
++		ON_OFF("/sound-hdmi") },
++	[OPT_CODEC] = { "Headphone jack", "ES8389 codec on i2c@2517000.",
++		ON_OFF("/sound") },
++	[OPT_GPU] = { "GPU", "PowerVR at 1800000.", ON_OFF("/soc/gpu@1800000") },
++	[OPT_NPU] = { "NPU", "VeriSilicon at 3600000.",
++		ON_OFF("/soc/npu@3600000") },
++	[OPT_VIDEO] = { "Video decoder, encoder", "At 1c0e000 and 1c10000.",
++		ON_OFF("/soc/video-codec@1c0e000 /soc/video-codec@1c10000") },
++	[OPT_CRYPTO] = { "Crypto engine",
++		"At 4603000. Without it, the CPU does the work.",
++		ON_OFF("/soc/crypto@4603000") },
++	[OPT_USB3] = { "USB 3 controller",
++		"DWC3 at 6a00000: SuperSpeed in the blue socket, and the white socket below it.",
++		ON_OFF("/soc/usb3") },
++	[OPT_USB_BLUE] = { "USB 2 in the blue socket", "EHCI0 and OHCI0.",
++		ON_OFF("/soc/usb@4101000 /soc/usb@4101400") },
++	[OPT_USB_WHITE] = { "White USB sockets",
++		"EHCI1 and OHCI1 with the hub. This screen keeps using them.",
++		ON_OFF("/soc/usb@4200000 /soc/usb@4200400") },
++	[OPT_SPI_FLASH] = { "SPI flash",
++		"The flash chip on spi@2540000. Off protects it from the OS.",
++		ON_OFF("/soc/spi@2540000") },
++	[OPT_COPROCESSOR] = { "E902 coprocessor", "RISC-V core at 7032000.",
++		ON_OFF("/soc/remoteproc@7032000") },
++	[OPT_LED] = { "Status LED", "What the green LED shows under the OS.",
++		(const struct choice[]) { { "heartbeat" },
++			{ "card activity", .number = 1 },
++			{ "CPU activity", .number = 2 },
++			{ "always on", .number = 3 },
++			{ "off", .number = 4 }, { } } },
++	[OPT_USB_SUSPEND] = { "USB power saving",
++		"Off helps when a USB device falls asleep and does not wake up.",
++		(const struct choice[]) { { "on" },
++			{ "off", .args = "usbcore.autosuspend=-1" }, { } } },
++
++	/* debug */
++	[OPT_KASLR] = { "Address randomization",
++		"Off keeps the kernel at the same address, for a debugger.",
++		(const struct choice[]) { { "on" },
++			{ "off", .args = "nokaslr" }, { } } },
++	[OPT_CLOCKS] = { "Keep unused clocks",
++		"Do not switch off clocks that no driver uses. To find a missing clock in a new driver.",
++		SWITCH("clk_ignore_unused") },
++	[OPT_DOMAINS] = { "Keep unused domains",
++		"Do not switch off power domains that no driver uses.",
++		SWITCH("pd_ignore_unused") },
++	[OPT_INITCALL] = { "Trace driver start",
++		"Print how long every initcall takes.",
++		SWITCH("initcall_debug") },
++	[OPT_OOPS] = { "Restart on oops",
++		"Treat every kernel error as a panic.", SWITCH("oops=panic") },
++	[OPT_SYSRQ] = { "SysRq keys", "All of them, also over the serial port.",
++		SWITCH("sysrq_always_enabled") },
++};
++
++/* Values */
++
++static int choice_count(int option)
++{
++	int n = 0;
++
++	while (setup_options[option].choices[n].text)
++		n++;
++
++	return n;
++}
++
++const struct choice *setup_choice(const struct a733_settings *s, int option)
++{
++	int value = s->value[option];
++
++	/* a newer U-Boot may have known more */
++	if (value >= choice_count(option))
++		value = 0;
++
++	return &setup_options[option].choices[value];
++}
++
++void setup_change(int option, int step)
++{
++	int count = choice_count(option);
++	int value = setup_choice(&setup_edited, option) -
++		    setup_options[option].choices;
++
++	setup_edited.value[option] = (value + count + step) % count;
++}
++
++bool setup_changed(void)
++{
++	return memcmp(setup_edited.value, saved.value, sizeof(saved.value));
++}
++
++void setup_defaults(void)
++{
++	memset(&setup_edited, 0, sizeof(setup_edited));
++}
++
++/* On the card */
++
++static struct blk_desc *settings_card(void)
++{
++	struct mmc *mmc = find_mmc_device(0);
++
++	if (!mmc || mmc_init(mmc))
++		return NULL;
++
++	return mmc_get_blk_desc(mmc);
++}
++
++static lbaint_t settings_sector(int slot, int copy)
++{
++	return SETUP_SECTOR + copy * SETUP_COPY_STEP + slot;
++}
++
++static u32 settings_sum(const struct a733_settings *s)
++{
++	return crc32(0, (const u8 *)s, offsetof(typeof(*s), crc));
++}
++
++/* Without valid settings in the slot, nothing changes */
++bool setup_load(int slot)
++{
++	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, 512);
++	struct a733_settings *s = (void *)buf;
++	struct blk_desc *card = settings_card();
++	int i;
++
++	for (i = 0; card && card->blksz == 512 && i < SETUP_COPIES; i++) {
++		if (blk_dread(card, settings_sector(slot, i), 1, buf) == 1 &&
++		    s->magic == SETUP_MAGIC && s->crc == settings_sum(s)) {
++			setup_edited = *s;
++			if (!slot)
++				saved = *s;
++			return true;
++		}
++	}
++
++	return false;
++}
++
++/* Write only into the gap, and only over nothing or over older settings */
++static const char *settings_check_place(struct blk_desc *card, int slot, u8 *buf)
++{
++	struct a733_settings *s = (void *)buf;
++	struct disk_partition part;
++	int i, j;
++
++	if (card->blksz != 512 || part_get_info(card, 1, &part) ||
++	    part.start <= settings_sector(PROFILES, SETUP_COPIES - 1))
++		return "The card has no room for settings";
++
++	for (i = 0; i < SETUP_COPIES; i++) {
++		if (blk_dread(card, settings_sector(slot, i), 1, buf) != 1)
++			return "The card cannot be read";
++		if (s->magic == SETUP_MAGIC)
++			continue;
++		for (j = 0; j < 512; j++)
++			if (buf[j])
++				return "Something else is stored there";
++	}
++
++	return NULL;
++}
++
++/* Returns what went wrong, or NULL */
++const char *setup_save(int slot)
++{
++	ALLOC_CACHE_ALIGN_BUFFER(u8, buf, 512);
++	struct blk_desc *card = settings_card();
++	const char *problem;
++	int i;
++
++	if (!card)
++		return "There is no SD card";
++	problem = settings_check_place(card, slot, buf);
++	if (problem)
++		return problem;
++
++	setup_edited.magic = SETUP_MAGIC;
++	setup_edited.crc = settings_sum(&setup_edited);
++
++	for (i = 0; i < SETUP_COPIES; i++) {
++		memset(buf, 0, 512);
++		memcpy(buf, &setup_edited, sizeof(setup_edited));
++		if (blk_dwrite(card, settings_sector(slot, i), 1, buf) != 1)
++			return "The card cannot be written";
++		memset(buf, 0, 512);
++		if (blk_dread(card, settings_sector(slot, i), 1, buf) != 1 ||
++		    memcmp(buf, &setup_edited, sizeof(setup_edited)))
++			return "The card did not keep the settings";
++	}
++	if (!slot)
++		saved = setup_edited;
++
++	return NULL;
++}
++
++/* What they do */
++
++void setup_apply(void)
++{
++	setup_active = setup_edited;
++	env_set_ulong("bootdelay", setup_choice(&setup_active, OPT_DELAY)->number);
++	env_set("bootcmd", setup_choice(&setup_active, OPT_DEVICE)->number ?
++		"run bootcmd_usb0; run distro_bootcmd" : "run distro_bootcmd");
++}
++
++static void add_words(char *list, int size, const char *words)
++{
++	int len = strlen(list);
++
++	if (words && words[0])
++		snprintf(list + len, size - len, "%s%s", len ? " " : "", words);
++}
++
++void setup_describe(const struct a733_settings *s, char *args, int args_size,
++		    char *nodes, int nodes_size)
++{
++	int i;
++
++	args[0] = '\0';
++	nodes[0] = '\0';
++	for (i = 0; i < OPT_COUNT; i++) {
++		add_words(args, args_size, setup_choice(s, i)->args);
++		add_words(nodes, nodes_size, setup_choice(s, i)->nodes);
++	}
++}
++
++/* Cut the next word out of a list, or return NULL */
++static char *next_word(char **list)
++{
++	char *word = skip_spaces(*list), *end = word;
++
++	if (!*word)
++		return NULL;
++	while (*end && *end != ' ')
++		end++;
++	*list = *end ? end + 1 : end;
++	*end = '\0';
++
++	return word;
++}
++
++static void remove_arg(char *args, const char *name)
++{
++	int len = strlen(name);
++	char *p = args;
++
++	while ((p = strstr(p, name))) {
++		if ((p == args || p[-1] == ' ') &&
++		    (!p[len] || p[len] == ' ' || p[len] == '=')) {
++			char *end = strchrnul(p, ' ');
++
++			end = skip_spaces(end);
++			memmove(p, end, strlen(end) + 1);
++		} else {
++			p += len;
++		}
++	}
++}
++
++static int fix_args(void *blob, char *list)
++{
++	static char args[CONFIG_SYS_CBSIZE + 1024];
++	int chosen = fdt_path_offset(blob, "/chosen");
++	const char *old;
++	char *word;
++
++	if (chosen < 0)
++		return chosen;
++	old = fdt_getprop(blob, chosen, "bootargs", NULL);
++	snprintf(args, sizeof(args), "%s", old ?: "");
++	while ((word = next_word(&list))) {
++		if (word[0] == '!')
++			remove_arg(args, word + 1);
++		else
++			add_words(args, sizeof(args), word);
++	}
++
++	return fdt_setprop_string(blob, chosen, "bootargs", args);
++}
++
++static int limit_table(void *blob, const char *path, ulong mhz)
++{
++	int table = fdt_path_offset(blob, path);
++	const fdt64_t *hz;
++	int opp, len, ret;
++
++	if (!mhz)
++		return 0;
++	if (table < 0)
++		return table;
++
++	/* The length of the property may move the nodes: start over each time */
++again:
++	fdt_for_each_subnode(opp, blob, table) {
++		hz = fdt_getprop(blob, opp, "opp-hz", &len);
++		if (!hz || len != sizeof(*hz) || !fdtdec_get_is_enabled(blob, opp) ||
++		    fdt64_to_cpu(*hz) <= (u64)mhz * 1000000)
++			continue;
++		ret = fdt_setprop_string(blob, opp, "status", "disabled");
++		if (ret)
++			return ret;
++		goto again;
++	}
++
++	return 0;
++}
++
++/* The passive trip points of a zone, down by some millidegrees */
++static int lower_trips(void *blob, const char *path, int down)
++{
++	int trips = fdt_path_offset(blob, path), trip, ret;
++
++	if (!down)
++		return 0;
++	if (trips < 0)
++		return trips;
++
++	fdt_for_each_subnode(trip, blob, trips) {
++		const char *type = fdt_getprop(blob, trip, "type", NULL);
++		u32 temp = fdtdec_get_uint(blob, trip, "temperature", 0);
++
++		if (!type || strcmp(type, "passive") || temp <= down)
++			continue;
++		/* the same length: nothing moves */
++		ret = fdt_setprop_inplace_u32(blob, trip, "temperature",
++					      temp - down);
++		if (ret)
++			return ret;
++	}
++
++	return 0;
++}
++
++static int set_led(void *blob, int number)
++{
++	static const char *const triggers[] = {
++		NULL, "mmc0", "cpu", "default-on", "none",
++	};
++	int leds = fdt_path_offset(blob, "/leds");
++	int led = leds < 0 ? leds : fdt_first_subnode(blob, leds);
++
++	if (!number)
++		return 0;
++	if (led < 0)
++		return led;
++
++	return fdt_setprop_string(blob, led, "linux,default-trigger",
++				  triggers[number]);
++}
++
++static void complain(const char *what, int ret)
++{
++	if (ret)
++		printf("Setup: %s: %s\n", what, fdt_strerror(ret));
++}
++
++void a733_setup_ft_fixup(void *blob)
++{
++	const struct a733_settings *s = &setup_active;
++	static char args[768], nodes[512];
++	char *list = nodes, *path;
++	int node;
++
++	setup_describe(s, args, sizeof(args), nodes, sizeof(nodes));
++	if (args[0])
++		complain("arguments", fix_args(blob, args));
++
++	while ((path = next_word(&list))) {
++		node = fdt_path_offset(blob, path);
++		complain(path, node < 0 ? node :
++			 fdt_setprop_string(blob, node, "status", "disabled"));
++	}
++
++	complain("A55 clock", limit_table(blob, "/opp-table-cluster0",
++		 setup_choice(s, OPT_SMALL_LIMIT)->number));
++	complain("A76 clock", limit_table(blob, "/opp-table-cluster1",
++		 setup_choice(s, OPT_BIG_LIMIT)->number));
++	complain("A55 throttling",
++		 lower_trips(blob, "/thermal-zones/cpu-l-thermal/trips",
++			     setup_choice(s, OPT_TRIP)->number));
++	complain("A76 throttling",
++		 lower_trips(blob, "/thermal-zones/cpu-b-thermal/trips",
++			     setup_choice(s, OPT_TRIP)->number));
++	complain("LED", set_led(blob, setup_choice(s, OPT_LED)->number));
++}
+diff --git a/board/sunxi/a733_setup_status.c b/board/sunxi/a733_setup_status.c
+index 2ca3e2edd05..9a11d1684a7 100644
+--- a/board/sunxi/a733_setup_status.c
++++ b/board/sunxi/a733_setup_status.c
+@@ -10,28 +10,166 @@
+ #include <dm.h>
+ #include <fdt_support.h>
+ #include <memalign.h>
++#include <malloc.h>
+ #include <mmc.h>
+ #include <part.h>
+ #include <thermal.h>
+ #include <time.h>
+ #include <usb.h>
+ #include <vsprintf.h>
++#include <watchdog.h>
+ #include <version_string.h>
+ #include <asm/global_data.h>
++#include <asm/arch/cpu.h>
++#include <asm/armv8/cpu.h>
++#include <asm/io.h>
+ #include <asm/system.h>
+ #include <dm/device-internal.h>
+ #include <dm/uclass-internal.h>
+ #include <linux/ctype.h>
++#include <linux/compiler.h>
+ #include <linux/delay.h>
++#include <linux/sizes.h>
+ #include "a733_setup.h"
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++#define CRYSTAL_KHZ	26000
++#define CCU		0x02002000
++#define CPU_PLL		0x08870000
++
++#define THS_CALIB(n)	(0xa0 + (n) / 2 * 4)
++#define THS_DATA(n)	(0xc0 + (n) * 4)
++
+ /* In the order of the sensor driver */
+ const char *const setup_sensor_names[SENSORS] = {
+-	"Small cores", "Memory", "NPU", "Big cores", "GPU",
++	"CPU-L", "DDR", "NPU", "CPU-B", "GPU",
++};
++
++/* The clock controller */
++
++/*
++ * All of them: rate = input * N / (P + 1) / (M + 1). The first one makes
++ * 24 MHz out of the crystal for those below it. The CPU has its own ones,
++ * straight from the crystal, with a power of two as the last divider.
++ */
++static const struct {
++	const char *name;
++	u32 reg;
++	u8 m_shift, m_bits;
++	bool input_div;
++} plls[PLLS] = {
++	{ "REF", CCU, 16, 7, true },
++	{ "DDR", CCU + 0x20, 20, 3, true },
++	{ "PERIPH0-4X", CCU + 0xa0, 0, 0, true },
++	{ "PERIPH1-4X", CCU + 0xc0, 0, 0, true },
++	{ "GPU", CCU + 0xe0, 20, 3, true },
++	{ "VIDEO0-12X", CCU + 0x120, 0, 0, true },
++	{ "VIDEO1-12X", CCU + 0x140, 0, 0, true },
++	{ "VE0", CCU + 0x220, 20, 3, true },
++	{ "NPU", CCU + 0x2a0, 20, 3, true },
++	{ "DE-12X", CCU + 0x2e0, 0, 0, true },
++	{ "CPU-BACK", CPU_PLL, 0, 4, false },
++	{ "CPU-L", CPU_PLL + 0x1000, 0, 0, false },
++	{ "CPU-B", CPU_PLL + 0x2000, 0, 0, false },
++	{ "CPU-DSU", CPU_PLL + 0x3000, 0, 0, false },
+ };
+ 
++#define PLL_LOCKED	BIT(28)
++#define PLL_OUTPUT	BIT(27)
++
++static void read_plls(struct setup_status *st, int crystal)
++{
++	int i;
++
++	for (i = 0; i < PLLS; i++) {
++		struct setup_pll *pll = &st->pll[i];
++		int input = i && plls[i].input_div ? 24000 : crystal;
++		u32 value = readl((void *)(ulong)plls[i].reg);
++
++		pll->name = plls[i].name;
++		pll->reg = plls[i].reg;
++		pll->value = value;
++		pll->n = (value >> 8 & 0xff) + 1;
++		pll->p = plls[i].input_div ? (value >> 1 & 1) + 1 : 1;
++		pll->m = 1;
++		if (plls[i].m_bits)
++			pll->m += value >> plls[i].m_shift &
++				  (BIT(plls[i].m_bits) - 1);
++		else if (!plls[i].input_div)
++			pll->m = 1 << (readl((void *)(ulong)(plls[i].reg +
++							     0x1c)) >> 16 & 3);
++		pll->khz = 0;
++		if (value & PLL_LOCKED && value & PLL_OUTPUT)
++			pll->khz = input * pll->n / pll->p / pll->m;
++	}
++}
++
++/* Count the cycles of this core for two milliseconds */
++static int measure_cpu(void)
++{
++	u64 before, after, start, end;
++
++	asm volatile("msr pmccfiltr_el0, %0" : : "r" (1UL << 27)); /* EL2 too */
++	asm volatile("msr pmcntenset_el0, %0" : : "r" (1UL << 31));
++	asm volatile("msr pmcr_el0, %0" : : "r" (1UL << 6 | 1));
++	isb();
++
++	start = get_ticks();
++	asm volatile("mrs %0, pmccntr_el0" : "=r" (before));
++	udelay(2000);
++	end = get_ticks();
++	asm volatile("mrs %0, pmccntr_el0" : "=r" (after));
++
++	asm volatile("msr pmcntenclr_el0, %0" : : "r" (1UL << 31));
++	asm volatile("msr pmcr_el0, xzr");
++
++	return lldiv((after - before) * (get_tbclk() / 1000), end - start);
++}
++
++/* The SD card */
++
++static void read_areas(struct setup_status *st, struct blk_desc *card)
++{
++	static const struct {
++		const char *name;
++		u32 sector;
++	} areas[AREAS] = {
++		{ "boot0", 0x10 }, { "setup", 0x4000 },
++		{ "u-boot (fallback)", 0x6000 }, { "u-boot", 0x8020 },
++		{ "ota marker", 0xfff0 },
++	};
++	ALLOC_CACHE_ALIGN_BUFFER(u32, buf, 128);
++	int i, j;
++
++	for (i = 0; i < AREAS; i++) {
++		struct setup_area *area = &st->area[i];
++
++		area->name = areas[i].name;
++		area->sector = areas[i].sector;
++		if (card->blksz != 512 ||
++		    blk_dread(card, area->sector, 1, buf) != 1) {
++			snprintf(area->content, sizeof(area->content),
++				 "read error");
++			continue;
++		}
++		for (j = 0; j < 128 && !buf[j]; j++)
++			;
++		if (j == 128)
++			snprintf(area->content, sizeof(area->content), "empty");
++		else if (!memcmp(&buf[1], "eGON.BT0", 8))
++			snprintf(area->content, sizeof(area->content),
++				 "eGON.BT0  %u KiB", buf[4] / 1024);
++		else if (buf[4] == 0x89119800)
++			snprintf(area->content, sizeof(area->content),
++				 "package   %u KiB, %u items", buf[9] / 1024,
++				 buf[8]);
++		else
++			snprintf(area->content, sizeof(area->content),
++				 "%08x %08x", buf[0], buf[1]);
++	}
++}
++
+ static void read_card(struct setup_status *st)
+ {
+ 	struct mmc *mmc = find_mmc_device(0);
+@@ -39,8 +177,6 @@ static void read_card(struct setup_status *st)
+ 	struct blk_desc *card;
+ 	int i;
+ 
+-	st->card_mb = 0;
+-	memset(st->partition_mb, 0, sizeof(st->partition_mb));
+ 	if (!mmc || mmc_init(mmc))
+ 		return;
+ 
+@@ -48,6 +184,8 @@ static void read_card(struct setup_status *st)
+ 	st->card_mb = lldiv((u64)card->lba * card->blksz, 1000000);
+ 	if (!st->card_mb)
+ 		return;
++
++	memcpy(st->cid, mmc->cid, sizeof(st->cid));
+ 	/* the name has five letters, across two words */
+ 	snprintf(st->card, sizeof(st->card), "%c%c%c%c%c",
+ 		 mmc->cid[0] & 0xff, mmc->cid[1] >> 24,
+@@ -56,63 +194,70 @@ static void read_card(struct setup_status *st)
+ 	for (i = 0; i < 5; i++)
+ 		if (!isprint(st->card[i]))
+ 			st->card[i] = ' ';
+-	snprintf(st->card_mode, sizeof(st->card_mode), "%s",
+-		 mmc_mode_name(mmc->selected_mode));
++	st->card_mode = mmc_mode_name(mmc->selected_mode);
++	st->card_mhz = mmc->clock / 1000000;
++	st->card_bits = mmc->bus_width;
+ 
+-	for (i = 0; i < PARTITIONS; i++)
+-		if (!part_get_info(card, i + 1, &part))
+-			st->partition_mb[i] =
+-				lldiv((u64)part.size * part.blksz, 1000000);
++	for (i = 0; i < PARTITIONS; i++) {
++		if (part_get_info(card, i + 1, &part))
++			continue;
++		st->partition[i].start = part.start;
++		st->partition[i].sectors = part.size;
++		snprintf(st->partition[i].uuid, sizeof(st->partition[i].uuid),
++			 "%s", disk_partition_uuid(&part));
++	}
++	read_areas(st, card);
+ }
+ 
+-/* Count the cycles of this core for a millisecond */
+-static int measure_cpu(void)
+-{
+-	u64 before, after;
+-
+-	asm volatile("msr pmccfiltr_el0, %0" : : "r" (1UL << 27)); /* EL2 too */
+-	asm volatile("msr pmcntenset_el0, %0" : : "r" (1UL << 31));
+-	asm volatile("msr pmcr_el0, %0" : : "r" (1UL << 6 | 1));
+-	isb();
+-
+-	asm volatile("mrs %0, pmccntr_el0" : "=r" (before));
+-	udelay(1000);
+-	isb();
+-	asm volatile("mrs %0, pmccntr_el0" : "=r" (after));
+-
+-	asm volatile("msr pmcntenclr_el0, %0" : : "r" (1UL << 31));
+-	asm volatile("msr pmcr_el0, xzr");
+-
+-	return lldiv(after - before + 500, 1000);
+-}
++/* Temperatures */
+ 
+ static void read_sensors(struct setup_status *st)
+ {
++	struct setup_sensor *sensor;
+ 	struct udevice *dev;
++	void __iomem *base;
+ 	int i = 0, temp;
+ 
+ 	st->hottest = 0;
+ 	uclass_foreach_dev_probe(UCLASS_THERMAL, dev) {
+ 		if (i == SENSORS)
+ 			break;
+-		st->temp[i] = 0;
+-		if (!thermal_get_temp(dev, &temp))
+-			st->temp[i] = (temp + 500) / 1000;
+-		st->hottest = max(st->hottest, st->temp[i]);
++		sensor = &st->sensor[i];
++		base = dev_read_addr_ptr(dev->parent);
++		sensor->raw = readl(base + THS_DATA(i)) & 0xfff;
++		sensor->calibration = readl(base + THS_CALIB(i)) >>
++				      (i % 2 * 16) & 0xfff;
++		sensor->temp = 0;
++		if (!thermal_get_temp(dev, &temp)) {
++			temp = (temp + 50) / 100;
++			sensor->temp = temp;
++			if (!sensor->lowest || temp < sensor->lowest)
++				sensor->lowest = temp;
++			sensor->highest = max(sensor->highest, temp);
++			st->hottest = max(st->hottest, (temp + 5) / 10);
++		}
+ 		i++;
+ 	}
+ }
+ 
+ void setup_status_update(struct setup_status *st)
+ {
++	int i;
++
+ 	read_sensors(st);
+ 	if (!st->hottest)
+ 		return;
+ 
+-	if (st->history_count == HISTORY)
+-		memmove(st->history, st->history + 1,
+-			--st->history_count * sizeof(st->history[0]));
+-	st->history[st->history_count++] = st->hottest;
++	if (st->history_count == HISTORY) {
++		st->history_count--;
++		for (i = 0; i < SENSORS; i++)
++			memmove(st->sensor[i].history,
++				st->sensor[i].history + 1,
++				st->history_count * sizeof(int));
++	}
++	for (i = 0; i < SENSORS; i++)
++		st->sensor[i].history[st->history_count] = st->sensor[i].temp;
++	st->history_count++;
+ }
+ 
+ /* USB */
+@@ -121,44 +266,44 @@ static const char *usb_speed_name(enum usb_device_speed speed)
+ {
+ 	switch (speed) {
+ 	case USB_SPEED_SUPER:
+-		return "5 Gbit/s";
++		return "5000M";
+ 	case USB_SPEED_HIGH:
+-		return "480 Mbit/s";
++		return "480M";
+ 	case USB_SPEED_FULL:
+-		return "12 Mbit/s";
++		return "12M";
+ 	default:
+-		return "1.5 Mbit/s";
++		return "1.5M";
+ 	}
+ }
+ 
+-static void list_usb(struct setup_status *st, struct udevice *parent)
++static void list_usb(struct setup_status *st, struct udevice *parent, int depth)
+ {
++	struct setup_usb_device *to;
+ 	struct usb_device *usb;
+ 	struct udevice *dev;
+ 
+ 	device_foreach_child(dev, parent) {
+ 		if (!device_active(dev) ||
+-		    device_get_uclass_id(dev) == UCLASS_BLK)
+-			continue;
+-		if (device_get_uclass_id(dev) == UCLASS_USB_HUB) {
+-			list_usb(st, dev);
++		    device_get_uclass_id(dev) == UCLASS_BLK ||
++		    device_get_uclass_id(dev) == UCLASS_BOOTDEV)
+ 			continue;
+-		}
+ 		usb = dev_get_parent_priv(dev);
+ 		if (!usb || st->usb_count == USB_DEVICES)
+ 			continue;
+-		snprintf(st->usb[st->usb_count].name,
+-			 sizeof(st->usb[0].name), "%s%s%s", usb->mf,
++		to = &st->usb[st->usb_count++];
++		snprintf(to->name, sizeof(to->name), "%s%s%s", usb->mf,
+ 			 usb->mf[0] && usb->prod[0] ? " " : "", usb->prod);
+-		if (!st->usb[st->usb_count].name[0])
+-			snprintf(st->usb[st->usb_count].name,
+-				 sizeof(st->usb[0].name), "Device %04x:%04x",
+-				 le16_to_cpu(usb->descriptor.idVendor),
+-				 le16_to_cpu(usb->descriptor.idProduct));
+-		st->usb[st->usb_count].speed = usb_speed_name(usb->speed);
+-		st->usb[st->usb_count].class =
+-			usb->config.if_desc[0].desc.bInterfaceClass;
+-		st->usb_count++;
++		snprintf(to->serial, sizeof(to->serial), "%s", usb->serial);
++		to->depth = depth;
++		to->address = usb->devnum;
++		to->port = usb->portnr;
++		to->vendor = le16_to_cpu(usb->descriptor.idVendor);
++		to->product = le16_to_cpu(usb->descriptor.idProduct);
++		to->class = usb->config.if_desc[0].desc.bInterfaceClass;
++		to->ma = usb->config.desc.bMaxPower * 2;
++		to->speed = usb_speed_name(usb->speed);
++		if (device_get_uclass_id(dev) == UCLASS_USB_HUB)
++			list_usb(st, dev, depth + 1);
+ 	}
+ }
+ 
+@@ -172,7 +317,7 @@ static void read_usb(struct setup_status *st)
+ 		return;
+ 	uclass_foreach_dev(bus, uc)
+ 		if (device_active(bus))
+-			list_usb(st, bus);
++			list_usb(st, bus, 0);
+ }
+ 
+ /* One bit for every hub port with something in it */
+@@ -230,6 +375,127 @@ void setup_usb_scan(struct setup_status *st)
+ 	read_usb(st);
+ }
+ 
++/* Tests */
++
++#define TEST_START	0x100000000ULL	/* U-Boot is below */
++#define TEST_STEP	SZ_256M
++
++/* Every address gets a value of its own; the second pass inverts it */
++#define TEST_FACTOR	0x9e3779b97f4a7c15ULL
++
++static void write_pattern(u64 *p, u64 *stop, u64 invert)
++{
++	u64 value = (ulong)p * TEST_FACTOR;
++
++	for (; p < stop; p++, value += 8 * TEST_FACTOR)
++		*p = value ^ invert;
++	/* the values must reach the memory */
++	barrier();
++}
++
++/* The first address with a wrong value, or 0 */
++static u64 check_pattern(const u64 *p, const u64 *stop, u64 invert)
++{
++	u64 value = (ulong)p * TEST_FACTOR;
++
++	barrier();
++	for (; p < stop; p++, value += 8 * TEST_FACTOR)
++		if (*p != (value ^ invert))
++			return (ulong)p;
++
++	return 0;
++}
++
++void setup_test_ram(struct setup_status *st, setup_progress progress,
++		    void *context)
++{
++	u64 end = gd->ram_base + gd->ram_size, bad = 0, size, start;
++	ulong began = get_timer(0);
++	int pass, check, done = 0, steps;
++	char text[80];
++
++	if (end <= TEST_START) {
++		snprintf(st->ram_test, sizeof(st->ram_test),
++			 "No memory above 4 GiB");
++		return;
++	}
++	size = end - TEST_START;
++	steps = lldiv(size, TEST_STEP) * 4;
++
++	for (pass = 0; pass < 2; pass++) {
++		for (check = 0; check < 2; check++) {
++			for (start = TEST_START; start < end;
++			     start += TEST_STEP) {
++				u64 *p = (u64 *)start;
++				u64 *stop = (u64 *)(start + TEST_STEP);
++				u64 invert = pass ? ~0ULL : 0;
++
++				if (!check)
++					write_pattern(p, stop, invert);
++				else if (!bad)
++					bad = check_pattern(p, stop, invert);
++				schedule();
++				snprintf(text, sizeof(text),
++					 "Memory test: %d %%, %s",
++					 ++done * 100 / steps,
++					 bad ? "ERRORS" : "no error");
++				if (!progress(context, text)) {
++					snprintf(st->ram_test,
++						 sizeof(st->ram_test),
++						 "Memory test stopped, %s",
++						 bad ? "ERRORS" : "no error so far");
++					return;
++				}
++			}
++		}
++	}
++	if (bad)
++		snprintf(st->ram_test, sizeof(st->ram_test),
++			 "MEMORY ERROR, first at %llx", bad);
++	else
++		snprintf(st->ram_test, sizeof(st->ram_test),
++			 "%llu MiB tested in %lu s, no error", size / SZ_1M,
++			 get_timer(began) / 1000);
++}
++
++void setup_test_card(struct setup_status *st, setup_progress progress,
++		     void *context)
++{
++	const int total = 64, step = 4;	/* MiB */
++	struct mmc *mmc = find_mmc_device(0);
++	void *buf = memalign(ARCH_DMA_MINALIGN, step * SZ_1M);
++	struct blk_desc *card;
++	ulong busy = 0, start;
++	char text[80];
++	int done;
++
++	snprintf(st->card_test, sizeof(st->card_test), "Cannot read the card");
++	if (!buf || !mmc || mmc_init(mmc))
++		goto out;
++
++	card = mmc_get_blk_desc(mmc);
++	for (done = 0; done < total; done += step) {
++		lbaint_t count = step * SZ_1M / card->blksz;
++
++		start = timer_get_us();
++		if (blk_dread(card, 0x10000 + done / step * count, count,
++			      buf) != count)
++			goto out;
++		busy += timer_get_us() - start;
++		snprintf(text, sizeof(text), "Reading: %d MiB", done + step);
++		if (!progress(context, text)) {
++			snprintf(st->card_test, sizeof(st->card_test), "Stopped");
++			goto out;
++		}
++	}
++	busy = max(busy / 1000, 1UL);
++	snprintf(st->card_test, sizeof(st->card_test),
++		 "SD card reads %lu.%lu MB/s", total * 1048576UL / busy / 1000,
++		 total * 1048576UL / busy % 1000 / 100);
++out:
++	free(buf);
++}
++
+ void setup_status_open(struct setup_status *st)
+ {
+ 	const char *model = fdt_getprop(gd->fdt_blob, 0, "model", NULL);
+@@ -238,14 +504,15 @@ void setup_status_open(struct setup_status *st)
+ 	memset(st, 0, sizeof(*st));
+ 	snprintf(st->board, sizeof(st->board), "%s", model ?: "Unknown board");
+ 	snprintf(st->firmware, sizeof(st->firmware), "%s", version_string);
+-	/* without the commit and the date */
+-	end = strstr(st->firmware, "-g");
+-	if (!end)
+-		end = strstr(st->firmware, " (");
++	/* without the date */
++	end = strstr(st->firmware, " (");
+ 	if (end)
+ 		st->firmware[end - st->firmware] = '\0';
+ 
+-	st->cpu_mhz = measure_cpu();
++	sunxi_get_sid(st->chip_id);
++	st->midr = read_midr();
++	st->cpu_khz = measure_cpu();
++	read_plls(st, CRYSTAL_KHZ);
+ 	read_card(st);
+ 	read_usb(st);
+ 	ports_scanned = usb_ports();
+diff --git a/board/sunxi/a733_setup_view.c b/board/sunxi/a733_setup_view.c
+index 4cd73ca1a23..933ab312742 100644
+--- a/board/sunxi/a733_setup_view.c
++++ b/board/sunxi/a733_setup_view.c
+@@ -8,460 +8,440 @@
+ #include <dm.h>
+ #include <gfx.h>
+ #include <malloc.h>
++#include <time.h>
+ #include <usb_defs.h>
++#include <version_string.h>
+ #include <video.h>
+ #include <vsprintf.h>
+ #include <asm/global_data.h>
++#include <asm/system.h>
+ #include <linux/sizes.h>
+ #include "a733_setup.h"
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
+-#define BACK_TOP	GFX_RGB(0x0b1120)
+-#define BACK_BOTTOM	GFX_RGB(0x18243f)
+-#define CARD		GFX_RGB(0x1b2742)
+-#define CARD_EDGE	GFX_RGB(0x2c3a5c)
+-#define TEXT		GFX_RGB(0xf2f5fb)
+-#define DIM		GFX_RGB(0x93a2c0)
+-#define ACCENT		GFX_RGB(0xf5821f)
+-#define COOL		GFX_RGB(0x45c48b)
+-#define WARM		GFX_RGB(0xf2b632)
+-#define HOT		GFX_RGB(0xef5350)
+-#define BLUE		GFX_RGB(0x4a9eff)
+-#define FAINT		GFX_RGBA(0xffffff, 28)
+-
+-#define MARGIN		60
+-#define GAP_SIZE	24
+-#define LEFT_WIDTH	1160
+-#define RIGHT_X		(MARGIN + LEFT_WIDTH + GAP_SIZE)
+-#define RIGHT_WIDTH	(1920 - MARGIN - RIGHT_X)
+-#define TOP		214
+-#define BOTTOM		966
+-#define ROW		62
+-#define PAD		30
+-
+-static gfx_color heat_color(int temp)
++#define BACK		GFX_RGB(0x000000)
++#define TEXT		GFX_RGB(0xc8c8c8)
++#define BRIGHT		GFX_RGB(0xffffff)
++#define DIM		GFX_RGB(0x7d7d7d)
++#define LINE		GFX_RGB(0x4a4a4a)
++#define GRID		GFX_RGB(0x262626)
++#define CHANGED		GFX_RGB(0xffb000)
++#define ALARM		GFX_RGB(0xff4040)
++
++/* The page is a grid of letters */
++#define FONT		(&gfx_font_text)
++#define COLUMNS		160
++#define ROW		27
++#define LEFT		46
++#define TOP		22
++#define MIDDLE		80	/* first column of the right half */
++#define LAST_ROW	37
++
++static const gfx_color traces[SENSORS] = {
++	GFX_RGB(0xffb000), GFX_RGB(0x5fd7ff), GFX_RGB(0x87d75f),
++	GFX_RGB(0xff5f5f), GFX_RGB(0xd787ff),
++};
++
++static int column_x(int column)
+ {
+-	return temp < 60 ? COOL : temp < 80 ? WARM : HOT;
++	return LEFT + column * FONT->glyphs[0].advance / 64;
+ }
+ 
+-static void card(struct gfx *g, int x, int y, int w, int h, const char *title)
++static int row_y(int row)
+ {
+-	gfx_shadow(g, x, y + 6, w, h, 18, 18, GFX_RGBA(0, 90));
+-	gfx_box(g, x, y, w, h, 18, CARD);
+-	gfx_frame(g, x, y, w, h, 18, 1, CARD_EDGE);
+-	if (title)
+-		gfx_text(g, &gfx_font_small, x + PAD, y + 20, GFX_LEFT, DIM,
+-			 title);
++	return TOP + row * ROW;
+ }
+ 
+-/* An arrow head that points left (-1) or right (1) */
+-static void arrow(struct gfx *g, int x, int y, int side, gfx_color color)
++static void put(struct gfx *g, int column, int row, gfx_color color,
++		const char *fmt, ...)
+ {
+-	gfx_line(g, x - 4 * side, y - 8, x + 4 * side, y, 3, color);
+-	gfx_line(g, x + 4 * side, y, x - 4 * side, y + 8, 3, color);
+-}
+-
+-/* Small pictures, 40 pixels wide around their middle */
+-
+-static void icon_chip(struct gfx *g, int x, int y, gfx_color color)
+-{
+-	int i;
++	char text[COLUMNS + 1];
++	va_list args;
+ 
+-	gfx_frame(g, x - 13, y - 13, 26, 26, 5, 3, color);
+-	gfx_box(g, x - 6, y - 6, 12, 12, 2, color);
+-	for (i = -8; i <= 8; i += 8) {
+-		gfx_line(g, x + i, y - 19, x + i, y - 15, 3, color);
+-		gfx_line(g, x + i, y + 15, x + i, y + 19, 3, color);
+-		gfx_line(g, x - 19, y + i, x - 15, y + i, 3, color);
+-		gfx_line(g, x + 15, y + i, x + 19, y + i, 3, color);
+-	}
++	va_start(args, fmt);
++	vsnprintf(text, sizeof(text), fmt, args);
++	va_end(args);
++	gfx_text(g, FONT, column_x(column), row_y(row), GFX_LEFT, color, text);
+ }
+ 
+-static void icon_memory(struct gfx *g, int x, int y, gfx_color color)
++/* A title with a line up to the last column */
++static void section(struct gfx *g, int column, int row, int end,
++		    const char *title)
+ {
+-	int i;
+-
+-	gfx_frame(g, x - 20, y - 11, 40, 20, 4, 3, color);
+-	for (i = -12; i <= 12; i += 8) {
+-		gfx_line(g, x + i, y - 4, x + i, y + 2, 3, color);
+-		gfx_line(g, x + i, y + 12, x + i, y + 15, 3, color);
+-	}
+-}
+-
+-static void icon_card(struct gfx *g, int x, int y, gfx_color color)
+-{
+-	int i;
+-
+-	gfx_line(g, x - 13, y - 9, x - 4, y - 18, 3, color);
+-	gfx_line(g, x - 4, y - 18, x + 13, y - 18, 3, color);
+-	gfx_line(g, x + 13, y - 18, x + 13, y + 18, 3, color);
+-	gfx_line(g, x + 13, y + 18, x - 13, y + 18, 3, color);
+-	gfx_line(g, x - 13, y + 18, x - 13, y - 9, 3, color);
+-	for (i = -2; i <= 8; i += 5)
+-		gfx_line(g, x + i, y - 12, x + i, y - 6, 3, color);
+-}
+-
+-static void icon_stick(struct gfx *g, int x, int y, gfx_color color)
+-{
+-	gfx_frame(g, x - 18, y - 9, 25, 18, 4, 3, color);
+-	gfx_frame(g, x + 5, y - 6, 13, 12, 1, 3, color);
+-}
+-
+-static void icon_keyboard(struct gfx *g, int x, int y, gfx_color color)
+-{
+-	int i;
++	int x = column_x(column + strlen(title) + 1);
+ 
+-	gfx_frame(g, x - 20, y - 12, 40, 24, 5, 3, color);
+-	for (i = -12; i <= 12; i += 8)
+-		gfx_disc(g, x + i, y - 3, 2, color);
+-	gfx_line(g, x - 8, y + 5, x + 8, y + 5, 3, color);
++	put(g, column, row, BRIGHT, "%s", title);
++	gfx_fill(g, x, row_y(row) + ROW / 2 - 1, column_x(end) - x, 1, LINE);
+ }
+ 
+-static void icon_plug(struct gfx *g, int x, int y, gfx_color color)
++static void inverse(struct gfx *g, int column, int row, int width,
++		    const char *text)
+ {
+-	gfx_line(g, x - 6, y - 16, x - 6, y - 8, 3, color);
+-	gfx_line(g, x + 6, y - 16, x + 6, y - 8, 3, color);
+-	gfx_frame(g, x - 12, y - 8, 24, 16, 6, 3, color);
+-	gfx_line(g, x, y + 9, x, y + 18, 3, color);
++	gfx_fill(g, column_x(column), row_y(row) - 2,
++		 column_x(column + width) - column_x(column), ROW - 1, TEXT);
++	put(g, column, row, BACK, "%s", text);
+ }
+ 
+-/* The parts that every page has */
+-
+-static void draw_header(struct gfx *g, const struct setup_status *st)
++static void draw_frame(struct gfx *g, const struct setup_status *st, int tab,
++		       const char *message)
+ {
+-	char text[80];
+-	int x = 1920 - MARGIN, width;
+-
+-	/* an orange */
+-	gfx_disc(g, MARGIN + 28, 64, 28, ACCENT);
+-	gfx_disc(g, MARGIN + 19, 55, 7, GFX_RGBA(0xffffff, 90));
+-	gfx_line(g, MARGIN + 28, 38, MARGIN + 34, 30, 4, COOL);
+-	gfx_line(g, MARGIN + 34, 30, MARGIN + 46, 28, 6, COOL);
+-
+-	gfx_text(g, &gfx_font_title, MARGIN + 80, 38, GFX_LEFT, TEXT,
+-		 st->board);
+-	gfx_text(g, &gfx_font_small, x, 34, GFX_RIGHT, DIM, st->firmware);
+-	if (!st->hottest)
+-		return;
+-
+-	snprintf(text, sizeof(text), "%d °C", st->hottest);
+-	width = gfx_text_width(&gfx_font_text, text);
+-	gfx_text(g, &gfx_font_text, x, 64, GFX_RIGHT, TEXT, text);
+-	gfx_disc(g, x - width - 20, 80, 7, heat_color(st->hottest));
+-}
++	uint seconds = get_timer(0) / 1000;
++	int i, column = 0;
++	char text[40];
+ 
+-static void draw_tabs(struct gfx *g, int tab)
+-{
+-	int i, x = MARGIN;
++	put(g, 0, 0, BRIGHT, "%s", st->board);
++	put(g, 18, 0, DIM, "sun60iw2  %s", st->firmware);
++	put(g, 126, 0, DIM, "up %02u:%02u:%02u", seconds / 3600,
++	    seconds / 60 % 60, seconds % 60);
++	if (st->hottest)
++		put(g, 144, 0, st->hottest < 80 ? TEXT : ALARM, "Tmax %3d °C",
++		    st->hottest);
+ 
+ 	for (i = 0; i < TAB_COUNT; i++) {
+-		int width = gfx_text_width(&gfx_font_text, setup_tabs[i].name) +
+-			    2 * PAD;
++		int width = strlen(setup_tabs[i].name) + 2;
+ 
++		snprintf(text, sizeof(text), " %s ", setup_tabs[i].name);
+ 		if (i == tab)
+-			gfx_box(g, x, 124, width, 56, 28, ACCENT);
+-		gfx_text(g, &gfx_font_text, x + PAD, 136, GFX_LEFT,
+-			 i == tab ? TEXT : DIM, setup_tabs[i].name);
+-		x += width + 12;
++			inverse(g, column, 2, width, text);
++		else
++			put(g, column, 2, TEXT, "%s", text);
++		column += width + 1;
+ 	}
+-	gfx_fill(g, MARGIN, 194, 1920 - 2 * MARGIN, 1, CARD_EDGE);
++	gfx_fill(g, LEFT, row_y(3) + 2, column_x(COLUMNS) - LEFT, 1, LINE);
++
++	gfx_fill(g, LEFT, row_y(LAST_ROW) - 6, column_x(COLUMNS) - LEFT, 1,
++		 LINE);
++	put(g, 0, LAST_ROW, DIM,
++	    "arrows move   enter/+/- change   F10 save and start   esc leave");
++	if (message && message[0])
++		put(g, COLUMNS - strlen(message), LAST_ROW, CHANGED, "%s",
++		    message);
+ }
+ 
+-static void draw_footer(struct gfx *g, const char *message)
+-{
+-	static const char *const keys[][2] = {
+-		{ "Arrows", "Move" }, { "Enter", "Select" }, { "+  -", "Change" },
+-		{ "F10", "Save and start" }, { "Esc", "Leave" },
+-	};
+-	int i, x = MARGIN, width;
+-
+-	for (i = 0; i < ARRAY_SIZE(keys); i++) {
+-		width = gfx_text_width(&gfx_font_small, keys[i][0]) + 28;
+-		gfx_box(g, x, 1000, width, 40, 8, CARD);
+-		gfx_frame(g, x, 1000, width, 40, 8, 2, CARD_EDGE);
+-		gfx_text(g, &gfx_font_small, x + 14, 1008, GFX_LEFT, TEXT,
+-			 keys[i][0]);
+-		x += width + 12;
+-		gfx_text(g, &gfx_font_small, x, 1008, GFX_LEFT, DIM, keys[i][1]);
+-		x += gfx_text_width(&gfx_font_small, keys[i][1]) + 36;
+-	}
+-	if (!message || !message[0])
+-		return;
+-
+-	width = gfx_text_width(&gfx_font_text, message) + 2 * PAD;
+-	x = 1920 - MARGIN - width;
+-	gfx_box(g, x, 992, width, 56, 28, GFX_RGBA(0xf5821f, 60));
+-	gfx_frame(g, x, 992, width, 56, 28, 2, ACCENT);
+-	gfx_text(g, &gfx_font_text, x + PAD, 1004, GFX_LEFT, TEXT, message);
+-}
+-
+-/* The choices and actions of a page. Returns the height of the card. */
+-static int draw_items(struct gfx *g, int y, int tab, int cursor)
++/* The choices and actions, and the help below. Returns the next free row. */
++static int draw_items(struct gfx *g, int column, int row, int end, int tab,
++		      int cursor)
+ {
+ 	const struct item *items = setup_tabs[tab].items;
+-	int i, count = 0, right = MARGIN + LEFT_WIDTH - PAD - 14;
+-
+-	for (i = 0; items[i].type != END; i++)
+-		if (items[i].type == CHOICE || items[i].type == ACTION)
+-			count++;
+-	card(g, MARGIN, y, LEFT_WIDTH, count * ROW + 28, NULL);
++	int i, width = end - column;
++	char text[COLUMNS + 1];
+ 
+-	y += 14;
+-	for (i = 0; items[i].type != END; i++) {
+-		bool on = i == cursor;
+-		const char *value;
+-		int width;
++	for (i = 0; items[i].type != END; i++, row++) {
++		const char *value = "";
++		bool set = false;
+ 
+-		if (items[i].type != CHOICE && items[i].type != ACTION)
++		if (items[i].type == GAP)
++			continue;
++		if (items[i].type == OPTION) {
++			value = setup_choice(&setup_edited, items[i].id)->text;
++			set = setup_edited.value[items[i].id];
++		}
++		if (i == cursor) {
++			snprintf(text, sizeof(text), " %-28s%s",
++				 setup_label(&items[i]), value);
++			inverse(g, column, row, width, text);
+ 			continue;
+-		if (on)
+-			gfx_box(g, MARGIN + 14, y, LEFT_WIDTH - 28, ROW, 12,
+-				ACCENT);
+-		gfx_text(g, &gfx_font_text, MARGIN + PAD + 6, y + 15, GFX_LEFT,
+-			 TEXT, items[i].label);
+-		if (items[i].type == ACTION) {
+-			arrow(g, right, y + ROW / 2, 1, on ? TEXT : DIM);
+-		} else {
+-			value = setup_choice(&items[i]);
+-			width = gfx_text_width(&gfx_font_text, value);
+-			gfx_text(g, &gfx_font_text, right - 24, y + 15,
+-				 GFX_RIGHT, on ? TEXT : DIM, value);
+-			if (on) {
+-				arrow(g, right, y + ROW / 2, 1, TEXT);
+-				arrow(g, right - width - 48, y + ROW / 2, -1,
+-				      TEXT);
+-			}
+ 		}
+-		y += ROW;
++		put(g, column + 1, row, TEXT, "%s", setup_label(&items[i]));
++		put(g, column + 29, row, set ? CHANGED : TEXT, "%s", value);
+ 	}
++	row++;
++	row += gfx_text_box(g, FONT, column_x(column + 1), row_y(row),
++			    column_x(end) - column_x(column + 1), DIM,
++			    setup_help(&items[cursor])) / ROW + 1;
+ 
+-	return count * ROW + 28;
++	return row + 1;
+ }
+ 
+-static void draw_help(struct gfx *g, int y, int h, int tab, int cursor)
++/* What the settings do, word for word */
++static void draw_effect(struct gfx *g, int column, int row, int end)
+ {
+-	const struct item *item = &setup_tabs[tab].items[cursor];
+-
+-	card(g, RIGHT_X, y, RIGHT_WIDTH, h, item->label);
+-	gfx_text_box(g, &gfx_font_text, RIGHT_X + PAD, y + 62,
+-		     RIGHT_WIDTH - 2 * PAD, TEXT, item->help ?: "");
++	static char args[768], nodes[512];
++	int width = column_x(end) - column_x(column);
++
++	setup_describe(&setup_edited, args, sizeof(args), nodes, sizeof(nodes));
++	section(g, column, row++, end, "ADDED TO THE KERNEL COMMAND LINE");
++	row += gfx_text_box(g, FONT, column_x(column), row_y(row), width,
++			    args[0] ? CHANGED : DIM,
++			    args[0] ? args : "nothing") / ROW + 2;
++	section(g, column, row++, end, "DEVICE TREE NODES SWITCHED OFF");
++	gfx_text_box(g, FONT, column_x(column), row_y(row), width,
++		     nodes[0] ? CHANGED : DIM, nodes[0] ? nodes : "none");
+ }
+ 
+-static void draw_sensors(struct gfx *g, int y, int h,
+-			 const struct setup_status *st)
++static const char *core_name(u64 midr)
+ {
+-	int i, step = (h - 80) / SENSORS;
+-	char text[16];
+-
+-	card(g, RIGHT_X, y, RIGHT_WIDTH, h, "Temperature sensors");
+-	y += 64;
+-	for (i = 0; i < SENSORS; i++, y += step) {
+-		gfx_text(g, &gfx_font_small, RIGHT_X + PAD, y, GFX_LEFT, TEXT,
+-			 setup_sensor_names[i]);
+-		if (st->temp[i])
+-			snprintf(text, sizeof(text), "%d °C", st->temp[i]);
+-		else
+-			snprintf(text, sizeof(text), "-");
+-		gfx_text(g, &gfx_font_small, RIGHT_X + RIGHT_WIDTH - PAD, y,
+-			 GFX_RIGHT, TEXT, text);
+-		/* from 20 to 100 degrees */
+-		gfx_progress(g, RIGHT_X + PAD, y + 32, RIGHT_WIDTH - 2 * PAD, 10,
+-			     st->temp[i] ? max(st->temp[i] - 20, 1) : 0, 80,
+-			     heat_color(st->temp[i]), FAINT);
++	switch (midr >> 4 & 0xfff) {
++	case 0xd05:
++		return "Cortex-A55";
++	case 0xd0b:
++		return "Cortex-A76";
++	default:
++		return "unknown core";
+ 	}
+ }
+ 
+-static void draw_history(struct gfx *g, int y, int h,
+-			 const struct setup_status *st)
++static void draw_system(struct gfx *g, int row, const struct setup_status *st)
+ {
+-	int x = MARGIN + PAD + 60, w = LEFT_WIDTH - 2 * PAD - 60;
+-	int top = y + 66, height = h - 100, temp;
+-	char text[16];
++	struct udevice *video = g->video;
++	struct video_priv *screen = dev_get_uclass_priv(video);
++	const char *built = strstr(version_string, " (");
++
++	section(g, 0, row++, MIDDLE - 3, "SYSTEM");
++#define FIELD(label, ...) do {				\
++	put(g, 0, row, DIM, label);			\
++	put(g, 15, row++, TEXT, __VA_ARGS__);		\
++} while (0)
++	FIELD("chip id", "%08x %08x %08x %08x", st->chip_id[0], st->chip_id[1],
++	      st->chip_id[2], st->chip_id[3]);
++	FIELD("boot cpu", "%s r%dp%d  midr %08x  EL%d", core_name(st->midr),
++	      (int)(st->midr >> 20 & 15), (int)(st->midr & 15), (u32)st->midr,
++	      current_el());
++	FIELD("cpu clock", "%d.%03d MHz (cycle counter)", st->cpu_khz / 1000,
++	      st->cpu_khz % 1000);
++	FIELD("timer", "%lu.%03lu MHz", get_tbclk() / 1000000,
++	      get_tbclk() / 1000 % 1000);
++	FIELD("dram", "%llu MiB  %08lx-%09llx", (u64)gd->ram_size / SZ_1M,
++	      (ulong)gd->ram_base, (u64)gd->ram_base + gd->ram_size - 1);
++	FIELD("u-boot at", "%08lx  heap %d KiB", gd->relocaddr,
++	      CONFIG_SYS_MALLOC_LEN / 1024);
++	FIELD("video", "%dx%d XRGB8888  fb %08lx  148.571 MHz", screen->xsize,
++	      screen->ysize, (ulong)screen->fb);
++	if (built)
++		FIELD("built", "%.28s", built + 2);
++#undef FIELD
++}
+ 
+-	card(g, MARGIN, y, LEFT_WIDTH, h,
+-	     "Hottest sensor over the last two minutes");
+-	for (temp = 20; temp <= 100; temp += 20) {
+-		int line = top + (100 - temp) * height / 80;
++static void draw_plls(struct gfx *g, int row, const struct setup_status *st)
++{
++	int i;
+ 
+-		snprintf(text, sizeof(text), "%d°", temp);
+-		gfx_text(g, &gfx_font_small, x - 14, line - 13, GFX_RIGHT, DIM,
+-			 text);
+-		gfx_fill(g, x, line, w, 1, FAINT);
++	section(g, MIDDLE, row++, COLUMNS, "PLL");
++	put(g, MIDDLE, row++, DIM, "%-12s%-10s%-10s%4s%4s%4s%14s", "name", "reg",
++	    "value", "N", "P", "M", "MHz");
++	for (i = 0; i < PLLS; i++) {
++		const struct setup_pll *pll = &st->pll[i];
++
++		if (pll->khz)
++			put(g, MIDDLE, row++, TEXT,
++			    "%-12s%08x  %08x  %4d%4d%4d%10d.%03d", pll->name,
++			    pll->reg, pll->value, pll->n, pll->p, pll->m,
++			    pll->khz / 1000, pll->khz % 1000);
++		else
++			put(g, MIDDLE, row++, DIM, "%-12s%08x  %08x%26s",
++			    pll->name, pll->reg, pll->value, "off");
+ 	}
+-	gfx_graph(g, x, top, w, height, st->history, st->history_count, HISTORY,
+-		  20, 100, heat_color(st->hottest));
+ }
+ 
+-static void draw_usb(struct gfx *g, int y, int h, const struct setup_status *st)
++static void draw_usb(struct gfx *g, int row, int end_row,
++		     const struct setup_status *st)
+ {
+-	int bottom = y + h, i;
++	int i;
+ 
+-	card(g, MARGIN, y, LEFT_WIDTH, h, "USB devices");
+-	y += 66;
++	section(g, 0, row++, COLUMNS, "USB  ehci1 4200000");
++	put(g, 0, row++, DIM, "%-9s%5s  %-10s%-7s%6s  %-8s%-60s%s", "addr", "port",
++	    "vid:pid", "speed", "mA", "class", "device", "serial");
+ 	if (!st->usb_count)
+-		gfx_text(g, &gfx_font_text, MARGIN + PAD, y, GFX_LEFT, DIM,
+-			 "Nothing found");
+-	for (i = 0; i < st->usb_count && y + 64 < bottom; i++, y += 84) {
+-		void (*icon)(struct gfx *g, int x, int y, gfx_color c);
+-
+-		icon = st->usb[i].class == USB_CLASS_MASS_STORAGE ? icon_stick :
+-		       st->usb[i].class == USB_CLASS_HID ? icon_keyboard :
+-		       icon_plug;
+-		gfx_box(g, MARGIN + PAD, y, 64, 64, 14, FAINT);
+-		icon(g, MARGIN + PAD + 32, y + 32, ACCENT);
+-		gfx_text_fit(g, &gfx_font_text, MARGIN + PAD + 88, y + 2,
+-			     LEFT_WIDTH - 2 * PAD - 100, TEXT, st->usb[i].name);
+-		gfx_text(g, &gfx_font_small, MARGIN + PAD + 88, y + 36, GFX_LEFT,
+-			 DIM, st->usb[i].speed);
++		put(g, 0, row, DIM, "no device");
++	for (i = 0; i < st->usb_count && row < end_row; i++) {
++		const struct setup_usb_device *usb = &st->usb[i];
++
++		put(g, 0, row++, usb->class == USB_CLASS_HUB ? DIM : TEXT,
++		    "%*s%-*d%5d  %04x:%04x %-7s%6d  %-8s%-60.58s%.30s",
++		    usb->depth * 2, "", 9 - usb->depth * 2, usb->address,
++		    usb->port, usb->vendor, usb->product, usb->speed, usb->ma,
++		    usb->class == USB_CLASS_HUB ? "hub" :
++		    usb->class == USB_CLASS_HID ? "hid" :
++		    usb->class == USB_CLASS_MASS_STORAGE ? "storage" : "other",
++		    usb->name, usb->serial);
+ 	}
+ }
+ 
+-/* A tile of the first page: a small picture, a big text and two lines */
+-static void draw_tile(struct gfx *g, int column, const char *title,
+-		      const char *big, const char *line1, const char *line2,
+-		      void (*icon)(struct gfx *g, int x, int y, gfx_color c))
++static void draw_sensors(struct gfx *g, int row, const struct setup_status *st)
+ {
+-	int w = (1920 - 2 * MARGIN - 3 * GAP_SIZE) / 4;
+-	int x = MARGIN + column * (w + GAP_SIZE);
+-
+-	card(g, x, TOP, w, 270, title);
+-	icon(g, x + w - PAD - 20, TOP + 36, ACCENT);
+-	gfx_text_fit(g, &gfx_font_title, x + PAD, TOP + 88, w - 2 * PAD, TEXT,
+-		     big);
+-	gfx_text_fit(g, &gfx_font_small, x + PAD, TOP + 164, w - 2 * PAD, DIM,
+-		     line1);
+-	gfx_text_fit(g, &gfx_font_small, x + PAD, TOP + 200, w - 2 * PAD, DIM,
+-		     line2);
++	int i;
++
++	section(g, MIDDLE, row++, COLUMNS, "THS 02522000");
++	put(g, MIDDLE, row++, DIM, "   %-8s%6s%6s%12s%10s%10s", "sensor", "raw",
++	    "cal", "now °C", "min", "max");
++	for (i = 0; i < SENSORS; i++, row++) {
++		const struct setup_sensor *s = &st->sensor[i];
++
++		gfx_fill(g, column_x(MIDDLE), row_y(row) + 10, 20, 3, traces[i]);
++		if (!s->temp) {
++			put(g, MIDDLE + 3, row, DIM, "%-8s   no reading",
++			    setup_sensor_names[i]);
++			continue;
++		}
++		put(g, MIDDLE + 3, row, s->temp < 800 ? TEXT : ALARM,
++		    "%-8s%6x%6x%9d.%d%8d.%d%8d.%d", setup_sensor_names[i],
++		    s->raw, s->calibration, s->temp / 10, s->temp % 10,
++		    s->lowest / 10, s->lowest % 10, s->highest / 10,
++		    s->highest % 10);
++	}
+ }
+ 
+-static void draw_main(struct gfx *g, const struct setup_status *st, int cursor)
++/* All sensors over time, scaled to what they measured */
++static void draw_history(struct gfx *g, int row, const struct setup_status *st)
+ {
+-	int w = (1920 - 2 * MARGIN - 3 * GAP_SIZE) / 4, i, used = 0;
+-	int x = MARGIN + w / 2, y = TOP + 160;
+-	char big[40], line[60];
+-
+-	card(g, MARGIN, TOP, w, 270, "Temperature");
+-	gfx_arc(g, x, y, 92, 14, 225, 270, FAINT);
+-	if (st->hottest) {
+-		gfx_arc(g, x, y, 92, 14, 225,
+-			clamp(st->hottest - 20, 1, 80) * 270 / 80,
+-			heat_color(st->hottest));
+-		snprintf(big, sizeof(big), "%d°", st->hottest);
+-		gfx_text(g, &gfx_font_huge, x + 8, y - 46, GFX_CENTER, TEXT, big);
+-	} else {
+-		gfx_text(g, &gfx_font_huge, x, y - 46, GFX_CENTER, DIM, "-");
++	int x = column_x(6), w = column_x(COLUMNS) - x;
++	int y = row_y(row + 1) + 8, h = row_y(LAST_ROW - 2) - y;
++	int low = 10000, high = 0, i, step, value;
++	char text[16];
++
++	section(g, 0, row, COLUMNS, "TEMPERATURE °C / s");
++	for (i = 0; i < SENSORS; i++) {
++		if (!st->sensor[i].temp)
++			continue;
++		low = min(low, st->sensor[i].lowest);
++		high = max(high, st->sensor[i].highest);
+ 	}
++	if (low > high)
++		return;
+ 
+-	line[0] = '\0';
+-	if (st->cpu_mhz)
+-		snprintf(line, sizeof(line), "%d MHz right now", st->cpu_mhz);
+-	draw_tile(g, 1, "Processor", "Allwinner A733",
+-		  "6 × Cortex-A55, 2 × Cortex-A76", line, icon_chip);
++	/* whole steps of 1, 2, 5, 10 or 20 degrees, 4 to 8 of them */
++	low = low / 10 * 10;
++	high = max(DIV_ROUND_UP(high, 10) * 10, low + 40);
++	step = high - low <= 80 ? 10 : high - low <= 160 ? 20 :
++	       high - low <= 400 ? 50 : high - low <= 800 ? 100 : 200;
++	low = low / step * step;
++	high = DIV_ROUND_UP(high, step) * step;
+ 
+-	snprintf(big, sizeof(big), "%llu GB", (u64)gd->ram_size / SZ_1G);
+-	snprintf(line, sizeof(line), "%llu MiB", (u64)gd->ram_size / SZ_1M);
+-	draw_tile(g, 2, "Memory", big, "LPDDR5", line, icon_memory);
++	for (value = low; value <= high; value += step) {
++		int line = y + h - 1 - (value - low) * (h - 1) / (high - low);
+ 
+-	for (i = 0; i < PARTITIONS; i++)
+-		used += !!st->partition_mb[i];
+-	if (st->card_mb) {
+-		snprintf(big, sizeof(big), "%d.%d GB", st->card_mb / 1000,
+-			 st->card_mb / 100 % 10);
+-		snprintf(line, sizeof(line), "%s, %d partition%s", st->card,
+-			 used, used == 1 ? "" : "s");
+-	} else {
+-		snprintf(big, sizeof(big), "No card");
+-		line[0] = '\0';
++		gfx_fill(g, x, line, w, 1, GRID);
++		snprintf(text, sizeof(text), "%d", value / 10);
++		gfx_text(g, &gfx_font_small, x - 10, line - 9, GFX_RIGHT, DIM,
++			 text);
+ 	}
+-	draw_tile(g, 3, "SD card", big, line, st->card_mode, icon_card);
+-
+-	y = TOP + 270 + GAP_SIZE;
+-	draw_help(g, y, BOTTOM - y, TAB_MAIN, cursor);
+-	y += draw_items(g, y, TAB_MAIN, cursor) + GAP_SIZE;
+-	draw_usb(g, y, BOTTOM - y, st);
+-}
++	for (i = 0; i <= 12; i++) {
++		int line = x + i * (w - 1) / 12;
+ 
+-static void draw_cpu(struct gfx *g, const struct setup_status *st, int cursor)
+-{
+-	int y = TOP + draw_items(g, TOP, TAB_CPU, cursor) + GAP_SIZE;
+-
+-	draw_history(g, y, BOTTOM - y, st);
+-	draw_help(g, TOP, 270, TAB_CPU, cursor);
+-	y = TOP + 270 + GAP_SIZE;
+-	draw_sensors(g, y, BOTTOM - y, st);
++		gfx_fill(g, line, y, 1, h, GRID);
++		snprintf(text, sizeof(text), "%d", i * 10 - 120);
++		gfx_text(g, &gfx_font_small, line, y + h + 6,
++			 i == 12 ? GFX_RIGHT : GFX_CENTER, DIM, text);
++	}
++	for (i = 0; i < SENSORS; i++)
++		if (st->sensor[i].temp)
++			gfx_graph(g, x, y, w, h, st->sensor[i].history,
++				  st->history_count, HISTORY + 1, low, high, 2,
++				  traces[i]);
++	gfx_frame(g, x, y, w, h, 0, 1, LINE);
+ }
+ 
+-static void draw_devices(struct gfx *g, const struct setup_status *st,
+-			 int cursor)
++static void draw_card(struct gfx *g, int row, const struct setup_status *st)
+ {
+-	int y = TOP + draw_items(g, TOP, TAB_DEVICES, cursor) + GAP_SIZE, i;
+-	int inner = RIGHT_WIDTH - 2 * PAD;
+-	char text[40];
++	const u32 *cid = st->cid;
++	int i;
+ 
+-	draw_usb(g, y, BOTTOM - y, st);
+-	draw_help(g, TOP, 340, TAB_DEVICES, cursor);
+-	y = TOP + 340 + GAP_SIZE;
+-	card(g, RIGHT_X, y, RIGHT_WIDTH, BOTTOM - y, "SD card");
+-	icon_card(g, RIGHT_X + RIGHT_WIDTH - PAD - 20, y + 36, ACCENT);
++	section(g, MIDDLE, row++, COLUMNS, "SD  mmc@4020000");
+ 	if (!st->card_mb) {
+-		gfx_text(g, &gfx_font_text, RIGHT_X + PAD, y + 66, GFX_LEFT, DIM,
+-			 "No card");
++		put(g, MIDDLE, row, DIM, "no card");
+ 		return;
+ 	}
+-	snprintf(text, sizeof(text), "%s, %d.%d GB", st->card,
+-		 st->card_mb / 1000, st->card_mb / 100 % 10);
+-	gfx_text(g, &gfx_font_text, RIGHT_X + PAD, y + 66, GFX_LEFT, TEXT, text);
+-	gfx_text(g, &gfx_font_small, RIGHT_X + PAD, y + 102, GFX_LEFT, DIM,
+-		 st->card_mode);
+-	for (i = 0, y += 150; i < PARTITIONS; i++) {
+-		if (!st->partition_mb[i])
+-			continue;
+-		snprintf(text, sizeof(text), "Partition %d", i + 1);
+-		gfx_text(g, &gfx_font_small, RIGHT_X + PAD, y, GFX_LEFT, TEXT,
+-			 text);
+-		snprintf(text, sizeof(text), "%d.%d GB",
+-			 st->partition_mb[i] / 1000,
+-			 st->partition_mb[i] / 100 % 10);
+-		gfx_text(g, &gfx_font_small, RIGHT_X + RIGHT_WIDTH - PAD, y,
+-			 GFX_RIGHT, TEXT, text);
+-		gfx_progress(g, RIGHT_X + PAD, y + 32, inner, 10,
+-			     st->partition_mb[i], st->card_mb, BLUE, FAINT);
+-		y += 60;
+-	}
++
++	put(g, MIDDLE, row, DIM, "cid");
++	put(g, MIDDLE + 10, row, TEXT, "%08x %08x %08x %08x", cid[0], cid[1], cid[2],
++	    cid[3]);
++	put(g, MIDDLE, row + 1, DIM, "name");
++	put(g, MIDDLE + 10, row + 1, TEXT, "%s  rev %d.%d  mid %02x  oid %04x", st->card,
++	    cid[2] >> 28, cid[2] >> 24 & 15, cid[0] >> 24, cid[0] >> 8 & 0xffff);
++	put(g, MIDDLE, row + 2, DIM, "serial");
++	put(g, MIDDLE + 10, row + 2, TEXT, "%08x  made %d-%02d",
++	    cid[2] << 8 | cid[3] >> 24, 2000 + (cid[3] >> 12 & 0xff),
++	    cid[3] >> 8 & 15);
++	put(g, MIDDLE, row + 3, DIM, "size");
++	put(g, MIDDLE + 10, row + 3, TEXT, "%d MB", st->card_mb);
++	put(g, MIDDLE, row + 4, DIM, "bus");
++	put(g, MIDDLE + 10, row + 4, TEXT, "%d bit, %d MHz, %s", st->card_bits,
++	    st->card_mhz, st->card_mode);
++
++	row += 6;
++	put(g, MIDDLE, row++, DIM, "%-20s%10s%12s  %s", "area", "sector",
++	    "sectors", "content");
++	for (i = 0; i < AREAS; i++)
++		put(g, MIDDLE, row++, TEXT, "%-20s%10u%12s  %s",
++		    st->area[i].name, st->area[i].sector, "",
++		    st->area[i].content);
++	for (i = 0; i < PARTITIONS; i++)
++		if (st->partition[i].sectors)
++			put(g, MIDDLE, row++, TEXT, "partition %-10d%10llu%12llu  %.34s",
++			    i + 1, st->partition[i].start,
++			    st->partition[i].sectors, st->partition[i].uuid);
++}
++
++static void draw_memory(struct gfx *g, int row, const struct setup_status *st)
++{
++	struct video_priv *screen = dev_get_uclass_priv(g->video);
++	ulong end = gd->ram_base + gd->ram_size - 1;
++
++	section(g, MIDDLE, row++, COLUMNS, "PHYSICAL MEMORY");
++	put(g, MIDDLE, row++, DIM, "%-13s%-13s%12s  %s", "from", "to", "KiB",
++	    "use");
++#define AREA(from, to, use)						\
++	put(g, MIDDLE, row++, TEXT, "%-13lx%-13lx%12lu  %s", (ulong)(from), \
++	    (ulong)(to), ((ulong)(to) + 1 - (ulong)(from)) / 1024, use)
++	AREA(gd->ram_base, end, "all, LPDDR5");
++	AREA(0x48000000, 0x48ffffff, "BL31, closed to everything else");
++	AREA(gd->start_addr_sp, gd->relocaddr - 1, "U-Boot heap and stack");
++	AREA(gd->relocaddr, gd->relocaddr + gd->mon_len - 1, "U-Boot");
++	AREA(screen->fb, (ulong)screen->fb + screen->fb_size - 1,
++	     "picture on HDMI");
++#undef AREA
+ }
+ 
+ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		     int tab, int cursor, const char *message)
+ {
+ 	struct gfx *g = &view->gfx;
++	ulong start = timer_get_us();
++	int row = 4, next;
+ 
+ 	if (!view->ready)
+ 		return;
+ 
+-	memcpy(g->pixels, view->background,
+-	       g->width * g->height * sizeof(u32));
+-	draw_header(g, st);
+-	draw_tabs(g, tab);
++	gfx_fill(g, 0, 0, g->width, g->height, BACK);
++	draw_frame(g, st, tab, message);
++	section(g, 0, row, MIDDLE - 3, tab < TAB_TOOLS ? "SETTINGS" : "ACTIONS");
++	next = draw_items(g, 0, row + 1, MIDDLE - 3, tab, cursor);
++
+ 	switch (tab) {
+-	case TAB_MAIN:
+-		draw_main(g, st, cursor);
++	case TAB_BOOT:
++		draw_plls(g, row, st);
++		draw_system(g, 21, st);
++		draw_effect(g, MIDDLE, 21, COLUMNS);
+ 		break;
+ 	case TAB_CPU:
+-		draw_cpu(g, st, cursor);
++		draw_sensors(g, row, st);
++		draw_history(g, max(next, 18), st);
++		break;
++	case TAB_MEMORY:
++		draw_memory(g, row, st);
++		draw_effect(g, MIDDLE, 21, COLUMNS);
+ 		break;
+ 	case TAB_DEVICES:
+-		draw_devices(g, st, cursor);
++		draw_effect(g, MIDDLE, row, COLUMNS);
++		draw_usb(g, max(next, 27), LAST_ROW - 1, st);
++		break;
++	case TAB_TOOLS:
++		draw_card(g, row, st);
++		if (st->ram_test[0])
++			put(g, 1, 24, TEXT, "%s", st->ram_test);
++		if (st->card_test[0])
++			put(g, 1, 25, TEXT, "%s", st->card_test);
++		draw_usb(g, 27, LAST_ROW - 1, st);
+ 		break;
+ 	default:
+-		draw_items(g, TOP, tab, cursor);
+-		draw_help(g, TOP, 340, tab, cursor);
++		draw_effect(g, MIDDLE, row, COLUMNS);
+ 	}
+-	draw_footer(g, message);
+-
+-	/* the background replaced everything */
+-	g->changed = (struct gfx_area){ 0, 0, g->width, g->height };
++	if (view->frame_us)
++		put(g, 106, 0, DIM, "frame %3d.%d ms", view->frame_us / 1000,
++		    view->frame_us / 100 % 10);
+ 	gfx_show(g);
++	view->frame_us = timer_get_us() - start;
+ }
+ 
+ void setup_view_open(struct setup_view *view)
+@@ -472,21 +452,11 @@ void setup_view_open(struct setup_view *view)
+ 	view->ready = false;
+ 	if (uclass_first_device_err(UCLASS_VIDEO, &video) || gfx_open(g, video))
+ 		return;
+-	if (g->width != 1920 || g->height != 1080)
+-		goto close;
+-
+-	view->background = malloc(g->width * g->height * sizeof(u32));
+-	if (!view->background)
+-		goto close;
+-	gfx_gradient(g, 0, 0, g->width, g->height, BACK_TOP, BACK_BOTTOM);
+-	memcpy(view->background, g->pixels,
+-	       g->width * g->height * sizeof(u32));
++	if (g->width != 1920 || g->height != 1080) {
++		gfx_close(g);
++		return;
++	}
+ 	view->ready = true;
+-
+-	return;
+-
+-close:
+-	gfx_close(g);
+ }
+ 
+ /* Leave an empty screen for the console */
+@@ -496,7 +466,6 @@ void setup_view_close(struct setup_view *view)
+ 		return;
+ 
+ 	view->ready = false;
+-	free(view->background);
+ 	gfx_close(&view->gfx);
+ 	video_clear(view->gfx.video);
+ 	video_sync(view->gfx.video, true);
+-- 
+2.56.1
+

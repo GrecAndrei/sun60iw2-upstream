@@ -1,0 +1,359 @@
+From a352a352dc9be511cf685b00c1a4d01e01806352 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 17:32:25 +0200
+Subject: [PATCH 53/53] board: sunxi: a733: setup: groups, choices and clearer
+ keys
+
+Lists are split into named groups, a setting shows all it can be and its
+default, actions say Enter, the footer fits the selected line, and unsaved
+changes stay visible.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733_setup.c      | 71 +++++++++++++++++++----------------
+ board/sunxi/a733_setup.h      |  1 +
+ board/sunxi/a733_setup_view.c | 69 ++++++++++++++++++++++++++++++----
+ 3 files changed, 102 insertions(+), 39 deletions(-)
+
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index 34a7bccfa88..e8a268a1eae 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -28,21 +28,21 @@ DECLARE_GLOBAL_DATA_PTR;
+ 	"In the clock chip, at once and without saving. It keeps UTC. Without a battery it forgets the time when the power is off."
+ 
+ static const struct item system_items[] = {
+-	{ FIELD, CLOCK_YEAR, "Year", CLOCK_HELP },
++	{ FIELD, CLOCK_YEAR, "Year", CLOCK_HELP, .group = "CLOCK" },
+ 	{ FIELD, CLOCK_MONTH, "Month", CLOCK_HELP },
+ 	{ FIELD, CLOCK_DAY, "Day", CLOCK_HELP },
+ 	{ FIELD, CLOCK_HOUR, "Hour", CLOCK_HELP },
+ 	{ FIELD, CLOCK_MINUTE, "Minute", CLOCK_HELP },
+-	{ OPTION, OPT_TIMEZONE }, { GAP }, { OPTION, OPT_COLOR }, { }
++	{ OPTION, OPT_TIMEZONE }, { GAP }, { OPTION, OPT_COLOR, .group = "SCREEN" }, { }
+ };
+ 
+ static const struct item boot_items[] = {
+-	{ OPTION, OPT_DEVICE }, { OPTION, OPT_BOOT2 }, { OPTION, OPT_BOOT3 },
++	{ OPTION, OPT_DEVICE, .group = "WHERE FROM" }, { OPTION, OPT_BOOT2 }, { OPTION, OPT_BOOT3 },
+ 	{ OPTION, OPT_BOOT4 }, { OPTION, OPT_BOOT_MODE },
+ 	{ OPTION, OPT_NETBOOT }, { OPTION, OPT_DELAY }, { GAP },
+-	{ OPTION, OPT_TARGET }, { OPTION, OPT_ROOT }, { OPTION, OPT_ROOT_RO },
++	{ OPTION, OPT_TARGET, .group = "LINUX" }, { OPTION, OPT_ROOT }, { OPTION, OPT_ROOT_RO },
+ 	{ OPTION, OPT_FSCK }, { OPTION, OPT_LOG }, { OPTION, OPT_CONSOLE },
+-	{ OPTION, OPT_STATUS }, { OPTION, OPT_PANIC },
++	{ OPTION, OPT_STATUS }, { OPTION, OPT_PANIC, .group = "WHEN IT FAILS" },
+ 	{ OPTION, OPT_WATCHDOG }, { }
+ };
+ 
+@@ -55,32 +55,32 @@ static const struct item firmware_items[] = {
+ };
+ 
+ static const struct item cpu_items[] = {
+-	{ OPTION, OPT_SMALL_LIMIT }, { OPTION, OPT_BIG_LIMIT },
++	{ OPTION, OPT_SMALL_LIMIT, .group = "SPEED AND HEAT" }, { OPTION, OPT_BIG_LIMIT },
+ 	{ OPTION, OPT_CORES }, { OPTION, OPT_GOVERNOR }, { OPTION, OPT_TRIP },
+-	{ OPTION, OPT_ISOLATE }, { OPTION, OPT_THREADIRQS },
++	{ OPTION, OPT_ISOLATE, .group = "SCHEDULING" }, { OPTION, OPT_THREADIRQS },
+ 	{ OPTION, OPT_PREEMPT }, { OPTION, OPT_RCU },
+-	{ OPTION, OPT_MITIGATIONS }, { OPTION, OPT_KVM }, { }
++	{ OPTION, OPT_MITIGATIONS, .group = "SECURITY, VM" }, { OPTION, OPT_KVM }, { }
+ };
+ 
+ static const struct item memory_items[] = {
+-	{ OPTION, OPT_MEM }, { OPTION, OPT_CMA }, { OPTION, OPT_HUGE },
+-	{ OPTION, OPT_SWAPPINESS }, { OPTION, OPT_INIT_ALLOC },
++	{ OPTION, OPT_MEM, .group = "SIZE" }, { OPTION, OPT_CMA }, { OPTION, OPT_HUGE },
++	{ OPTION, OPT_SWAPPINESS }, { OPTION, OPT_INIT_ALLOC, .group = "SAFETY" },
+ 	{ OPTION, OPT_INIT_FREE }, { OPTION, OPT_POISON }, { GAP },
+ 	{ ACTION, TEST_RAM, "Test the memory",
+-	  "Write and check everything above 4 GiB, twice. U-Boot itself is below that. Any key stops it." },
++	  "Write and check everything above 4 GiB, twice. U-Boot itself is below that. Any key stops it.", .group = "TESTS" },
+ 	{ ACTION, TEST_SPEED, "Measure the memory",
+ 	  "Write, read and copy 128 MiB, and follow pointers through 64 MiB. One core." },
+ 	{ }
+ };
+ 
+ static const struct item device_items[] = {
+-	{ OPTION, OPT_WIFI }, { OPTION, OPT_BT }, { OPTION, OPT_ETHERNET },
+-	{ OPTION, OPT_HDMI }, { OPTION, OPT_HDMI_MODE },
++	{ OPTION, OPT_WIFI, .group = "NETWORK" }, { OPTION, OPT_BT }, { OPTION, OPT_ETHERNET },
++	{ OPTION, OPT_HDMI, .group = "SCREEN, SOUND" }, { OPTION, OPT_HDMI_MODE },
+ 	{ OPTION, OPT_HDMI_SOUND }, { OPTION, OPT_CODEC },
+-	{ OPTION, OPT_GPU }, { OPTION, OPT_NPU }, { OPTION, OPT_VIDEO },
+-	{ OPTION, OPT_CRYPTO }, { OPTION, OPT_USB3 }, { OPTION, OPT_USB_BLUE },
++	{ OPTION, OPT_GPU, .group = "ENGINES" }, { OPTION, OPT_NPU }, { OPTION, OPT_VIDEO },
++	{ OPTION, OPT_CRYPTO }, { OPTION, OPT_USB3, .group = "USB" }, { OPTION, OPT_USB_BLUE },
+ 	{ OPTION, OPT_USB_WHITE }, { OPTION, OPT_USB_SUSPEND },
+-	{ OPTION, OPT_SPI_FLASH }, { OPTION, OPT_COPROCESSOR },
++	{ OPTION, OPT_SPI_FLASH, .group = "ON THE BOARD" }, { OPTION, OPT_COPROCESSOR },
+ 	{ OPTION, OPT_TOUCH }, { OPTION, OPT_CAMERA }, { OPTION, OPT_UART6 },
+ 	{ OPTION, OPT_RTC }, { OPTION, OPT_LED }, { }
+ };
+@@ -99,36 +99,36 @@ static const struct item storage_items[] = {
+ 
+ static const struct item network_items[] = {
+ 	{ ACTION, NET_LINK, "Check the cable",
+-	  "Start the network chip and wait up to 12 seconds for the other side." },
++	  "Start the network chip and wait up to 12 seconds for the other side.", .group = "CONNECTION" },
+ 	{ ACTION, NET_ADDRESS, "Get an address",
+ 	  "Ask the network with DHCP." },
+ 	{ ACTION, NET_PING, "Ping the router",
+ 	  "Send one packet to the router, or to the boot server." },
+ 	{ ACTION, NET_KEYBOARD, "Keyboard over the network",
+ 	  "Take keys from a computer on the cable, sent as UDP to port 6666. Without an address from the network, the board is 10.77.33.2 and listens to 10.77.33.1. On until you leave this screen or choose it again." },
+-	{ ACTION, NET_TIME, "Set the clock from the internet",
++	{ ACTION, NET_TIME, "Set clock from internet",
+ 	  "Ask pool.ntp.org for the time and set the clock chip." },
+ 	{ GAP },
+ 	{ ACTION, START_PXE, "Start with PXE",
+-	  "Get a menu from the network and start a system from it, this time only." },
++	  "Get a menu from the network and start a system from it, this time only.", .group = "BOOT NOW" },
+ 	{ ACTION, START_DHCP, "Start with a script or EFI",
+ 	  "Get boot.scr.uimg or an EFI program from the network and start it, this time only." },
+ 	{ GAP },
+-	{ OPTION, OPT_NETBOOT }, { OPTION, OPT_ETHERNET }, { OPTION, OPT_IPV6 },
++	{ OPTION, OPT_NETBOOT, .group = "SETTINGS" }, { OPTION, OPT_ETHERNET }, { OPTION, OPT_IPV6 },
+ 	{ OPTION, OPT_NET_NAMES }, { OPTION, OPT_WIFI_COUNTRY }, { }
+ };
+ 
+ static const struct item monitor_items[] = {
+-	{ OPTION, OPT_GRAPH_SOURCE }, { OPTION, OPT_GRAPH_SPAN },
++	{ OPTION, OPT_GRAPH_SOURCE, .group = "GRAPH" }, { OPTION, OPT_GRAPH_SPAN },
+ 	{ OPTION, OPT_GRAPH_RATE }, { OPTION, OPT_GRAPH_SCALE },
+ 	{ OPTION, OPT_GRAPH_LINE }, { OPTION, OPT_GRAPH_GRID },
+ 	{ ACTION, RESET_GRAPH, "Start again",
+ 	  "Forget all values, also the lowest and highest ones." },
+ 	{ GAP },
+-	{ OPTION, OPT_GRAPH_SENSOR }, { OPTION, OPT_GRAPH_SENSOR + 1 },
++	{ OPTION, OPT_GRAPH_SENSOR, .group = "TEMPERATURES" }, { OPTION, OPT_GRAPH_SENSOR + 1 },
+ 	{ OPTION, OPT_GRAPH_SENSOR + 2 }, { OPTION, OPT_GRAPH_SENSOR + 3 },
+ 	{ OPTION, OPT_GRAPH_SENSOR + 4 }, { GAP },
+-	{ OPTION, OPT_GRAPH_INPUT }, { OPTION, OPT_GRAPH_INPUT + 1 },
++	{ OPTION, OPT_GRAPH_INPUT, .group = "ANALOG INPUTS" }, { OPTION, OPT_GRAPH_INPUT + 1 },
+ 	{ OPTION, OPT_GRAPH_INPUT + 2 }, { OPTION, OPT_GRAPH_INPUT + 3 },
+ 	{ OPTION, OPT_GRAPH_INPUT + 4 }, { OPTION, OPT_GRAPH_INPUT + 5 },
+ 	{ OPTION, OPT_GRAPH_INPUT + 6 }, { OPTION, OPT_GRAPH_INPUT + 7 }, { }
+@@ -159,19 +159,23 @@ static const struct item debug_items[] = {
+ 
+ static const struct item tool_items[] = {
+ 	{ ACTION, TEST_RAM, "Test the memory",
+-	  "Write and check everything above 4 GiB, twice. U-Boot itself is below that. Any key stops it." },
++	  "Write and check everything above 4 GiB, twice. U-Boot itself is below that. Any key stops it.", .group = "TESTS" },
+ 	{ ACTION, TEST_SPEED, "Measure the memory",
+ 	  "Write, read and copy 128 MiB, and follow pointers through 64 MiB. One core." },
+ 	{ ACTION, TEST_CARD, "Measure the SD card",
+ 	  "Read 64 MiB. Nothing is written. Any key stops it." },
+ 	{ GAP },
+-	PROFILE(1), PROFILE(2), PROFILE(3), PROFILE(4),
++	{ ACTION, LOAD_PROFILE, "Load profile 1",
++	  "Put the settings of this profile on the screen. F10 makes them the ones that the board starts with.", .group = "PROFILES" },
++	{ ACTION, SAVE_PROFILE, "Save profile 1",
++	  "Keep the settings on the screen in this profile, on the SD card." },
++	PROFILE(2), PROFILE(3), PROFILE(4),
+ 	{ }
+ };
+ 
+ static const struct item exit_items[] = {
+ 	{ ACTION, SAVE_START, "Save and start",
+-	  "Save the settings on the SD card and start." },
++	  "Save the settings on the SD card and start.", .group = "LEAVE" },
+ 	{ ACTION, START, "Start without saving",
+ 	  "Forget the changes and start." },
+ 	{ ACTION, DEFAULTS, "Load defaults",
+@@ -181,7 +185,7 @@ static const struct item exit_items[] = {
+ 	  "Switch the board off. The power key starts it again." },
+ 	{ GAP },
+ 	{ ACTION, START_CARD, "Start: SD card",
+-	  "The installed Linux. This time only, like all below. The settings are used but not saved." },
++	  "The installed Linux. This time only, like all below. The settings are used but not saved.", .group = "START ONCE FROM" },
+ 	{ ACTION, START_PREVIOUS, "Start: previous kernel",
+ 	  "The kernel that was installed before the present one. The next start is normal again." },
+ 	{ ACTION, START_USB, "Start: USB stick",
+@@ -190,7 +194,7 @@ static const struct item exit_items[] = {
+ 	  "A system on a module in the socket on the bottom side." },
+ 	{ ACTION, START_PXE, "Start: network, PXE",
+ 	  "Get a menu from the network." },
+-	{ ACTION, START_DHCP, "Start: network, script or EFI",
++	{ ACTION, START_DHCP, "Start: network, script/EFI",
+ 	  "Get boot.scr.uimg or an EFI program from the network." },
+ 	{ ACTION, START_SERIAL, "Start: serial port",
+ 	  "Send a kernel Image with YMODEM to the debug UART. It is slow: 20 MB take half an hour." },
+@@ -199,7 +203,7 @@ static const struct item exit_items[] = {
+ 	{ ACTION, EFI_MENU, "EFI boot entries",
+ 	  "Add, change and order the EFI boot entries." },
+ 	{ ACTION, PROMPT, "U-Boot prompt",
+-	  "Leave this screen for the command line. \"setup\" comes back here." },
++	  "Leave this screen for the command line. \"setup\" comes back here.", .group = "COMMAND LINE" },
+ 	{ }
+ };
+ 
+@@ -219,6 +223,8 @@ const struct setup_tab setup_tabs[] = {
+ 	[TAB_EXIT] = { "Exit", exit_items },
+ };
+ 
++static bool remote_keys;	/* keys are taken over the network */
++
+ const char *setup_label(const struct item *item)
+ {
+ 	switch (item->type) {
+@@ -250,6 +256,9 @@ void setup_value(const struct setup_status *st, const struct item *item,
+ 	int value;
+ 
+ 	text[0] = '\0';
++	if (item->type == ACTION)
++		snprintf(text, size, "%s", item->id != NET_KEYBOARD ? "Enter" :
++			 remote_keys ? "on" : "off");
+ 	if (item->type == OPTION)
+ 		snprintf(text, size, "%s",
+ 			 setup_choice(&setup_edited, item->id)->text);
+@@ -427,7 +436,7 @@ static void draw_serial(struct output *out, const struct setup_status *st,
+ 
+ 	/* The last column stays free, or a terminal could scroll */
+ 	add(out, TITLE " %-*.*s" PLAIN, COLUMNS - 2, COLUMNS - 2,
+-	    "Arrows: move  Enter, +, -: change  F10: save and start  Esc: leave");
++	    "Arrows: move  Enter, +, -: change  F10: save and start  Esc: Exit page");
+ 	end_line(out, row++);
+ }
+ 
+@@ -598,8 +607,6 @@ static bool ask(struct screen *s, int action, const char *question)
+  * U-Boot's netconsole as one more input. It cannot run while another network
+  * command does, so those take it away for the time they need.
+  */
+-static bool remote_keys;
+-
+ static void remote_listen(bool on)
+ {
+ 	char devices[64];
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index faf1346e30d..f3fe78dc5c1 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -114,6 +114,7 @@ struct item {
+ 	int id;			/* option, action, field of the clock or part */
+ 	const char *label;	/* of an action or a field */
+ 	const char *help;
++	const char *group;	/* set on the first item of a group */
+ };
+ 
+ enum { TAB_SYSTEM, TAB_FIRMWARE, TAB_BOOT, TAB_CPU, TAB_MEMORY, TAB_DEVICES, TAB_STORAGE,
+diff --git a/board/sunxi/a733_setup_view.c b/board/sunxi/a733_setup_view.c
+index 000d64af5b6..3d238f66393 100644
+--- a/board/sunxi/a733_setup_view.c
++++ b/board/sunxi/a733_setup_view.c
+@@ -67,8 +67,15 @@ static void inverse(struct gfx *g, int column, int row, int width,
+ }
+ 
+ static void draw_frame(struct gfx *g, const struct setup_status *st, int tab,
+-		       const char *message)
++		       int cursor, const char *message)
+ {
++	static const char *const keys[] = {
++		[OPTION] = "enter/+ next choice   - previous",
++		[ACTION] = "enter run",
++		[FIELD] = "+ - change",
++		[INFO] = "",
++	};
++	enum item_type type = setup_tabs[tab].items[cursor].type;
+ 	uint seconds = get_timer(0) / 1000;
+ 	int i, column = 0;
+ 	char text[40];
+@@ -103,13 +110,43 @@ static void draw_frame(struct gfx *g, const struct setup_status *st, int tab,
+ 
+ 	gfx_fill(g, LEFT, setup_row(LAST_ROW) - 6, setup_column(COLUMNS) - LEFT, 1,
+ 		 LINE);
+-	setup_put(g, 0, LAST_ROW, DIM,
+-	    "arrows move   enter/+/- change   F9 defaults   F10 save and start   F12 picture   esc leave");
++	setup_put(g, 0, LAST_ROW, TEXT, "%s", keys[type]);
++	setup_put(g, 36, LAST_ROW, DIM,
++	    "left/right page   F9 defaults   F10 save and start   F12 picture   esc Exit page");
++	if (setup_changed())
++		setup_put(g, 128, 2, setup_marker(), "not saved, F10 saves");
+ 	if (message && message[0])
+ 		setup_put(g, COLUMNS - strlen(message), LAST_ROW, setup_marker(), "%s",
+ 		    message);
+ }
+ 
++/* What an option can be, the one it is now standing out. Returns the rows. */
++static int draw_choices(struct gfx *g, int row, int end, int option)
++{
++	const struct choice *now = setup_choice(&setup_edited, option);
++	const struct choice *c = setup_options[option].choices;
++	int column = 1, rows = 1;
++
++	for (; c->text; c++) {
++		int width = strlen(c->text) + 2;
++
++		if (column > 1 && column + width > end) {
++			column = 1;
++			rows++;
++			row++;
++		}
++		if (c == now)
++			inverse(g, column, row, width, "");
++		setup_put(g, column + 1, row, c == now ? BACK : TEXT, "%s",
++			  c->text);
++		column += width + 1;
++	}
++	setup_put(g, 1, row + 1, DIM, "default: %s",
++		  setup_options[option].choices->text);
++
++	return rows + 2;
++}
++
+ /* The choices and actions, and the help below. Returns the next free row. */
+ static int draw_items(struct gfx *g, const struct setup_status *st, int row,
+ 		      int end, int tab, int cursor)
+@@ -125,19 +162,37 @@ static int draw_items(struct gfx *g, const struct setup_status *st, int row,
+ 		if (items[i].type == GAP)
+ 			continue;
+ 		setup_value(st, &items[i], value, sizeof(value));
++		if (items[i].group)
++			gfx_fill(g, setup_column(0), setup_row(row) - 3,
++				 setup_column(end) - setup_column(0), 1, LINE);
+ 		if (i == cursor) {
+ 			snprintf(text, sizeof(text), " %-28s%s",
+ 				 setup_label(&items[i]), value);
+ 			inverse(g, 0, row, end, text);
+-			continue;
++		} else {
++			setup_put(g, 1, row, TEXT, "%s",
++				  setup_label(&items[i]));
++			setup_put(g, 29, row, set ? setup_marker() :
++				  items[i].type == ACTION ? DIM : TEXT,
++				  "%s", value);
+ 		}
+-		setup_put(g, 1, row, TEXT, "%s", setup_label(&items[i]));
+-		setup_put(g, 29, row, set ? setup_marker() : TEXT, "%s", value);
++		if (!items[i].group)
++			continue;
++		/* a narrow list has room for the name only in a gap above */
++		if (end >= MIDDLE - 3)
++			setup_put(g, end - strlen(items[i].group) - 1, row,
++				  i == cursor ? BACK : DIM, "%s",
++				  items[i].group);
++		else if (i && items[i - 1].type == GAP)
++			setup_put(g, end - strlen(items[i].group) - 1, row - 1,
++				  DIM, "%s", items[i].group);
+ 	}
+ 	row++;
+ 	row += gfx_text_box(g, FONT, setup_column(1), setup_row(row),
+ 			    setup_column(end) - setup_column(1), DIM,
+ 			    setup_help(st, &items[cursor])) / ROW + 1;
++	if (items[cursor].type == OPTION)
++		row += draw_choices(g, row, end, items[cursor].id);
+ 
+ 	return row + 1;
+ }
+@@ -215,7 +270,7 @@ void setup_view_draw(struct setup_view *view, const struct setup_status *st,
+ 		end = 53;
+ 
+ 	gfx_fill(g, 0, 0, g->width, g->height, BACK);
+-	draw_frame(g, st, tab, message);
++	draw_frame(g, st, tab, cursor, message);
+ 	setup_section(g, 0, row, end, titles[tab] ?: "SETTINGS");
+ 	next = draw_items(g, st, row + 1, end, tab, cursor);
+ 
+-- 
+2.56.1
+

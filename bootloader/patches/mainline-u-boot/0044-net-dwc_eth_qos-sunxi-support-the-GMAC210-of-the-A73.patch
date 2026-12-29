@@ -1,0 +1,126 @@
+From 0f4827a4963fa2c6cadf99a87efa3a9dcc7e2cc5 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 13:34:35 +0200
+Subject: [PATCH 44/53] net: dwc_eth_qos: sunxi: support the GMAC210 of the
+ A733
+
+The delays and the interface mode are in a register of the MAC instead of
+the system controller, with more steps, and the SoC makes the 25 MHz clock
+of the PHY. Tested on an Orange Pi 4 Pro with 1 Gbit/s: DHCP, ping and a
+20 MiB TFTP download with the right checksum.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/net/dwc_eth_qos.c       |  4 +++
+ drivers/net/dwc_eth_qos_sunxi.c | 52 +++++++++++++++++++++++++++++++++
+ 2 files changed, 56 insertions(+)
+
+diff --git a/drivers/net/dwc_eth_qos.c b/drivers/net/dwc_eth_qos.c
+index 87390761ed4..d7c05c340b2 100644
+--- a/drivers/net/dwc_eth_qos.c
++++ b/drivers/net/dwc_eth_qos.c
+@@ -1686,6 +1686,10 @@ static const struct udevice_id eqos_ids[] = {
+ 		.compatible = "allwinner,sun55i-a523-gmac200",
+ 		.data = (ulong)&eqos_sunxi_config
+ 	},
++	{
++		.compatible = "allwinner,sun60i-a733-gmac210",
++		.data = (ulong)&eqos_sunxi_config
++	},
+ #endif
+ #if IS_ENABLED(CONFIG_DWC_ETH_QOS_SPACEMIT)
+ 	{
+diff --git a/drivers/net/dwc_eth_qos_sunxi.c b/drivers/net/dwc_eth_qos_sunxi.c
+index 91d871dd271..18bcb1d9ac8 100644
+--- a/drivers/net/dwc_eth_qos_sunxi.c
++++ b/drivers/net/dwc_eth_qos_sunxi.c
+@@ -20,6 +20,9 @@
+ #include <malloc.h>
+ #include <syscon.h>
+ 
++#include <asm/arch/cpu.h>
++#include <asm/io.h>
++
+ #include "dwc_eth_qos.h"
+ 
+ #define SYSCON_REG			0x34
+@@ -37,6 +40,12 @@
+ #define SYSCON_ETCS_EXT_GMII		0x1
+ #define SYSCON_ETCS_INT_GMII		0x2
+ 
++/* The A733 has these bits in the MAC, with more delay steps, and a clock for the PHY */
++#define GMAC210_ETXDC_HIGH		GENMASK(17, 16)
++#define GMAC210_PHY_CLOCK		0x1410
++#define GMAC210_PHY_CLOCK_DIV		GENMASK(4, 0)
++#define GMAC210_PHY_CLOCK_25M		(150 / 25 - 1)
++
+ struct sunxi_platform_data {
+ 	struct clk_bulk clks;
+ 	struct reset_ctl_bulk resets;
+@@ -114,6 +123,41 @@ static int sunxi_gmac_set_syscon(struct udevice *dev,
+ 	return 0;
+ }
+ 
++static int sunxi_gmac210_configure(struct udevice *dev,
++				   phy_interface_t interface_type)
++{
++	void __iomem *config = dev_read_addr_index_ptr(dev, 1);
++	u32 tx = dev_read_u32_default(dev, "tx-internal-delay-ps", 0) / 100;
++	u32 rx = dev_read_u32_default(dev, "rx-internal-delay-ps", 0) / 100;
++	u32 val;
++
++	if (!config || tx > 31 || rx > 31)
++		return -EINVAL;
++
++	val = FIELD_PREP(GMAC210_ETXDC_HIGH, tx >> 3) |
++	      FIELD_PREP(SYSCON_ETXDC_MASK, tx & 7) |
++	      FIELD_PREP(SYSCON_ERXDC_MASK, rx);
++
++	switch (interface_type) {
++	case PHY_INTERFACE_MODE_RGMII:
++	case PHY_INTERFACE_MODE_RGMII_ID:
++	case PHY_INTERFACE_MODE_RGMII_RXID:
++	case PHY_INTERFACE_MODE_RGMII_TXID:
++		val |= SYSCON_EPIT;
++		val |= dev_read_bool(dev, "allwinner,rgmii-clk-ext") ?
++		       SYSCON_ETCS_EXT_GMII : SYSCON_ETCS_INT_GMII;
++		break;
++	case PHY_INTERFACE_MODE_RMII:
++		val |= SYSCON_RMII_EN;
++		break;
++	default:
++		return -EINVAL;
++	}
++	writel(val, config);
++
++	return 0;
++}
++
+ static int eqos_start_clks_sunxi(struct udevice *dev)
+ {
+ 	struct eth_pdata *pdata = dev_get_plat(dev);
+@@ -140,6 +184,9 @@ static int eqos_start_resets_sunxi(struct udevice *dev)
+ 	if (ret)
+ 		return ret;
+ 
++	if (device_is_compatible(dev, "allwinner,sun60i-a733-gmac210"))
++		return sunxi_gmac210_configure(dev, pdata->phy_interface);
++
+ 	return sunxi_gmac_set_syscon(dev, pdata->phy_interface);
+ }
+ 
+@@ -165,6 +212,11 @@ static int eqos_probe_resources_sunxi(struct udevice *dev)
+ 		return ret;
+ 	}
+ 
++	/* the PHY gets its 25 MHz from the SoC; the clock is still off here */
++	if (device_is_compatible(dev, "allwinner,sun60i-a733-gmac210"))
++		clrsetbits_le32(SUNXI_CCM_BASE + GMAC210_PHY_CLOCK,
++				GMAC210_PHY_CLOCK_DIV, GMAC210_PHY_CLOCK_25M);
++
+ 	data = calloc(1, sizeof(struct sunxi_platform_data));
+ 	if (!data)
+ 		return -ENOMEM;
+-- 
+2.56.1
+

@@ -1,0 +1,201 @@
+From 59f564b2ff873047ff79d2909f2706030d60c6c4 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 13:34:35 +0200
+Subject: [PATCH 45/53] arm: dts: sun60i: a733: add Ethernet, SPI flash, clock
+ chip, eMMC and ADC
+
+All of them are read on an Orange Pi 4 Pro; the eMMC socket is empty.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm/dts/sun60i-a733-orangepi-4-pro.dts | 70 +++++++++++++++++++++
+ arch/arm/dts/sun60i-a733.dtsi               | 50 +++++++++++++++
+ drivers/pinctrl/sunxi/pinctrl-sunxi.c       |  1 +
+ 3 files changed, 121 insertions(+)
+
+diff --git a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+index 64524dc5575..58fd4cb2142 100644
+--- a/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
++++ b/arch/arm/dts/sun60i-a733-orangepi-4-pro.dts
+@@ -17,7 +17,11 @@
+ 	compatible = "xunlong,orangepi-4-pro", "allwinner,sun60i-a733";
+ 
+ 	aliases {
++		ethernet0 = &gmac0;
+ 		mmc0 = &mmc0;
++		mmc2 = &mmc2;
++		rtc0 = &hym8563;
++		spi0 = &spi0;
+ 		serial0 = &uart0;
+ 	};
+ 
+@@ -67,6 +71,72 @@
+ 	status = "okay";
+ };
+ 
++/*
++ * The supplies of the PHY come from the PMIC: DC1SW1 and DC1SW2. Without them
++ * the PHY does not answer.
++ */
++&gmac0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&gmac0_ph_pins>;
++	phy-mode = "rgmii-id";
++	phy-handle = <&ext_rgmii_phy>;
++	allwinner,rgmii-clk-ext;
++	tx-internal-delay-ps = <1200>;
++	rx-internal-delay-ps = <1000>;
++	status = "okay";
++};
++
++&mdio0 {
++	ext_rgmii_phy: ethernet-phy@1 {
++		compatible = "ethernet-phy-ieee802.3-c22";
++		reg = <1>;
++		motorcomm,clk-out-frequency-hz = <125000000>;
++		motorcomm,keep-pll-enabled;
++		motorcomm,auto-sleep-disabled;
++		rx-internal-delay-ps = <1900>;
++		tx-internal-delay-ps = <150>;
++	};
++};
++
++/* Channel 0: boot order of the boot ROM, 3: USB port for recovery */
++&gpadc {
++	status = "okay";
++};
++
++/* The socket for an eMMC module */
++&mmc2 {
++	vmmc-supply = <&reg_vcc3v3_sd>;
++	bus-width = <8>;
++	non-removable;
++	cap-mmc-highspeed;
++	status = "okay";
++};
++
++/* Not the bus of the PMIC, that one is r_i2c0 */
++&r_i2c2 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&r_i2c2_pl_pins>;
++	clock-frequency = <100000>;
++	status = "okay";
++
++	hym8563: rtc@51 {
++		compatible = "haoyu,hym8563";
++		reg = <0x51>;
++	};
++};
++
++&spi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi0_pc_pins>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <24000000>;
++	};
++};
++
+ &mmc0 {
+ 	vmmc-supply = <&reg_vcc3v3_sd>;
+ 	/* The card detect pin PF6 does not work reliably */
+diff --git a/arch/arm/dts/sun60i-a733.dtsi b/arch/arm/dts/sun60i-a733.dtsi
+index 989462628f5..3861d1c2319 100644
+--- a/arch/arm/dts/sun60i-a733.dtsi
++++ b/arch/arm/dts/sun60i-a733.dtsi
+@@ -166,6 +166,17 @@
+ 				bias-pull-up;
+ 			};
+ 
++			/omit-if-no-ref/
++			gmac0_ph_pins: gmac0-ph-pins {
++				pins = "PH0", "PH1", "PH2", "PH3", "PH4", "PH5",
++				       "PH6", "PH7", "PH8", "PH9", "PH10", "PH11",
++				       "PH12", "PH13", "PH14", "PH15";
++				function = "gmac0";
++				allwinner,pinmux = <5>;
++				drive-strength = <20>;
++				bias-pull-up;
++			};
++
+ 			/omit-if-no-ref/
+ 			spi0_pc_pins: spi0-pc-pins {
+ 				pins = "PC2", "PC3", "PC4", "PC12";
+@@ -473,6 +484,18 @@
+ 			status = "disabled";
+ 		};
+ 
++		gpadc: adc@2521000 {
++			compatible = "allwinner,sun60i-a733-gpadc",
++				     "allwinner,sun55i-a523-gpadc";
++			reg = <0x02521000 0x400>;
++			interrupts = <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
++			clocks = <&ccu CLK_BUS_GPADC0>, <&ccu CLK_GPADC0_24M>;
++			clock-names = "bus", "mod";
++			resets = <&ccu RST_BUS_GPADC0>;
++			#io-channel-cells = <1>;
++			status = "disabled";
++		};
++
+ 		ths: thermal-sensor@2522000 {
+ 			compatible = "allwinner,sun60i-a733-ths";
+ 			reg = <0x02522000 0x400>;
+@@ -640,6 +663,26 @@
+ 			status = "disabled";
+ 		};
+ 
++		gmac0: ethernet@4500000 {
++			compatible = "allwinner,sun60i-a733-gmac210",
++				     "snps,dwmac-5.20";
++			reg = <0x04500000 0x8000>, <0x04508000 0x1000>;
++			interrupts = <GIC_SPI 172 IRQ_TYPE_LEVEL_HIGH>;
++			interrupt-names = "macirq";
++			clocks = <&ccu CLK_BUS_GMAC0>, <&ccu CLK_MBUS_GMAC0>,
++				 <&ccu CLK_GMAC0_PHY>;
++			clock-names = "stmmaceth", "pclk", "phy";
++			resets = <&ccu RST_BUS_GMAC0_AXI>, <&ccu RST_BUS_GMAC0>;
++			reset-names = "stmmaceth", "ahb";
++			status = "disabled";
++
++			mdio0: mdio {
++				compatible = "snps,dwmac-mdio";
++				#address-cells = <1>;
++				#size-cells = <0>;
++			};
++		};
++
+ 		pcie_rc: pcie@6000000 {
+ 			compatible = "allwinner,sun60i-a733-pcie";
+ 			reg = <0x06000000 0x10000>,
+@@ -787,6 +830,13 @@
+ 			interrupt-controller;
+ 			#interrupt-cells = <3>;
+ 
++			r_i2c2_pl_pins: r-i2c2-pl-pins {
++				pins = "PL10", "PL11";
++				function = "r_i2c2";
++				allwinner,pinmux = <3>;
++				bias-pull-up;
++			};
++
+ 			r_i2c0_pl_pins: r-i2c0-pl-pins {
+ 				pins = "PL0", "PL1";
+ 				function = "r_i2c0";
+diff --git a/drivers/pinctrl/sunxi/pinctrl-sunxi.c b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+index 920c15ab864..1d9120a1047 100644
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+@@ -904,6 +904,7 @@ static const struct sunxi_pinctrl_function sun60i_a733_r_pinctrl_functions[] = {
+ 	{ "gpio_in",	0 },
+ 	{ "gpio_out",	1 },
+ 	{ "r_i2c0",	2 },	/* PL0-PL1 */
++	{ "r_i2c2",	3 },	/* PL10-PL11 */
+ 	{ "r_uart0",	3 },	/* PL2-PL3 */
+ 	{ "r_uart1",	2 },	/* PL2-PL3 */
+ };
+-- 
+2.56.1
+

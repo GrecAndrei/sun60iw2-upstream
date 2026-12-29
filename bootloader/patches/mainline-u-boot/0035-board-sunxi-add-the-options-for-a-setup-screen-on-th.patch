@@ -1,0 +1,38 @@
+From 45fd578d6fedaa817ba9ecf0a670dc8fbd58e8ea Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 12:26:33 +0200
+Subject: [PATCH 35/53] board: sunxi: add the options for a setup screen on the
+ A733
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733-setup.config | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+ create mode 100644 board/sunxi/a733-setup.config
+
+diff --git a/board/sunxi/a733-setup.config b/board/sunxi/a733-setup.config
+new file mode 100644
+index 00000000000..1a08aa00ca5
+--- /dev/null
++++ b/board/sunxi/a733-setup.config
+@@ -0,0 +1,17 @@
++CONFIG_VIDEO_A733_HDMI=y
++CONFIG_CONSOLE_MUX=y
++CONFIG_SYS_CONSOLE_IS_IN_ENV=y
++CONFIG_VIDEO_ANSI=y
++CONFIG_VIDEO_FONT_16X32=y
++# CONFIG_VIDEO_FONT_8X16 is not set
++CONFIG_SYS_WHITE_ON_BLACK=y
++CONFIG_USB=y
++CONFIG_CMD_USB=y
++CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_GENERIC=y
++# CONFIG_USB_OHCI_HCD is not set
++CONFIG_PHY_SUN4I_USB=y
++CONFIG_USB_KEYBOARD=y
++CONFIG_USB_KEYBOARD_FN_KEYS=y
++CONFIG_USE_PREBOOT=y
++CONFIG_BOOTDELAY=2
+-- 
+2.56.1
+

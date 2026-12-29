@@ -1,0 +1,172 @@
+From 052ef54f5055ea3ba0e046f0d7959259365c845d Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 17:24:13 +0200
+Subject: [PATCH 52/53] board: sunxi: a733: setup: take keys over the network
+
+U-Boot's netconsole as one more input, listening to one computer. It is off
+while another network command runs and when the screen is left.
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+---
+ board/sunxi/a733-setup.config |  1 +
+ board/sunxi/a733_setup.c      | 81 ++++++++++++++++++++++++++++++++++-
+ board/sunxi/a733_setup.h      |  3 +-
+ 3 files changed, 83 insertions(+), 2 deletions(-)
+
+diff --git a/board/sunxi/a733-setup.config b/board/sunxi/a733-setup.config
+index 72e623020eb..494141d4d07 100644
+--- a/board/sunxi/a733-setup.config
++++ b/board/sunxi/a733-setup.config
+@@ -15,6 +15,7 @@ CONFIG_USB_KEYBOARD=y
+ CONFIG_USB_KEYBOARD_FN_KEYS=y
+ CONFIG_USE_PREBOOT=y
+ CONFIG_A733_SETUP=y
++CONFIG_NETCONSOLE=y
+ CONFIG_AUTOBOOT_USE_MENUKEY=y
+ CONFIG_AUTOBOOT_MENUKEY=27
+ CONFIG_USB_STORAGE=y
+diff --git a/board/sunxi/a733_setup.c b/board/sunxi/a733_setup.c
+index 3397de36e90..34a7bccfa88 100644
+--- a/board/sunxi/a733_setup.c
++++ b/board/sunxi/a733_setup.c
+@@ -15,6 +15,7 @@
+ #include <watchdog.h>
+ #include <linux/delay.h>
+ #include <linux/sizes.h>
++#include <linux/string.h>
+ #include <asm/global_data.h>
+ #include <u-boot/crc.h>
+ #include "a733_setup.h"
+@@ -103,6 +104,8 @@ static const struct item network_items[] = {
+ 	  "Ask the network with DHCP." },
+ 	{ ACTION, NET_PING, "Ping the router",
+ 	  "Send one packet to the router, or to the boot server." },
++	{ ACTION, NET_KEYBOARD, "Keyboard over the network",
++	  "Take keys from a computer on the cable, sent as UDP to port 6666. Without an address from the network, the board is 10.77.33.2 and listens to 10.77.33.1. On until you leave this screen or choose it again." },
+ 	{ ACTION, NET_TIME, "Set the clock from the internet",
+ 	  "Ask pool.ntp.org for the time and set the clock chip." },
+ 	{ GAP },
+@@ -591,8 +594,61 @@ static bool ask(struct screen *s, int action, const char *question)
+ 	return true;
+ }
+ 
++/*
++ * U-Boot's netconsole as one more input. It cannot run while another network
++ * command does, so those take it away for the time they need.
++ */
++static bool remote_keys;
++
++static void remote_listen(bool on)
++{
++	char devices[64];
++	const char *now = env_get("stdin");
++	char *end;
++
++	snprintf(devices, sizeof(devices), "%s", now ?: "serial");
++	end = strstr(devices, ",nc");
++	if (end)
++		*end = '\0';
++	if (on)
++		strlcat(devices, ",nc", sizeof(devices));
++	env_set("stdin", devices);
++}
++
++static void remote_toggle(struct screen *s)
++{
++	char message[80];
++
++	if (remote_keys) {
++		remote_listen(false);
++		remote_keys = false;
++		say(s, "Keyboard over the network is off");
++		return;
++	}
++
++	say(s, "Waiting for the network cable");
++	setup_net_link(&s->status);
++	if (!s->status.net.up) {
++		say(s, s->status.net.result);
++		return;
++	}
++	if (!env_get("ipaddr")) {
++		/* as typed: env_set() would not tell the network code */
++		run_command("setenv ipaddr 10.77.33.2", 0);
++		run_command("setenv netmask 255.255.255.0", 0);
++		run_command("setenv serverip 10.77.33.1", 0);
++	}
++	/* one computer only, not everybody on the network */
++	env_set("ncip", env_get("serverip"));
++	remote_listen(true);
++	remote_keys = true;
++	snprintf(message, sizeof(message), "Keys from %s to %s, UDP 6666",
++		 env_get("ncip"), env_get("ipaddr"));
++	say(s, message);
++}
++
+ /* What stays on the screen. Returns false for the actions that leave it. */
+-static bool run_action(struct screen *s, int action)
++static bool do_action(struct screen *s, int action)
+ {
+ 	const char *problem;
+ 	int slot;
+@@ -643,6 +699,9 @@ static bool run_action(struct screen *s, int action)
+ 		setup_net_ping(&s->status);
+ 		say(s, s->status.net.result);
+ 		return true;
++	case NET_KEYBOARD:
++		remote_toggle(s);
++		return true;
+ 	case NET_TIME:
+ 		say(s, "Asking for the time");
+ 		setup_net_time(&s->status);
+@@ -683,6 +742,22 @@ static bool run_action(struct screen *s, int action)
+ 	return false;
+ }
+ 
++static bool run_action(struct screen *s, int action)
++{
++	bool pause = remote_keys && (action == NET_LINK ||
++				     action == NET_ADDRESS ||
++				     action == NET_PING || action == NET_TIME);
++	bool stays;
++
++	if (pause)
++		remote_listen(false);
++	stays = do_action(s, action);
++	if (pause)
++		remote_listen(true);
++
++	return stays;
++}
++
+ /* F12: the picture goes to the TFTP server of the network, as a BMP file */
+ static void send_picture(struct screen *s)
+ {
+@@ -806,6 +881,10 @@ static int run_setup(void)
+ 	}
+ 
+ 	setup_view_close(&s.view);
++	if (remote_keys) {
++		remote_listen(false);
++		remote_keys = false;
++	}
+ 	serial_puts(PLAIN "\e[2J\e[1;1H\e[?25h");
+ 
+ 	setup_apply();
+diff --git a/board/sunxi/a733_setup.h b/board/sunxi/a733_setup.h
+index 2ff6037e9ec..faf1346e30d 100644
+--- a/board/sunxi/a733_setup.h
++++ b/board/sunxi/a733_setup.h
+@@ -104,7 +104,8 @@ enum action { SAVE_START, START, DEFAULTS, RESTART, PROMPT, START_CARD,
+ 	      START_PREVIOUS, START_USB, START_EMMC, START_PXE, START_DHCP,
+ 	      START_SERIAL, START_EFI, EFI_MENU, POWER_OFF,
+ 	      RESCAN, CHECK_FIRMWARE, TEST_ALL_RAM, TEST_RAM, TEST_SPEED, TEST_CARD, TEST_FLASH, FIND_EMMC,
+-	      NET_LINK, NET_ADDRESS, NET_PING, NET_TIME, RESET_GRAPH,
++	      NET_LINK, NET_ADDRESS, NET_PING, NET_TIME, NET_KEYBOARD,
++	      RESET_GRAPH,
+ 	      LOAD_PROFILE, SAVE_PROFILE = LOAD_PROFILE + PROFILES,
+ 	      LAST_ACTION = SAVE_PROFILE + PROFILES };
+ 
+-- 
+2.56.1
+

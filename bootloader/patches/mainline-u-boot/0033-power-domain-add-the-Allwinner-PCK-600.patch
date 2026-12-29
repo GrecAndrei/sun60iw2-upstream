@@ -1,0 +1,167 @@
+From 82b424e2adc13965116bb8061888ac906539ff3c Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 12:26:33 +0200
+Subject: [PATCH 33/53] power: domain: add the Allwinner PCK-600
+
+The display of the A733 needs two of its domains.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/power/domain/Kconfig        |   7 ++
+ drivers/power/domain/Makefile       |   1 +
+ drivers/power/domain/sunxi-pck600.c | 113 ++++++++++++++++++++++++++++
+ 3 files changed, 121 insertions(+)
+ create mode 100644 drivers/power/domain/sunxi-pck600.c
+
+diff --git a/drivers/power/domain/Kconfig b/drivers/power/domain/Kconfig
+index 13a661ce04f..5473937bddd 100644
+--- a/drivers/power/domain/Kconfig
++++ b/drivers/power/domain/Kconfig
+@@ -125,6 +125,13 @@ config SCMI_POWER_DOMAIN
+ 	  Enable power domain implementation based on SCMI power domain
+ 	  management protocol.
+ 
++config SUNXI_PCK600
++	bool "Enable the Allwinner PCK-600 power domain driver"
++	depends on POWER_DOMAIN && MACH_SUN60I_A733
++	help
++	  Enable support for the power domains of the Allwinner A733. The
++	  display needs two of them.
++
+ config TEGRA186_POWER_DOMAIN
+ 	bool "Enable Tegra186 BPMP-based power domain driver"
+ 	depends on TEGRA186_BPMP
+diff --git a/drivers/power/domain/Makefile b/drivers/power/domain/Makefile
+index 3b816ed3bed..b1bbfaa2441 100644
+--- a/drivers/power/domain/Makefile
++++ b/drivers/power/domain/Makefile
+@@ -29,6 +29,7 @@ obj-$(CONFIG_RENESAS_R8A78000_POWER_DOMAIN) += renesas-r8a78000-power-domain.o
+ obj-$(CONFIG_SANDBOX_POWER_DOMAIN) += sandbox-power-domain.o
+ obj-$(CONFIG_SANDBOX_POWER_DOMAIN) += sandbox-power-domain-test.o
+ obj-$(CONFIG_SCMI_POWER_DOMAIN) += scmi-power-domain.o
++obj-$(CONFIG_SUNXI_PCK600) += sunxi-pck600.o
+ obj-$(CONFIG_TEGRA186_POWER_DOMAIN) += tegra186-power-domain.o
+ obj-$(CONFIG_TI_OMAP_PRM_POWER_DOMAIN) += ti-omap-prm.o
+ obj-$(CONFIG_TI_POWER_DOMAIN) += ti-power-domain.o
+diff --git a/drivers/power/domain/sunxi-pck600.c b/drivers/power/domain/sunxi-pck600.c
+new file mode 100644
+index 00000000000..461875256e8
+--- /dev/null
++++ b/drivers/power/domain/sunxi-pck600.c
+@@ -0,0 +1,113 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Allwinner PCK-600 power domains, for the A733
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ *
++ * The register use follows the Linux driver by Chen-Yu Tsai.
++ */
++
++#include <clk.h>
++#include <dm.h>
++#include <power-domain-uclass.h>
++#include <asm/io.h>
++#include <dm/device_compat.h>
++#include <linux/bitops.h>
++#include <linux/iopoll.h>
++
++#define PPU_SIZE	0x1000
++#define PPU_PWPR	0x000	/* wanted state */
++#define PPU_PWSR	0x008	/* present state */
++#define PPU_DCDR0	0x170
++#define PPU_DCDR1	0x174
++#define PPU_SWITCH0	0xc00
++#define PPU_SWITCH1	0xc04
++#define PPU_OFF2ON	0xc10
++
++#define PPU_MODE	GENMASK(3, 0)
++#define PPU_MODE_OFF	0
++#define PPU_MODE_ON	8
++
++#define A733_DOMAINS	11
++
++struct sunxi_pck600_priv {
++	void __iomem *base;
++};
++
++static int sunxi_pck600_set(struct power_domain *pd, u32 mode)
++{
++	struct sunxi_pck600_priv *priv = dev_get_priv(pd->dev);
++	void __iomem *ppu = priv->base + pd->id * PPU_SIZE;
++	u32 val;
++	int ret;
++
++	clrsetbits_le32(ppu + PPU_PWPR, PPU_MODE, mode);
++	ret = readl_poll_timeout(ppu + PPU_PWSR, val, (val & PPU_MODE) == mode,
++				 10000);
++	if (ret)
++		dev_err(pd->dev, "domain %lu does not switch %s\n", pd->id,
++			mode ? "on" : "off");
++
++	return ret;
++}
++
++static int sunxi_pck600_on(struct power_domain *pd)
++{
++	struct sunxi_pck600_priv *priv = dev_get_priv(pd->dev);
++	void __iomem *ppu = priv->base + pd->id * PPU_SIZE;
++
++	writel(0x1f1f1f, ppu + PPU_DCDR0);
++	writel(0x1f1f, ppu + PPU_DCDR1);
++	writel(0x8080808, ppu + PPU_SWITCH0);
++	writel(0x808, ppu + PPU_SWITCH1);
++	writel(8, ppu + PPU_OFF2ON);
++
++	return sunxi_pck600_set(pd, PPU_MODE_ON);
++}
++
++static int sunxi_pck600_off(struct power_domain *pd)
++{
++	return sunxi_pck600_set(pd, PPU_MODE_OFF);
++}
++
++static int sunxi_pck600_request(struct power_domain *pd)
++{
++	return pd->id < A733_DOMAINS ? 0 : -EINVAL;
++}
++
++static int sunxi_pck600_probe(struct udevice *dev)
++{
++	struct sunxi_pck600_priv *priv = dev_get_priv(dev);
++	struct clk clk;
++	int ret;
++
++	priv->base = dev_read_addr_ptr(dev);
++	if (!priv->base)
++		return -EINVAL;
++
++	ret = clk_get_by_index(dev, 0, &clk);
++	if (ret)
++		return ret;
++
++	return clk_enable(&clk);
++}
++
++static const struct power_domain_ops sunxi_pck600_ops = {
++	.request	= sunxi_pck600_request,
++	.on		= sunxi_pck600_on,
++	.off		= sunxi_pck600_off,
++};
++
++static const struct udevice_id sunxi_pck600_ids[] = {
++	{ .compatible = "allwinner,sun60i-a733-pck-600" },
++	{ }
++};
++
++U_BOOT_DRIVER(sunxi_pck600) = {
++	.name		= "sunxi_pck600",
++	.id		= UCLASS_POWER_DOMAIN,
++	.of_match	= sunxi_pck600_ids,
++	.probe		= sunxi_pck600_probe,
++	.priv_auto	= sizeof(struct sunxi_pck600_priv),
++	.ops		= &sunxi_pck600_ops,
++};
+-- 
+2.56.1
+

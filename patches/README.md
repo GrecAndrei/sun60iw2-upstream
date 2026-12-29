@@ -18,7 +18,7 @@ The 7.2.9 tree and the 7.1.3 tree with its captured boot bundles are fallbacks. 
 
 ## Maintained WIP exports
 
-`wip/linux-v7.4/` contains 30 subsystem-split `git format-patch` files, an
+`wip/linux-v7.4/` contains the subsystem-split `git format-patch` files, an
 ordered `series`, and base/tip/tree/hash manifest. Platform drafts are under
 `boot/`; AIC8800 drafts remain separate under `aic8800/`; the final development
 configuration patch depends on both. Clean `git am` replay of the complete

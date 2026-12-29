@@ -1,0 +1,1072 @@
+From ad69dcf9b534661dd5d339b75219d492001dd322 Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Mon, 28 Dec 2026 12:56:39 +0200
+Subject: [PATCH 38/53] video: add gfx, a library for smooth graphics
+
+Boxes with round corners, lines, rings, graphs and text in four sizes, drawn in memory without floating point. The letters are made from a TrueType font at build time.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/video/Kconfig      |  11 +
+ drivers/video/Makefile     |   1 +
+ drivers/video/gfx/Makefile |  15 +
+ drivers/video/gfx/gfx.c    | 650 +++++++++++++++++++++++++++++++++++++
+ drivers/video/gfx/mkfont.c | 137 ++++++++
+ include/gfx.h              | 188 +++++++++++
+ 6 files changed, 1002 insertions(+)
+ create mode 100644 drivers/video/gfx/Makefile
+ create mode 100644 drivers/video/gfx/gfx.c
+ create mode 100644 drivers/video/gfx/mkfont.c
+ create mode 100644 include/gfx.h
+
+diff --git a/drivers/video/Kconfig b/drivers/video/Kconfig
+index de0197b21cd..7d624bbbf2e 100644
+--- a/drivers/video/Kconfig
++++ b/drivers/video/Kconfig
+@@ -108,6 +108,17 @@ config VIDEO_COPY
+ 	  To use this, your video driver must set @copy_base in
+ 	  struct video_uc_plat.
+ 
++config VIDEO_GFX
++	bool "Library for smooth graphics"
++	depends on VIDEO
++	select VIDEO_DAMAGE
++	help
++	  Functions to draw boxes with round corners, lines, rings, graphs and
++	  text in several sizes on a screen with 32 bits per pixel, with
++	  smooth edges and without flicker. See include/gfx.h.
++
++	  This adds about 100 KiB, most of it for the letters.
++
+ config VIDEO_DAMAGE
+ 	bool "Enable damage tracking of frame buffer regions"
+ 	help
+diff --git a/drivers/video/Makefile b/drivers/video/Makefile
+index 7a7b54e6b53..a64f9589109 100644
+--- a/drivers/video/Makefile
++++ b/drivers/video/Makefile
+@@ -17,6 +17,7 @@ endif
+ obj-$(CONFIG_CONSOLE_ROTATION) += console_core.o
+ obj-$(CONFIG_CONSOLE_TRUETYPE) += console_truetype.o fonts/
+ obj-$(CONFIG_DISPLAY) += display-uclass.o
++obj-$(CONFIG_VIDEO_GFX) += gfx/
+ obj-$(CONFIG_VIDEO_MIPI_DSI) += dsi-host-uclass.o
+ obj-$(CONFIG_$(PHASE_)VIDEO) += video-uclass.o vidconsole-uclass.o
+ obj-$(CONFIG_$(PHASE_)VIDEO) += video_bmp.o
+diff --git a/drivers/video/gfx/Makefile b/drivers/video/gfx/Makefile
+new file mode 100644
+index 00000000000..5330ebaa583
+--- /dev/null
++++ b/drivers/video/gfx/Makefile
+@@ -0,0 +1,15 @@
++# SPDX-License-Identifier: GPL-2.0+
++
++obj-y += gfx.o fonts.o
++
++hostprogs := mkfont
++HOSTLDLIBS_mkfont := -lm
++
++quiet_cmd_mkfont = MKFONT  $@
++      cmd_mkfont = $(obj)/mkfont $< gfx_font_small 25 all gfx_font_text 31 all \
++		   gfx_font_title 46 all gfx_font_huge 88 "0123456789.,-C% " > $@
++
++targets += fonts.c
++$(obj)/fonts.c: $(srctree)/drivers/video/fonts/nimbus_sans_l_regular.ttf \
++		$(obj)/mkfont FORCE
++	$(call if_changed,mkfont)
+diff --git a/drivers/video/gfx/gfx.c b/drivers/video/gfx/gfx.c
+new file mode 100644
+index 00000000000..65b2d99a183
+--- /dev/null
++++ b/drivers/video/gfx/gfx.c
+@@ -0,0 +1,650 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Drawing for screens that should look better than a text console
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ *
++ * Round shapes are drawn by distance: a pixel is as solid as the shape
++ * covers it, which follows from how far its middle is from the edge.
++ * Distances are in 1/64 pixels.
++ */
++
++#include <dm.h>
++#include <errno.h>
++#include <gfx.h>
++#include <malloc.h>
++#include <string.h>
++#include <video.h>
++#include <linux/kernel.h>
++
++#define ONE	64
++#define HALF	(ONE / 2)
++
++/* Pixels */
++
++static u32 mix(u32 below, u32 color, unsigned int alpha)
++{
++	u32 rb = (color & 0xff00ff) * alpha + (below & 0xff00ff) * (255 - alpha);
++	u32 g = (color & 0xff00) * alpha + (below & 0xff00) * (255 - alpha);
++
++	/* divide by 255, rounded, two colours at a time */
++	rb += 0x800080;
++	rb = (rb + ((rb >> 8) & 0xff00ff)) >> 8 & 0xff00ff;
++	g = (g >> 8) + 0x80;
++	g = (g + (g >> 8)) & 0xff00;
++
++	return rb | g;
++}
++
++/* How solid a colour is where the shape covers a part of the pixel */
++static unsigned int covered(gfx_color color, int cover)
++{
++	cover = clamp(cover, 0, ONE);
++
++	return ((color >> 24) * cover + HALF) / ONE;
++}
++
++static void blend(struct gfx *g, int x, int y, gfx_color color, int cover)
++{
++	u32 *p = &g->pixels[y * g->width + x];
++
++	if (cover > 0)
++		*p = mix(*p, color, covered(color, cover));
++}
++
++/* Limit a box to what may be drawn, and remember that it changes */
++static bool visible(struct gfx *g, struct gfx_area *a)
++{
++	a->x0 = max(a->x0, g->clip.x0);
++	a->y0 = max(a->y0, g->clip.y0);
++	a->x1 = min(a->x1, g->clip.x1);
++	a->y1 = min(a->y1, g->clip.y1);
++	if (a->x0 >= a->x1 || a->y0 >= a->y1)
++		return false;
++
++	g->changed.x0 = min(g->changed.x0, a->x0);
++	g->changed.y0 = min(g->changed.y0, a->y0);
++	g->changed.x1 = max(g->changed.x1, a->x1);
++	g->changed.y1 = max(g->changed.y1, a->y1);
++
++	return true;
++}
++
++static int root(u64 value)
++{
++	u64 bit = 1ULL << 62, result = 0;
++
++	while (bit > value)
++		bit >>= 2;
++	for (; bit; bit >>= 2) {
++		if (value >= result + bit) {
++			value -= result + bit;
++			result = (result >> 1) + bit;
++		} else {
++			result >>= 1;
++		}
++	}
++
++	return result;
++}
++
++static int distance(s64 dx, s64 dy)
++{
++	return root(dx * dx + dy * dy);
++}
++
++/* The picture and the screen */
++
++static void nothing_changed(struct gfx *g)
++{
++	g->changed = (struct gfx_area){ g->width, g->height, 0, 0 };
++}
++
++void gfx_clip(struct gfx *g, int x, int y, int w, int h)
++{
++	g->clip = (struct gfx_area){ 0, 0, g->width, g->height };
++	if (!w)
++		return;
++
++	g->clip.x0 = clamp(x, 0, g->width);
++	g->clip.y0 = clamp(y, 0, g->height);
++	g->clip.x1 = clamp(x + w, 0, g->width);
++	g->clip.y1 = clamp(y + h, 0, g->height);
++}
++
++int gfx_open(struct gfx *g, struct udevice *video)
++{
++	struct video_priv *screen = dev_get_uclass_priv(video);
++
++	if (screen->bpix != VIDEO_BPP32 ||
++	    (screen->format != VIDEO_UNKNOWN && screen->format != VIDEO_X8R8G8B8))
++		return -ENOSYS;
++
++	memset(g, 0, sizeof(*g));
++	g->pixels = calloc(screen->xsize * screen->ysize, sizeof(u32));
++	if (!g->pixels)
++		return -ENOMEM;
++
++	g->video = video;
++	g->width = screen->xsize;
++	g->height = screen->ysize;
++	gfx_clip(g, 0, 0, 0, 0);
++	nothing_changed(g);
++
++	return 0;
++}
++
++void gfx_close(struct gfx *g)
++{
++	free(g->pixels);
++	g->pixels = NULL;
++}
++
++void gfx_show(struct gfx *g)
++{
++	struct video_priv *screen = dev_get_uclass_priv(g->video);
++	struct gfx_area *a = &g->changed;
++	int y, width = a->x1 - a->x0;
++
++	if (width <= 0)
++		return;
++
++	for (y = a->y0; y < a->y1; y++)
++		memcpy(screen->fb + y * screen->line_length + a->x0 * sizeof(u32),
++		       &g->pixels[y * g->width + a->x0], width * sizeof(u32));
++
++	video_damage(g->video, a->x0, a->y0, width, a->y1 - a->y0);
++	video_sync(g->video, true);
++	nothing_changed(g);
++}
++
++/* Boxes */
++
++void gfx_fill(struct gfx *g, int x, int y, int w, int h, gfx_color color)
++{
++	struct gfx_area a = { x, y, x + w, y + h };
++	unsigned int alpha = color >> 24;
++
++	if (!alpha || !visible(g, &a))
++		return;
++
++	for (y = a.y0; y < a.y1; y++) {
++		u32 *line = &g->pixels[y * g->width];
++
++		for (x = a.x0; x < a.x1; x++)
++			line[x] = alpha == 255 ? color & 0xffffff :
++						 mix(line[x], color, alpha);
++	}
++}
++
++void gfx_gradient(struct gfx *g, int x, int y, int w, int h, gfx_color top,
++		  gfx_color bottom)
++{
++	/* A fixed pattern hides the steps between two shades */
++	static const u8 pattern[4][4] = {
++		{ 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 }
++	};
++	struct gfx_area a = { x, y, x + w, y + h };
++	int start = y, channel, shade[3];
++
++	if (!visible(g, &a))
++		return;
++
++	for (y = a.y0; y < a.y1; y++) {
++		u32 *line = &g->pixels[y * g->width];
++
++		for (channel = 0; channel < 3; channel++) {
++			int from = top >> (8 * channel) & 0xff;
++			int to = bottom >> (8 * channel) & 0xff;
++
++			/* in 1/16 */
++			shade[channel] = 16 * from +
++				16 * (to - from) * (y - start) / max(h - 1, 1);
++		}
++		for (x = a.x0; x < a.x1; x++) {
++			int p = pattern[y & 3][x & 3];
++
++			line[x] = (shade[2] + p) / 16 << 16 |
++				  (shade[1] + p) / 16 << 8 | (shade[0] + p) / 16;
++		}
++	}
++}
++
++/* From the edge of a box to the middle of a pixel, below 0 on the inside */
++static int box_distance(const struct gfx_area *box, int radius, int x, int y)
++{
++	int left = (box->x0 + radius) * ONE, right = (box->x1 - radius) * ONE;
++	int top = (box->y0 + radius) * ONE, bottom = (box->y1 - radius) * ONE;
++	int px = x * ONE + HALF, py = y * ONE + HALF;
++	int dx = max(left - px, px - right), dy = max(top - py, py - bottom);
++
++	if (dx > 0 && dy > 0)
++		return distance(dx, dy) - radius * ONE;
++
++	return max(dx, dy) - radius * ONE;
++}
++
++static int fit_radius(int w, int h, int radius)
++{
++	return clamp(radius, 0, min(w, h) / 2);
++}
++
++void gfx_box(struct gfx *g, int x, int y, int w, int h, int radius,
++	     gfx_color color)
++{
++	const struct gfx_area box = { x, y, x + w, y + h };
++	struct gfx_area a = box;
++
++	if (w <= 0 || h <= 0)
++		return;
++	radius = fit_radius(w, h, radius);
++
++	/* Only the lines with corners need care */
++	gfx_fill(g, x, y + radius, w, h - 2 * radius, color);
++	gfx_fill(g, x + radius, y, w - 2 * radius, radius, color);
++	gfx_fill(g, x + radius, y + h - radius, w - 2 * radius, radius, color);
++	if (!radius || !visible(g, &a))
++		return;
++
++	for (y = a.y0; y < a.y1; y++) {
++		if (y >= box.y0 + radius && y < box.y1 - radius)
++			continue;
++		for (x = a.x0; x < a.x1; x++)
++			if (x < box.x0 + radius || x >= box.x1 - radius)
++				blend(g, x, y, color,
++				      HALF - box_distance(&box, radius, x, y));
++	}
++}
++
++void gfx_frame(struct gfx *g, int x, int y, int w, int h, int radius,
++	       int thickness, gfx_color color)
++{
++	const struct gfx_area box = { x, y, x + w, y + h };
++	struct gfx_area a = box;
++	int d, edge;
++
++	if (w <= 0 || h <= 0 || !visible(g, &a))
++		return;
++	radius = fit_radius(w, h, radius);
++	edge = max(radius, thickness);
++
++	for (y = a.y0; y < a.y1; y++) {
++		bool inner = y >= box.y0 + edge && y < box.y1 - edge;
++
++		for (x = a.x0; x < a.x1; x++) {
++			/* skip the empty middle */
++			if (inner && x == max(a.x0, box.x0 + edge))
++				x = max(x, min(a.x1, box.x1 - edge));
++			if (x >= a.x1)
++				break;
++			d = box_distance(&box, radius, x, y);
++			blend(g, x, y, color,
++			      min(HALF - d, d + thickness * ONE + HALF));
++		}
++	}
++}
++
++void gfx_shadow(struct gfx *g, int x, int y, int w, int h, int radius,
++		int size, gfx_color color)
++{
++	const struct gfx_area box = { x, y, x + w, y + h };
++	struct gfx_area a = { x - size, y - size, x + w + size, y + h + size };
++	int d, fade;
++
++	if (w <= 0 || h <= 0 || size <= 0 || !visible(g, &a))
++		return;
++	radius = fit_radius(w, h, radius);
++
++	for (y = a.y0; y < a.y1; y++) {
++		for (x = a.x0; x < a.x1; x++) {
++			d = box_distance(&box, radius, x, y);
++			/* the box itself will cover the inside */
++			if (d <= -ONE)
++				continue;
++			fade = ONE - max(d, 0) / size;
++			blend(g, x, y, color, fade > 0 ? fade * fade / ONE : 0);
++		}
++	}
++}
++
++/* Lines and circles */
++
++void gfx_line(struct gfx *g, int x0, int y0, int x1, int y1, int thickness,
++	      gfx_color color)
++{
++	int r = thickness / 2 + 1;
++	struct gfx_area a = { min(x0, x1) - r, min(y0, y1) - r,
++			      max(x0, x1) + r + 1, max(y0, y1) + r + 1 };
++	s64 dx = x1 - x0, dy = y1 - y0, length = dx * dx + dy * dy;
++	int x, y;
++
++	if (!visible(g, &a))
++		return;
++
++	for (y = a.y0; y < a.y1; y++) {
++		for (x = a.x0; x < a.x1; x++) {
++			s64 px = x - x0, py = y - y0;
++			s64 along = clamp(px * dx + py * dy, (s64)0, length);
++			s64 ox = px * ONE, oy = py * ONE;
++
++			/* from the pixel to the nearest point of the line */
++			if (length) {
++				ox -= along * dx * ONE / length;
++				oy -= along * dy * ONE / length;
++			}
++			blend(g, x, y, color,
++			      thickness * HALF + HALF - distance(ox, oy));
++		}
++	}
++}
++
++void gfx_disc(struct gfx *g, int cx, int cy, int radius, gfx_color color)
++{
++	struct gfx_area a = { cx - radius, cy - radius, cx + radius + 1,
++			      cy + radius + 1 };
++	int x, y;
++
++	if (!visible(g, &a))
++		return;
++
++	for (y = a.y0; y < a.y1; y++)
++		for (x = a.x0; x < a.x1; x++)
++			blend(g, x, y, color, radius * ONE + HALF -
++			      distance((x - cx) * ONE, (y - cy) * ONE));
++}
++
++/* The sine of 0 to 90 degrees, times 16384 */
++static const u16 sines[] = {
++	0, 286, 572, 857, 1143, 1428, 1713, 1997, 2280, 2563, 2845, 3126, 3406,
++	3686, 3964, 4240, 4516, 4790, 5063, 5334, 5604, 5872, 6138, 6402, 6664,
++	6924, 7182, 7438, 7692, 7943, 8192, 8438, 8682, 8923, 9162, 9397, 9630,
++	9860, 10087, 10311, 10531, 10749, 10963, 11174, 11381, 11585, 11786,
++	11982, 12176, 12365, 12551, 12733, 12911, 13085, 13255, 13421, 13583,
++	13741, 13894, 14044, 14189, 14330, 14466, 14598, 14726, 14849, 14968,
++	15082, 15191, 15296, 15396, 15491, 15582, 15668, 15749, 15826, 15897,
++	15964, 16026, 16083, 16135, 16182, 16225, 16262, 16294, 16322, 16344,
++	16362, 16374, 16382, 16384,
++};
++
++static int sine(int degrees)
++{
++	degrees = (degrees % 360 + 360) % 360;
++	if (degrees >= 180)
++		return -sine(degrees - 180);
++
++	return sines[degrees > 90 ? 180 - degrees : degrees];
++}
++
++void gfx_arc(struct gfx *g, int cx, int cy, int radius, int thickness,
++	     int start, int sweep, gfx_color color)
++{
++	struct gfx_area a = { cx - radius - 1, cy - radius - 1, cx + radius + 2,
++			      cy + radius + 2 };
++	/* directions of both ends; the y axis points down */
++	int sx = sine(start), sy = -sine(start + 90);
++	int ex = sine(start + sweep), ey = -sine(start + sweep + 90);
++	int middle = radius * ONE - thickness * HALF, half = thickness * HALF;
++	int x, y;
++
++	if (sweep <= 0 || !visible(g, &a))
++		return;
++
++	for (y = a.y0; y < a.y1; y++) {
++		for (x = a.x0; x < a.x1; x++) {
++			int px = x - cx, py = y - cy, cover;
++			int d = distance(px * ONE, py * ONE) - middle;
++			bool after_start = sx * py - sy * px >= 0;
++			bool before_end = ex * py - ey * px <= 0;
++
++			if (abs(d) > half + HALF)
++				continue;
++			if (sweep >= 360 ||
++			    (sweep <= 180 ? after_start && before_end :
++					    after_start || before_end)) {
++				cover = half + HALF - abs(d);
++			} else {
++				/* round ends */
++				d = distance(px * ONE - (s64)middle * sx / 16384,
++					     py * ONE - (s64)middle * sy / 16384);
++				d = min(d, distance(px * ONE - (s64)middle * ex / 16384,
++						    py * ONE - (s64)middle * ey / 16384));
++				cover = half + HALF - d;
++			}
++			blend(g, x, y, color, cover);
++		}
++	}
++}
++
++/* Text */
++
++static u32 next_code(const char **text)
++{
++	const u8 *s = (const u8 *)*text;
++	int more = *s < 0xc0 ? 0 : *s < 0xe0 ? 1 : *s < 0xf0 ? 2 : 3;
++	u32 code = more ? *s & (0x3f >> more) : *s;
++
++	for (s++; more && (*s & 0xc0) == 0x80; more--)
++		code = code << 6 | (*s++ & 0x3f);
++	*text = (const char *)s;
++
++	return code;
++}
++
++static const struct gfx_glyph *find_glyph(const struct gfx_font *font, u32 code)
++{
++	int low = 0, high = font->count - 1;
++
++	while (low <= high) {
++		int middle = (low + high) / 2;
++
++		if (font->glyphs[middle].code == code)
++			return &font->glyphs[middle];
++		if (font->glyphs[middle].code < code)
++			low = middle + 1;
++		else
++			high = middle - 1;
++	}
++
++	return code == '?' ? NULL : find_glyph(font, '?');
++}
++
++/* In 1/64 pixels, up to the byte @end */
++static int measure(const struct gfx_font *font, const char *text,
++		   const char *end)
++{
++	const struct gfx_glyph *glyph;
++	int width = 0;
++
++	while (text < end && *text) {
++		glyph = find_glyph(font, next_code(&text));
++		if (glyph)
++			width += glyph->advance;
++	}
++
++	return width;
++}
++
++int gfx_text_width(const struct gfx_font *font, const char *text)
++{
++	return DIV_ROUND_UP(measure(font, text, text + strlen(text)), ONE);
++}
++
++static void draw_glyph(struct gfx *g, const struct gfx_font *font,
++		       const struct gfx_glyph *glyph, int x, int y,
++		       gfx_color color)
++{
++	const u8 *data = font->data + glyph->data;
++	int pitch = (glyph->w + 1) / 2, left, top;
++	struct gfx_area a;
++
++	left = x + glyph->x;
++	top = y + glyph->y;
++	a = (struct gfx_area){ left, top, left + glyph->w, top + glyph->h };
++	if (!visible(g, &a))
++		return;
++
++	for (y = a.y0; y < a.y1; y++) {
++		for (x = a.x0; x < a.x1; x++) {
++			int column = x - left;
++			u8 two = data[(y - top) * pitch + column / 2];
++			int ink = column & 1 ? two & 15 : two >> 4;
++
++			blend(g, x, y, color, ink * ONE / 15);
++		}
++	}
++}
++
++/* Returns the pen position after the text, in 1/64 pixels */
++static int draw_text(struct gfx *g, const struct gfx_font *font, int pen, int y,
++		     gfx_color color, const char *text, const char *end)
++{
++	const struct gfx_glyph *glyph;
++
++	while (text < end && *text) {
++		glyph = find_glyph(font, next_code(&text));
++		if (!glyph)
++			continue;
++		draw_glyph(g, font, glyph, (pen + HALF) >> 6, y, color);
++		pen += glyph->advance;
++	}
++
++	return pen;
++}
++
++void gfx_text(struct gfx *g, const struct gfx_font *font, int x, int y,
++	      enum gfx_align align, gfx_color color, const char *text)
++{
++	const char *end = text + strlen(text);
++	int pen = x * ONE;
++
++	if (align == GFX_CENTER)
++		pen -= measure(font, text, end) / 2;
++	else if (align == GFX_RIGHT)
++		pen -= measure(font, text, end);
++
++	draw_text(g, font, pen, y, color, text, end);
++}
++
++void gfx_text_fit(struct gfx *g, const struct gfx_font *font, int x, int y,
++		  int width, gfx_color color, const char *text)
++{
++	const char *end = text + strlen(text), *next = text, *cut = text;
++	int dots = measure(font, "...", "..." + 3);
++	int pen;
++
++	if (measure(font, text, end) <= width * ONE) {
++		draw_text(g, font, x * ONE, y, color, text, end);
++		return;
++	}
++
++	while (*next) {
++		next_code(&next);
++		if (measure(font, text, next) + dots > width * ONE)
++			break;
++		cut = next;
++	}
++	pen = draw_text(g, font, x * ONE, y, color, text, cut);
++	draw_text(g, font, pen, y, color, "...", "..." + 3);
++}
++
++int gfx_text_box(struct gfx *g, const struct gfx_font *font, int x, int y,
++		 int width, gfx_color color, const char *text)
++{
++	int top = y;
++
++	while (*text) {
++		const char *end = text, *next = text;
++
++		/* as many words as fit, but at least one */
++		for (;;) {
++			while (*next && *next != ' ' && *next != '\n')
++				next++;
++			if (end != text && measure(font, text, next) > width * ONE)
++				break;
++			end = next;
++			if (*next != ' ')
++				break;
++			next++;
++		}
++		draw_text(g, font, x * ONE, y, color, text, end);
++		y += font->height;
++		text = *end ? end + 1 : end;
++	}
++
++	return y - top;
++}
++
++/* Ready-made parts */
++
++void gfx_progress(struct gfx *g, int x, int y, int w, int h, int value,
++		  int max, gfx_color color, gfx_color back)
++{
++	int filled = max > 0 ? (s64)w * clamp(value, 0, max) / max : 0;
++
++	gfx_box(g, x, y, w, h, h / 2, back);
++	if (filled)
++		gfx_box(g, x, y, max(filled, h), h, h / 2, color);
++}
++
++void gfx_signal(struct gfx *g, int x, int y, int w, int h, int on, int bars,
++		gfx_color color, gfx_color back)
++{
++	int gap = max(w / (bars * 4), 2);
++	int width = (w - gap * (bars - 1)) / bars, i;
++
++	for (i = 0; i < bars; i++) {
++		int height = h * (i + 1) / bars;
++
++		gfx_box(g, x + i * (width + gap), y + h - height, width, height,
++			width / 3, i < on ? color : back);
++	}
++}
++
++void gfx_graph(struct gfx *g, int x, int y, int w, int h, const int *values,
++	       int count, int slots, int min, int max, gfx_color color)
++{
++	struct gfx_area a = { x, y, x + w, y + h };
++	int i, column, row, last_x = 0, last_y = 0;
++
++	if (count < 1 || slots < 2 || max <= min || !visible(g, &a))
++		return;
++
++	for (i = 0; i < count; i++) {
++		int px = x + w - 1 - (s64)(count - 1 - i) * (w - 1) / (slots - 1);
++		int value = clamp(values[i], min, max);
++		int py = y + h - 1 - (s64)(value - min) * (h - 1) / (max - min);
++
++		if (px < x)
++			continue;
++		if (i && last_x >= x && px > last_x) {
++			/* the area fades out towards the bottom */
++			for (column = max(last_x, a.x0); column < min(px, a.x1);
++			     column++) {
++				int top = last_y + (py - last_y) *
++					  (column - last_x) / (px - last_x);
++
++				for (row = max(top, a.y0); row < a.y1; row++)
++					blend(g, column, row, color,
++					      (y + h - row) * 24 / h);
++			}
++		}
++		last_x = px;
++		last_y = py;
++	}
++
++	/* the line on top of the whole area */
++	last_x = x - 1;
++	for (i = 0; i < count; i++) {
++		int px = x + w - 1 - (s64)(count - 1 - i) * (w - 1) / (slots - 1);
++		int value = clamp(values[i], min, max);
++		int py = y + h - 1 - (s64)(value - min) * (h - 1) / (max - min);
++
++		if (px < x)
++			continue;
++		if (last_x >= x)
++			gfx_line(g, last_x, last_y, px, py, 3, color);
++		last_x = px;
++		last_y = py;
++	}
++	gfx_disc(g, last_x - 4, last_y, 6, color);
++}
+diff --git a/drivers/video/gfx/mkfont.c b/drivers/video/gfx/mkfont.c
+new file mode 100644
+index 00000000000..2c5f097b8da
+--- /dev/null
++++ b/drivers/video/gfx/mkfont.c
+@@ -0,0 +1,137 @@
++// SPDX-License-Identifier: GPL-2.0+
++/*
++ * Turns a TrueType font into the letters for the gfx library, at build time.
++ * U-Boot itself is built without floating point on most boards.
++ *
++ * usage: mkfont FONT.ttf NAME HEIGHT [LETTERS] ...
++ *	LETTERS is "all", or the only ones that are wanted
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ */
++
++#include <math.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define STB_TRUETYPE_IMPLEMENTATION
++#include "../stb_truetype.h"
++
++/* What is there besides ASCII */
++static const int extra[] = {
++	0xb0,	/* degree */
++	0xb7,	/* middle dot */
++	0xd7,	/* times */
++	0x2013,	/* dash */
++	0x2022,	/* bullet */
++};
++
++struct glyph {
++	int code, start, advance, x, y, w, h;
++};
++
++static void die(const char *text)
++{
++	fprintf(stderr, "mkfont: %s\n", text);
++	exit(1);
++}
++
++static unsigned char *read_file(const char *name)
++{
++	unsigned char *data;
++	FILE *f = fopen(name, "rb");
++	long size;
++
++	if (!f || fseek(f, 0, SEEK_END) || (size = ftell(f)) <= 0)
++		die("cannot read the font");
++	rewind(f);
++	data = malloc(size);
++	if (!data || fread(data, 1, size, f) != (size_t)size)
++		die("cannot read the font");
++	fclose(f);
++
++	return data;
++}
++
++static int wanted(int code, const char *letters)
++{
++	if (!strcmp(letters, "all"))
++		return 1;
++
++	return code == 0xb0 || (code < 0x7f && strchr(letters, code));
++}
++
++static void convert(const stbtt_fontinfo *font, const char *name, int height,
++		    const char *letters)
++{
++	float scale = stbtt_ScaleForPixelHeight(font, height);
++	int ascent, descent, gap, codes[256], count = 0, bytes = 0, i, x, y;
++	struct glyph glyphs[256];
++
++	stbtt_GetFontVMetrics(font, &ascent, &descent, &gap);
++	for (i = 0x20; i < 0x7f; i++)
++		if (wanted(i, letters))
++			codes[count++] = i;
++	for (i = 0; i < (int)(sizeof(extra) / sizeof(extra[0])); i++)
++		if (wanted(extra[i], letters))
++			codes[count++] = extra[i];
++
++	printf("static const u8 %s_data[] = {", name);
++	for (i = 0; i < count; i++) {
++		struct glyph *g = &glyphs[i];
++		unsigned char *picture;
++		int advance, bearing;
++
++		if (!stbtt_FindGlyphIndex(font, codes[i]))
++			die("the font lacks a letter");
++		stbtt_GetCodepointHMetrics(font, codes[i], &advance, &bearing);
++		*g = (struct glyph){ .code = codes[i], .start = bytes };
++		g->advance = lroundf(advance * scale * 64);
++		picture = stbtt_GetCodepointBitmap(font, scale, scale, codes[i],
++						   &g->w, &g->h, &g->x, &g->y);
++		g->y += lroundf(ascent * scale);
++		if (g->w > 255 || g->h > 255 || g->x < -128 || g->x > 127 ||
++		    g->y < -128 || g->y > 127)
++			die("the letters are too big");
++
++		for (y = 0; y < g->h; y++) {
++			for (x = 0; x < g->w; x += 2) {
++				unsigned char *p = &picture[y * g->w + x];
++				int left = (p[0] + 8) / 17;
++				int right = x + 1 < g->w ? (p[1] + 8) / 17 : 0;
++
++				printf("%s0x%02x,", bytes++ % 12 ? " " : "\n\t",
++				       left << 4 | right);
++			}
++		}
++		stbtt_FreeBitmap(picture, NULL);
++	}
++
++	printf("\n};\n\nstatic const struct gfx_glyph %s_glyphs[] = {\n", name);
++	for (i = 0; i < count; i++) {
++		struct glyph *g = &glyphs[i];
++
++		printf("\t{ 0x%04x, %d, %d, %d, %d, %d, %d },\n", g->code,
++		       g->start, g->advance, g->x, g->y, g->w, g->h);
++	}
++	printf("};\n\nconst struct gfx_font %s = {\n", name);
++	printf("\t%d, %d, %s_glyphs, %s_data\n};\n\n",
++	       (int)lroundf((ascent - descent + gap) * scale), count, name, name);
++}
++
++int main(int argc, char **argv)
++{
++	stbtt_fontinfo font;
++	int i;
++
++	if (argc < 5 || (argc - 2) % 3)
++		die("usage: mkfont FONT.ttf NAME HEIGHT LETTERS ...");
++	if (!stbtt_InitFont(&font, read_file(argv[1]), 0))
++		die("this is not a TrueType font");
++
++	printf("/* Made by mkfont, do not edit */\n\n#include <gfx.h>\n\n");
++	for (i = 2; i < argc; i += 3)
++		convert(&font, argv[i], atoi(argv[i + 1]), argv[i + 2]);
++
++	return 0;
++}
+diff --git a/include/gfx.h b/include/gfx.h
+new file mode 100644
+index 00000000000..9f43efa4937
+--- /dev/null
++++ b/include/gfx.h
+@@ -0,0 +1,188 @@
++/* SPDX-License-Identifier: GPL-2.0+ */
++/*
++ * Drawing for screens that should look better than a text console
++ *
++ * Everything is drawn into memory first. gfx_show() copies what has changed
++ * to the screen, so nothing flickers. Edges are smooth, colours can be
++ * partly transparent, and there is no floating point.
++ *
++ * Copyright (C) 2026 Alexander Grec <alex092lap@gmail.com>
++ */
++
++#ifndef __GFX_H
++#define __GFX_H
++
++#include <linux/types.h>
++
++struct udevice;
++
++/* 0xAARRGGBB, with an alpha of 0xff for solid */
++typedef u32 gfx_color;
++
++#define GFX_RGB(rgb)		(0xff000000 | (rgb))
++#define GFX_RGBA(rgb, alpha)	((u32)(alpha) << 24 | (rgb))
++
++/**
++ * struct gfx_area - a part of the picture
++ *
++ * @x0: left edge
++ * @y0: top edge
++ * @x1: right edge, not part of the area
++ * @y1: bottom edge, not part of the area
++ */
++struct gfx_area {
++	int x0, y0, x1, y1;
++};
++
++/**
++ * struct gfx - a picture to draw into
++ *
++ * @pixels: the picture, XRGB8888
++ * @width: width in pixels, also the distance between two lines
++ * @height: height in pixels
++ * @clip: nothing is drawn outside of this, see gfx_clip()
++ * @changed: what gfx_show() has to copy
++ * @video: the screen
++ */
++struct gfx {
++	u32 *pixels;
++	int width, height;
++	struct gfx_area clip, changed;
++	struct udevice *video;
++};
++
++/**
++ * struct gfx_glyph - one letter
++ *
++ * @code: Unicode number
++ * @data: where the letter starts in the data of the font
++ * @advance: distance to the next letter in 1/64 pixels
++ * @x: from the pen position to the left edge
++ * @y: from the top of the line to the top edge
++ * @w: width of the picture
++ * @h: height of the picture
++ */
++struct gfx_glyph {
++	u16 code;
++	u32 data;
++	u16 advance;
++	s8 x, y;
++	u8 w, h;
++};
++
++/**
++ * struct gfx_font - a font in one size
++ *
++ * @height: height of a line of text
++ * @count: number of letters
++ * @glyphs: the letters, sorted by number
++ * @data: 4 bits for each pixel, every line of a letter starts a new byte
++ */
++struct gfx_font {
++	int height, count;
++	const struct gfx_glyph *glyphs;
++	const u8 *data;
++};
++
++/* The big one only has digits and a few signs, see fonts in the Makefile */
++extern const struct gfx_font gfx_font_small, gfx_font_text, gfx_font_title,
++			     gfx_font_huge;
++
++enum gfx_align { GFX_LEFT, GFX_CENTER, GFX_RIGHT };
++
++/**
++ * gfx_open() - get a picture of the size of a screen
++ *
++ * @g: filled in
++ * @video: a device of UCLASS_VIDEO with 32 bits per pixel
++ * Return: 0, -ENOSYS if the screen has another format, or -ENOMEM
++ */
++int gfx_open(struct gfx *g, struct udevice *video);
++
++/** gfx_close() - free the picture; the screen keeps what it shows */
++void gfx_close(struct gfx *g);
++
++/** gfx_show() - copy what has changed to the screen */
++void gfx_show(struct gfx *g);
++
++/** gfx_clip() - draw only inside of a box from now on; w = 0 for everywhere */
++void gfx_clip(struct gfx *g, int x, int y, int w, int h);
++
++void gfx_fill(struct gfx *g, int x, int y, int w, int h, gfx_color color);
++
++/** gfx_gradient() - fill a box from the colour @top to the colour @bottom */
++void gfx_gradient(struct gfx *g, int x, int y, int w, int h, gfx_color top,
++		  gfx_color bottom);
++
++/** gfx_box() - a filled box with round corners */
++void gfx_box(struct gfx *g, int x, int y, int w, int h, int radius,
++	     gfx_color color);
++
++/** gfx_frame() - the outline of a box, drawn on the inside of its edge */
++void gfx_frame(struct gfx *g, int x, int y, int w, int h, int radius,
++	       int thickness, gfx_color color);
++
++/** gfx_shadow() - a soft shadow around a box, draw it before the box */
++void gfx_shadow(struct gfx *g, int x, int y, int w, int h, int radius,
++		int size, gfx_color color);
++
++/** gfx_line() - a line with round ends */
++void gfx_line(struct gfx *g, int x0, int y0, int x1, int y1, int thickness,
++	      gfx_color color);
++
++void gfx_disc(struct gfx *g, int cx, int cy, int radius, gfx_color color);
++
++/**
++ * gfx_arc() - a piece of a ring with round ends
++ *
++ * @radius: outer radius
++ * @start: where it starts, in degrees clockwise from the top
++ * @sweep: how far it goes, 360 for a full ring
++ */
++void gfx_arc(struct gfx *g, int cx, int cy, int radius, int thickness,
++	     int start, int sweep, gfx_color color);
++
++int gfx_text_width(const struct gfx_font *font, const char *text);
++
++/**
++ * gfx_text() - one line of text (UTF-8)
++ *
++ * @x: left edge, middle or right edge, depending on @align
++ * @y: top of the line
++ */
++void gfx_text(struct gfx *g, const struct gfx_font *font, int x, int y,
++	      enum gfx_align align, gfx_color color, const char *text);
++
++/** gfx_text_fit() - one line of text, cut off with "..." at a width */
++void gfx_text_fit(struct gfx *g, const struct gfx_font *font, int x, int y,
++		  int width, gfx_color color, const char *text);
++
++/**
++ * gfx_text_box() - text over several lines, broken at spaces and at "\n"
++ *
++ * Return: height of the text
++ */
++int gfx_text_box(struct gfx *g, const struct gfx_font *font, int x, int y,
++		 int width, gfx_color color, const char *text);
++
++/** gfx_progress() - a horizontal bar, filled from the left */
++void gfx_progress(struct gfx *g, int x, int y, int w, int h, int value,
++		  int max, gfx_color color, gfx_color back);
++
++/** gfx_signal() - bars that get taller, @on of @bars lit */
++void gfx_signal(struct gfx *g, int x, int y, int w, int h, int on, int bars,
++		gfx_color color, gfx_color back);
++
++/**
++ * gfx_graph() - values over time, as a line with a coloured area below
++ *
++ * @values: @count values, the newest last. A graph that is not full yet
++ *	starts at the right edge.
++ * @slots: how many values the full width stands for
++ * @min: value at the bottom
++ * @max: value at the top
++ */
++void gfx_graph(struct gfx *g, int x, int y, int w, int h, const int *values,
++	       int count, int slots, int min, int max, gfx_color color);
++
++#endif
+-- 
+2.56.1
+

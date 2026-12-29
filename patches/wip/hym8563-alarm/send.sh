@@ -28,7 +28,7 @@ if [ "$mode" != dry ]; then
 fi
 
 out=$(mktemp -d)
-git -C "$tree" format-patch -q "${sign[@]}" --notes --base="$(git -C "$tree" rev-parse "$base^{commit}")" \
+git -C "$tree" format-patch -q -v2 "${sign[@]}" --notes --base="$(git -C "$tree" rev-parse "$base^{commit}")" \
 	-o "$out" "$base..$branch"
 
 # The session link is of no use to anyone else

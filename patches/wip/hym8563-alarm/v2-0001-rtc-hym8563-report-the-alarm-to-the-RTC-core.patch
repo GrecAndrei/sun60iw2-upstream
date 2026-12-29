@@ -1,4 +1,4 @@
-From ca669dbc08ea32e3cfe7294df81b0619751bfbff Mon Sep 17 00:00:00 2001
+From a913ada84d90b89effce5237b795d4fe469f9d23 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Mon, 28 Dec 2026 19:47:54 +0200
 Subject: [PATCH v2] rtc: hym8563: report the alarm to the RTC core
@@ -12,10 +12,20 @@ Report the alarm when the alarm flag is set. When it is not set, return
 early instead of clearing it. Writing 0 clears the flag, so an alarm that
 comes between the read and the write would be lost without a report.
 
+Tested on an Orange Pi 4 Pro: poll() on the RTC device returned nothing at
+the alarm time before, and returns the alarm event now.
+
 Found and fixed with an AI coding assistant (Claude).
 
 Fixes: dcaf03849352 ("rtc: add hym8563 rtc-driver")
 ---
+
+Notes:
+    Changes in v2:
+    - return early when the alarm flag is not set, so an alarm between the read
+      and the write is not lost (found by sashiko-bot)
+    v1: https://lore.kernel.org/linux-rtc/20261228211838.468045-1-alex092lap@gmail.com/
+
  drivers/rtc/rtc-hym8563.c | 5 +++++
  1 file changed, 5 insertions(+)
 

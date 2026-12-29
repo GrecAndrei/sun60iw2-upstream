@@ -185,9 +185,9 @@ the installed one with PMIC, PCIe, MMC, GPU, NPU and remote processors disabled.
 Log: `artifacts/captures/fel-20261229/linux-boot-ok.log`, sha256 `cf9d8f85eaeca50ab00908139bbf2351c47142a1cf5b504e7769104e9a41e9bd`.
 Build: `artifacts/builds/uboot-start-linux/`. Script: `artifacts/tmp/cleanup/linuxfel/boot-linux.py`.
 
-### Prepared: the installed system on this chain
+### The installed system on this chain, 2026-12-29
 
-Not run yet. `artifacts/tmp/cleanup/linuxfel/boot-ssd.py` uses the same SPL with the unchanged installed device tree (PMIC and
+`artifacts/tmp/cleanup/linuxfel/boot-ssd.py` uses the same SPL with the unchanged installed device tree (PMIC and
 PCIe on) and continues with the system on the SSD. No SD card is needed.
 
 State of the PMIC when the first stage is done, in the emulator, start values as read from the board after a cold start:
@@ -201,3 +201,14 @@ So Linux starts from the state it has at every normal boot. From the device tree
 BLDO4 (1.8 V, audio) and DC1SW1 (3.3 V, Ethernet PHY); the other listed supplies are on with the right value. The first run has
 `cpufreq.off=1` and no GPU driver, so CPU and GPU voltages stay at 800 mV. The start program compares the supplies that Linux
 lists with the expected values before it mounts the SSD.
+
+Result, one run: 16 of 16 supplies right, login after 25 s of kernel time, SSD root (ext4, 2 GB read at 560 MB/s), SSH over
+Wi-Fi, 8 cores, 7.9 GB. After 3 minutes the same voltages, 48 to 50 degrees C. Log:
+`artifacts/captures/fel-20261229/ssd-boot-ok.log`, sha256 `b9f3a485a29f10778e35027113612059e049cd96b6d009672aac72be2eef7e56`.
+
+- Bluetooth: all four resets timed out; reloading `hci_aic8800` brought it up. Normal boots show one or two of these
+  timeouts, so it may not come from this chain. Open.
+- `systemd-sysctl` failed because `kernel.sched_energy_aware` needs cpufreq, which was off.
+- Not tested: CPU and GPU voltage scaling, display, Ethernet, sleep, SD card, long uptime, repeated starts.
+- The Linux run before this one ended when the board lost power about 15 minutes after its start. Whether the owner unplugged it
+  is not confirmed.

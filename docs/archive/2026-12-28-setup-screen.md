@@ -81,3 +81,8 @@ profiles, and five boot orders and modes.
   boot ROM still offers USB without a card.
 - Tested in the emulator only, including a card image with the installed boot chain. Not run on the board yet.
 
+
+Later that day the new page ran on the board from RAM. Added: "Keyboard over the network" on the Network page (netconsole,
+UDP port 6666; without an address the board takes 10.77.33.2 and listens to 10.77.33.1). Tested on the board: keys sent
+from the laptop over the cable moved the cursor. The first try flooded the screen with "ipaddr not set": `env_set()` does
+not run the `ipaddr` callback, so the address is now set as a typed command.

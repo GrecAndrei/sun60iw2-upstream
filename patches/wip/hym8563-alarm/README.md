@@ -9,3 +9,10 @@ the alarm, with it the event came on the minute. No fix was in Linus' tree, rtc-
 
 The driver also left its clock output registered on removal. Guangshuo Li posted a fix on 2026-11-10; it was tested here instead, see
 `../hym8563-clkout-tested-by/`. Test modules and scripts: `artifacts/builds/hymtest/`.
+
+## Review so far
+
+Sent by the owner on 2026-12-28. `sashiko-bot` (kernel.org's AI reviewer) raised one medium point: the handler
+writes `AF` = 0 even when it read `AF` as 0, so an alarm that latches between the read and the write is lost. It
+suggests returning `IRQ_NONE` early, as `rtc-pcf8563.c` does. The write is older than this patch, so it can be a
+second patch or part of a v2. Waiting for the maintainer.

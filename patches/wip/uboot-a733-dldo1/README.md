@@ -1,6 +1,6 @@
 # DLDO1 set to 3.3 V by the posted A733 U-Boot series
 
-Report prepared 2026-12-29 for the owner to send: `send-reply.sh`.
+Sent by the owner on 2026-12-29 with `send-reply.sh now`, message ID `20261229094728.1023531-1-alex092lap@gmail.com`.
 
 ## What is wrong
 

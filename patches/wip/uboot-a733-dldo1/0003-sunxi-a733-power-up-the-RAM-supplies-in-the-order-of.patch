@@ -1,7 +1,7 @@
 From 0a360527cbdc426c39655ff80e7b143076ff3c17 Mon Sep 17 00:00:00 2001
 From: Alexander Grec <alex092lap@gmail.com>
 Date: Tue, 29 Dec 2026 12:37:02 +0200
-Subject: [PATCH 3/6] sunxi: a733: power up the RAM supplies in the order of
+Subject: [PATCH 3/8] sunxi: a733: power up the RAM supplies in the order of
  boot0 (local)
 
 VDDQ came on before VDD2. Leave the supplies alone that boot0 does not set.

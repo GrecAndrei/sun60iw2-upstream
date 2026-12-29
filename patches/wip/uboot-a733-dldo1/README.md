@@ -130,3 +130,9 @@ Each byte is one x8 die. 0x50 is 8 Gbit, 0x54 is 12 Gbit; MR5 is 0x13 everywhere
 `mctl_read_mr()` only looks at the upper byte, so it counts rank 0 as 3 GiB. The smaller of
 the two bytes gives 4 x 2 GiB = 8 GiB, which is what boot0 uses. Why one die reports 12 Gbit
 is not known. Log: `artifacts/captures/fel-20261229/first-training.log`.
+
+Patch 0007 uses the smaller byte. Patch 0008 adds a RAM test over all 8 GB (a sample, or
+every byte twice). In the emulator it reports 8192 MiB, passes with good RAM, and finds a
+stuck word and address lines 30 and 32 without effect; the full variant was only built.
+Builds: `artifacts/builds/uboot-silva-ramtest-{sparse,full}/`, commit `dc44482dd9e7`. Not run
+on the board yet.

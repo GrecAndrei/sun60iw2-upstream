@@ -258,3 +258,7 @@ cold start: first stage (8192 MiB, RAM sample test ok, `Trying to boot from MMC1
 root on the SSD, login 32 s after the first line. No failed services, `hci0` present, RAM supplies at their values, 56 degrees C,
 no SError, call trace or ext4 error in `dmesg`. Not tested: restart from Linux, shutdown and start, sleep. Log:
 `artifacts/captures/fel-20261229/card-boot.log`, sha256 `56f26fc3df21364821bb69a8f42cdead513804b1cdea0ea481c4d7b67b43a86d`.
+
+**Restart from Linux** (`systemctl reboot`, once) worked too: same first-stage lines, login 32 s after the banner, no failed
+services, `hci0` present, RAM supplies unchanged, 62 degrees C. Not tested: shutdown and start, sleep. Log:
+`artifacts/captures/fel-20261229/card-restart.log`, sha256 `c2e9d0d57eac6470044e1a2b2cc8bceb40ff3ae250933066a065010898fd6968`.

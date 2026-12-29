@@ -142,13 +142,22 @@ Builds: `artifacts/builds/uboot-silva-ramtest-{sparse,full}/`, commit `dc44482dd
 - Full test, one run, about 13 minutes: every byte of the 8 GB written and read back, then again
   inverted, 0 errors. After it `sunxi-fel` returned exit 2; the likely reason is its USB timeout
   during the long run, not checked.
-- **Two starts froze before the first serial line**, so before any PMIC or RAM code. Both
-  came after power had been plugged in. The same file then passed after power-on with the watchdog
-  running and the stack area filled, and in 12 of 12 watchdog restarts without a power cycle, with
-  or without filling memory first. The full build started at its first try, also without a power
-  cycle. The cause is not known; a cold-start problem is only a guess.
-- Not tested: a series of cold starts, heat, RAM with caches on, and U-Boot proper or Linux
+- Two starts froze before the first serial line, see below.
+- Not tested: heat, RAM with caches on, and U-Boot proper or Linux
   on RAM trained this way.
 
 The watchdog (0x02050000, layout of the A523) restarts a frozen SPL back into USB mode.
 Log: `artifacts/captures/fel-20261229/ram-test.log`.
+
+### The freeze at the start
+
+Ten power-ons with the sample test: 9 passed (8192 MiB, 0 errors), 1 froze. The watchdog
+brought that one back, and its SRAM showed that the 32-bit part had stored the FEL state while
+the 64-bit stack was still power-on noise. So it hung in the switch to AArch64: the RMR reset
+needs the core in WFI, and a pending interrupt (the boot ROM leaves USB interrupts on) prevents that.
+
+Patch 0009 clears ICC_IGRPEN1 before the switch. Test on the board with builds that wait before
+the switch and return to FEL before the PMIC is touched: without the fix 3 of 3 froze, with it
+5 of 5 started. The RAM-test build with the fix has the same PMIC writes in the emulator and has
+not run on the board yet. Builds: `artifacts/builds/uboot-start-{oldslow,newslow,ramfix}/`.
+Logs: `artifacts/captures/fel-20261229/{cold1,t1old,t1new}-*`.

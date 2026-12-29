@@ -1,7 +1,7 @@
 # HYM8563 clock chip: alarm event
 
 One fix for `drivers/rtc/rtc-hym8563.c`, on branch `wip/hym8563-alarm` (worktree `artifacts/worktrees/hym8563`), based on
-next-20261218. Not sent. The owner signs off and sends with `send.sh`.
+next-20261218. The owner signs off and sends with `send.sh`.
 
 The driver clears the alarm but never tells the RTC core. Tested on the board on 2026-12-28 with the plain driver and the fixed one
 as modules: with both the alarm interrupt came once; without the fix `/dev/rtc0` reported nothing until the test gave up 6 s after
@@ -18,4 +18,5 @@ suggests returning `IRQ_NONE` early, as `rtc-pcf8563.c` does. The write is older
 
 v2 (2026-12-29) returns `IRQ_NONE` when `AF` is not set. Tested on the board the same day with `artifacts/builds/hymtest/v2/hym_v2.ko`:
 the event came on the minute, with one interrupt. The early return itself was not triggered. `send.sh` sends v2; the list of
-changes is in the git note of the commit. Not sent.
+changes is in the git note of the commit. The owner sent it on 2026-12-29, Message-ID
+`20261229132211.1408577-1-alex092lap@gmail.com`. Waiting for the maintainer.

@@ -1,0 +1,29 @@
+Hi Alastair,
+
+Heads up before anyone else runs this: DLDO1 gets set to 3.3 V, but on
+the Orange Pi 4 Pro it's the 1.8 V eFuse supply.
+
+- schematic v1.3.2, power page: DLDO1, 1.8 V, goes to VCC-EFUSE
+- vendor DT: sid-supply is dldo1, with voltage = 1800
+- my board reads 0x0d (1.8 V) in register 0x34, and boot0 doesn't
+  write it
+- your Linux board file (v4) already has it as vcc-efuse at 1.8 V
+
+With your SPL run in an emulator, loaded with my board's PMIC values, it
+writes 0x34 = 0x1c, which is 3.3 V. I haven't booted the series on the
+board itself.
+
+It's both CONFIG_AXP_DLDO1_VOLT=3300 and the dldo1 node ("vcc-sd") in
+the U-Boot dts, and it's still there in upstream-v3-core-bringup
+(32a54a0203d). Dropping the config line and making the node vcc-efuse at
+1.8 V should fix it.
+
+Two smaller things in the same files:
+
+- the dts has DCDC2 and DCDC5 the wrong way round: DCDC2 is vdd-sys and
+  DCDC5 is vdd-cpul, like in your Linux board file.
+- DCDC3 and DCDC5 get raised to 1.05 V and 1.0 V. boot0 doesn't change
+  either of them, so it may be better to leave them at the default.
+
+Thanks,
+Alexander

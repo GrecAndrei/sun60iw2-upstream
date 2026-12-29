@@ -1,0 +1,31 @@
+From 81916d15f9c5f41da1f35d061d59aea27a3e8eac Mon Sep 17 00:00:00 2001
+From: Alexander Grec <alex092lap@gmail.com>
+Date: Tue, 29 Dec 2026 11:37:05 +0200
+Subject: [PATCH 1/2] sunxi: dram: a733: fix my merge of the two Kbuild hunks
+ (local)
+
+---
+ arch/arm/mach-sunxi/Makefile | 3 ---
+ 1 file changed, 3 deletions(-)
+
+diff --git a/arch/arm/mach-sunxi/Makefile b/arch/arm/mach-sunxi/Makefile
+index b9f2412af66..7c5db4e1fb4 100644
+--- a/arch/arm/mach-sunxi/Makefile
++++ b/arch/arm/mach-sunxi/Makefile
+@@ -80,13 +80,10 @@ quiet_cmd_pmu_fw = PMUFW   $@
+ $(obj)/dram_sun60i_a733_pmu_fw.h: $(PMU_FW_DIR)/build_pmu_fw.py $(PMU_FW_SRCS) $(PMU_FW_HDRS) $(PMU_FW) FORCE
+ 	$(call if_changed,pmu_fw)
+ 
+-ifdef CONFIG_XPL_BUILD
+ always-y += dram_sun60i_a733_pmu_fw.h
+-endif
+ targets += dram_sun60i_a733_pmu_fw.h
+ clean-files += dram_sun60i_a733_pmu_fw.h
+ CFLAGS_dram_sun60i_a733.o += -I$(obj)
+ $(obj)/dram_sun60i_a733.o: $(obj)/dram_sun60i_a733_pmu_fw.h
+ endif
+ endif
+-endif
+-- 
+2.56.1
+

@@ -225,6 +225,12 @@ One boot with CPU speed control and the GPU driver on (`boot-full.py`): 16 of 16
 - libvpx VP9 files: 275 of 303 have the right checksum. 26 of the 28 failures change the picture size within the file, the other two are
   `size-18x66` and `svc_1280x720_3`. Not compared with a normal boot yet, cause open. Results: `artifacts/captures/fel-20261229/vp9-vectors.txt`.
 - Bluetooth came up by itself after one timeout.
-- Not tested: a second boot like this, sleep, SD card.
+- Second boot the same day (clean reboot into FEL, same files): 16 of 16 supplies right, login, no failed services,
+  Bluetooth up after one retry.
+- That boot was then watched for an hour (170 checks over SSH): the listed supplies stayed within their values and limits,
+  hottest sensor 81 degrees C, no kernel errors of the kinds checked, no restart, and a RAM test on all cores (3 rounds,
+  every tenth check) found nothing. The load was only that RAM test. Log: `artifacts/captures/fel-20261229/soak.log`,
+  sha256 `ce8cf71f8184b56b8c3b0419737bfb4fcc7391f56cbdfb59d2a302e06bb19ff3`.
+- Not tested: sleep, SD card, starting without a laptop.
 
 Log: `artifacts/captures/fel-20261229/full-speed-boot.log`, sha256 `6d924e8fbaaa01c05880da581882df6820a4cdaf66f1988023b93612d1da7f10`.

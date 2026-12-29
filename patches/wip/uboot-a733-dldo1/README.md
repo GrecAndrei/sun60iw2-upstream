@@ -32,3 +32,44 @@ the two patches here: `0001` repairs my merge of the two build-rule hunks, `0002
 - Not run on the board. Order: the look-only image first (it also shows what the PMIC holds after a cold start),
   then `sunxi-fel spl` with this SPL, and read the RAM size on the serial console. Do not load U-Boot proper with
   it: it looks for the moved SPL header at another address than our `sunxi-fel` uses.
+
+## 2026-12-29: first USB boot, and the RAM setup compared with boot0
+
+The read-only SPL (commit `81453059`, SHA-256 `6d6bdb55…`) ran on the board over USB, after
+a cold start without a card. It is the first own first-stage code that ran there. It wrote
+nothing to the PMIC. Registers from 0x10:
+
+```
+9f 17 17 1e 1e 1e 1e 00 37 64 48 00 00 00 00 00
+c1 bc a1 08 1c 17 17 17 1c 0d 0d 0d 07 0d 0d 0d
+0d 0d 0d 0d 0d 1c 17 1c 17 14 10 0c 1c 1c 1c 0c
+```
+
+DLDO1 (0x34) starts at 1.8 V. DCDC6, DCDC7 and ELDO1, the RAM supplies, start switched off,
+so the order in which the SPL switches them on is real. More differences to boot0 follow
+from this and from comparing the register writes in the emulator:
+
+| Posted series | boot0 on this board | Local patch |
+|---|---|---|
+| VDDQ (DCDC6) on before VDD2 (DCDC7, ELDO1) | VDDQ last | 0003, 0004 |
+| goes on to the RAM setup after a PMIC error, no read-back | - | 0004: our AXP8191 code |
+| address map `0a13001c` = `1f1f1f08`, `0a130004` = `3f17` | `1f1f0808`, `3f18` | 0005 |
+| training block 0x1c = 0 | 0x0f | 0005 |
+| MR11 13, MR14/15 2e, MR17 06/2e | 1b, 1d, 86/ae | 0005 |
+| eight timings one clock shorter | | 0005 |
+
+The address map has one row bit less than this 8 GB board needs. The size comes from MR8, so
+the SPL would probably report 8 GB although half of it is an alias. This follows from the
+register values; it was not seen on hardware. Byte 0x1c and the MR17 bits suggest that this
+board has x8 dies and that the posted values are for x16 dies.
+
+With patches 0003 to 0005 the RAM controller and PHY writes agree with boot0 before the
+training, apart from the training program itself and the MBUS divider (480 MHz; Linux uses
+600 MHz). Ten PMIC cases in the emulator end as intended.
+
+Build: `artifacts/builds/uboot-silva-our-power-spl/`, SHA-256 `6d7b2c05…`, commit
+`05aa076bbe36`. **Not run on the board.** The
+training program was only checked for the addresses it names (PHY and its own memory), not
+read line by line. No second reviewer has looked at the combination.
+
+The older builds `uboot-silva-safe-spl` and `uboot-silva-order-spl` are not to be used.

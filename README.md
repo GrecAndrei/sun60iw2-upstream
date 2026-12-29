@@ -3,9 +3,13 @@
 Linux and boot firmware for the Allwinner A733 (sun60iw2) on the Orange Pi 4 Pro, aiming at mainline.
 This repository holds the patches, generator inputs, tools and the test records.
 
-**This is one person's bring-up, tested on one board** (8 GB LPDDR5, Rev B). It is not an image to download,
-and nothing here is supported by the board or chip maker. Do not run the first-stage code on another board or
+**This is one person's bring-up, tested on one board** (board version V1.3.2, 8 GB LPDDR5). Nothing here is supported by the board or chip maker. Do not run the first-stage code on another board or
 RAM size without checking its supply voltages and RAM settings first: wrong values can damage hardware.
+
+## Just want it running?
+
+[`tools/image/`](tools/image/README.md) builds one SD card image with the whole chain, Arch Linux ARM and the
+drivers, and explains how to write it to a card.
 
 ## Where it stands (2026-12-29)
 
@@ -39,7 +43,7 @@ In Linux (several of these were tested with the earlier, vendor first stage; the
 ### The setup screen
 
 The U-Boot here has a graphical setup screen: boot order, kernel and device settings, live temperatures and
-graphs, storage, network and RAM tools, and keys over the network when there is no USB keyboard
+graphs, storage, network and RAM tools, the header pins, UEFI Secure Boot, settings changes from Linux, and keys over the network when there is no USB keyboard
 ([record](docs/archive/2026-12-28-setup-screen.md)). It has no voltage or overclocking settings.
 So far it runs from RAM; the installed card has a U-Boot without it.
 

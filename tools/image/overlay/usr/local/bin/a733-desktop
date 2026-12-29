@@ -1,0 +1,14 @@
+#!/bin/sh
+# labwc desktop on HDMI. The display engine shows the picture, the GPU draws it:
+# Mesa pairs the two itself, so no driver override here (unlike a733-gpu).
+P=/opt/mesa-a733
+export PVR_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+export VK_ICD_FILENAMES=$P/share/vulkan/icd.d/powervr_mesa_icd.aarch64.json
+export LD_LIBRARY_PATH=$P/lib LIBGL_DRIVERS_PATH=$P/lib/dri GBM_BACKENDS_PATH=$P/lib/gbm
+export WLR_DRM_DEVICES=${WLR_DRM_DEVICES:-$(for c in /sys/class/drm/card?; do [ -e "$c/$(basename $c)-HDMI-A-1" ] && echo /dev/dri/$(basename $c); done)}
+export WLR_RENDERER=${WLR_RENDERER:-gles2} XDG_CURRENT_DESKTOP=labwc XDG_SESSION_TYPE=wayland
+# Client buffers are not contiguous, so the display engine cannot show them directly.
+export WLR_SCENE_DISABLE_DIRECT_SCANOUT=1
+# Start without a keyboard too, it can be plugged in later.
+export WLR_LIBINPUT_NO_DEVICES=1
+exec labwc "$@"

@@ -1,0 +1,18 @@
+[Unit]
+Description=Set up the system on its first start
+After=local-fs.target systemd-vconsole-setup.service
+Before=a733-desktop.service getty@tty1.service serial-getty@ttyS0.service
+
+[Service]
+Type=oneshot
+ExecStartPre=+/usr/bin/chvt 1
+ExecStart=/usr/local/sbin/a733-firstboot
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+{ "layer": "top", "position": "bottom", "height": 36,
+  "modules-left": ["custom/menu", "wlr/taskbar"], "modules-right": ["cpu", "memory", "temperature", "clock"],
+  "custom/menu": { "format": " Programs ", "on-click": "fuzzel", "tooltip": false },
+  "wlr/taskbar": { "format": "{title:.24}", "on-click": "activate" },
+  "cpu": { "format": "CPU {usage}%", "interval": 5 }, "memory": { "format": "RAM {percentage}%", "interval": 10 },
+  "temperature": { "format": "{temperatureC} °C", "interval": 10 }, "clock": { "format": "{:%H:%M   %d.%m.%Y}" } }

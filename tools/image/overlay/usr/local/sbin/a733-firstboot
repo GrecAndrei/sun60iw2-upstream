@@ -1,0 +1,14 @@
+#!/bin/sh
+# First start: use the whole card, then ask for passwords. No password is preset.
+set -e
+root=$(findmnt -no SOURCE /)
+disk=/dev/$(lsblk -no PKNAME "$root")
+part=$(cat "/sys/class/block/${root#/dev/}/partition")
+echo ", +" | sfdisk --no-reread -N "$part" "$disk" && partx -u "$disk" && resize2fs "$root" || echo "could not grow the root partition"
+
+clear
+echo "Welcome. Choose a password for the user 'alarm'."
+until passwd alarm; do :; done
+echo "Now one for root."
+until passwd root; do :; done
+systemctl disable a733-firstboot.service

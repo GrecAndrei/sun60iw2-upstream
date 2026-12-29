@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <keyboard>
+    <default/>
+    <keybind key="W-Return"><action name="Execute" command="foot"/></keybind>
+    <keybind key="W-d"><action name="Execute" command="fuzzel"/></keybind>
+  </keyboard>
+  <mouse><default/></mouse>
+</labwc_config>

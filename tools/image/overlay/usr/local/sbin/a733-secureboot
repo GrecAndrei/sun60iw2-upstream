@@ -1,0 +1,35 @@
+#!/bin/sh
+# UEFI Secure Boot keys for the setup screen, and signing the kernel.
+# usage: a733-secureboot keys   make your own keys (once)
+#        a733-secureboot sign   sign the kernel, again after every kernel change
+# Then in the setup screen: Security, "Enroll keys from the card", Secure Boot on.
+set -eu
+[ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
+K=/root/secureboot
+case ${1:-} in
+keys)
+	[ ! -e "$K/db.key" ] || { echo "keys exist in $K" >&2; exit 1; }
+	umask 077
+	mkdir -p "$K" /boot/keys
+	cd "$K"
+	for n in PK KEK db; do
+		openssl req -new -x509 -newkey rsa:2048 -nodes -days 3650 -sha256 \
+			-subj "/CN=A733 $n/" -keyout $n.key -out $n.crt 2>/dev/null
+		cert-to-efi-sig-list -g "$(cat /proc/sys/kernel/random/uuid)" $n.crt $n.esl
+	done
+	sign-efi-sig-list -k PK.key -c PK.crt PK PK.esl PK.auth
+	sign-efi-sig-list -k PK.key -c PK.crt KEK KEK.esl KEK.auth
+	sign-efi-sig-list -k KEK.key -c KEK.crt db db.esl db.auth
+	cp PK.auth KEK.auth db.auth /boot/keys/
+	echo "Public parts are in /boot/keys. Keep $K to yourself."
+	;;
+sign)
+	[ -e "$K/db.key" ] || { echo "run: a733-secureboot keys" >&2; exit 1; }
+	mkdir -p /efi/boot
+	sbsign --key "$K/db.key" --cert "$K/db.crt" --output /efi/boot/bootaa64.efi /boot/Image
+	;;
+*)
+	sed -n '2,5s/^# \{0,1\}//p' "$0"
+	exit 1
+	;;
+esac

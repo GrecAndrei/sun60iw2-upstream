@@ -1,0 +1,6 @@
+alsa-utils base bluez-utils ethtool foot fuzzel grim gst-libav gst-plugin-va gst-plugins-bad
+gst-plugins-base gst-plugins-good i2c-tools iperf3 iw kanshi labwc libdisplay-info libdrm libunwind
+linux-firmware lm_sensors mesa-utils nano net-tools networkmanager openssh otf-font-awesome polkit
+python rsync seatd spirv-tools sdl3 ffmpeg swaybg ttf-dejavu usbutils v4l-utils vulkan-icd-loader
+waybar wayland wayvnc wf-recorder which wireless-regdb wlr-randr zstd
+efitools sbsigntools openssl

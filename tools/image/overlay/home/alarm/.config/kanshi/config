@@ -1,0 +1,4 @@
+# Applied whenever the screen appears: at start, after sleep and after replugging the cable.
+profile tv {
+	output HDMI-A-1 mode 3840x2160@60Hz scale 2
+}

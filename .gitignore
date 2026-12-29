@@ -47,3 +47,4 @@ out/
 dist/
 .tmp/validation/
 stage/
+/build/

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""Play a video full screen: hardware decoder straight to the display engine's video layer.
+usage: a733-play [--mode 3840x2160@60] [--mute] [--seconds N] FILE   (needs root, Ctrl+C stops)"""
+import argparse, ctypes as C, os, subprocess, sys, time
+p = argparse.ArgumentParser(); p.add_argument("--mode", default="3840x2160@60"); p.add_argument("--mute", action="store_true")
+p.add_argument("--seconds", type=int, default=0); p.add_argument("--stats", action="store_true"); p.add_argument("file")
+a = p.parse_args()
+wh, hz = a.mode.split("@"); w, h = map(int, wh.split("x")); u32 = C.c_uint32
+DEC = {"h264": ("video/x-h264", "v4l2slh264dec"), "hevc": ("video/x-h265", "v4l2slh265dec"), "vp8": ("video/x-vp8", "v4l2slvp8dec")}
+class Mode(C.Structure): _fields_ = [("clock", u32), ("t", C.c_uint16*10), ("hz", u32), ("flags", u32), ("type", u32), ("name", C.c_char*32)]
+class Conn(C.Structure): _fields_ = [("id", u32), ("enc", u32), ("ctype", u32), ("tid", u32), ("state", C.c_int), ("mw", u32), ("mh", u32), ("sub", C.c_int), ("n", C.c_int), ("modes", C.POINTER(Mode))]
+class PRes(C.Structure): _fields_ = [("n", u32), ("ids", C.POINTER(u32))]
+class Plane(C.Structure): _fields_ = [("nf", u32), ("formats", C.POINTER(u32)), ("id", u32), ("crtc", u32), ("fb", u32)]
+class Res(C.Structure): _fields_ = [("nf", C.c_int), ("fbs", C.POINTER(u32)), ("nc", C.c_int), ("crtcs", C.POINTER(u32)), ("nn", C.c_int), ("conns", C.POINTER(u32))]
+d = C.CDLL("libdrm.so.2", use_errno=True)
+d.drmModeGetResources.restype = C.POINTER(Res); d.drmModeGetConnector.restype = C.POINTER(Conn)
+d.drmModeGetPlaneResources.restype = C.POINTER(PRes); d.drmModeGetPlane.restype = C.POINTER(Plane)
+d.drmModeSetPlane.argtypes = [C.c_int] + [u32]*4 + [C.c_int]*2 + [u32]*6
+d.drmSetClientCap.argtypes = [C.c_int, C.c_uint64, C.c_uint64]
+d.drmModeSetCrtc.argtypes = [C.c_int, u32, u32, u32, u32, C.POINTER(u32), C.c_int, C.POINTER(Mode)]
+def check(r, what):
+    if r: sys.exit("%s failed: %s" % (what, os.strerror(C.get_errno() or -r)))
+card = next(c for c in ("card0", "card1") if os.path.exists("/sys/class/drm/%s-HDMI-A-1" % c))
+old = open("/sys/class/tty/tty0/active").read().strip()[3:]
+subprocess.run(["chvt", "8"], check=True); time.sleep(.5)
+fd = -1
+try:
+    fd = os.open("/dev/dri/" + card, os.O_RDWR); os.set_inheritable(fd, True)
+    check(d.drmSetMaster(fd), "getting the display")
+    res = d.drmModeGetResources(fd)[0]; con = d.drmModeGetConnector(fd, res.conns[0])[0]
+    m = [con.modes[i] for i in range(con.n) if (con.modes[i].t[0], con.modes[i].t[5], con.modes[i].hz) == (w, h, int(hz)) and not con.modes[i].flags & 0x10]
+    if not m: sys.exit("the screen has no mode " + a.mode)
+    handle, pitch, size, fb = u32(), u32(), C.c_uint64(), u32()
+    check(d.drmModeCreateDumbBuffer(fd, w, h, 32, 0, C.byref(handle), C.byref(pitch), C.byref(size)), "buffer")
+    check(d.drmModeAddFB(fd, w, h, 24, 32, pitch, handle, C.byref(fb)), "framebuffer")
+    check(d.drmModeSetCrtc(fd, res.crtcs[0], fb, 0, 0, C.byref(u32(con.id)), 1, C.byref(m[0])), "mode " + a.mode)
+    # The video goes on the layer that takes NV12. Turn the others off: reading a hidden 4K
+    # picture 60 times a second takes memory bandwidth the decoder needs.
+    check(d.drmSetClientCap(fd, 2, 1), "plane list")
+    pr = d.drmModeGetPlaneResources(fd)[0]; planes = [d.drmModeGetPlane(fd, pr.ids[i])[0] for i in range(pr.n)]
+    video = next(q.id for q in planes if 0x3231564e in q.formats[:q.nf])
+    for q in planes:
+        if q.id != video: check(d.drmModeSetPlane(fd, q.id, res.crtcs[0], 0, *[0]*9), "plane off")
+    sink = "kmssink fd=%d plane-id=%d connector-id=%d skip-vsync=true max-lateness=40000000" % (fd, video, con.id)
+    sink = ["fpsdisplaysink", "text-overlay=false", "fps-update-interval=2000", "video-sink=" + sink] if a.stats else sink.split()
+    # the caps keep the pictures in decoder memory, in the plain NV12 layout the display engine reads
+    codec = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", a.file], capture_output=True, text=True).stdout.split()
+    if not codec or codec[0] not in DEC: sys.exit("no hardware decoder for " + " ".join(codec or ["this file"]))
+    cmd = ["gst-launch-1.0"] + (["-v"] if a.stats else []) + ["filesrc", "location=" + os.path.abspath(a.file), "!", "parsebin", "name=d",
+        "d.", "!", DEC[codec[0]][0], "!", "queue", "max-size-bytes=60000000", "!", DEC[codec[0]][1], "!",
+        "video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format=NV12", "!", "queue", "max-size-buffers=2", "!"] + sink
+    if not a.mute: cmd += ["d.", "!", "audio/mpeg", "!", "queue", "max-size-time=5000000000", "!", "decodebin", "!", "audioconvert", "!", "audioresample", "!", "alsasink", "device=plughw:HDMI,0"]
+    r = subprocess.Popen(cmd, pass_fds=(fd,))
+    try: r.wait(a.seconds or None)
+    except (subprocess.TimeoutExpired, KeyboardInterrupt): r.terminate(); r.wait()
+finally:
+    if fd >= 0: d.drmDropMaster(fd); os.close(fd)
+    subprocess.run(["chvt", old])

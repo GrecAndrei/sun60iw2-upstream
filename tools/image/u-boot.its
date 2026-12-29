@@ -1,0 +1,48 @@
+/dts-v1/;
+
+/ {
+	description = "TF-A and U-Boot for the Orange Pi 4 Pro";
+	#address-cells = <1>;
+
+	images {
+		atf {
+			description = "TF-A BL31";
+			data = /incbin/("bl31.bin");
+			type = "firmware";
+			os = "arm-trusted-firmware";
+			arch = "arm64";
+			compression = "none";
+			load = <0x48001000>;
+			entry = <0x48001000>;
+			hash { algo = "crc32"; };
+		};
+		uboot {
+			description = "U-Boot";
+			data = /incbin/("u-boot-8g.bin");
+			type = "standalone";
+			os = "u-boot";
+			arch = "arm64";
+			compression = "none";
+			load = <0x4a000000>;
+			hash { algo = "crc32"; };
+		};
+		fdt {
+			description = "device tree of this U-Boot";
+			data = /incbin/("u-boot.dtb");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash { algo = "crc32"; };
+		};
+	};
+
+	configurations {
+		default = "conf";
+		conf {
+			description = "sun60i-a733-orangepi-4-pro";
+			firmware = "atf";
+			loadables = "uboot";
+			fdt = "fdt";
+		};
+	};
+};

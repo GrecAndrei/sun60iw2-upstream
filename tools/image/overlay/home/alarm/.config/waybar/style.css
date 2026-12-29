@@ -1,0 +1,4 @@
+* { font-family: "DejaVu Sans"; font-size: 15px; }
+window#waybar { background: #14202c; color: #e6edf3; }
+#custom-menu, #cpu, #memory, #temperature, #clock, #taskbar button { padding: 0 12px; color: #e6edf3; }
+#custom-menu { background: #2f6f9f; }

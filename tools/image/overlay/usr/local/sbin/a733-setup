@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""See and change the settings of the setup screen from Linux.
+
+usage: a733-setup [list]           all settings and their values now
+       a733-setup show NAME        one setting and its choices
+       a733-setup set NAME=VALUE...
+       a733-setup defaults         go back to the defaults
+       a733-setup pending          what waits for the next start
+       a733-setup cancel           forget it
+
+A change takes effect at the next start. Changing needs root.
+"""
+import glob
+import os
+import sys
+import zlib
+
+LIST = "/proc/device-tree/chosen/u-boot,a733-setup"
+OFFSET, SIZE = 0x4040 * 512, 4096
+
+
+def settings():
+    try:
+        with open(LIST, "rb") as f:
+            text = f.read().rstrip(b"\0").decode()
+    except OSError:
+        sys.exit("The setup screen did not pass its settings. Is this its U-Boot?")
+    return {name: (now, choices.split("|"))
+            for name, now, choices in (line.split("\t") for line in text.splitlines())}
+
+
+def card():
+    """The SD card the board started from: the firmware only looks there."""
+    for disk in sorted(glob.glob("/dev/mmcblk?")):
+        with open(disk, "rb") as f:
+            f.seek(16 * 512 + 4)
+            if f.read(8) == b"eGON.BT0":
+                start = "/sys/class/block/%sp1/start" % os.path.basename(disk)
+                with open(start) as s:
+                    if int(s.read()) * 512 < OFFSET + SIZE:
+                        sys.exit("The first partition of %s leaves no room" % disk)
+                return disk
+    sys.exit("No SD card with the board's firmware")
+
+
+def read(disk):
+    with open(disk, "rb") as f:
+        f.seek(OFFSET)
+        block = f.read(SIZE)
+    if not any(block):
+        return {}
+    if int.from_bytes(block[:4], "little") != zlib.crc32(block[4:]):
+        sys.exit("Something else is stored at the request area of %s" % disk)
+    pairs = block[4:].split(b"\0\0")[0].split(b"\0")
+    return dict(p.decode().split("=", 1) for p in pairs if b"=" in p)
+
+
+def write(disk, pairs):
+    if pairs:
+        data = b"".join(b"%s=%s\0" % (k.encode(), v.encode()) for k, v in pairs.items())
+        data = data.ljust(SIZE - 4, b"\0")
+        block = zlib.crc32(data).to_bytes(4, "little") + data
+    else:
+        block = bytes(SIZE)
+    with open(disk, "r+b") as f:
+        f.seek(OFFSET)
+        f.write(block)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def main(args):
+    cmd = args[0] if args else "list"
+    if cmd == "list":
+        for name, (now, _) in settings().items():
+            print("%-32s %s" % (name, now))
+    elif cmd == "show" and len(args) == 2:
+        now, choices = settings().get(args[1]) or sys.exit("No such setting")
+        print("now: %s\nchoices: %s" % (now, ", ".join(choices)))
+    elif cmd in ("set", "defaults", "pending", "cancel"):
+        disk = card()
+        pairs = read(disk)
+        if cmd == "pending":
+            print("\n".join("%s=%s" % p for p in pairs.items()) or "nothing")
+            return
+        if cmd == "cancel":
+            pairs = {}
+        elif cmd == "defaults":
+            pairs = {"defaults": "1"}
+        else:
+            known = settings()
+            if len(args) < 2:
+                sys.exit(__doc__)
+            for arg in args[1:]:
+                name, _, value = arg.partition("=")
+                if name not in known:
+                    sys.exit("No such setting: %s" % name)
+                match = [c for c in known[name][1] if c.lower() == value.lower()]
+                if not match:
+                    sys.exit("%s can be: %s" % (name, ", ".join(known[name][1])))
+                pairs[name] = match[0]
+        write(disk, pairs)
+        print("Takes effect at the next start." if pairs else "Cleared.")
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

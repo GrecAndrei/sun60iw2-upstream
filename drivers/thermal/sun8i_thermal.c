@@ -625,11 +625,8 @@ static int sun8i_ths_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	/* The interrupt is optional, the thermal core can poll */
-	irq = platform_get_irq_optional(pdev, 0);
-	if (irq == -ENXIO)
-		irq = 0;
-	else if (irq < 0)
+	irq = platform_get_irq(pdev, 0);
+	if (irq < 0)
 		return irq;
 
 	ret = tmdev->chip->init(tmdev);
@@ -645,13 +642,11 @@ static int sun8i_ths_probe(struct platform_device *pdev)
 	 * registered yet, we deffer the registration of the interrupt to
 	 * the end.
 	 */
-	if (irq) {
-		ret = devm_request_threaded_irq(dev, irq, NULL,
-						sun8i_irq_thread,
-						IRQF_ONESHOT, "ths", tmdev);
-		if (ret)
-			return ret;
-	}
+	ret = devm_request_threaded_irq(dev, irq, NULL,
+					sun8i_irq_thread,
+					IRQF_ONESHOT, "ths", tmdev);
+	if (ret)
+		return ret;
 
 	return 0;
 }

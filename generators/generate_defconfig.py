@@ -351,6 +351,9 @@ DEFCONFIG_SPEC = {
 # The options of these sections keep the order given above.
 ORDERED_SECTIONS = {"video_decoder", "cpu_performance", "virtualization", "pcie_nvme"}
 
+# Heading lines that precede a section in the generated file.
+SECTION_HEADINGS = {"pcie_nvme": "# PCIe M.2 slot and NVMe"}
+
 
 def generate_defconfig(spec):
     """Generate defconfig text from specification."""
@@ -359,6 +362,8 @@ def generate_defconfig(spec):
         items = options.items()
         if category not in ORDERED_SECTIONS:
             items = sorted(items)
+        if category in SECTION_HEADINGS:
+            lines.append(SECTION_HEADINGS[category])
         lines += [f"{key}={value}" for key, value in items]
 
     return "\n".join(lines) + "\n"

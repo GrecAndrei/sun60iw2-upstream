@@ -7,6 +7,7 @@
 
 /* #phy-cells = <1> */
 #define SERDES_PHY_COMBO0_USB3		0
+#define SERDES_PHY_COMBO1_PCIE		1
 
 /* #clock-cells = <1>: bus gates of the USB 3.1 controller */
 #define SERDES_CLK_USB3_HCLK		0

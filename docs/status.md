@@ -25,14 +25,7 @@ the last local build, not necessarily the installed release.
 
 ## Compared with `kernels/a733-v7.4`
 
-Identical: 48
-
-Different: 4
-
-- `configs/sun60iw2_defconfig`
-- `drivers/phy/allwinner/phy-sun60i-a733-serdes.c`
-- `drivers/thermal/sun8i_thermal.c`
-- `include/dt-bindings/phy/phy-sun60i-a733-serdes.h`
+Identical: 52
 
 ## Kernel options
 

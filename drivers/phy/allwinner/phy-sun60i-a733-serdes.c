@@ -3,8 +3,9 @@
  * Allwinner A733 SerDes subsystem
  *
  * The control block holds the bus gates of the USB 3.1 controller and the
- * reset of its USB2 PHY. Combo PHY 0 is only used as a USB 3 host lane.
- * DisplayPort and the PCIe/USB combo PHY 1 are not supported.
+ * reset of its USB2 PHY. Combo PHY 0 is only used as a USB 3 host lane and
+ * combo PHY 1 as a PCIe lane. DisplayPort on combo PHY 0 and USB 3 on combo
+ * PHY 1 are not supported.
  */
 
 #include <linux/bits.h>
@@ -26,12 +27,17 @@
 #include <dt-bindings/phy/phy-sun60i-a733-serdes.h>
 
 /* Subsystem control block */
+#define SYS_PCIE_CTRL			0x04
+#define SYS_PCIE_CLK_EN			GENMASK(18, 16)
 #define SYS_USB_CTRL			0x08
 #define SYS_USB2_PHY_RSTN		BIT(4)
 #define SYS_USB3_HCLK_EN		16
 #define SYS_USB3_ACLK_EN		17
 
-/* Combo PHY 0 wrapper */
+#define SYS_CLK_GATING			0xf0
+#define SYS_COMBO1_REF_AUTO_OFF_DIS	BIT(29)
+
+/* Combo PHY wrapper */
 #define COMBO_RESET			0x000
 #define COMBO_PHY_RSTN			BIT(0)
 #define COMBO_PIPE_RSTN			BIT(4)
@@ -39,6 +45,8 @@
 #define COMBO_ORIENTATION		BIT(12)
 #define COMBO_CLK_CTRL			0x004
 #define COMBO_USB_CLK_EN		(BIT(24) | BIT(20) | BIT(0))
+#define COMBO_PCIE_CLK_EN		(BIT(24) | BIT(20) | BIT(0))
+#define COMBO_PCIE_REFCLK_OUT_EN	BIT(28)
 #define COMBO_POWER			0x008
 #define COMBO_POWER_DOWN_1		BIT(1)
 #define COMBO_POWER_DOWN_0		BIT(0)
@@ -46,6 +54,9 @@
 #define COMBO_REQUEST_EN		BIT(0)
 #define COMBO_REQUEST_MODE		GENMASK(9, 4)
 #define COMBO_REQUEST_MODE_USB		BIT(4)
+#define COMBO_PCIE_LANE			0x100
+#define COMBO_PCIE_LANE_MODE		GENMASK(5, 4)
+#define COMBO_PCIE_LANE_EN		BIT(0)
 #define COMBO_STATUS			0x900
 #define COMBO_PMA_READY			BIT(0)
 
@@ -55,6 +66,8 @@
 #define COMMON_CLK_DIS0			0x100
 #define COMMON_CLK_DIS1			0x104
 #define COMMON_CLK_DIS_COMBO0		GENMASK(3, 0)
+#define COMMON_COMBO1_PIPE		0xc44
+#define COMMON_COMBO1_PIPE_PCIE		BIT(0)
 
 /*
  * Combo PHY 0 PMA. Not documented: the vendor kernel clears this field if
@@ -62,6 +75,22 @@
  */
 #define PMA_OVERRIDE			0x18010
 #define PMA_OVERRIDE_FIELD		GENMASK(11, 8)
+
+/*
+ * Combo PHY 1 PMA, undocumented as well. The first three registers are
+ * accessed as 32-bit words, the others as 16-bit ones.
+ */
+#define PMA_PCIE_CLK_SEL0		0x00098
+#define PMA_PCIE_CLK_SEL1		0x000a8
+#define PMA_PCIE_CLK_SEL2		0x000d8
+#define PMA_PCIE_CLK_SEL		GENMASK(1, 0)
+#define PMA_PCIE_CLK_SEL_REF		BIT(1)
+#define PMA_PCIE_REFCLK_CFG		0x000a0
+#define PMA_PCIE_REFCLK_CFG_VAL		0x0270
+#define PMA_PCIE_REFCLK_CTRL		0x00098
+#define PMA_PCIE_REFCLK_CTRL_EN		BIT(4)
+#define PMA_PCIE_REFCLK_PAD		0x18000
+#define PMA_PCIE_REFCLK_PAD_EN		BIT(0)
 
 struct sun60i_serdes_pma_setting {
 	u32 offset;
@@ -298,15 +327,21 @@ static const struct sun60i_serdes_pma_setting sun60i_serdes_usb3_profile[] = {
 	{ 0x00216, 0x007f },
 };
 
+#include "phy-sun60i-a733-serdes-pcie-profile.h"
+
 struct sun60i_serdes {
 	struct device *dev;
 	void __iomem *sys;
 	void __iomem *combo0;
+	void __iomem *combo1;
 	void __iomem *common;
 	void __iomem *pma0;
+	void __iomem *pma1;
 	struct clk *cfg_clk;
 	struct clk *ref_clk;
+	struct clk *combo1_ref_clk;
 	struct phy *usb3_phy;
+	struct phy *pcie_phy;
 	struct reset_controller_dev rcdev;
 	struct clk_hw_onecell_data *clk_data;
 	/* Protects the shared subsystem control register. */
@@ -317,6 +352,21 @@ struct sun60i_serdes {
 static void sun60i_serdes_rmw(void __iomem *reg, u32 clear, u32 set)
 {
 	writel((readl(reg) & ~clear) | set, reg);
+}
+
+static void sun60i_serdes_rmw16(void __iomem *reg, u16 clear, u16 set)
+{
+	writew((readw(reg) & ~clear) | set, reg);
+}
+
+static void sun60i_serdes_load_profile(void __iomem *pma,
+				       const struct sun60i_serdes_pma_setting *profile,
+				       unsigned int num)
+{
+	unsigned int i;
+
+	for (i = 0; i < num; i++)
+		writew(profile[i].value, pma + profile[i].offset);
 }
 
 static struct sun60i_serdes *to_serdes(struct reset_controller_dev *rcdev)
@@ -410,14 +460,11 @@ static void sun60i_serdes_usb3_power_set(struct sun60i_serdes *serdes, bool on)
 
 static void sun60i_serdes_usb3_load_profile(struct sun60i_serdes *serdes)
 {
-	unsigned int i;
-
 	/* Fixed Type-A wiring: normal orientation. */
 	sun60i_serdes_rmw(serdes->combo0 + COMBO_RESET, COMBO_ORIENTATION, 0);
 
-	for (i = 0; i < ARRAY_SIZE(sun60i_serdes_usb3_profile); i++)
-		writew(sun60i_serdes_usb3_profile[i].value,
-		       serdes->pma0 + sun60i_serdes_usb3_profile[i].offset);
+	sun60i_serdes_load_profile(serdes->pma0, sun60i_serdes_usb3_profile,
+				   ARRAY_SIZE(sun60i_serdes_usb3_profile));
 }
 
 static int sun60i_serdes_usb3_reset_release(struct sun60i_serdes *serdes)
@@ -546,15 +593,128 @@ static const struct phy_ops sun60i_serdes_usb3_ops = {
 	.owner		= THIS_MODULE,
 };
 
+/*
+ * Combo PHY 1, PCIe function. The PHY also generates the 100 MHz reference
+ * clock of the slot, and the subsystem gates the clocks of the PCIe
+ * controller: its registers are only accessible while the PHY is on.
+ */
+static void sun60i_serdes_pcie_stop(struct sun60i_serdes *serdes)
+{
+	sun60i_serdes_rmw(serdes->combo1 + COMBO_CLK_CTRL,
+			  COMBO_PCIE_REFCLK_OUT_EN, 0);
+	sun60i_serdes_rmw16(serdes->pma1 + PMA_PCIE_REFCLK_PAD,
+			    PMA_PCIE_REFCLK_PAD_EN, 0);
+	sun60i_serdes_rmw16(serdes->pma1 + PMA_PCIE_REFCLK_CTRL,
+			    PMA_PCIE_REFCLK_CTRL_EN, 0);
+
+	/*
+	 * The shipped kernel asserts the subsystem reset here. It is shared
+	 * with combo PHY 0, so only undo what the PCIe function has set.
+	 */
+	sun60i_serdes_rmw(serdes->combo1 + COMBO_PCIE_LANE,
+			  COMBO_PCIE_LANE_EN, 0);
+	sun60i_serdes_rmw(serdes->combo1 + COMBO_RESET, COMBO_PHY_RSTN, 0);
+	sun60i_serdes_rmw(serdes->combo1 + COMBO_CLK_CTRL,
+			  COMBO_PCIE_CLK_EN, 0);
+	sun60i_serdes_rmw(serdes->sys + SYS_CLK_GATING,
+			  SYS_COMBO1_REF_AUTO_OFF_DIS, 0);
+	sun60i_serdes_rmw(serdes->sys + SYS_PCIE_CTRL, SYS_PCIE_CLK_EN, 0);
+}
+
+static int sun60i_serdes_pcie_init(struct phy *phy)
+{
+	struct sun60i_serdes *serdes = phy_get_drvdata(phy);
+	void __iomem *combo = serdes->combo1;
+	void __iomem *pma = serdes->pma1;
+	u32 val;
+	int ret;
+
+	ret = clk_prepare_enable(serdes->cfg_clk);
+	if (ret)
+		return ret;
+
+	ret = clk_prepare_enable(serdes->combo1_ref_clk);
+	if (ret)
+		goto err_disable_cfg;
+
+	sun60i_serdes_rmw(serdes->sys + SYS_PCIE_CTRL, 0, SYS_PCIE_CLK_EN);
+	sun60i_serdes_rmw(serdes->sys + SYS_CLK_GATING, 0,
+			  SYS_COMBO1_REF_AUTO_OFF_DIS);
+	writel(COMMON_COMBO1_PIPE_PCIE, serdes->common + COMMON_COMBO1_PIPE);
+	writel(COMBO_PCIE_CLK_EN, combo + COMBO_CLK_CTRL);
+
+	sun60i_serdes_load_profile(pma, sun60i_serdes_pcie_pll_profile,
+				   ARRAY_SIZE(sun60i_serdes_pcie_pll_profile));
+	sun60i_serdes_rmw(combo + COMBO_PCIE_LANE, COMBO_PCIE_LANE_MODE, 0);
+	sun60i_serdes_load_profile(pma, sun60i_serdes_pcie_lane_profile,
+				   ARRAY_SIZE(sun60i_serdes_pcie_lane_profile));
+
+	sun60i_serdes_rmw(pma + PMA_PCIE_CLK_SEL0, PMA_PCIE_CLK_SEL,
+			  PMA_PCIE_CLK_SEL_REF);
+	sun60i_serdes_rmw(pma + PMA_PCIE_CLK_SEL1, PMA_PCIE_CLK_SEL,
+			  PMA_PCIE_CLK_SEL_REF);
+	sun60i_serdes_rmw(pma + PMA_PCIE_CLK_SEL2, PMA_PCIE_CLK_SEL,
+			  PMA_PCIE_CLK_SEL_REF);
+
+	sun60i_serdes_rmw(combo + COMBO_RESET, 0, COMBO_PHY_RSTN);
+	sun60i_serdes_rmw(combo + COMBO_PCIE_LANE, 0, COMBO_PCIE_LANE_EN);
+
+	ret = readl_poll_timeout(combo + COMBO_STATUS, val,
+				 val & COMBO_PMA_READY, 100, 100000);
+	if (ret) {
+		dev_err(serdes->dev, "PCIe PMA not ready: %d\n", ret);
+		goto err_stop;
+	}
+
+	/* Send the reference clock to the slot. */
+	writew(PMA_PCIE_REFCLK_CFG_VAL, pma + PMA_PCIE_REFCLK_CFG);
+	sun60i_serdes_rmw16(pma + PMA_PCIE_REFCLK_CTRL, 0,
+			    PMA_PCIE_REFCLK_CTRL_EN);
+	sun60i_serdes_rmw16(pma + PMA_PCIE_REFCLK_PAD, 0,
+			    PMA_PCIE_REFCLK_PAD_EN);
+	sun60i_serdes_rmw(combo + COMBO_CLK_CTRL, 0, COMBO_PCIE_REFCLK_OUT_EN);
+
+	return 0;
+
+err_stop:
+	sun60i_serdes_pcie_stop(serdes);
+	clk_disable_unprepare(serdes->combo1_ref_clk);
+err_disable_cfg:
+	clk_disable_unprepare(serdes->cfg_clk);
+	return ret;
+}
+
+static int sun60i_serdes_pcie_exit(struct phy *phy)
+{
+	struct sun60i_serdes *serdes = phy_get_drvdata(phy);
+
+	sun60i_serdes_pcie_stop(serdes);
+
+	clk_disable_unprepare(serdes->combo1_ref_clk);
+	clk_disable_unprepare(serdes->cfg_clk);
+
+	return 0;
+}
+
+static const struct phy_ops sun60i_serdes_pcie_ops = {
+	.init		= sun60i_serdes_pcie_init,
+	.exit		= sun60i_serdes_pcie_exit,
+	.owner		= THIS_MODULE,
+};
+
 static struct phy *sun60i_serdes_xlate(struct device *dev,
 				       const struct of_phandle_args *args)
 {
 	struct sun60i_serdes *serdes = dev_get_drvdata(dev);
 
-	if (args->args[0] != SERDES_PHY_COMBO0_USB3)
+	switch (args->args[0]) {
+	case SERDES_PHY_COMBO0_USB3:
+		return serdes->usb3_phy;
+	case SERDES_PHY_COMBO1_PCIE:
+		return serdes->pcie_phy;
+	default:
 		return ERR_PTR(-EINVAL);
-
-	return serdes->usb3_phy;
+	}
 }
 
 static int sun60i_serdes_register_clocks(struct sun60i_serdes *serdes)
@@ -623,6 +783,12 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
 	serdes->pma0 = devm_platform_ioremap_resource_byname(pdev, "combo0-pma");
 	if (IS_ERR(serdes->pma0))
 		return PTR_ERR(serdes->pma0);
+	serdes->combo1 = devm_platform_ioremap_resource_byname(pdev, "combo1");
+	if (IS_ERR(serdes->combo1))
+		return PTR_ERR(serdes->combo1);
+	serdes->pma1 = devm_platform_ioremap_resource_byname(pdev, "combo1-pma");
+	if (IS_ERR(serdes->pma1))
+		return PTR_ERR(serdes->pma1);
 
 	serdes->cfg_clk = devm_clk_get(dev, "cfg");
 	if (IS_ERR(serdes->cfg_clk))
@@ -632,6 +798,10 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
 	if (IS_ERR(serdes->ref_clk))
 		return dev_err_probe(dev, PTR_ERR(serdes->ref_clk),
 				     "failed to get ref clock\n");
+	serdes->combo1_ref_clk = devm_clk_get(dev, "combo1-ref");
+	if (IS_ERR(serdes->combo1_ref_clk))
+		return dev_err_probe(dev, PTR_ERR(serdes->combo1_ref_clk),
+				     "failed to get combo1-ref clock\n");
 
 	ret = devm_regulator_get_enable(dev, "vdd18");
 	if (ret)
@@ -666,6 +836,12 @@ static int sun60i_serdes_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(serdes->usb3_phy),
 				     "failed to create USB3 PHY\n");
 	phy_set_drvdata(serdes->usb3_phy, serdes);
+
+	serdes->pcie_phy = devm_phy_create(dev, NULL, &sun60i_serdes_pcie_ops);
+	if (IS_ERR(serdes->pcie_phy))
+		return dev_err_probe(dev, PTR_ERR(serdes->pcie_phy),
+				     "failed to create PCIe PHY\n");
+	phy_set_drvdata(serdes->pcie_phy, serdes);
 
 	provider = devm_of_phy_provider_register(dev, sun60i_serdes_xlate);
 	return PTR_ERR_OR_ZERO(provider);

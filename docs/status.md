@@ -25,7 +25,7 @@ the last local build, not necessarily the installed release.
 
 ## Compared with `kernels/a733-v7.4`
 
-Identical: 52
+Identical: 53
 
 ## Kernel options
 

@@ -33,9 +33,9 @@ See [`guides/reverse-engineering.md`](guides/reverse-engineering.md).
 ## Integration discipline
 
 Use a disposable or reviewable Linux tree for exports and compile checks. The
-local `../../kernels/a733-debug/` tree is a separate detached worktree; first
-reproduce any useful change in this source repository, then create a patch or
-generated output before relying on it.
+lab trees (`../../kernels/a733-v7.4-lab/`, `../../kernels/a733-v7.2.9-usb3/`)
+are separate worktrees; first reproduce any useful change in this source
+repository, then create a patch or generated output before relying on it.
 
 ## Commit and review
 

@@ -11,19 +11,21 @@ RAM size without checking its supply voltages and RAM settings first: wrong valu
 [`tools/image/`](tools/image/README.md) builds one SD card image with the whole chain, Arch Linux ARM and the
 drivers, and explains how to write it to a card.
 
-## Where it stands (2026-12-29)
+## Where it stands (2026-12-30)
 
 The board starts from its SD card without any vendor boot code:
 
 | Step | What runs | Source |
 |---|---|---|
 | Boot ROM | in the chip | closed, cannot be replaced |
-| First stage (supplies, RAM) | U-Boot SPL: Alastair D'Silva's posted series plus our changes | [`patches/wip/uboot-a733-dldo1/`](patches/wip/uboot-a733-dldo1/README.md) |
+| First stage (supplies, RAM) | U-Boot SPL: Alastair D'Silva's posted series plus our changes | [`patches/wip/uboot-a733-dldo1/`](patches/wip/uboot-a733-dldo1/README.md), [`bootloader/patches/first-stage/`](bootloader/patches/first-stage/) |
 | BL31 | Trusted Firmware-A, from Jernej Skrabec's A733 branch | `bootloader/patches/tf-a/` |
-| U-Boot | mainline, with a setup screen | `bootloader/patches/mainline-u-boot/` |
+| U-Boot | mainline; the setup screen is in the patches, the installed card has a U-Boot without it | `bootloader/patches/mainline-u-boot/` |
 | Linux | 7.4 with local drivers; root on an NVMe drive | [`patches/wip/linux-v7.4/`](patches/wip/linux-v7.4/README.md) |
 
 One cold start and one restart from the card are recorded. Shutdown and sleep are not yet tested with this chain.
+The first-stage patches in the repository carry the voltage fix and the local RAM settings; the installed card was
+built from them (the `tools/image/` build uses the same set).
 
 **Do not use the posted U-Boot series unchanged on this board:** it sets a 1.8 V supply to 3.3 V
 ([details](patches/wip/uboot-a733-dldo1/README.md)).
@@ -35,8 +37,9 @@ In Linux (several of these were tested with the earlier, vendor first stage; the
   headphone jack, GPU desktop, H.264/H.265/VP9 decoding, H.264 encoding, Wi-Fi, Bluetooth, gigabit Ethernet,
   USB 2 and 3, PCIe with NVMe, crypto engine, KVM.
 - **With limits:** some VP9 files that change picture size decode wrongly, two GPU demo programs crash,
-  Wi-Fi sometimes stalls for a few seconds, Bluetooth sometimes needs a second reset, and the NPU has a kernel
-  driver but no open user-space path.
+  and Wi-Fi sometimes stalls for a few seconds, Bluetooth sometimes needs a second reset. The NPU works through
+  etnaviv and Mesa's Teflon (MobileNet v1 in 3.95 ms against 77.97 ms on the CPU, bit-exact) with the GC9000
+  hwdb entry, which is still a lab patch ([record](docs/archive/2026-12-30-npu-etnaviv-teflon.md)).
 - **Not done:** camera, DSI and other display outputs besides HDMI.
 - **Closed firmware still loaded:** Wi-Fi/Bluetooth (AIC8800) and the PowerVR GPU.
 
@@ -70,7 +73,7 @@ To see what others have posted for this chip, use the [mailing list reader](tool
 | `generators/` | Generators for the clock drivers, the defconfig and the AIC8800 driver. |
 | `generated/aic8800/` | Generated AIC8800 bindings, DTS fragment, kernel snapshot, and debt inventory. |
 | `patches/` | Patch inventory; archival and WIP material only until a complete active series is validated. |
-| `bootloader/patches/` | `mainline-u-boot/` is the U-Boot the board runs, `tf-a/` the BL31. The file in the folder itself is for the old vendor U-Boot. |
+| `bootloader/patches/` | `mainline-u-boot/` is the U-Boot the board runs, `tf-a/` the BL31, `first-stage/` the open SPL on the card. The file in the folder itself is for the old vendor U-Boot. |
 | `configs/` | A733 defconfig sources for integration trees. |
 | `scripts/` | Validation, export, deployment, and board helpers; see `scripts/README.md`. |
 | `tests/` | Tests of the scripts, tools and drivers; run by `scripts/test-a733-readiness.py`. |
@@ -100,11 +103,11 @@ branching, validation, and PR requirements, see
   mismatched vendor source tree; see
   [`docs/guides/reverse-engineering.md`](docs/guides/reverse-engineering.md).
   Do not import BSP implementation.
-- Treat `../../kernels/a733-debug/` as a separate experimental worktree, not a
-  patch source.
+- Treat `../../kernels/a733-v7.4-lab/` and `../../kernels/a733-v7.2.9-usb3/`
+  as separate lab worktrees, not patch sources.
 - Treat `patches/archive/` and `patches/wip/` as non-active material. Do not
   use the source mirrors as a kernel overlay. See the
-  [clean integration build](docs/guides/building.md#reconstruct-the-729-integration-baseline)
+  [clean integration build](docs/guides/building.md#reconstruct-the-74-integration-baseline)
   for exact-tree reconstruction from the WIP export.
 - Build and flash legacy A733 U-Boot through the checked procedure in
   [`docs/guides/bootloader.md`](docs/guides/bootloader.md); never overwrite

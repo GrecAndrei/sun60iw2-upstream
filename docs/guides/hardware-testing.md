@@ -91,10 +91,12 @@ Kernel testing on a board that cannot boot its vendor image proves nothing.
 
 ### Root-UUID note for guarded tools
 
-The owner's guarded OTA and watchdog-expiry helpers refuse cards whose root
-filesystem UUID is not `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`. A fresh vendor
-card has a different UUID. `scripts/update-sd-boot.sh` (used in the manual
-Tier A installs below) accepts another card if you pass its UUID with
+The owner's guarded OTA and watchdog-expiry helpers check the UUID of the
+partition behind `/boot` and refuse it unless it is
+`6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`. On the owner's board that partition is
+the SD card; the system root is on the NVMe drive since 2026-12-28. A fresh
+vendor card has a different UUID. `scripts/update-sd-boot.sh` (used in the
+manual Tier A installs below) accepts another card if you pass its UUID with
 `--root-uuid`. For Tier B, or for the watchdog expiry helper, set the UUID on your dedicated test card only:
 
 ```bash

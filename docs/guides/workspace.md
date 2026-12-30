@@ -20,7 +20,8 @@ trees as interchangeable copies.
    evidence. Never copy vendor implementation or APIs into the source project.
 5. `archive/` and `docs/archive/` — superseded context; never current guidance.
 
-`kernels/a733-debug/` and `kernels/mainline-v7/` contain preserved experimental
+`kernels/mainline-v7/` and the lab trees (`kernels/a733-v7.4-lab/`,
+`kernels/a733-v7.2.9-usb3/`) contain preserved experimental or comparison
 changes. Reproduce useful work in the source project rather than copying a
 working tree wholesale. See [`reverse-engineering.md`](reverse-engineering.md)
 for the hardware-evidence hierarchy.
@@ -50,8 +51,11 @@ A DHCP address change should not require editing the alias.
 Retain `HostKeyAlias a733-board`, `StrictHostKeyChecking yes`, the existing
 UART-established key in `artifacts/config/a733-known-hosts`, and the authorized
 SSH identity. mDNS is discovery, not authentication: never replace the pinned
-key just because a hostname resolves. Verify the designated root UUID after
-connecting. If resolution fails (for example across VLANs that do not pass
+key just because a hostname resolves. Verify the designated card UUID
+(`6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf`) on the partition behind `/boot` after
+connecting; the system root itself is on the NVMe drive
+(`c2880d30-71d0-41e0-9ff4-61f2e506d1ab`, label `a733-ssd`). If resolution
+fails (for example across VLANs that do not pass
 multicast), use trusted UART to discover the address; do not disable host-key
 verification or guess a replacement identity.
 

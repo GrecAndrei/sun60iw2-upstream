@@ -17,15 +17,16 @@ The source repository is separate from local kernel trees:
   Preserve `../../kernels/a733-v7.2.9/` and `../../kernels/a733-v7.1.3/` with its
   proven Wi-Fi/watchdog/OTA boot bundles as fallback; do not infer board safety from
   host compilation.
-- `../../kernels/mainline-v7/` is the mainline v7.0 comparison / export tree.
+- `../../kernels/mainline-v7/` is the mainline v7.0 comparison tree.
   Its preserved changes are not a current patch baseline.
-- `../../kernels/a733-debug/` is a detached experimental worktree. Do not
-  treat it as reviewable source until changes are reproduced here and
-  exported as patches.
+- `../../kernels/a733-v7.4-lab/` and `../../kernels/a733-v7.2.9-usb3/` are lab
+  worktrees (currently the NPU hwdb and NPU PLL branches, and the USB3
+  experiment). Do not treat them as reviewable source until changes are
+  reproduced here and exported as patches.
 
 `../../references/orangepi-vendor-linux-5.15/`,
 `../../references/orangepi-vendor-linux-6.6/`, and
-`../../references/aic8800-bsp-snapshot/` are reference-only. Any new
+`../../references/a733-powervr-fex/` are reference-only. Any new
 implementation must use upstream Linux interfaces and coding patterns.
 
 Historical Linux v7.0 patch exports live under `patches/archive/`; standalone

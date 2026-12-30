@@ -6,8 +6,9 @@ the public repositories but none of the owner's local disks. It complements
 
 The port is **not** a single repository. A `git clone` of one URL cannot
 reproduce the working setup: the workspace is several repositories, the kernel
-integration trees are disposable shallow checkouts, and roughly 95 GB of
-evidence lives under the untracked workspace `artifacts/` directory.
+integration trees are disposable shallow checkouts, and about 51 GB of
+evidence (73 GB for the whole workspace) lives under the untracked workspace
+`artifacts/` directory.
 
 ## 1. Recreate the workspace layout
 
@@ -48,12 +49,13 @@ git -C references/orangepi-vendor-linux-6.6 worktree add \
     ../orangepi-vendor-linux-5.15 orange-pi-5.15-sun60iw2
 ```
 
-The active source branch is `wip/a733-powervr-offline`, not `main`. It is also
-the GitHub default branch, so a plain `git clone` lands on current code; the
-explicit checkout below is still the safe habit:
+The GitHub default branch is `wip/a733-powervr-offline`, so a plain
+`git clone` lands on it. The newest work is on `cleanup/a733-v7.4` (also
+pushed to `origin`), which is ahead of the default branch and has not been
+merged into it:
 
 ```bash
-git -C projects/sun60iw2-upstream checkout wip/a733-powervr-offline
+git -C projects/sun60iw2-upstream checkout cleanup/a733-v7.4
 ```
 
 Contributors: start from [`CONTRIBUTING.md`](../../CONTRIBUTING.md) at the
@@ -69,10 +71,11 @@ ln -s projects/sun60iw2-upstream/scripts/wifi-up.sh wifi-up.sh
 
 ## 2. Kernel integration trees are not on a normal remote
 
-`kernels/` contains four linked worktrees backed by a **shallow** clone of
-`torvalds/linux` (four shallow boundary commits). They point at
-`git.kernel.org` as `origin`, so there is no writable personal remote. A normal
-push is rejected because the receiver does not have the missing history:
+`kernels/` contains linked worktrees backed by a **shallow** clone of
+`stable/linux.git` (960 shallow boundary commits; tags up to `v7.4` are
+present). It points at `git.kernel.org` as `origin`, so there is no writable
+personal remote. A normal push is rejected because the receiver does not have
+the missing history:
 
 ```
 remote rejected ... (shallow update not allowed)
@@ -82,32 +85,39 @@ Do not expect `git clone` to bring back the A733 branches. Reconstruct them
 from the tracked exports below, or copy the whole workspace (including
 `.git`) from the original machine.
 
-Exact handoff state (2026-12-12):
+Exact handoff state (2026-12-30):
 
 | Tree | Branch | Tip | Tags | Reconstruct from |
 |---|---|---|---|---|
-| `kernels/a733-v7.4` (added 2026-12-22) | `feature/a733-v7.4` | `b9622468e` | `v7.4` | `patches/wip/linux-v7.4/` |
-| `kernels/a733-v7.2.9` | `debug/a733-v7.2.9` | `5530a41f3` | `v7.2.9` | `patches/wip/linux-v7.2.9/` |
-| `kernels/a733-v7.1.3` | `debug/a733-v7.1.3` | `92c4720ef` | `v7.1.3` | `patches/wip/linux-v7.1.3/` |
-| `kernels/a733-debug` | `wip/a733-debug-checkpoint-20261212` | `9e1325a71` | `wip-a733-debug-20261212` | local patch export under `artifacts/patch-series/handoff-20261212/` |
-| `kernels/mainline-v7` | `wip/a733-mainline-aic8800-checkpoint-20261212` | `d831dffac` | `wip-a733-mainline-aic8800-20261212` | local patch export under `artifacts/patch-series/handoff-20261212/` |
+| `kernels/a733-v7.4` | `feature/a733-v7.4` | `bcc7cfb66ddb` | `v7.4` | `patches/wip/linux-v7.4/` |
+| `kernels/a733-v7.2.9` | `feature/a733-next` (checked out); `debug/a733-v7.2.9` at `f421f38ef64e` | `dd4231ace31f` | `v7.2.9` | `patches/wip/linux-v7.2.9/` |
+| `kernels/a733-v7.1.3` | `debug/a733-v7.1.3` | `23388f2c90d5` | `v7.1.3` | `patches/wip/linux-v7.1.3/` |
+| `kernels/mainline-v7` | `base/mainline-v7.0-clean` | `028ef9c96e96` | `v7.0` | comparison tree only |
+| `kernels/a733-v7.4-lab` | `lab/a733-v7.4-npu` | `906d3c13e91c` | — | lab branch (NPU clocked from its own PLL) |
+| `kernels/a733-v7.2.9-usb3` | `feature/a733-accel` | `fcd86fb609e0` | — | lab tree, not a patch baseline |
 
-`kernels/mainline-v7` owns the Git object store; the version trees are linked
-worktrees, including the historical `debug/a733-*` experiment branches that
-exist only in that store.
+There is no `kernels/a733-debug` tree any more. The `linux-v7.4` manifest pins
+base `v7.4` `87b69755cfd3`, integration tip `bcc7cfb66ddb` and final tree
+`9d1addd929010c72a25b341bb4cf71ca6342e964`; the `linux-v7.2.9` manifest pins
+base `v7.2.9` `5fce161649b4` and tip `dd4231ace31f`. The NPU hwdb entry is on
+`lab/a733-npu-open` (`11ade08c6981`), not merged into `feature/a733-v7.4`.
 
-Two vendor checkouts also carry local-only maintenance commits that have no
+`kernels/a733-v7.2.9/.git` is the main Git object store; the other trees are
+linked worktrees (`.git` files pointing into it). Linked worktrees also live
+under `artifacts/worktrees/` (`a733-cleanup`, `a733-pcie`, `hym8563`,
+`next-usb`, `posted`, `usb-next`) and `artifacts/patch-series/replay-*`
+(replay checkouts).
+
+One vendor checkout carries a local-only maintenance commit that has no
 writable vendor remote:
 
 - `references/orangepi-u-boot-sun60iw2` branch `codex/a733-reliable-boot`
-  (`d759ac0`, reliable A733 MMC boot recovery) on top of
-  `v2018.05-sun60iw2`.
-- `tools/orangepi-build` branch `sun60iw2-local` (`e7edc1e`, boot the mainline
-  `Image` with `booti` and generic `earlycon`) on top of `origin/next`.
+  (`625a779be`, reliable A733 MMC boot recovery) on top of
+  `v2018.05-sun60iw2`. The same change is tracked in the repository as
+  `bootloader/patches/0001-sunxi-a733-reliable-mmc-recovery.patch`.
 
-Their patches are exported under
-`artifacts/patch-series/handoff-20261212/{u-boot,orangepi-build}/`. They are
-also lost by a plain clone, because neither vendor remote accepts local pushes.
+`tools/orangepi-build` is a plain clone on `origin/next` (`7f24222`) with no
+local branch. Neither vendor remote accepts local pushes.
 
 ### Rebuild the current 7.4 integration tree
 
@@ -136,7 +146,7 @@ per-patch SHA-256), replays the patches in a fresh worktree, and builds
 18-commit fallback branch, with base prerequisite information:
 
 ```bash
-git -C kernels/mainline-v7 worktree add ../a733-v7.1.3 v7.1.3
+git -C kernels/a733-v7.2.9 worktree add ../a733-v7.1.3 v7.1.3
 git -C kernels/a733-v7.1.3 am \
     ../../projects/sun60iw2-upstream/patches/wip/linux-v7.1.3/00*.patch
 git -C kernels/a733-v7.1.3 rev-parse 'HEAD^{tree}'
@@ -149,7 +159,7 @@ is an active upstream series.
 
 ## 3. Copy the untracked evidence
 
-`artifacts/` (95 GB on the original machine, 108 GB for the whole workspace)
+`artifacts/` (51 GB on the original machine, 73 GB for the whole workspace)
 cannot live in Git: it contains Image/DTB boot sets, root filesystems, vendor
 image dumps, firmware, modules, and UART logs. Copy it with `rsync` to an
 external disk or over the network:
@@ -165,18 +175,28 @@ If storage is tight, drop the reproducible scratch material
 
 - `artifacts/re/vendor-iso-extract/` and the other `artifacts/re/` captures —
   primary vendor-behavior evidence; prefer these over vendor source.
-- `artifacts/boot-images/`, `artifacts/boot-backups/`,
-  `artifacts/boot-fix-mmcblk-root/` — known-good and backup boot sets.
-- `artifacts/a733-v7.1.3-modules/`, `artifacts/a733-v7.1.3-a733-modules/` —
-  modules matching the proven fallback Image.
-- `artifacts/firmware-builtin/`, `artifacts/aic8800-board-install/` —
-  firmware and staged board-install payloads.
+- `artifacts/boot-images/`, `artifacts/boot-backups/` — known-good and backup
+  boot sets.
+- `artifacts/a733-v7.1.3-a733-modules/` and
+  `artifacts/a733-v7.2.9-deployed-modules/` — modules matching the preserved
+  kernels.
+- `artifacts/builds/uboot-open-card/` — the open first-stage card image and
+  `card.py` (restore path).
+- `artifacts/npu-open/` — NPU test scripts, LiteRT wheel, Mesa fork and
+  `libteflon.so`.
+- `artifacts/voltage-review-20261229/` — the independent review of the posted
+  SPL supplies.
+- `artifacts/firmware-builtin/` — firmware payloads.
 - `artifacts/logs/` — UART and build evidence used by the hardware records.
 - `artifacts/config/a733-known-hosts` — pinned board SSH host key.
 - `artifacts/build-tools/` — including the vendor ARM toolchain used for the
   legacy U-Boot build.
 - `artifacts/rootfs/` — root filesystem tarballs/images, if the SD card must
   be rebuilt from scratch.
+
+Some paths that scripts mention as staging directories (for example
+`artifacts/aic8800-board-install/`) are created on demand and may be absent
+from a fresh copy.
 
 Artifact presence alone is not a hardware result. Every claim needs the exact
 payload hash plus its captured log, as recorded in `docs/archive/`.
@@ -206,9 +226,13 @@ the distribution packages are unavailable.
   `artifacts/config/a733-known-hosts` with `StrictHostKeyChecking yes`; never
   disable verification or replace the key because a hostname resolved.
   Private keys stay in `~/.ssh` and are never committed.
-- Verify the designated root filesystem UUID is
-  `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf` before any media operation. Never
-  identify an SD card or disk by its current `/dev/` name alone.
+- The system runs from the NVMe drive (`c2880d30-71d0-41e0-9ff4-61f2e506d1ab`,
+  label `a733-ssd`) since 2026-12-28; the SD card behind `/boot` is
+  `6d825ed9-0f6c-4e1f-b0f2-fe855fe127cf` (label `a733_root`) and also holds
+  the fallback system. The guarded tools check the UUID of the partition
+  behind `/boot`, which is the SD card. Verify that UUID before any media
+  operation, and never identify an SD card or disk by its current `/dev/`
+  name alone.
 - UART is 115200 8N1 through `tools/a733-uart.py`, which defaults to the
   adapter's stable `/dev/serial/by-id/` path:
 
@@ -270,12 +294,9 @@ A successful compile is not hardware validation.
   end-to-end.
 - `patches/wip/` is an inventory of WIP exports and drafts, not a reproducible
   active upstream series. Do not submit it as one.
-- The `a733-debug` and `mainline-v7` checkpoints are older experimental states
-  (June-August 2026) than the current 7.4 source; treat them as evidence, not
-  as the integration baseline.
-- Orphaned Git tips from earlier experiments were preserved locally as
-  `refs/archive/dangling-20261212/<sha>` in the shared kernel object store.
-  They are not part of any clone.
+- `kernels/mainline-v7` and the lab trees are comparison/experimental states,
+  not the integration baseline. The `lab/a733-*` branches exist only in the
+  shared object store and are not exported as patches.
 - Hardware evidence is payload-specific. Rebuilds and copied artifacts do not
   inherit boot, reboot, watchdog, USB, or Wi-Fi results without a new guarded
   trial and captured UART log.

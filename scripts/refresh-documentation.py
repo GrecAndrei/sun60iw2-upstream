@@ -32,7 +32,8 @@ FEATURES = {
     "Thermal sensors and cooling": "CPU_THERMAL THERMAL_OF THERMAL_GOV_STEP_WISE "
                                    "SUN8I_THERMAL NVMEM_SUNXI_SID",
     "AXP8191 PMIC": "I2C_MV64XXX MFD_AXP20X MFD_AXP20X_I2C REGULATOR_AXP20X",
-    "AIC8800 Wi-Fi": "CFG80211 WLAN_VENDOR_AIC AIC8800_WLAN_SUPPORT",
+    # AIC8800_WLAN_SUPPORT is AICSemi's fdrv driver; WLAN_VENDOR_AIC defaults to y
+    "AIC8800 Wi-Fi": "CFG80211 AIC8800_WLAN_SUPPORT",
 }
 
 
@@ -124,9 +125,12 @@ def render():
         "# Project state",
         "",
         "This describes files, not what works on the board. The tests on the board are",
-        "in [the 7.4 record](archive/2026-12-22-linux-7.4-default.md) and",
-        "[the BL31 record](archive/2026-12-22-open-bl31-kvm.md); they only count for the",
-        "exact files that they name.",
+        "in [the 7.4 record](archive/2026-12-22-linux-7.4-default.md),",
+        "[the BL31 record](archive/2026-12-22-open-bl31-kvm.md),",
+        "[the Ethernet driver record](archive/2026-12-28-gmac-posted-driver.md) and",
+        "[the NPU record](archive/2026-12-30-npu-etnaviv-teflon.md); they only count for the",
+        "exact files that they name. The `.config`, `Image` and DTB in the kernel tree are",
+        "the last local build, not necessarily the installed release.",
         "",
         "## Trees",
         "",

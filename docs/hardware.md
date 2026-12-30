@@ -13,10 +13,13 @@ electrical presence, enumeration, or runtime success — pair it with
 - Rollback kernel: `../../kernels/a733-v7.2.9/`
 - Guarded clean-series 7.2.9 board tests: [exact evidence and limits](archive/2026-10-08-linux-7.2.9-hardware-trial.md)
 - Hardware-proven fallback: `../../kernels/a733-v7.1.3/` and captured boot bundles
-- Debug worktree (experimental only): `../../kernels/a733-debug/`
+- Lab worktrees (experimental only, not a patch source): `../../kernels/a733-v7.4-lab/`
+  and `../../kernels/a733-v7.2.9-usb3/`; the current lab branches are
+  `lab/a733-npu-open` (NPU hwdb entry) and `lab/a733-v7.4-npu` (NPU clocked from
+  its own PLL)
 
 The generated [`status.md`](status.md) compares key declarations between the
-tracked board/SoC DTS and the integration/debug trees on every refresh.
+tracked board/SoC DTS and the integration trees on every refresh.
 
 ## Current integration boundary
 
@@ -24,10 +27,13 @@ tracked board/SoC DTS and the integration/debug trees on every refresh.
 
 - R-TWI0 + AXP8191 on the board
 - Wi-Fi: BLDO5 (PG SDIO bank) and CLDO1 (PM control), both 1.8 V
-  `regulator-always-on`; `mmc1` has no `vmmc`/`vqmmc`
+  `regulator-always-on`; `mmc1` has `vmmc-supply = <&reg_wifi_vmmc>`, a fixed
+  3.3 V always-on rail, so the MMC core takes the slot's voltage range from it
 - CPU DVFS: DCDC5 → little cluster (`cpu0`–`cpu5`), DCDC3 → big cluster
-  (`cpu6`–`cpu7`); both always-on. **Do not declare DCDC1** (AXP probe
-  abort when `get_voltage` fails under `apply_uV`)
+  (`cpu6`–`cpu7`); both always-on. `reg_dcdc1` is declared without voltage
+  limits (it feeds DC1SW1/DC1SW2 and keeps the bootloader voltage); **do not
+  add min/max to it** — a constrained DCDC rail aborted the AXP regulator
+  probe when `get_voltage` failed under `apply_uV`
 - Undeclared rails keep the bootloader voltage
 
 ### Clocks / thermal / cpufreq (SoC + board)
@@ -36,25 +42,39 @@ tracked board/SoC DTS and the integration/debug trees on every refresh.
   shipping-image DTB. Functional consumers therefore do not implicitly enable
   PLL_REF; main-CCU probe preserves the firmware-selected PLL_REF state. See
   [`guides/reverse-engineering.md`](guides/reverse-engineering.md) for the
-  shipped-kernel disassembly evidence.
-- CPU clocks use `CLK_CPU_L` / `CLK_CPU_B` (mux with `CLK_SET_RATE_PARENT`)
-- Plain `operating-points-v2` tables (max vendor-bin voltages; no
-  `sun50i-cpufreq-nvmem` for A733 yet)
+  shipped-kernel disassembly evidence. On this board the CCU, R-CCU, RTC CCU
+  and CPU PLLs are fed from the 26 MHz `dcxo26M` fixed clock instead
+  ([record](archive/2026-12-27-cpu-pll-26mhz.md)).
+- CPU clocks use `CLK_CPU_L` / `CLK_CPU_B` from `cpupll_ccu` (mux with
+  `CLK_SET_RATE_PARENT | CLK_SET_RATE_NO_REPARENT | CLK_IS_CRITICAL`), and the
+  DSU clock `CLK_CPU_DSU`; the board parks each cluster mux on the DCXO while
+  its PLL changes
+- `operating-points-v2` tables with `opp-supported-hw` and per-grade
+  `opp-microvolt-speedN` cells, `nvmem-cells = <&cpu_speed_grade>`, and the
+  `allwinner,sun60i-a733-operating-points` compatible handled by
+  `sun50i-cpufreq-nvmem` (`sun60i_a733_efuse_xlate()`; unknown grades fall back
+  to the slowest). This board is grade `vf0400` (index 3)
 - THS `@2522000` with `nvmem-cells = <&ths_calibration>`
 - Thermal zones: little (sensor 3), big (sensor 0), DDR (1), NPU (2), GPU (4)
-- CPU passive trips **70 / 90 °C** (hyst 2 °C), critical **110 °C**;
-  cooling-maps to cluster CPUs with `contribution = <1024>`
+- CPU passive trips **70 / 80 °C** (hyst 2 °C), critical **110 °C**;
+  cooling-maps on the 80 °C trip to cluster CPUs with `contribution = <1024>`
 - GPU/NPU/DDR zones are sensor/critical only until those devices exist as
   coolers
 
 See [`guides/thermals.md`](guides/thermals.md) for config, flash, and
-board check steps. Idle sensor readings have been captured; absolute accuracy,
-active throttling and safe load/DVFS behavior remain unvalidated.
+board check steps. The [2026-12-28 sensor record](archive/2026-12-28-sensor-and-dram-readout.md)
+covers the five sensors (44-45 °C idle, up to 54 °C under load, interrupts
+counted; sensors 0 and 3 may be swapped relative to the vendor tree, with the
+same trips for both zones). The [2026-12-22 7.4 record](archive/2026-12-22-linux-7.4-default.md)
+covers the 80 °C trip under load and frequency hopping. Absolute accuracy and
+long soaks remain unvalidated.
 
 ### MMC
 
-- `mmc0` (SD root) and `mmc1` (Wi-Fi SDIO) both list STORE/MBUS/MSI_LITE
-  gate clocks so Wi-Fi enable does not hang root I/O
+- `mmc0` (SD card, `/boot`) and `mmc1` (Wi-Fi SDIO) list only `ahb` and `mmc`
+  clocks; only the disabled `mmc2` lists the STORE/MBUS/MSI_LITE gate clocks
+- The SD card is no longer the root filesystem: root is on the NVMe drive and
+  the card holds `/boot` and the fallback system ([record](archive/2026-12-28-root-on-nvme.md))
 - Pin controllers: hardware-managed I/O-voltage domains (auto-hard /
   TYPE_4 layout)
 
@@ -303,6 +323,23 @@ Bluetooth patch upload. The first trial used replacement modules on the existing
 Bluetooth working. It also records that the board has no HYM8563 backup cell:
 cold starts set its voltage-low flag until NTP synchronization writes `rtc0`.
 
+Other December records:
+
+- [Linux 7.4 migration, video decoder, GPU and NPU](archive/2026-12-22-linux-7.4-video-gpu-npu.md) — the first 7.4 runs and the vendor NPU numbers.
+- [Display and HDMI survey](archive/2026-12-22-display-hdmi-survey.md) — offline survey of the display blocks.
+- [Mainline U-Boot first boot](archive/2026-12-22-mainline-u-boot.md) and [installed on the board](archive/2026-12-22-mainline-u-boot-installed.md) — BL33-only over vendor boot0 and BL31; the card was later moved to the open chain.
+- [Open DRAM training](archive/2026-12-23-open-dram-training.md) and [USB boot rehearsal](archive/2026-12-26-usb-boot-rehearsal.md) — our own RAM training and SPL rehearsals in the emulator; superseded by D'Silva's SPL installed on 2026-12-29 ([README](../patches/wip/uboot-a733-dldo1/README.md)).
+- [Code cleanup](archive/2026-12-26-code-cleanup.md) and [cleanup branch board tests](archive/2026-12-27-cleanup-branch-board-tests.md) — the 29 cleanup commits tested one by one.
+- [CPU clocks ran 26/24 too fast](archive/2026-12-27-cpu-pll-26mhz.md) — the 8.3% overclock fixed on 2026-12-27.
+- [PRCM and PWM clock check](archive/2026-12-27-prcm-pwm-clocks.md) — other users of the 24 MHz placeholder after the DCXO fix.
+- [GPIO header map](archive/2026-12-23-gpio-header.md) — internal pulls only; no signal was observed at a header pin.
+- [Pin voltage modes and chip revisions](archive/2026-12-28-pin-voltage-modes.md) — Rev A and Rev B differ; the posted fix is for another revision.
+- [Jerome Brunet's Ethernet driver](archive/2026-12-28-gmac-posted-driver.md) — his v3 replaced ours; the internal transmit clock works, 945/940 Mbit/s.
+- [The system runs from the NVMe drive](archive/2026-12-28-root-on-nvme.md) — root on the SSD since 2026-12-28; the card holds `/boot` and the fallback.
+- [Temperature sensors and RAM timings](archive/2026-12-28-sensor-and-dram-readout.md) — sensors read; the simulator RAM table is wrong, do not flash it.
+- [H.264 encoder, VP9 decoding and the screen over Wi-Fi](archive/2026-12-28-video-encoder-vp9-screen.md) — the video engine on 2026-12-28.
+- [What upstream has for the A733](archive/2026-12-28-upstream-audit.md), [what else to send](archive/2026-12-26-upstream-survey.md) and [which fixes are still worth sending](archive/2026-12-26-upstream-fixes.md) — upstream status and the mail pile.
+
 ## Trees
 
 | Tree | Role |
@@ -311,7 +348,7 @@ cold starts set its voltage-low flag until NTP synchronization writes `rtc0`.
 | `kernels/a733-v7.4/` | Integration source and board default; evidence linked above |
 | `kernels/a733-v7.2.9/` | Previous integration tree, kept as fallback |
 | `kernels/a733-v7.1.3/` | Preserved hardware-proven fallback |
-| `kernels/a733-debug/` | Experimental only; not authority for upstream choices |
+| `kernels/a733-v7.4-lab/`, `kernels/a733-v7.2.9-usb3/` | Lab worktrees, experimental only; not authority for upstream choices |
 
 ## Hardware-validation rule
 

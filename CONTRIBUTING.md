@@ -17,15 +17,16 @@ repository license, GPL-2.0-or-later (see [`LICENSE`](LICENSE)).
 
 ## Branches
 
-The GitHub default branch is **`wip/a733-powervr-offline`** — the active
-development branch. Start with the [README](README.md) for the current state. `main` is an older integration line and is not where day
-to day work lands. Fork, branch off the default branch, and target your pull
-request at it:
+The GitHub default branch is **`wip/a733-powervr-offline`**. The newest work is
+on **`cleanup/a733-v7.4`**, which is ahead of the default branch and has not
+been merged into it; start there. `main` is an older integration line. Start
+with the [README](README.md) for the current state. Fork, branch off
+`cleanup/a733-v7.4`, and target your pull request at it:
 
 ```bash
 git clone https://github.com/GrecAndrei/sun60iw2-upstream.git
 cd sun60iw2-upstream
-git checkout wip/a733-powervr-offline
+git checkout cleanup/a733-v7.4
 git checkout -b your-topic-branch
 ```
 

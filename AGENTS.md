@@ -25,9 +25,9 @@ credential, permission, network, or out-of-scope blockers, not routine approval.
 ## Scope
 
 This repository is the reviewable source for the Allwinner A733 / Orange Pi 4
-Pro upstream port. The workspace debug worktree is
-`../../kernels/a733-debug/`; do not silently copy its changes into this
-repository or describe them as integrated support.
+Pro upstream port. The workspace lab worktrees (`../../kernels/a733-v7.4-lab/`,
+`../../kernels/a733-v7.2.9-usb3/`) are experimental; do not silently copy their
+changes into this repository or describe them as integrated support.
 
 ### Patch-series boundary
 

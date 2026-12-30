@@ -8,9 +8,9 @@ Orange Pi 4 Pro soldered AIC8800 on SMHC1 (`mmc1`). Integration tree:
 
 - SDIO uses `PG0`–`PG5` on SMHC1, mux value 2.
 - BLDO5 (PG) and CLDO1 (PM) at 1.8 V, both `regulator-always-on`.
-- `mmc1` has **no** `vmmc-supply` / `vqmmc-supply`. Mainline `sunxi-mmc`
-  must still expose a default `ocr_avail` or voltage select fails after
-  CMD5. Bring-up is high-speed only until UHS is re-enabled deliberately.
+- `mmc1` has `vmmc-supply = <&reg_wifi_vmmc>`, a fixed 3.3 V always-on rail
+  (the MMC core takes the slot's voltage range from it); no `vqmmc-supply`.
+  Bring-up is high-speed only until UHS is re-enabled deliberately.
 - `WL_REG_ON` is PM1 (active high → active-low reset in `mmc-pwrseq-simple`),
   with vendor 50 ms post-assert and 100 ms power-off delays.
 - A733 SMHC v5p3 timing matches vendor 400 kHz defaults (CMD drive 180°,
@@ -18,12 +18,16 @@ Orange Pi 4 Pro soldered AIC8800 on SMHC1 (`mmc1`). Integration tree:
 - Main PIO: `SUNXI_PINCTRL_AUTO_POWER_SWITCH` + `SUNXI_PINCTRL_SUN60_LAYOUT`
   (TYPE_4). Do not use D1 `NEW_REG_LAYOUT` or A523 `ELEVEN_BANKS` on the
   main controller.
-- `mmc0` and `mmc1` share STORE/MBUS/MSI_LITE gate clocks (vendor pattern);
-  enabling Wi-Fi SDIO must not starve the SD root host.
-- Systemd is PID 1 on the Arch rootfs. `aic8800-wifi.service` loads the
-  modules and waits for `wlan0`. Optional `wpa_supplicant@wlan0` /
-  `dhcpcd@wlan0` drop-ins order after that service. Ship
-  `/lib/firmware/regulatory.db` or monitor channel sets fail with `-EINVAL`.
+- Only the disabled `mmc2` lists the STORE/MBUS/MSI_LITE gate clocks; `mmc0`
+  and `mmc1` have just `ahb` and `mmc` (see `sun60i-a733.dtsi`). The board's SD
+  card holds `/boot`; the root filesystem is on the NVMe drive since
+  2026-12-28.
+- Systemd is PID 1 on the Arch rootfs. On the current kernel udev autoloads
+  the in-tree AICSemi `aic8800_fdrv` module from the SDIO modalias and
+  `aic8800-wifi.service` is skipped (its `ConditionPathExists=!`); that
+  service only runs for the 7.1.3 fallback. Optional `wpa_supplicant@wlan0` /
+  `dhcpcd@wlan0` drop-ins order after it. Ship `/lib/firmware/regulatory.db`
+  or monitor channel sets fail with `-EINVAL`.
 
 ## Validated ladder (stop at the first failure)
 
@@ -31,7 +35,8 @@ Orange Pi 4 Pro soldered AIC8800 on SMHC1 (`mmc1`). Integration tree:
 2. **SDIO enum** — `mmc1: new high speed SDIO card`; functions
    `c8a1:0182` (boot) and `c8a1:0082` (runtime).
 3. **Firmware handoff** — dmesg: `firmware started`, then `wlan0` (no `-110` / probe deadlock).
-4. **netdev** — `wlan0` present after `aic8800-wifi.service`.
+4. **netdev** — `wlan0` present after module load (udev on current kernels,
+   `aic8800-wifi.service` on the 7.1.3 fallback).
 5. **Station** — `iw` / `wpa_supplicant` scan and associate.
 6. **Monitor** — `wifi-monitor.sh 6` (or `iw dev wlan0 set type monitor`
    then set channel/freq). Confirm with `tcpdump -i wlan0 -c 20 -n -e`.

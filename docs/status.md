@@ -2,9 +2,12 @@
 # Project state
 
 This describes files, not what works on the board. The tests on the board are
-in [the 7.4 record](archive/2026-12-22-linux-7.4-default.md) and
-[the BL31 record](archive/2026-12-22-open-bl31-kvm.md); they only count for the
-exact files that they name.
+in [the 7.4 record](archive/2026-12-22-linux-7.4-default.md),
+[the BL31 record](archive/2026-12-22-open-bl31-kvm.md),
+[the Ethernet driver record](archive/2026-12-28-gmac-posted-driver.md) and
+[the NPU record](archive/2026-12-30-npu-etnaviv-teflon.md); they only count for the
+exact files that they name. The `.config`, `Image` and DTB in the kernel tree are
+the last local build, not necessarily the installed release.
 
 ## Trees
 
@@ -38,7 +41,7 @@ Different: 4
 | CPU frequency scaling | yes | yes | yes |
 | Thermal sensors and cooling | yes | yes | yes |
 | AXP8191 PMIC | yes | yes | yes |
-| AIC8800 Wi-Fi | no | no | no |
+| AIC8800 Wi-Fi | yes | yes | no |
 
 ## Last build
 

@@ -67,8 +67,11 @@ Remove the drop-in, reload systemd, and restart the getty to restore login.
 
 ### Offline guarded update
 
-When the board has no network path, shut it down and mount the SD root partition
-on the host. First run read-only preflight (the mount may be read-only):
+When the board has no network path, shut it down and mount the SD card's
+partition (the card behind `/boot`, UUID `6d825ed9-...`) on the host. The system
+itself lives on the NVMe drive since 2026-12-28; the card keeps `/boot` and the
+fallback system ([record](../archive/2026-12-28-root-on-nvme.md)). First run
+read-only preflight (the mount may be read-only):
 
 ```bash
 sudo scripts/deploy-a733-ota-offline.sh \
@@ -100,11 +103,14 @@ When rebuilding a rollback pair, use the original kernel source revision and the
 retained Image's extracted config. Keep every code/ABI option identical; disabling
 automatic Git suffixing solely to reproduce the exact retained release is a
 metadata change, not permission to relabel modules from an unrelated build.
-The pair-only installer does not currently copy kernel module-index input files.
-Install matching `modules.order`, `modules.builtin`, and `modules.builtin.modinfo`
-from each release's original build into its `/lib/modules/RELEASE/` directory
-and rerun `depmod -a RELEASE` if they are absent. Do not fabricate empty builtin
-metadata. Verify dependency resolution with `modprobe --show-depends aic8800_sdio`;
+Both OTA installers copy the matching `modules.order`, `modules.builtin`, and
+`modules.builtin.modinfo` for the new release, and snapshot the rollback
+release's copies from `/lib/modules/ROLLBACK_RELEASE` (or `--rollback-metadata DIR`);
+empty stubs are rejected. `scripts/install-a733-modules.py` does the same for a
+full module-root package. If you install modules by hand, install those three
+files from the release's original build too and rerun `depmod -a RELEASE`. Do not
+fabricate empty builtin metadata. Verify dependency resolution with
+`modprobe --show-depends aic8800_fdrv` (or `aic8800_sdio` on the 7.1.3 fallback);
 this prints the load plan without loading or unloading the running driver.
 Do not replace the captured rollback Image/DTB with a newly rebuilt old source
 unless that replacement has independently passed hardware testing.
@@ -120,23 +126,27 @@ promotion. The guard selects rollback on the **next reset**; it is not a watchdo
 Without a separately armed and validated watchdog, a hung kernel still requires
 a supervised manual reset.
 
-For the next attempt, retain UART access and verify login, SD root, Wi-Fi,
-rollback, and clean shutdown first. The default userspace CPU governor avoids
-automatic schedutil scaling, but policy limits and thermal cooling can still
-change frequency. Do not stress the CPUs or switch governors until two valid
-cpufreq policies, calibrated plausible temperatures, and regulator readings have
-been captured. Static checks do not establish safe DVFS transitions or power-off.
+For the next attempt, retain UART access and verify login, the system root (NVMe,
+with the SD card behind `/boot`), Wi-Fi, rollback, and clean shutdown first. The
+defconfig selects the `schedutil` governor; the board's [2026-12-22
+record](../archive/2026-12-22-linux-7.4-default.md) covers frequency hopping and
+stress under the 80 °C trip, and the [2026-12-27 PLL record](../archive/2026-12-27-cpu-pll-26mhz.md)
+the 26 MHz DCXO fix. Static checks do not establish safe DVFS transitions or
+power-off.
 
 ### DWC3 USB 3.1 controller
 
 The SerDes driver (`phy-sun60i-a733-serdes.c`) owns the subsystem control
 register: it provides the DWC3 bus gates as clocks, the DWC3 USB2 PHY reset,
-and combo PHY 0 as the SuperSpeed PHY. The USB2 PHY is programmed while held
-in reset and released at the end of its `phy_init`, which DWC3 calls before
-its core soft reset. No delayed UTMI handoff, CCU UTMI/PIPE override or DWC3
-core change is involved. The SerDes reference clock still comes from the
-interim `SUN60I_A733_SERDES_REF_LAB` gate until the A733 RTC clocks are
-registered.
+combo PHY 0 as the SuperSpeed PHY, and combo PHY 1 as the PCIe lane. The USB2
+PHY is programmed while held in reset and released at the end of its
+`phy_init`, which DWC3 calls before its core soft reset. No delayed UTMI
+handoff, CCU UTMI/PIPE override or DWC3 core change is involved. The SerDes
+reference clocks come from the RTC CCU: `ref` is `CLK_HOSC_SERDES0` and
+`combo1-ref` is `CLK_HOSC_SERDES1`; the old `SUN60I_A733_SERDES_REF_LAB` gate is
+gone. PCIe/NVMe over combo PHY 1 works on the board (see the
+[PCIe record](../archive/2026-12-23-pcie-nvme-driver.md) and the
+[NVMe root record](../archive/2026-12-28-root-on-nvme.md)).
 
 For a hardware trial, check with UART capture:
 
